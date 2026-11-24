@@ -358,6 +358,10 @@ def _levels(ana: dict) -> dict:
         "mtf": ana.get("mtf_levels"),
         "rsi_h1": ana.get("rsi_h1"),
         "atr_h1": ana.get("atr_h1"),
+        # контекст для журнала: объёмный срез и ближайшая фигура. Это снимок
+        # на момент сигнала — compare потом только с зафиксированным
+        "volume_z_d1": ana.get("volume_z_d1"),
+        "tline_break": ana.get("tline_break"),
     }
     # расстояние до зон в процентах: знак говорит, выше цена или ниже неё зона
     for key in ("zone_below", "zone_above", "support", "resistance"):

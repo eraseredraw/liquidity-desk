@@ -388,6 +388,16 @@ def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
     w1_trend = "bullish" if w_last > w_ema50 else "bearish"
     h1_atr = float(atr(h1).iloc[-1])
     h1_rsi = float(rsi(h1["close"]).iloc[-1])
+    # объёмный срез: последний дневной бар против среднего за 20 предыдущих.
+    # У FX Yahoo-объём условен (тик-агрегат), у DAX/BTC/золота осмыслен; там,
+    # где ряда нет, None — а не ноль, иначе сравнение объёмных срезов соврёт
+    volume_z_d1 = None
+    try:
+        v = d1["volume"].astype(float).tail(21)
+        base = float(v.iloc[:-1].mean())
+        volume_z_d1 = round(float(v.iloc[-1]) / base, 2) if base > 0 else None
+    except Exception:
+        volume_z_d1 = None
     cache = {"1d": d1, "1h": h1, "4h": h4}
     mtf = mtf_levels(yahoo_symbol, last, h1_atr * 4, cache, fetcher=get_candles)
 
@@ -430,6 +440,7 @@ def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
         "trend_w1": w1_trend,
         "atr_h1": round(h1_atr, 3),
         "rsi_h1": round(h1_rsi, 1),
+        "volume_z_d1": volume_z_d1,
         "fib": fib,
         "fib_swing": {"high": round(fib_high, 3), "low": round(fib_low, 3)},
         "tline_support": tl.get("support"),

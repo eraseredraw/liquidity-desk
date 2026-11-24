@@ -30,8 +30,25 @@ header {
 .brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); align-self: center; }
 .brand small { color: var(--dim); font-weight: 400; font-size: 12px; }
 .hspace { flex: 1; }
-.hstat { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.hstat { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .hstat b { color: var(--ink); font-weight: 550; }
+/* сводка-выпадашка: одна строка на инструмент, читается без карточек */
+details.digest { margin: 2px 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+details.digest > summary { cursor: pointer; padding: 9px 12px; font-size: 12.5px; color: var(--ink); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.digest > summary::-webkit-details-marker { display: none; }
+details.digest > summary .hint { color: var(--dim); font-size: 11px; }
+.dg-rows { padding: 2px 12px 10px; display: flex; flex-direction: column; gap: 7px; }
+.dg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; font-size: 12px; line-height: 1.45; border-top: 1px dashed var(--line); padding-top: 7px; }
+.dg-row:first-child { border-top: none; }
+.dg-sym { font-weight: 650; letter-spacing: .02em; }
+.dg-arrow { font-weight: 700; }
+.dg-arrow.long { color: var(--long); }
+.dg-arrow.short { color: var(--short); }
+.dg-arrow.none { color: var(--dim); }
+.dg-tag { color: var(--muted); }
+.dg-tag.warn { color: var(--warn, #e3b341); }
+.dg-tag.bad { color: var(--short); }
+.dg-tag.good { color: var(--long); }
 button.act {
   background: var(--raised); color: var(--ink); border: 1px solid var(--line);
   border-radius: 8px; padding: 7px 13px; font-size: 13px; cursor: pointer;
@@ -302,6 +319,10 @@ details.det > .body { padding-top: 10px; }
   <section id="tab-overview">
     <div id="readBox"></div>
     <div id="breadthBox"></div>
+    <details class="digest" id="digest" open>
+      <summary>Сводка по всем инструментам <span class="hint">страница · тираж · зона · новости · вето</span></summary>
+      <div class="dg-rows" id="dgRows"></div>
+    </details>
     <h2>Куда смотреть · все инструменты</h2>
     <div class="grid" id="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
   </section>
@@ -543,10 +564,56 @@ function renderCards() {
   }
   $("cards").innerHTML = order.map(cardHtml).join("") ||
     '<div class="panel">Универсум пуст: YAHOO_SYMBOLS в strategy.py не заполнен.</div>';
+  renderSummary();
 }
 
-const DIR_TEXT = { long: "ЛОНГ", short: "ШОРТ", none: "НЕТ НАПРАВЛЕНИЯ" };
-const DIR_ARROW = { long: "▲", short: "▼", none: "•" };
+// строка ожидания события: «через N мин · ожидаемый размах ±X%». Множитель,
+// взятый по умолчанию (нет истории), помечается — допущение не выдаётся за мерку
+function eventBits(ev) {
+  if (!ev || ev.status !== "ok" || !ev.event) return [];
+  const m = ev.event.mins_until;
+  const when = m <= 0 ? "идёт сейчас" : m < 60 ? "через " + m + " мин"
+    : "через " + Math.round(m / 60) + " ч";
+  const range = isNum(ev.expected_pct) ? " · размах ±" + num(ev.expected_pct, 2) + "%" : "";
+  const src = ev.mult_source === "default" ? " ×" + num(ev.mult, 1) + " (допущение)" : " ×" + num(ev.mult, 1);
+  return ["событие: " + esc(String(ev.event.title || "").slice(0, 40)) + " " + esc(when) +
+          esc(range) + esc(src)];
+}
+
+// сводка-выпадашка: одна строка на инструмент, порядок — из thesis.summary.
+// Смысл: прочитать «куда смотреть» за 10 секунд, не листая шесть карточек.
+function renderSummary() {
+  const box = $("dgRows");
+  if (!box) return;
+  const rows = state.th && state.th.summary;
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="dg-row"><span class="dg-tag">данных нет — нажми «Обновить»</span></div>';
+    return;
+  }
+  box.innerHTML = rows.map((r) => {
+    const t = (state.th.symbols || {})[r.symbol] || {};
+    const tm = t.timing || {};
+    const dir = r.direction || "none";
+    const side = DIR_TEXT[dir] || "—";
+    const conv = dir !== "none" && isNum(r.conviction) ? ` ${r.conviction}/3` : "";
+    const bits = [];
+    if (t.tier) bits.push("тираж <b>" + esc(String(t.tier)) + "</b>");
+    if (r.signal) bits.push("движок <b>" + esc(SIDE_RU[r.signal] || r.signal) + "</b>");
+    if (isNum(r.zone_dist_pct)) bits.push("зона в " + num(r.zone_dist_pct, 1) + "%");
+    if (tm.kill_zone) bits.push(esc(String(tm.kill_zone_name || "kill-zone")));
+    if (tm.veto) bits.push('<span class="dg-tag bad">нов. вето</span>');
+    if (t.news) bits.push(esc(String(t.news)));
+    eventBits(t.event).forEach((b) => bits.push(b));
+    return '<div class="dg-row"><span class="dg-arrow ' + esc(dir) + '">' +
+      (DIR_ARROW[dir] || "•") + "</span>" +
+      '<span class="dg-sym">' + esc(r.symbol) + "</span>" +
+      "<span>" + esc(side) + conv + "</span>" +
+      bits.map((b) => '<span class="dg-tag">· ' + b + "</span>").join("") +
+      "</div>";
+  }).join("");
+}
+
+const DIR_TEXT = { long: "ЛОНГ", short: "ШОРТ", none: "НЕТ НАПРАВЛЕНИЯ" };const DIR_ARROW = { long: "▲", short: "▼", none: "•" };
 const SIDE_RU = { buy: "лонг", sell: "шорт", long: "лонг", short: "шорт",
                   wait: "ждать", skip: "пропустить", neutral: "нейтрально",
                   none: "нет", disabled: "выключен" };
@@ -698,6 +765,19 @@ function thesisCard(sym, th, p, v, a, s) {
   }
   if ((th.headlines || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">новости · ${esc(th.news || "")}</div>
     <ul class="news">${th.headlines.map((h) => "<li>" + esc(h) + "</li>").join("")}</ul>`);
+  if (th.event && th.event.status === "ok" && th.event.event) {
+    const e = th.event, ev = e.event;
+    const when = ev.mins_until <= 0 ? "идёт сейчас"
+      : ev.mins_until < 60 ? "через " + ev.mins_until + " мин"
+      : "через " + Math.round(ev.mins_until / 60) + " ч";
+    const cov = e.holdout && e.holdout.coverage !== null && e.holdout.coverage !== undefined
+      ? " · холдаут-покрытие " + Math.round(e.holdout.coverage * 100) + "% (n=" + e.holdout.n + ")"
+      : " · холдаут не измерен (n=" + ((e.holdout || {}).n || 0) + ")";
+    det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">событие</div>
+      <div class="news">${esc(String(ev.title || "").slice(0, 60))} · ${esc(when)} ·
+      ожидаемый размах дня ±${isNum(e.expected_range) ? e.expected_range : "—"}
+      (${num(e.mult, 2)}× ATR${e.mult_source === "default" ? ", допущение — истории мало" : ", измерено"})${esc(cov)}</div>`);
+  }
   if ((q.issues || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">гнилые данные (${q.issues.length})</div>
     <ul class="q">${q.issues.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
   if ((q.method || []).length) det.push(`<details class="det" style="border-top:none;padding-top:4px"><summary>известные дефекты метода (${q.method.length})</summary>

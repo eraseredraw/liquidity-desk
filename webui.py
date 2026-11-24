@@ -6,6 +6,7 @@ import html
 import json
 import re
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -24,6 +25,64 @@ app = FastAPI(title="Trading Dashboard")
 CACHE_TTL = 120  # сек
 _analysis_cache = {}
 _chart_cache = {}
+_overview_cache = {"ts": 0.0, "data": None}
+OVERVIEW_TTL = 60  # сек; дешёвые данные (без обращения к провайдеру свечей)
+
+
+def _read_json(name: str):
+    """Прочитать JSON-артефакт прогона. None, если файла нет или он битый."""
+    path = HERE / name
+    if not path.is_file():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def _epoch(iso) -> int | None:
+    """ISO-строка -> epoch-секунды для фронтенда. None при мусоре."""
+    if not iso:
+        return None
+    try:
+        from datetime import datetime
+        return int(datetime.fromisoformat(str(iso).replace("Z", "+00:00")).timestamp())
+    except Exception:
+        return None
+
+
+def _validation_table() -> dict:
+    """DEV -> OOS -> HOLDOUT по символам из grid_backtest.
+
+    holdout_ok — решение протокола, оно важнее dev-expectancy: конфиг,
+    не прошедший холдаут, переобучен. Сюда не добавляем свои выводы.
+    """
+    grid = _read_json("backtest_grid.json")
+    out = {}
+    for sym, d in (grid.get("symbols") or {}).items() if isinstance(grid, dict) else []:
+        def cell(key):
+            c = d.get(key) or {}
+            return {"exp": c.get("exp"), "trades": c.get("trades"),
+                    "winrate": c.get("winrate"), "maxdd": c.get("maxdd")}
+        out[sym] = {
+            "dev": cell("best"),
+            "oos": cell("best_oos_6m"),
+            "holdout": cell("best_holdout_6m"),
+            "holdout_ok": d.get("holdout_ok"),
+            "generated": grid.get("generated"),
+            "generated_ms": _epoch(grid.get("generated")),
+        }
+    return out
+
+
+def _watched_symbols() -> set:
+    cfg = _read_json("sentinel_config.json") or {}
+    return set(cfg.get("symbols") or [])
+
+
+def _backtest_table() -> dict:
+    data = _read_json("backtest_stats.json") or {}
+    return {s.get("symbol"): s for s in (data.get("symbols") or []) if s.get("symbol")}
 
 
 def _cache_get(cache: dict, key: str):
@@ -37,20 +96,25 @@ def _cache_put(cache: dict, key: str, value):
     cache[key] = (time.time(), value)
 
 
+def _page(name: str):
+    """Отдать HTML-страницу без кэша. 404 — если файла нет, а не пустой экран."""
+    from fastapi.responses import Response
+    path = HERE / "web" / name
+    if not path.is_file():
+        raise HTTPException(404, f"missing page: web/{name}")
+    return Response(content=path.read_text(encoding="utf-8"), media_type="text/html",
+                    headers={"Cache-Control": "no-store"})
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
-    from fastapi.responses import Response
-    html = (HERE / "web" / "dashboard.html").read_text(encoding="utf-8")
-    return Response(content=html, media_type="text/html",
-                    headers={"Cache-Control": "no-store"})
+    return _page("dashboard.html")
 
 
 @app.get("/tv", response_class=HTMLResponse)
 def tradingview():
-    from fastapi.responses import Response
-    html = (HERE / "web" / "tradingview.html").read_text(encoding="utf-8")
-    return Response(content=html, media_type="text/html",
-                    headers={"Cache-Control": "no-store"})
+    """Совместимость со старой ссылкой /tv: теперь одна страница, вкладка Chart."""
+    return _page("dashboard.html")
 
 
 @app.get("/api/status")
@@ -284,55 +348,182 @@ def _parse_advice(text: str) -> dict:
     return out
 
 
+def _latest_advice(sym: str) -> dict | None:
+    """Свежий advice-файл по символу или None. Только чтение — без догадок."""
+    adv_dir = HERE / "advices"
+    if not adv_dir.is_dir():
+        return None
+    files = sorted(adv_dir.glob(f"advice_{sym}_*.md"), reverse=True)
+    if not files:
+        return None
+    try:
+        return {"text": files[0].read_text(encoding="utf-8"), "file": files[0].name,
+                "mtime": int(files[0].stat().st_mtime)}
+    except Exception:
+        return None
+
+
+def _latest_snapshot(sym: str) -> str | None:
+    """Имя PNG-снапшота чарта, если он есть."""
+    chart_dir = HERE / "snapshots"
+    if not chart_dir.is_dir():
+        return None
+    charts = sorted(chart_dir.glob(f"chart_{sym}_*.png"), reverse=True)
+    return charts[0].name if charts else None
+
+
 @app.get("/api/advices")
 def advices():
-    """Load all latest advice files and backtest stats."""
-    adv_dir = HERE / "advices"
-    if not adv_dir.exists():
-        return {}
-    
-    stats_path = HERE / "backtest_stats.json"
-    stats = {}
-    if stats_path.exists():
-        try:
-            data = json.loads(stats_path.read_text(encoding="utf-8"))
-            for s in data.get("symbols", []):
-                stats[s["symbol"]] = s
-        except Exception:
-            pass
-    
+    """Последние advice по всем символам универсума.
+
+    Раньше при отсутствии каталога advices/ возвращался пустой {} — и whole
+    dashboard рисовал «нет символов». Теперь структура всегда полная, а
+    отсутствие advice — отдельный честный флаг, а не причина для пустого экрана.
+    Текст отдаём без экранирования: фронт рендерит сам (иначе двойной escape).
+    """
+    stats = _backtest_table()
     result = {}
     for sym in YAHOO_SYMBOLS:
-        files = sorted(adv_dir.glob(f"advice_{sym}_*.md"), reverse=True)
-        if not files:
-            result[sym] = {"enabled": False, "signal": "neutral"}
-            continue
-        
-        latest = files[0]
-        try:
-            text = latest.read_text(encoding="utf-8")
-
-            data = {"enabled": stats.get(sym, {}).get("disabled") == False}
-            data["advice_text"] = html.escape(text).replace("\n", "<br>")
-            data.update(_parse_advice(text))
-            data.setdefault("signal", "neutral")
-
-            # Find chart
-            chart_dir = HERE / "snapshots"
-            if chart_dir.exists():
-                charts = sorted(chart_dir.glob(f"chart_{sym}_*.png"), reverse=True)
-                if charts:
-                    data["chart_path"] = str(charts[0])
-            
-            # Add backtest
-            if sym in stats:
-                data["backtest"] = stats[sym]
-            
-            result[sym] = data
-        except Exception as e:
-            result[sym] = {"enabled": False, "signal": "neutral", "error": str(e)}
-    
+        adv = _latest_advice(sym)
+        row = {
+            "engine_enabled": sym in SYMBOL_PARAMS,
+            "watched": sym in _watched_symbols(),
+            "backtest": stats.get(sym),
+            "advice": None,
+        }
+        if adv:
+            parsed = _parse_advice(adv["text"])
+            parsed.setdefault("signal", "neutral")
+            parsed["advice_text"] = adv["text"]
+            parsed["advice_file"] = adv["file"]
+            parsed["advice_at"] = adv["mtime"]
+            snap = _latest_snapshot(sym)
+            if snap:
+                parsed["chart_name"] = snap
+            row["advice"] = parsed
+        result[sym] = row
     return result
+
+
+@app.get("/api/overview")
+def overview(refresh: bool = False):
+    """Один дешёвый вызов на загрузку страницы.
+
+    ВАЖНО: здесь нет ни одного обращения к провайдеру свечей. analyze_symbol
+    тянет ~7 запросов на символ, а TwelveData лимитирован 8 запросами/мин и
+    800/день — на шесть символов это сожрало бы дневной бюджет при каждой
+    перезагрузке вкладки. Живой анализ и свечи — ленивые, по /api/analysis
+    и /api/chart для выбранного символа.
+    """
+    now = time.time()
+    if not refresh and _overview_cache["data"] and now - _overview_cache["ts"] < OVERVIEW_TTL:
+        return _overview_cache["data"]
+
+    adv = advices()
+    val = _validation_table()
+    sent = {}
+    try:
+        import fxssi as fxssi_mod
+        snap = fxssi_mod.fetch_sentiment()
+        if snap:
+            for sym, fpair in fxssi_mod.FXSSI_SYMBOLS.items():
+                p = (snap.get("pairs") or {}).get(fpair)
+                if not p:
+                    continue
+                b = fxssi_mod.bias(sym)
+                sent[sym] = {"pair": fpair, "buy_pct": p["buy"], "sell_pct": p["sell"],
+                             "spread": p.get("spread"), "bias": b.get("bias", "neutral"),
+                             "reason": b.get("reason", "")}
+            sent["_meta"] = {"server_time_text": snap.get("server_time_text"),
+                             "formed": snap.get("formed"), "fetched": snap.get("fetched")}
+    except Exception as exc:
+        sent["_error"] = str(exc)
+
+    state = _read_json("sentinel_state.json") or {}
+    data = {
+        "generated": int(now),
+        "symbols": list(YAHOO_SYMBOLS),
+        "params": {s: SYMBOL_PARAMS.get(s) for s in YAHOO_SYMBOLS},
+        "advice": adv,
+        "validation": val,
+        "sentiment": sent,
+        "sentinel": {k: v for k, v in state.items() if isinstance(v, dict)},
+        "limits": {"provider_rate": "TwelveData 8 запр/мин, 800/день",
+                   "live_analysis": "лениво, по клику на символ"},
+    }
+    _overview_cache["ts"] = now
+    _overview_cache["data"] = data
+    return data
+
+
+# ── рабочий контур: срез -> вердикт -> журнал сигналов ──────────────────────
+# Разные эндпоинты, а не один: холодный thesis ~40 с, вердикт ИИ может идти
+# минуты (каскад по free-моделям). Страница обязана показать числа сразу, а
+# вывод ИИ догружается вторым запросом.
+_thesis_lock = threading.Lock()
+_verdict_lock = threading.Lock()
+
+
+@app.get("/api/thesis")
+def thesis_api(refresh: bool = False):
+    """Куда смотреть по каждому инструменту: направление, уровни, kill-zone,
+    сентимент, новости и качество данных. Все шесть символов, включая BTCUSD."""
+    import thesis as thesis_mod
+    with _thesis_lock:
+        return thesis_mod.collect(force=refresh)
+
+
+@app.get("/api/verdict")
+def verdict_api(refresh: bool = False):
+    """Вердикт ИИ на всём срезе сразу. Только поверх thesis — сам он ничего
+    не считает и не может переопределить уровни или SL/TP."""
+    import thesis as thesis_mod
+    import verdict as verdict_mod
+    # collect() обязан идти под _thesis_lock: без него два клиента (или один
+    # клик по странице, который сначала зовёт /api/thesis, потом /api/verdict)
+    # стартуют два холодных прогона разом — это 96 запросов к Yahoo вместо 48,
+    # и именно так Yahoo был забанен по IP. Лок берётся в том же порядке, что
+    # везде (_verdict → thesis), обратного порядка в файле нет, значит тупика нет.
+    # Сам LLM-вызов идёт уже без блокировки на расчёт: он может ждать минуты,
+    # и держать под локом тезис всё это время означало бы очередь из кликов.
+    with _verdict_lock:
+        with _thesis_lock:
+            th = thesis_mod.collect()
+        return verdict_mod.get_verdict(th, force=refresh)
+
+
+@app.get("/api/ledger")
+def ledger_api():
+    """Журнал сигналов и измеренные тиражи. Это единственное место, где
+    «80% прибыльных» может стать фактом, а не обещанием."""
+    import signals_log as slog
+    rows = slog.load()
+    st = slog.stats()
+    return {
+        "stats": st,
+        "recent": sorted(rows, key=lambda r: r.get("ts", ""), reverse=True)[:40],
+        "tiers": slog.TIERS,
+    }
+
+
+@app.post("/api/ledger/record")
+def ledger_record(refresh: bool = False):
+    """Зафиксировать текущие сигналы в журнал. Вызывается кнопкой, а не
+    автоматически при каждом просмотре: просмотр страницы не должен менять
+    данные, на которых потом считается статистика."""
+    import thesis as thesis_mod
+    import signals_log as slog
+    with _thesis_lock:
+        th = thesis_mod.collect(force=refresh)
+    added, kept = slog.record(th)
+    graded = slog.grade()
+    return {"added": added, "already": kept, "grade": graded}
+
+
+@app.post("/api/ledger/grade")
+def ledger_grade():
+    import signals_log as slog
+    return slog.grade()
 
 
 @app.get("/api/fxssi")

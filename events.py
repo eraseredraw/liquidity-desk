@@ -217,15 +217,18 @@ def expectation(symbol: str, events: list, now: datetime = None) -> dict:
     h = _load_history()
     recs = [r for r in h.get("records", []) if r.get("symbol") == symbol]
 
-    up = None
+    up = past = None
     for ev in events or []:
         if not _relevant(symbol, ev):
             continue
         edt = _event_dt(ev)
-        if edt is None or edt <= now:
+        if edt is None:
             continue
-        if up is None or edt < up[0]:
-            up = (edt, ev)
+        if edt > now:
+            if up is None or edt < up[0]:
+                up = (edt, ev)
+        elif past is None or edt > past[0]:
+            past = (edt, ev)  # ближайшее ПРОШЕДШЕЕ: фаза «после цифры»
 
     measured = len(recs)
     mult_source = "measured" if measured >= MIN_MEASURED else "default"
@@ -251,4 +254,13 @@ def expectation(symbol: str, events: list, now: datetime = None) -> dict:
             out["expected_range"] = round(mult * atr, 6)
             if close:
                 out["expected_pct"] = round(mult * atr / close * 100, 2)
+    # прошедшее событие отдаётся независимо от статуса: «цифра вышла час назад»
+    # — факт, который меняет план сильнее, чем ожидание; status отвечает только
+    # за предстоящее, за прошедший размах отвечает mins_since + тот же ожидаемый
+    if past:
+        edt, ev = past
+        out["past"] = {"title": str(ev.get("title", "")),
+                       "country": str(ev.get("country", "")).upper(),
+                       "date": edt.isoformat(),
+                       "mins_since": int((now - edt).total_seconds() / 60)}
     return out

@@ -38,3 +38,4 @@ _demo_*.py
 thesis_cache.json
 verdict_cache.json
 signals_log.json
+news_cache.json

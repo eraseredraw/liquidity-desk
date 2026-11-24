@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Test Atom Feed</title>
+  <entry>
+    <title>Hawkish ECB minutes push euro yields higher</title>
+    <published>2026-11-24T11:30:00Z</published>
+    <updated>2026-11-24T11:30:00Z</updated>
+  </entry>
+  <entry>
+    <title>Gold drops as inflation data beats forecasts</title>
+    <published>2026-11-24T12:15:00+00:00</published>
+  </entry>
+  <entry>
+    <title>Atom entry without any date</title>
+  </entry>
+</feed>

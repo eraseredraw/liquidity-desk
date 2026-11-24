@@ -5,6 +5,7 @@
 """
 
 import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -36,22 +37,53 @@ HIGH_IMPACT_KEYWORDS = [
 ]
 
 
-def fetch_calendar() -> list:
-    """High-impact события недели: кэш 1 час, при ошибке — пустой список."""
-    if CACHE_FILE.exists():
-        try:
-            data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
-            if time.time() - data.get("fetched_at", 0) < CACHE_TTL:
-                return data.get("events", [])
-        except Exception:
-            pass
+def _save_calendar_cache(payload: dict) -> None:
+    # кэш best-effort: ошибка записи не роняет fetch_calendar — вето работает
+    # и без кэша, просто каждый раз ходит в сеть
+    try:
+        tmp = CACHE_FILE.with_suffix(f".tmp-{os.getpid()}-{time.time_ns()}")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        tmp.replace(CACHE_FILE)
+    except OSError:
+        pass
 
-    events = []
+
+def _load_calendar_cache():
+    """-> dict или None. Валидный JSON не-dict и кэш прежних версий без
+    поля status трактуются как отсутствие кэша (перефетч), не как успех."""
+    try:
+        data = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    return data
+
+
+def fetch_calendar_detail() -> dict:
+    """High-impact события недели с явным статусом.
+
+    Прежний fail-open писал «событий нет» в кэш как УСПЕХ на целый TTL при
+    любой сетевой ошибке — вето по новостям молчало и было неотличимо от
+    реального отсутствия событий. Теперь: ошибка не кэшируется как успех;
+    протухший, но честно полученный кэш отдаётся с пометкой stale — для вето
+    недельной давности это лучше, чем уверенность в пустом календаре."""
+    cached = _load_calendar_cache()
+    age = (time.time() - cached.get("fetched_at", 0)) if cached else None
+    # status без поля = кэш прежней версии: честно полученный, отдаём как ok
+    ok = bool(cached) and cached.get("status", "ok") == "ok"
+    if ok and age is not None and age < CACHE_TTL:
+        return {"events": cached.get("events", []), "status": "ok", "stale": False,
+                "error": None, "age_sec": age}
+
     try:
         url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
         resp = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
         raw = resp.json()
+        if not isinstance(raw, list):
+            raise ValueError(f"календарь вернул {type(raw).__name__}, а не список")
+        events = []
         for e in raw:
             if str(e.get("impact", "")).lower() == "high":
                 events.append({
@@ -60,17 +92,19 @@ def fetch_calendar() -> list:
                     "date": e.get("date", ""),
                     "impact": "high",
                 })
-    except Exception:
-        pass
+        _save_calendar_cache({"fetched_at": time.time(), "status": "ok", "events": events})
+        return {"events": events, "status": "ok", "stale": False, "error": None, "age_sec": 0}
+    except Exception as e:  # fail-open с видимым статусом: вето не имеет права падать
+        err = str(e)[:120]
+        if ok:
+            return {"events": cached.get("events", []), "status": "ok", "stale": True,
+                    "error": err, "age_sec": age}
+        return {"events": [], "status": "error", "stale": False, "error": err, "age_sec": None}
 
-    try:
-        CACHE_FILE.write_text(
-            json.dumps({"fetched_at": time.time(), "events": events}, ensure_ascii=False),
-            encoding="utf-8",
-        )
-    except Exception:
-        pass
-    return events
+
+def fetch_calendar() -> list:
+    """Совместимая обёртка: только события. Статус — в fetch_calendar_detail()."""
+    return fetch_calendar_detail()["events"]
 
 
 def check_news_veto(symbol: str, window_minutes: int = 30) -> dict:

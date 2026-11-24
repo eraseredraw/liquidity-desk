@@ -584,7 +584,12 @@ function thesisCard(sym, th, p, v, a, s) {
   const q = th.quality || {};
   const dir = d.direction || "none";
   const tier = th.tier || (dir === "none" ? "D" : "C");
-  const ai = th.ai;
+  // Вердикт ИИ приходит отдельным запросом и лежит в state.vd.symbols, а не в
+  // срезе тезиса: thesis.py всегда кладёт туда null. Карточка читала th.ai, из-за
+  // чего в живом режиме вердикт не доходил до экрана ни разу — а тест на фикстурах
+  // проходил, потому что фикстуру я наполнил сам и она описывала не ответ сервера,
+  // а моё представление о нём.
+  const ai = (state.vd && state.vd.ok && (state.vd.symbols || {})[sym]) || th.ai || null;
   const parts = [];
 
   parts.push(`<div class="card-top"><span class="sym">${esc(sym)}</span>

@@ -1,4 +1,4 @@
-﻿"""signals_watch.py — whitelist signal monitor: stats, direction, verdicts,
+"""signals_watch.py — whitelist signal monitor: stats, direction, verdicts,
 market consensus, mirrored into the mempalace palace.
 
 Reads signals_cache.json (snapshots) and positions.json (current open

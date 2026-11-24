@@ -1,4 +1,4 @@
-﻿"""journal.py — trade journal with stats, mirrored into the mempalace palace.
+"""journal.py — trade journal with stats, mirrored into the mempalace palace.
 
 Commands:
   python journal.py add --symbol XAUUSD --side buy --entry 4480 --sl 4400 --tp 4600 [--note "..."]

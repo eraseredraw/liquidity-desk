@@ -1,4 +1,4 @@
-﻿"""grid_backtest.py вЂ” per-symbol parameter grid search.
+"""grid_backtest.py — per-symbol parameter grid search.
 
 Uses the SAME signal logic as live/backtest (signal.py). Precomputes
 liquidity levels once per bar, then simulates grid: zone buffer, SL
@@ -197,9 +197,9 @@ def main() -> int:
                       f"vs best {_f(best_oos['exp'])} (n={best_oos['trades']})")
             elif default_oos["exp"] is not None:
                 print(f"           OOS last year: default {_f(default_oos['exp'])} (n={default_oos['trades']}) "
-                      f"vs best вЂ” РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃРґРµР»РѕРє")
+                      f"vs best — недостаточно сделок")
             else:
-                print("           OOS last year: default vs best вЂ” РЅРµРґРѕСЃС‚Р°С‚РѕС‡РЅРѕ СЃРґРµР»РѕРє")
+                print("           OOS last year: default vs best — недостаточно сделок")
         except Exception as exc:
             out["symbols"][name] = {"error": str(exc)}
             print(f"{name:8s} ERROR: {exc}")

@@ -1,4 +1,4 @@
-﻿"""strategy.py вЂ” shared market analysis logic (levels, liquidity, signals).
+"""strategy.py — shared market analysis logic (levels, liquidity, signals).
 
 Fetches candles from Yahoo Finance, computes institutional levels and
 liquidity pools, emits the same analysis dict used by trade_signal.py.

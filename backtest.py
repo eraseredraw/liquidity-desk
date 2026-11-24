@@ -1,8 +1,8 @@
-﻿"""backtest.py вЂ” daily-bar backtest of the liquidity strategy.
+"""backtest.py — daily-bar backtest of the liquidity strategy.
 
 Uses the SAME signal logic as live (signal.py / signal_from_features).
 Entry on next day open, exit at SL below buy-liquidity pool or TP at
-nearest resistance. No lookahead вЂ” every day sees only bars up to itself.
+nearest resistance. No lookahead — every day sees only bars up to itself.
 H4 trend comes from real 4h candles (not a daily proxy). Trades where
 SL/TP are invalid against the actual entry price are skipped (fixes the
 old "win with negative R" garbage). Results saved to backtest_stats.json.
@@ -99,7 +99,7 @@ def backtest_symbol(name: str, yahoo: str, min_bars: int = 260) -> dict:
         if not sl or not tp:
             continue
         if side == "buy" and not (sl < entry < tp):
-            continue  # invalid geometry vs actual entry вЂ” old "win with negative R" garbage
+            continue  # invalid geometry vs actual entry — old "win with negative R" garbage
         if side == "sell" and not (tp < entry < sl):
             continue
         risk = abs(entry - sl)

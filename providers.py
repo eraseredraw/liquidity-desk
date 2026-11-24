@@ -1,4 +1,4 @@
-﻿"""providers.py — источники свечей: TwelveData -> Finnhub -> Yahoo.
+"""providers.py — источники свечей: TwelveData -> Finnhub -> Yahoo.
 Цепочка фолбэков: провайдер выше падает — берём следующий, Yahoo всегда последний.
 Ключи: data_source.json или env (TWELVEDATA_API_KEY, FINNHUB_API_KEY).
 """

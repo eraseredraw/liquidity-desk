@@ -1,4 +1,4 @@
-﻿"""advice.py — the trading monster: analysis + stats + memory + advice.
+"""advice.py — the trading monster: analysis + stats + memory + advice.
 
 Usage:
   python advice.py                 # full scan, all symbols

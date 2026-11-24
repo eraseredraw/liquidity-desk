@@ -39,6 +39,11 @@ LOG_FILE = HERE / "signals_log.json"
 # ── конвенция отображения тиражей (не влияет на вход/SL/TP) ─────────────────
 TIER_PROX_ATR = 1.0   # зона в пределах 1 ATR от цены => вход «рядом»
 TIER_MIN_CONV = 2     # минимум согласных старших ТФ для тиража A
+_FETCH_OVERRIDE = None  # тесты подменяют источник свечей; в бою всегда None
+CONTEXT_MIN_N = 10        # меньше закрытых в ячейке — срез не измерим, только копим
+CONTEXT_VOLUME_HIGH = 1.5  # «объёмный» бар: z против средних 20 D1 (конвенция отчёта, не вход)
+EVENT_BEFORE_MIN = 240     # сигнал в пределах 4 ч до события — событийный сетап
+EVENT_AFTER_MIN = 180      # сигнал в пределах 3 ч после события — «цифра вышла»
 
 TIERS = {
     "A": "вход: движок дал buy/sell, холдаут пройден, вето нет",
@@ -268,6 +273,23 @@ def record(thesis: dict) -> tuple[int, int, list]:
                              max(abs(geo["entry"] - geo["sl"]), 1e-9), 2),
             "engine_signal": lv.get("engine_signal"),
             "ai_verdict": ((th.get("ai") or {}).get("verdict")),
+            # ── снимок контекста на момент сигнала ──
+            # Задним числом не пересчитывается: сравнивать потом «выигравшие A»
+            # с «проигравшими A» можно только по тому, что зафиксировано ДО
+            # исхода, иначе оттачивание системы превращается в подгонку.
+            "ctx": {
+                "trends": {k: (th.get("direction") or {}).get("trends", {}).get(k)
+                           for k in ("trend_w1", "trend_d1", "trend_h4", "trend_h1")},
+                "rsi_h1": lv.get("rsi_h1"),
+                "volume_z_d1": lv.get("volume_z_d1"),
+                "tline_break": lv.get("tline_break"),
+                # событие: предстоящее в момент сигнала (сигнал перед CPI и
+                # сигнал в тихий день — разные сущности для статистики)
+                "event": ((th.get("event") or {}).get("event") or {}).get("title"),
+                "event_mins": ((th.get("event") or {}).get("event") or {}).get("mins_until"),
+                "event_mult": (th.get("event") or {}).get("mult"),
+                "event_mult_source": (th.get("event") or {}).get("mult_source"),
+            },
             "status": "open",
             "r": None,
             "graded": None,
@@ -286,7 +308,9 @@ def record(thesis: dict) -> tuple[int, int, list]:
         added += 1
         added_ids.append(f"{sym} {cls['tier']} {cls['side']}")
     save(rows)
-    return added, len(rows) - added
+    # len(rows) - added = сколько было до записи (дедуп + чужие символы);
+    # added_ids наружу — веб-хендлер распаковывает ровно эти три значения
+    return added, len(rows) - added, added_ids
 
 
 # ── разбор исходов ──────────────────────────────────────────────────────────
@@ -320,11 +344,15 @@ def grade(force: bool = False) -> dict:
     # Источник свечей выбирается там же, где у тезиса: жёсткий вызов
     # fetch_candles_yahoo делал разбор исходов невозможным, пока Yahoo под баном,
     # и выглядело это как «сигналы не закрываются», хотя закрыться они могли.
-    try:
-        import thesis as th_mod
-        fetcher, _label, _w, _fid = th_mod.pick_source()
-    except Exception:
-        from strategy import fetch_candles_yahoo as fetcher
+    # _FETCH_OVERRIDE — точка для тестов: журнал обязан разбираться без сети.
+    if _FETCH_OVERRIDE is not None:
+        fetcher = _FETCH_OVERRIDE
+    else:
+        try:
+            import thesis as th_mod
+            fetcher, _label, _w, _fid = th_mod.pick_source()
+        except Exception:
+            from strategy import fetch_candles_yahoo as fetcher
     cache, errors = {}, []
     stats = {"graded_now": 0, "still_open": 0}
 
@@ -460,6 +488,40 @@ def stats() -> dict:
             "expectancy_r": round(sum(x.get("r", 0) for x in v) / len(v), 3)}
         for s, v in per_sym.items()
     }
+
+    # ── срезы по контексту, зафиксированному в момент сигнала ────────────────
+    # Каждая ось = гипотеза, и их уже много (грид + новости + события): поэтому
+    # срезы только показываются, решения по ним — не раньше n>=10 на ячейку,
+    # и нижняя граница Wilson выводится рядом, как у тиражей.
+    def _bucket(sub: list) -> dict:
+        wins = sum(1 for r in sub if r["status"] == "win")
+        n = len(sub)
+        lo, hi = wilson(wins, n)
+        rs = [r.get("r") for r in sub if isinstance(r.get("r"), (int, float))]
+        return {"n_closed": n, "wins": wins,
+                "winrate": round(wins / n * 100, 1) if n else None,
+                "ci_low": round(lo * 100, 1) if n else None,
+                "ci_high": round(hi * 100, 1) if n else None,
+                "expectancy_r": round(sum(rs) / len(rs), 3) if rs else None,
+                "measurable": n >= CONTEXT_MIN_N}
+
+    has_ev = lambda r: isinstance(r.get("ctx", {}) or {}, dict) and r["ctx"].get("event")
+    out["_context"] = {
+        "event_before": _bucket([r for r in closed
+                                 if has_ev(r) and isinstance(r["ctx"]["event_mins"], (int, float))
+                                 and 0 < r["ctx"]["event_mins"] <= EVENT_BEFORE_MIN]),
+        "event_after": _bucket([r for r in closed
+                                if has_ev(r) and isinstance(r["ctx"]["event_mins"], (int, float))
+                                and -EVENT_AFTER_MIN <= r["ctx"]["event_mins"] <= 0]),
+        "no_event": _bucket([r for r in closed if not has_ev(r)]),
+        "tline_break": _bucket([r for r in closed if r.get("ctx", {}).get("tline_break")]),
+        "volume_high": _bucket([r for r in closed
+                                if isinstance(r.get("ctx", {}).get("volume_z_d1"), (int, float))
+                                and r["ctx"]["volume_z_d1"] >= CONTEXT_VOLUME_HIGH]),
+        "note": (f"оси фиксируются в момент записи; решение по срезу — не раньше "
+                 f"n>={CONTEXT_MIN_N} закрытых в ячейке (шаг 4 ROADMAP: Wilson CI, "
+                 "multiple comparisons)"),
+    }
     out["_meta"] = {"total": len(rows),
                     "open": sum(1 for r in rows if r.get("status") == "open"),
                     "invalid": sum(1 for r in rows if r.get("status") == "invalid"),
@@ -488,6 +550,25 @@ def report_text(thesis: dict | None = None) -> str:
                      f"ожидание {ex} | просадка {s.get('maxdd_r', 0)}R")
         lines.append(f"   {TIERS[tier]}")
         lines.append("")
+    # срезы контекста: что сопутствует выигрышам. Пока n<10 на ячейку — это
+    # копилка фактов, а не выводы (шаг 4 ROADMAP: multiple comparisons)
+    ctx = st.get("_context") or {}
+    if any((ctx.get(k) or {}).get("n_closed") for k in
+           ("event_before", "event_after", "no_event", "tline_break", "volume_high")):
+        lines.append("КОНТЕКСТ (решение не раньше n=10):")
+        for key, label in (("event_before", "перед событием"),
+                           ("event_after", "после события"),
+                           ("no_event", "без события"),
+                           ("tline_break", "пробой трендовой"),
+                           ("volume_high", "объёмный бар")):
+            b = ctx.get(key) or {}
+            if not b.get("n_closed"):
+                continue
+            bwr = f"{b['winrate']}%" if b.get("winrate") is not None else "—"
+            bci = (f"[{b['ci_low']}–{b['ci_high']}%]" if b.get("n_closed") else "")
+            ok = "" if b.get("measurable") else " (мало, копим)"
+            lines.append(f"   {label}: n={b['n_closed']} | WR {bwr} {bci}{ok}")
+        lines.append("")
     if thesis:
         for row in (thesis.get("summary") or []):
             sym = row["symbol"]
@@ -514,7 +595,7 @@ if __name__ == "__main__":
     if cmd == "record":
         import thesis as th_mod
         t = th_mod.collect()
-        a, kept = record(t)
+        a, kept, _ids = record(t)
         print(f"новых сигналов: {a} | уже в журнале: {kept} | всего записей: {len(load())}")
     elif cmd == "grade":
         r = grade()

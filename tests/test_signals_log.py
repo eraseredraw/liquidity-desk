@@ -1,0 +1,120 @@
+"""Журнал: петля «записал → разобрал → посчитал».
+
+Приёмка: снимок контекста фиксируется в момент записи и потом не меняется;
+срезы контекста считаются только по закрытым сделкам и при n<CONTEXT_MIN_N
+помечены «не измеримо»; Wilson-граница обязательно выводится рядом; конвенция
+«SL раньше TP внутри одного бара» совпадает с backtest.py. Лог — во временном
+файле, сеть не трогается.
+"""
+
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).parent
+ROOT = HERE.parent
+sys.path.insert(0, str(ROOT))
+
+import signals_log as sl  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _log(tmp_path, monkeypatch):
+    monkeypatch.setattr(sl, "LOG_FILE", tmp_path / "signals_log.json")
+
+
+def TH(sym: str, tier: str = "A", event: dict | None = None,
+       volume_z: float | None = None, tline: str | None = None) -> dict:
+    """Минимальный тезис, который record() принимает без сети."""
+    return {
+        "symbols": {sym: {
+            "ok": True, "symbol": sym, "tier": tier, "tier_text": "",
+            "direction": {"direction": "long", "conviction": 3, "agree_tf": 3,
+                          "trends": {"trend_d1": "bullish", "trend_h4": "bullish"},
+                          "reasons": [], "risks": []},
+            "levels": {"price": 100.0, "entry": 99.0, "sl": 98.0, "tp": 103.0,
+                       "engine_signal": "buy", "rsi_h1": 55.0, "atr_h1": 0.5,
+                       "volume_z_d1": volume_z, "tline_break": tline},
+            "timing": {"kill_zone": True, "veto": False},
+            "validation": {"holdout_ok": True},
+            "event": event,
+        }},
+        "generated": "2026-11-24T20:00:00+00:00",
+    }
+
+
+# ── запись и разбор ────────────────────────────────────────────────────────
+
+def test_record_then_grade_roundtrip():
+    added, already, ids = sl.record(TH("EURUSD"))
+    assert added == 1 and ids and "EURUSD" in ids[0]
+    rows = sl.load()
+    assert rows[0]["status"] == "open" and rows[0]["tier"] == "A"
+    # повторная запись того же сигнала: дедуп по id, цена не трогается
+    added2, already2, _ = sl.record(TH("EURUSD"))
+    assert added2 == 0 and already2 >= 1
+    assert sl.load()[0]["entry"] == 99.0
+
+
+def test_context_snapshot_is_frozen_at_record_time():
+    """Снимок пишется при записи: тезис с другим контекстом позже не должен
+    изменить уже открытую запись — иначе сравнение исходов подгоняется."""
+    sl.record(TH("XAUUSD", event={"event": {"title": "CPI", "mins_until": 120},
+                                   "mult": 1.5, "mult_source": "default"}))
+    # сигнал перед CPI: событийный сетап виден сразу
+    r = sl.load()[0]
+    assert r["ctx"]["event"] == "CPI" and r["ctx"]["event_mins"] == 120
+    # тот же id, другой контекст: цена и ctx не переписываются
+    sl.record(TH("XAUUSD", event=None, tline="sell"))
+    r2 = [x for x in sl.load() if x["symbol"] == "XAUUSD"][0]
+    assert r2["ctx"]["event"] == "CPI" and r2["ctx"]["tline_break"] is None
+
+
+def test_grade_uses_sl_first_touch_convention(monkeypatch):
+    """SL и TP внутри одного бара -> loss (конвенция backtest.py:112)."""
+    sl.record(TH("EURUSD"))
+    rows = sl.load()
+    r = rows[0]
+    r["ts"] = "2026-01-02T10:00:00+00:00"
+    sl.save(rows)
+    import pandas as pd
+    from datetime import datetime, timezone
+    bar = pd.DataFrame(
+        {"open": [99.5], "high": [103.5], "low": [97.5], "close": [100.0], "volume": [1]},
+        index=pd.DatetimeIndex([pd.Timestamp(datetime(2026, 1, 3, tzinfo=timezone.utc))]))
+    monkeypatch.setattr(sl, "_FETCH_OVERRIDE", lambda y, i, rg: bar)
+    out = sl.grade()
+    assert out["graded_now"] == 1
+    assert sl.load()[0]["status"] == "loss"
+
+
+def test_stats_buckets_by_context_and_reports_min_n():
+    """Срезы считаются по закрытым сделкам; ниже CONTEXT_MIN_N — measurable=False."""
+    thesis = TH("EURUSD", event={"event": {"title": "CPI", "mins_until": 90},
+                                 "mult": 1.5, "mult_source": "measured"},
+                volume_z=2.1, tline="buy")
+    sl.record(thesis)
+    rows = sl.load()
+    rows[0].update({"status": "win", "r": 2.0})
+    sl.save(rows)
+    st = sl.stats()
+    ctx = st["_context"]
+    assert ctx["event_before"]["n_closed"] == 1
+    assert ctx["event_after"]["n_closed"] == 0 and ctx["event_after"]["winrate"] is None
+    assert ctx["tline_break"]["n_closed"] == 1
+    assert ctx["volume_high"]["n_closed"] == 1
+    for b in (ctx["event_before"], ctx["tline_break"]):
+        assert b["measurable"] is False and b["ci_low"] is not None  # копилка, не вывод
+    assert st["A"]["n_closed"] == 1 and st["A"]["winrate"] == 100.0
+
+
+def test_report_text_mentions_context_only_when_present():
+    assert sl.report_text() is not None
+    sl.record(TH("EURUSD", tline="buy"))
+    rows = sl.load()
+    rows[0].update({"status": "loss", "r": -1.0})
+    sl.save(rows)
+    txt = sl.report_text()
+    assert "КОНТЕКСТ" in txt and "пробой трендовой" in txt and "мало, копим" in txt

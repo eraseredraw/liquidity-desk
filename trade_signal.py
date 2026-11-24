@@ -174,6 +174,130 @@ ASSET_KEYWORDS = {
 }
 MACRO_KEYWORDS = ["fed", "fomc", "nfp", "cpi", "ppi", "rate", "dollar", "inflation", "yield", "tariff", "powell"]
 
+# ── типизированный смысл новостей (шаг 2 ROADMAP раздела 1) ────────────────
+# Прежний API возвращал русскую строку, а скор делал `"про-риск" in строка`:
+# формулировка строки меняла вердикт (дефект #9), и один ярлык обслуживал все
+# инструменты (дефект #5). Теперь знак живёт в типе и считается через
+# валютную атрибуцию: «hawkish Fed» — доллар вверх — золото и EURUSD вниз;
+# «hawkish ECB» — евро вверх — EURUSD вверх, DAX вниз (своя ставка).
+# Заголовки без_actor-центробанка падают в risk-on/off с табличной реакцией.
+RISK_ON_KEYWORDS = [
+    "risk appetite", "rally", "rallies", "recovery", "beats forecasts",
+    "beats expectations", "surges", "jumps", "stimulus", "lower yields",
+    "rate cut", "rate cuts", "cuts rates", "dovish", "easing",
+]
+RISK_OFF_KEYWORDS = [
+    "risk aversion", "selloff", "sell-off", "plunges", "slides",
+    "recession", "slowdown", "higher yields", "yields rise",
+    "rate hike", "rate hikes", "hawkish", "tightening",
+]
+_CB_HAWKISH = ["hawkish", "rate hike", "rate hikes", "hikes rates",
+               "tightening", "tighten", "raises rates", "higher rates"]
+_CB_DOVISH = ["dovish", "rate cut", "rate cuts", "cuts rates", "easing",
+              "lower rates", "stimulus"]
+_USD_UP = ["strong dollar", "dollar strengthens", "dollar rallies", "dollar jumps"]
+_USD_DOWN = ["weak dollar", "dollar weakens", "dollar slides", "dollar drops"]
+_CB_ACTORS = {
+    "USD": ["fed", "fomc", "powell", "dollar", "usd", "treasury"],
+    "EUR": ["ecb", "lagarde", "eurozone", "euro"],
+    "GBP": ["boe", "sterling", "pound", "bailey"],
+    "JPY": ["boj", "yen", "japan", "ueda"],
+}
+# База/котировка инструмента; у индекса котировки нет — он номинирован
+# в своей валюте, и своя ставка растёт → индекс падает.
+_INSTRUMENT_LEGS = {
+    "EURUSD": ("EUR", "USD"), "GBPUSD": ("GBP", "USD"), "GBPJPY": ("GBP", "JPY"),
+    "XAUUSD": ("XAU", "USD"), "BTCUSD": ("BTC", "USD"), "DAX": ("EUR", None),
+}
+# Реакция на risk-on для заголовков без центробанка. Золото — хедж,
+# risk-on его сливает; фиат против доллара и рисковые активы — наоборот.
+REACTION_TO_RISK_ON = {
+    "XAUUSD": -1, "GBPUSD": 1, "EURUSD": 1, "GBPJPY": 1,
+    "DAX": 1, "BTCUSD": 1,
+}
+
+
+def _kw_re(kw: str):
+    return re.compile(r"\b" + re.escape(kw) + r"\b")
+
+
+_ASSET_RE = {sym: [_kw_re(k) for k in kws] for sym, kws in ASSET_KEYWORDS.items()}
+_MACRO_RE = [_kw_re(k) for k in MACRO_KEYWORDS]
+_RISK_ON_RE = [_kw_re(k) for k in RISK_ON_KEYWORDS]
+_RISK_OFF_RE = [_kw_re(k) for k in RISK_OFF_KEYWORDS]
+_CB_HAWK_RE = [_kw_re(k) for k in _CB_HAWKISH]
+_CB_DOV_RE = [_kw_re(k) for k in _CB_DOVISH]
+_USD_UP_RE = [_kw_re(k) for k in _USD_UP]
+_USD_DOWN_RE = [_kw_re(k) for k in _USD_DOWN]
+_CB_ACTOR_RE = {c: [_kw_re(k) for k in kws] for c, kws in _CB_ACTORS.items()}
+
+
+def _headline_sign(title: str) -> int:
+    """+1 risk-on заголовок, −1 risk-off, 0 — ни то ни другое или смесь."""
+    t = title.lower()
+    on = any(r.search(t) for r in _RISK_ON_RE)
+    off = any(r.search(t) for r in _RISK_OFF_RE)
+    if on and not off:
+        return 1
+    if off and not on:
+        return -1
+    return 0
+
+
+def _headline_ccy_sign(t: str) -> tuple:
+    """(валюта, знак) политики центробанка в заголовке: hawkish → валюта
+    вверх (+1), dovish → вниз (−1). Прямые стрелки доллара («strong dollar»)
+    считаются направлением USD. Ни того ни другого → (None, 0)."""
+    hawk = any(r.search(t) for r in _CB_HAWK_RE)
+    dov = any(r.search(t) for r in _CB_DOV_RE)
+    usd = 1 if any(r.search(t) for r in _USD_UP_RE) else \
+        -1 if any(r.search(t) for r in _USD_DOWN_RE) else 0
+    actors = [c for c, res in _CB_ACTOR_RE.items() if any(r.search(t) for r in res)]
+    if usd and ("USD" in actors or not actors):
+        return "USD", usd
+    if (hawk != dov) and actors:
+        return actors[0], 1 if hawk else -1
+    return None, 0
+
+
+def _sign_for(symbol: str, ccy: str, sgn: int, bias_sign: int) -> int:
+    """Знак по инструменту. Валютный путь:hawkish USD → котировка вверх →
+    пара вниз; hawkish базовой валюты → пара вверх; индекс (котировки нет)
+    обратно своей ставке. Без атрибуции — табличная реакция на risk-on."""
+    legs = _INSTRUMENT_LEGS.get(symbol)
+    reaction = REACTION_TO_RISK_ON.get(symbol, 0)
+    if ccy and sgn and legs:
+        base, quote = legs
+        if ccy == quote:
+            return -sgn
+        if ccy == base:
+            return sgn if quote else -sgn
+    return reaction * bias_sign
+
+
+def news_bias(news: list, symbol: str, feeds: dict | None = None) -> dict:
+    """Смысл новостей по инструменту в виде структуры, а не строки:
+    {"bias": risk_on|risk_off|neutral, "asset_sign": +1|-1|0, "n_items": int,
+     "items": [заголовки], "source_health": {...}}.
+    У неизвестного инструмента реакции нет — знак не выдумывается."""
+    matched = [n for n in news
+               if any(r.search(n["title"].lower()) for r in _ASSET_RE.get(symbol, []))]
+    if not matched:
+        matched = [n for n in news
+                   if any(r.search(n["title"].lower()) for r in _MACRO_RE)]
+    on = sum(1 for n in matched if _headline_sign(n["title"]) == 1)
+    off = sum(1 for n in matched if _headline_sign(n["title"]) == -1)
+    bias = "risk_on" if on > off else "risk_off" if off > on else "neutral"
+    bsign = 1 if bias == "risk_on" else -1 if bias == "risk_off" else 0
+    # валютная атрибуция применима, когда все подписанные заголовки говорят
+    # об одном центробанке в одну сторону; иначе — риск-модель
+    cb = [_headline_ccy_sign(n["title"].lower()) for n in matched]
+    cb = [(c, s) for c, s in cb if c and s]
+    ccy, sgn = (cb[0] if cb and len(set(cb)) == 1 else (None, 0))
+    return {"bias": bias, "asset_sign": _sign_for(symbol, ccy, sgn, bsign),
+            "n_items": len(matched), "items": [n["title"] for n in matched],
+            "source_health": feeds or {}}
+
 
 NEWS_CACHE_FILE = Path(__file__).parent / "news_cache.json"
 FEED_TTL = 900  # сек: фиды не для секундной свежести, а 3 запроса на каждое нажатие /advice — расточительно
@@ -340,36 +464,12 @@ def fetch_news(fresh_hours: int = 24) -> list:
 def news_for_symbol(news: list, symbol: str, limit: int = 4) -> list:
     # .get, а не индексация: добавление символа в YAHOO_SYMBOLS без ключевых
     # слов убивало весь advice-прогон KeyError-ом
-    asset_kws = ASSET_KEYWORDS.get(symbol, [])
-    matched = [n for n in news if any(kw in n["title"].lower() for kw in asset_kws)]
+    matched = [n for n in news
+               if any(r.search(n["title"].lower()) for r in _ASSET_RE.get(symbol, []))]
     if matched:
         return matched[:limit]
-    macro = [n for n in news if any(kw in n["title"].lower() for kw in MACRO_KEYWORDS)]
-    return macro[:limit]
-
-
-def news_sentiment(news: list, symbol: str) -> str:
-    # .get, как в news_for_symbol: один класс дефекта не должен жить в двух функциях
-    asset_kws = ASSET_KEYWORDS.get(symbol, [])
-    items = [n for n in news if any(kw in n["title"].lower() for kw in asset_kws)]
-    if not items:
-        items = [n for n in news if any(kw in n["title"].lower() for kw in MACRO_KEYWORDS)]
-    if not items:
-        return "новостей нет"
-    hawkish = ["hawkish", "tighten", "rate hike", "higher yields", "inflation rises", "strong dollar"]
-    dovish = ["dovish", "cut", "rate cut", "lower yields", "weak dollar", "recession", "slowdown", "stimulus"]
-    pos, neg = 0, 0
-    for it in items:
-        t = it["title"].lower()
-        if any(k in t for k in dovish):
-            pos += 1
-        if any(k in t for k in hawkish):
-            neg += 1
-    if pos > neg:
-        return f"про-риск ({pos} позитивных / {neg} негативных заголовков)"
-    if neg > pos:
-        return f"анти-риск ({neg} негативных / {pos} позитивных заголовков)"
-    return f"нейтрально ({pos}/{neg})"
+    return [n for n in news
+            if any(r.search(n["title"].lower()) for r in _MACRO_RE)][:limit]
 
 
 def render_report(analysis: list, news: list, timestamp: str) -> str:

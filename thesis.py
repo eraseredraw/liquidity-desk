@@ -580,11 +580,13 @@ def collect(force: bool = False, workers: int = 2) -> dict:
     except Exception:
         news = []
     for s in YAHOO_SYMBOLS:
-        # per-symbol: news_for_symbol индексирует ASSET_KEYWORDS напрямую и
-        # падает KeyError на новом инструменте (CODE_REVIEW: trade_signal.py:217)
+        # news_bias/news_for_symbol используют .get: новый инструмент без
+        # ключевых слов даёт пустой результат, а не KeyError (шаг 2 раздела 1)
         try:
-            news_line[s] = ts.news_sentiment(news, s)
-            headlines[s] = [n["title"] for n in ts.news_for_symbol(news, s, 3)]
+            nb = ts.news_bias(news, s)
+            news_line[s] = ("нет новостей" if nb["n_items"] == 0
+                            else f"{nb['bias']} · знак {nb['asset_sign']:+d} · {nb['n_items']} заг.")
+            headlines[s] = nb["items"][:3]
         except Exception:
             news_line[s] = "новостей нет"
             headlines[s] = []

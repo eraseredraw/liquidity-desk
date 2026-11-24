@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 from strategy import SYMBOL_PARAMS, YAHOO_SYMBOLS, analyze_all, correlation_matrix
 from strategy import asian_range, in_kill_zone, m5_break_of_structure
-from trade_signal import fetch_news, news_for_symbol, news_sentiment
+from trade_signal import fetch_news, news_for_symbol, news_bias
 from signals_watch import consensus as signals_consensus
 from signals_watch import load_cache as signals_load_cache
 from signals_watch import load_positions as signals_load_positions
@@ -138,7 +138,7 @@ def confidence(bt: dict, jr: dict) -> tuple:
     return max(0, min(95, score)), reasons
 
 
-def entry_score(a: dict, bt: dict, jr: dict, news_sent: str, zone_dist_pct: float) -> tuple:
+def entry_score(a: dict, bt: dict, jr: dict, news_bias_d: dict, zone_dist_pct: float) -> tuple:
     score, reasons = 0, []
     if zone_dist_pct is not None and zone_dist_pct <= 0.5:
         score += 30
@@ -175,12 +175,18 @@ def entry_score(a: dict, bt: dict, jr: dict, news_sent: str, zone_dist_pct: floa
         else:
             score -= 15
             reasons.append(f"журнал в минусе {jr['total_r']:+.1f}R")
-    if "про-риск" in news_sent:
-        score += 10
-        reasons.append("новости про-риск")
-    elif "анти-риск" in news_sent:
-        score -= 10
-        reasons.append("новости анти-риск")
+    # Новости — через знак по инструменту, не через подстроку: один и тот же
+    # заголовок помогает лонгу золота и мешает лонгу DAX. Направленный скор:
+    # знак за направление входа — плюс, против — минус.
+    sign = news_bias_d.get("asset_sign") or 0
+    sig = a.get("signal")
+    if sign and sig in ("buy", "sell"):
+        if (sig == "buy") == (sign > 0):
+            score += 10
+            reasons.append(f"новости за вход: {news_bias_d['bias']}, знак {sign:+d} по {sig}")
+        else:
+            score -= 10
+            reasons.append(f"новости против входа: {news_bias_d['bias']}, знак {sign:+d} по {sig}")
     tl_break = a.get("tline_break")
     if tl_break:
         if (a.get("signal") == "buy" and tl_break == "buy") or (a.get("signal") == "sell" and tl_break == "sell"):
@@ -294,7 +300,7 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     jr = jr_map.get(sym, {})
     score, reasons = confidence(bt, jr)
     conf = ("ВЫСОКАЯ" if score >= 65 else "СРЕДНЯЯ" if score >= 45 else "НИЗКАЯ")
-    sent = news_sentiment(news, sym)
+    nb = news_bias(news, sym)
     zones = []
     for key, side in (("liquidity_pool_below", "buy"), ("liquidity_pool_above", "sell"),
                       ("h4_support", "buy"), ("h4_resistance", "sell")):
@@ -303,7 +309,7 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
             zones.append((key, side, abs(a["last_price"] - lvl) / a["last_price"] * 100))
     zones.sort(key=lambda z: z[2])
     zone_dist = zones[0][2] if zones else None
-    escore, elabel, ereasons = entry_score(a, bt, jr, sent, zone_dist)
+    escore, elabel, ereasons = entry_score(a, bt, jr, nb, zone_dist)
 
     cons = signals_consensus(signals_load_cache().get("signals", []), signals_load_positions(), sym)
     rg_cfg = load_risk_guard()
@@ -506,7 +512,7 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     else:
         lines.append(f"- Журнал {sym}: пуст — записывай сделки (journal.py add)")
     sym_news = news_for_symbol(news, sym)
-    lines.append(f"- Сентимент новостей: {sent}")
+    lines.append(f"- Новости: {nb['bias']} · знак {nb['asset_sign']:+d} · заголовков {nb['n_items']}")
     if sym_news:
         lines.append("- Новости:")
         for n in sym_news:

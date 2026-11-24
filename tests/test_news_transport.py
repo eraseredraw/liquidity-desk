@@ -233,11 +233,6 @@ def test_news_for_symbol_unknown_symbol_is_empty_not_keyerror():
     assert ts.news_for_symbol([], "NEWSYMBOL") == []
 
 
-def test_news_sentiment_unknown_symbol_not_keyerror():
-    """Тот же класс KeyError в news_sentiment: thesis.py гоняет её по всем шести."""
-    assert ts.news_sentiment([], "NEWSYMBOL") == "новостей нет"
-
-
 # ── календарь: «пусто» ≠ «не удалось» ─────────────────────────────────────
 
 def _mk_calendar(monkeypatch, body, status=200):

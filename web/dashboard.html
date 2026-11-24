@@ -124,6 +124,23 @@ select, input[type=text] {
 
 /* ── validation table ── */
 .tblwrap { overflow-x: auto; }
+
+/* Журнал на телефоне: восемь колонок не помещаются в 420px, а «стоп», «цель»
+   и «итог» — ровно те числа, по которым открывается позиция. На узком экране
+   строку таблицы заменяет карточка записи; оба вида рендерятся из одних и тех
+   же данных, выбирает медиазапрос. */
+.recent-cards { display: none; }
+@media (max-width: 720px) {
+  .recent-tblwrap { display: none; }
+  .recent-cards { display: block; }
+}
+.recent-card {
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 8px 0; font-size: 12.5px;
+}
+.recent-card .rc-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.recent-card .rc-lv { display: flex; justify-content: space-between; gap: 12px; }
+.recent-card .rc-lv + .rc-lv { margin-top: 2px; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 th { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); font-weight: 600; }
@@ -938,25 +955,40 @@ function renderLedger() {
     num(x.winrate, 1) + '%</td><td class="num ' + (x.expectancy_r > 0 ? "pos" : "neg") + '">' +
     signed(x.expectancy_r, 2, "R").text + '</td></tr>').join("");
 
+  // Оба представления строятся из одних и тех же строк: на широком экране
+  // таблица, на узком карточки. Пустые значения показываются как «—», а не
+  // пропадают: отсутствие стопа — информация, а не отсутствие ячейки.
   const recent = (lg.recent || []).slice(0, 25).map((r) => {
     const cls = r.status === "win" ? "pos" : r.status === "loss" ? "neg" : "dim";
-    return '<tr><td class="num">' + esc(String(r.ts || "").slice(5, 16).replace("T", " ")) +
-      '</td><td>' + esc(r.symbol) + '</td><td>' + esc(r.side) +
-      '</td><td><span class="tier ' + esc(r.tier || "") + '">' + esc(r.tier || "?") + '</span></td>' +
-      '<td class="num">' + (r.entry ?? "—") + '</td><td class="num">' + (r.sl ?? "—") +
-      '</td><td class="num">' + (r.tp ?? "—") +
-      '</td><td class="' + cls + '">' + esc(r.status) +
-      (isNum(r.r) ? " " + signed(r.r, 2, "R").text : "") + '</td></tr>';
-  }).join("");
+    const when = esc(String(r.ts || "").slice(5, 16).replace("T", " "));
+    const sym = esc(r.symbol), side = esc(r.side);
+    const tier = '<span class="tier ' + esc(r.tier || "") + '">' + esc(r.tier || "?") + '</span>';
+    const entry = (r.entry ?? "—"), sl = (r.sl ?? "—"), tp = (r.tp ?? "—");
+    const res = esc(r.status) + (isNum(r.r) ? " " + signed(r.r, 2, "R").text : "");
+    const tr = '<tr><td class="num">' + when + '</td><td>' + sym + '</td><td>' + side +
+      '</td><td>' + tier + '</td><td class="num">' + entry + '</td><td class="num">' + sl +
+      '</td><td class="num">' + tp + '</td><td class="' + cls + '">' + res + '</td></tr>';
+    const card = '<div class="recent-card">' +
+      '<div class="rc-head">' + when + ' · <b>' + sym + '</b> ' + side + ' ' + tier +
+      '<span class="' + cls + '" style="margin-left:auto">' + res + '</span></div>' +
+      '<div class="rc-lv"><span>вход</span><b class="num">' + entry + '</b></div>' +
+      '<div class="rc-lv"><span>стоп</span><b class="num">' + sl + '</b></div>' +
+      '<div class="rc-lv"><span>цель</span><b class="num">' + tp + '</b></div>' +
+      '</div>';
+    return { tr: tr, card: card };
+  });
+  const recentTbody = recent.map((x) => x.tr).join("");
+  const recentCards = recent.map((x) => x.card).join("");
 
   $("ledgerBody").innerHTML = head + tiers +
     (symRows ? '<div class="panel"><h2>По инструментам</h2>' +
       '<div class="tblwrap"><table><thead><tr><th>символ</th><th>сделок</th><th>WR</th><th>ожидание</th></tr></thead>' +
       '<tbody>' + symRows + '</tbody></table></div></div>' : "") +
-    (recent ? '<div class="panel"><h2>Последние записи</h2>' +
-      '<div class="tblwrap"><table><thead><tr><th>когда</th><th>символ</th><th>стор.</th><th>тираж</th>' +
+    (recent.length ? '<div class="panel"><h2>Последние записи</h2>' +
+      '<div class="recent-tblwrap tblwrap"><table><thead><tr><th>когда</th><th>символ</th><th>стор.</th><th>тираж</th>' +
       '<th>вход</th><th>стоп</th><th>цель</th><th>итог</th></tr></thead>' +
-      '<tbody>' + recent + '</tbody></table></div></div>' :
+      '<tbody>' + recentTbody + '</tbody></table></div>' +
+      '<div class="recent-cards">' + recentCards + '</div></div>' :
       '<div class="panel">Журнал пуст. Нажми «Записать текущие сигналы» — с этого момента система накапливает то, чего у неё никогда не было: собственные измеренные исходы вместо чужого бэктеста.</div>');
 }
 

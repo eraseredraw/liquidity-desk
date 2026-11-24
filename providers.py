@@ -41,13 +41,21 @@ HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 
 def load_config() -> dict:
-    cfg = {"twelvedata_key": "", "finnhub_key": ""}
+    """Ключи источников цен.
+
+    Битый JSON здесь раньше молча проглатывался, и выглядело так, будто ключей
+    нет вообще: одна невалидная строка в data_source.json (число с ведущими
+    нулями) обнулила оба ключа и увела прогон в таймауты мёртвого Yahoo на
+    пять минут. Ошибка конфигурации теперь возвращается наружу и обязана быть
+    показана, а не спрятана.
+    """
+    cfg = {"twelvedata_key": "", "finnhub_key": "", "_config_error": None}
     path = HERE / "data_source.json"
     try:
         if path.exists():
             cfg.update(json.loads(path.read_text(encoding="utf-8")))
-    except Exception:
-        pass
+    except Exception as exc:
+        cfg["_config_error"] = f"data_source.json не разбирается: {type(exc).__name__}: {exc}"
     import os
     cfg["twelvedata_key"] = os.environ.get("TWELVEDATA_API_KEY", cfg.get("twelvedata_key", ""))
     cfg["finnhub_key"] = os.environ.get("FINNHUB_API_KEY", cfg.get("finnhub_key", ""))
@@ -107,6 +115,96 @@ def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     return _df_from_rows(rows)
 
 
+# ── Kraken: бесплатный fallback без ключа ───────────────────────────────────
+# Причина появления: Yahoo банит по IP (TCP-handshake в таймауте), а настоящих
+# ключей TwelveData/Finnhub в проекте никогда не было — в конфиге лежат
+# заглушки вида YOUR_..._KEY. Kraken остаётся единственным источником, который
+# не требует ни ключа, ни скрейпинга, и отдаёт реальные OHLC-свечи.
+KRACKEN_MAP = {
+    "GC=F": ("XAUTUSD", "proxy"),      # токенизированное золото, не спот XAU
+    "GBPUSD=X": ("ZGBPZUSD", "exact"),
+    "EURUSD=X": ("ZEURZUSD", "exact"),
+    # ZGBPZJPY в списке пар Kraken отсутствует: сверено 24.11.2026 прямым запросом
+    # AssetPairs (1436 пар, ни одной GBP+JPY) и OHLC-запросом (EQuery:Unknown asset
+    # pair). Помечать его как 'exact' означало бы обещать источник, которого нет.
+    "GBPJPY=X": (None, "none"),
+    "^GDAXI": (None, "none"),          # индекса на Kraken нет
+    "BTC-USD": ("XBTUSD", "exact"),
+}
+KRACKEN_INTERVAL = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1wk": 10080}
+KRACKEN_RANGE_DAYS = {"1mo": 31, "2mo": 62, "3mo": 93, "6mo": 186, "1y": 366}
+# Kraken public REST: ~1 запрос/секунду. Пауза обязательна, иначе 429 и
+# молчаливая деградация того же рода, от которого мы убегаем.
+KRACKEN_GAP = 1.2
+_kraken_slot = {"at": 0.0}
+_kraken_lock = __import__("threading").Lock()
+
+
+def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
+    """OHLC с Kraken. Возвращает DataFrame той же формы, что Yahoo, либо
+    бросает RuntimeError с указанием причины (включая «инструмента нет»)."""
+    pair, fidelity = KRACKEN_MAP.get(symbol, (None, "none"))
+    if not pair:
+        raise RuntimeError(f"kraken: инструмента {symbol} нет ни в одной паре")
+    mins = KRACKEN_INTERVAL.get(interval)
+    if mins is None:
+        raise RuntimeError(f"kraken: интервал {interval} не поддерживается")
+    days = KRACKEN_RANGE_DAYS.get(range_, 186)
+    need = int(days * (1440 / mins)) + 5
+
+    import time as _t
+    end = int(_t.time())
+    since = end - days * 86400
+    rows, cursor, guard = [], since, 0
+    while True:
+        guard += 1
+        if guard > 6:
+            raise RuntimeError("kraken: больше 6 страниц подряд — остановлено")
+        with _kraken_lock:
+            gap = KRACKEN_GAP - (_t.time() - _kraken_slot["at"])
+            if gap > 0:
+                _t.sleep(gap)
+            _kraken_slot["at"] = _t.time()
+            q = {"pair": pair, "interval": mins}
+            if cursor:
+                q["since"] = cursor
+            resp = requests.get("https://api.kraken.com/0/public/OHLC",
+                                params=q, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
+            resp.raise_for_status()
+            payload = resp.json()
+        if payload.get("error"):
+            raise RuntimeError(f"kraken: {payload['error']}")
+        res = payload.get("result") or {}
+        # Kraken резолвит алиасы: запрос XBTUSD возвращает ключ XXBTZUSD.
+        # Поэтому берём либо запрошенное имя, либо единственный неслужебный
+        # ключ — но не «первый попавшийся»: порядок ключей не гарантирован,
+        # а "last" является служебным полем того же словаря.
+        data = res.get(pair)
+        if data is None:
+            cand = [k for k in res if k != "last"]
+            data = res[cand[0]] if len(cand) == 1 else None
+        if not data:
+            raise RuntimeError(f"kraken: пустой ответ для {pair} (ключи: {list(res)})")
+        rows.extend(data)
+        last_ts = int(data[-1][0])
+        if len(rows) >= need or last_ts >= end - mins * 60:
+            break
+        cursor = last_ts + 1
+
+    df = pd.DataFrame([{"ts": int(r[0]), "open": float(r[1]), "high": float(r[2]),
+                        "low": float(r[3]), "close": float(r[4])} for r in rows])
+    df["ts"] = pd.to_datetime(df["ts"], unit="s", utc=True)
+    df = df.set_index("ts").sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    df["volume"] = 0.0            # Kraken отдаёт объём строкой, но он не входит
+    return df.iloc[:need].copy()  # в формулы уровня — пороги по объёму не трогаем
+
+
+def kraken_fidelity(symbol: str) -> str:
+    """'exact' — тот же инструмент, 'proxy' — заменитель, 'none' — источника нет."""
+    return KRACKEN_MAP.get(symbol, (None, "none"))[1]
+
+
 def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.DataFrame:
     """Провайдер-цепочка. symbol — Yahoo-тикер (GC=F, GBPUSD=X...).
     prefer: 'twelvedata' | 'finnhub' | 'yahoo' | None (порядок по умолчанию)."""
@@ -114,10 +212,10 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
     sys.path.insert(0, str(HERE))
     from strategy import fetch_candles_yahoo
 
-    order = [prefer] if prefer else ["twelvedata", "finnhub"]
+    order = [prefer] if prefer else ["twelvedata", "finnhub", "kraken"]
     errs = []
     for name in order:
-        fn = {"twelvedata": twelvedata, "finnhub": finnhub}.get(name)
+        fn = {"twelvedata": twelvedata, "finnhub": finnhub, "kraken": kraken}.get(name)
         if not fn:
             continue
         try:

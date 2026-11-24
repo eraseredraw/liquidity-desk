@@ -301,9 +301,16 @@ def merge_levels(prices: list, tol: float) -> list:
     return merged
 
 
-def mtf_levels(yahoo_symbol: str, last_price: float, atr_ref: float, cache: dict = None) -> dict:
-    """Grouped swing levels by timeframe family. cache: {interval: df|None}."""
+def mtf_levels(yahoo_symbol: str, last_price: float, atr_ref: float, cache: dict = None,
+               fetcher=None) -> dict:
+    """Grouped swing levels by timeframe family. cache: {interval: df|None}.
+
+    fetcher — необязательная замена источника свечей (по умолчанию fetch_candles,
+    т.е. цепочка провайдеров). Позволяет считать тяжёлые ТФ напрямую через Yahoo,
+    не расходуя лимит TwelveData. Поведение при fetcher=None не меняется.
+    """
     cache = cache if cache is not None else {}
+    get_candles = fetcher or fetch_candles
     tol = max(0.3 * atr_ref, last_price * 0.0005)
     out = {}
     for group, specs in MTF_GROUPS:
@@ -311,7 +318,7 @@ def mtf_levels(yahoo_symbol: str, last_price: float, atr_ref: float, cache: dict
         for interval, rng in specs:
             if interval not in cache:
                 try:
-                    cache[interval] = fetch_candles(yahoo_symbol, interval, rng)
+                    cache[interval] = get_candles(yahoo_symbol, interval, rng)
                 except Exception:
                     cache[interval] = None
             df = cache[interval]
@@ -329,10 +336,14 @@ def mtf_levels(yahoo_symbol: str, last_price: float, atr_ref: float, cache: dict
     return out
 
 
-def analyze_symbol(name: str, yahoo_symbol: str) -> dict:
+def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
+    """fetcher=None — прежное поведение (цепочка провайдеров). Передача
+    fetch_candles_yahoo позволяет считать без расхода лимита TwelveData;
+    формулы, пороги и уровни при этом не меняются."""
     params = SYMBOL_PARAMS.get(name)
-    d1 = fetch_candles(yahoo_symbol, "1d", "6mo")
-    h1 = fetch_candles(yahoo_symbol, "1h", "2mo")
+    get_candles = fetcher or fetch_candles
+    d1 = get_candles(yahoo_symbol, "1d", "6mo")
+    h1 = get_candles(yahoo_symbol, "1h", "2mo")
     h4 = h1.resample("4h").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
     ).dropna()
@@ -378,7 +389,7 @@ def analyze_symbol(name: str, yahoo_symbol: str) -> dict:
     h1_atr = float(atr(h1).iloc[-1])
     h1_rsi = float(rsi(h1["close"]).iloc[-1])
     cache = {"1d": d1, "1h": h1, "4h": h4}
-    mtf = mtf_levels(yahoo_symbol, last, h1_atr * 4, cache)
+    mtf = mtf_levels(yahoo_symbol, last, h1_atr * 4, cache, fetcher=get_candles)
 
     swing_window = 60
     fib_high = float(d1["high"].tail(swing_window).max())

@@ -2,388 +2,1021 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<title>Trading Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquidity Desk</title>
 <style>
-body { margin: 0; font-family: Inter, -apple-system, sans-serif; background: #0B0E14; color: #F8FAFC; }
-.top { background: #111827; border-bottom: 1px solid #1E293B; padding: 16px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
-.logo { font-size: 18px; font-weight: 700; color: #38BDF8; }
-.tabs { display: flex; gap: 8px; }
-.tab { padding: 8px 16px; border-radius: 8px; cursor: pointer; background: #1E293B; color: #9CA3AF; font-size: 14px; font-weight: 500; transition: all 0.15s; border: 1px solid transparent; }
-.tab:hover { background: #374151; color: #F8FAFC; }
-.tab.active { background: #38BDF8; color: #0B0E14; border-color: #38BDF8; }
-.tab.off { opacity: 0.4; cursor: not-allowed; }
-.main { display: grid; grid-template-columns: 320px 1fr; gap: 0; height: calc(100vh - 72px); }
-.sidebar { background: #111827; border-right: 1px solid #1E293B; padding: 20px; overflow-y: auto; }
-.card { background: #1E293B; border-radius: 12px; padding: 16px; margin-bottom: 16px; border: 1px solid #374151; }
-.card h3 { margin: 0 0 12px 0; font-size: 14px; font-weight: 600; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; }
-.signal-box { display: flex; flex-direction: column; gap: 12px; }
-.signal-btn { padding: 20px; border-radius: 12px; font-size: 20px; font-weight: 700; text-align: center; cursor: pointer; transition: all 0.2s; border: 2px solid; }
-.signal-btn.buy { background: #089981; color: #fff; border-color: #0EAD97; box-shadow: 0 4px 16px rgba(8,153,129,0.3); }
-.signal-btn.buy:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(8,153,129,0.4); }
-.signal-btn.sell { background: #F23645; color: #fff; border-color: #FF4A5A; box-shadow: 0 4px 16px rgba(242,54,69,0.3); }
-.signal-btn.sell:hover { transform: translateY(-2px); box-shadow: 0 6px 20px rgba(242,54,69,0.4); }
-.signal-btn.wait { background: #374151; color: #9CA3AF; border-color: #4B5563; cursor: default; }
-.signal-btn.disabled { background: #1E293B; color: #6B7280; border-color: #374151; cursor: not-allowed; }
-.score { font-size: 48px; font-weight: 800; color: #38BDF8; text-align: center; margin: 8px 0; }
-.score-label { font-size: 13px; color: #9CA3AF; text-align: center; margin-bottom: 12px; }
-.reason { font-size: 13px; color: #D1D5DB; line-height: 1.6; padding: 8px 12px; background: #111827; border-radius: 8px; margin-bottom: 8px; border-left: 3px solid #38BDF8; }
-.stat { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #374151; }
-.stat:last-child { border-bottom: none; }
-.stat-label { font-size: 13px; color: #9CA3AF; }
-.stat-value { font-size: 14px; font-weight: 600; color: #F8FAFC; }
-.stat-value.green { color: #089981; }
-.stat-value.red { color: #F23645; }
-.content { padding: 20px; overflow-y: auto; }
-.chart-container { background: #111827; border-radius: 12px; padding: 20px; border: 1px solid #1E293B; margin-bottom: 20px; }
-.chart-img { width: 100%; border-radius: 8px; display: block; }
-.advice-text { background: #1E293B; border-radius: 12px; padding: 20px; border: 1px solid #374151; font-size: 14px; line-height: 1.8; color: #D1D5DB; }
-.advice-text h4 { margin: 0 0 12px 0; font-size: 16px; color: #38BDF8; font-weight: 600; }
-.advice-text p { margin: 8px 0; }
-.advice-text b { color: #F8FAFC; font-weight: 600; }
-.loading { text-align: center; padding: 40px; color: #9CA3AF; }
-.refresh-btn { padding: 8px 16px; background: #1E293B; color: #F8FAFC; border: 1px solid #374151; border-radius: 8px; font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s; }
-.refresh-btn:hover { background: #374151; border-color: #4B5563; }
-.alert { padding: 12px 16px; background: #F97316; color: #fff; border-radius: 8px; font-size: 13px; font-weight: 600; margin-bottom: 16px; border: 1px solid #FB923C; }
-.entry-params { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.entry-param { background: #111827; padding: 10px; border-radius: 8px; text-align: center; }
-.entry-param-label { font-size: 11px; color: #9CA3AF; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
-.entry-param-value { font-size: 16px; font-weight: 700; color: #F8FAFC; }
-
-/* TradingView Widget Styles */
-.tv-section { margin: 20px 0; }
-.tv-section-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: #38BDF8;
-  margin-bottom: 12px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
+:root {
+  --bg: #0A0D12; --surface: #10151D; --raised: #161D27; --line: #202936;
+  --ink: #E6EDF6; --muted: #7C8A9C; --dim: #566373;
+  --accent: #4DA6FF; --long: #26A69A; --short: #EF5350; --warn: #E8A33D;
+  --radius: 10px;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
-.tv-section-title::before { content: ''; width: 4px; height: 20px; background: #38BDF8; border-radius: 2px; }
-.tv-widget-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
-.tv-widget-card { background: #1E293B; border: 1px solid #374151; border-radius: 12px; overflow: hidden; }
-.tv-widget-header { background: #111827; border-bottom: 1px solid #374151; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; }
-.tv-widget-title { font-size: 13px; font-weight: 600; color: #F8FAFC; }
-.tv-widget-badge { font-size: 10px; font-weight: 600; padding: 2px 8px; border-radius: 100px; background: #38BDF8; color: #0B0E14; text-transform: uppercase; }
-.tv-widget-body { padding: 0; min-height: 350px; }
-.tv-widget-body iframe { width: 100%; height: 100%; border: none; background: #0B0E14; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-size: 14px;
+  font-family: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 
-/* Symbol Card */
-.symbol-card { background: #1E293B; border: 1px solid #374151; border-radius: 12px; padding: 16px; cursor: pointer; margin-bottom: 12px; transition: all 0.2s; }
-.symbol-card:hover { border-color: #4B5563; transform: translateY(-2px); }
-.symbol-card.active { border-color: #38BDF8; box-shadow: 0 0 0 1px #38BDF8; }
-.symbol-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 8px; }
-.symbol-name { font-size: 16px; font-weight: 700; color: #F8FAFC; letter-spacing: -0.25px; }
-.symbol-status { font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 100px; text-transform: uppercase; letter-spacing: 0.5px; }
-.symbol-status.enabled { background: rgba(8,153,129,0.15); color: #089981; }
-.symbol-status.disabled { background: rgba(107,114,128,0.15); color: #6B7280; }
-.symbol-price { font-size: 20px; font-weight: 700; color: #F8FAFC; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
-.symbol-change { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 4px; }
-.symbol-change.up { color: #089981; }
-.symbol-change.down { color: #F23645; }
-.symbol-meta { display: flex; justify-content: space-between; margin-top: 12px; padding-top: 12px; border-top: 1px solid #374151; font-size: 12px; color: #9CA3AF; }
-.signal-tag {
-  display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 8px; }
-.signal-tag.buy { background: rgba(8,153,129,0.12); color: #089981; border: 1px solid rgba(8,153,129,0.2); }
-.signal-tag.sell { background: rgba(242,54,69,0.12); color: #F23645; border: 1px solid rgba(242,54,69,0.2); }
-.signal-tag.neutral { background: rgba(156,163,175,0.1); color: #9CA3AF; border: 1px solid #374151; }
-.signal-tag.sniper { background: rgba(56,189,248,0.12); color: #38BDF8; border: 1px solid rgba(56,189,248,0.2); animation: pulse 2s infinite; }
-@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(56,189,248,0.3); } 50% { box-shadow: 0 0 0 6px rgba(56,189,248,0); } }
+/* ── header ── */
+header {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.brand { display: flex; align-items: baseline; gap: 8px; font-weight: 650; letter-spacing: .2px; }
+.brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); align-self: center; }
+.brand small { color: var(--dim); font-weight: 400; font-size: 12px; }
+.hspace { flex: 1; }
+.hstat { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; }
+.hstat b { color: var(--ink); font-weight: 550; }
+button.act {
+  background: var(--raised); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 13px; font-size: 13px; cursor: pointer;
+  font-family: inherit; transition: border-color .15s, background .15s;
+}
+button.act:hover { border-color: var(--accent); }
+button.act:disabled { opacity: .5; cursor: progress; }
 
-/* TradingView Widget Container */
-.tv-widget-iframe { width: 100%; height: 100%; border: none; background: #0B0E14; }
+/* ── tabs ── */
+nav { display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; }
+.tab {
+  padding: 10px 14px; font-size: 13px; color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent; white-space: nowrap; background: none; border-top: 0; border-left: 0; border-right: 0;
+  font-family: inherit;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab .cnt { color: var(--dim); font-size: 11px; margin-left: 5px; }
 
-/* Responsive */
-@media (max-width: 1200px) { .main { grid-template-columns: 1fr; } }
-@media (max-width: 768px) { .top { padding: 12px 16px; } .content { padding: 16px; } }
+main { padding: 18px; max-width: 1600px; margin: 0 auto; }
+section[hidden] { display: none; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 0 0 12px; font-weight: 600; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
 
-/* FXSSI Sentiment */
-.sent-row { margin-bottom: 10px; }
-.sent-head { display: flex; justify-content: space-between; font-size: 12px; color: #9CA3AF; margin-bottom: 4px; }
-.sent-bar { display: flex; height: 16px; border-radius: 8px; overflow: hidden; font-size: 10px; font-weight: 700; }
-.sent-buy { background: #089981; color: #fff; display: flex; align-items: center; justify-content: center; min-width: 30px; }
-.sent-sell { background: #F23645; color: #fff; display: flex; align-items: center; justify-content: center; min-width: 30px; }
-.sent-bias { font-size: 11px; font-weight: 600; margin-top: 3px; }
-.sent-bias.buy { color: #089981; }
-.sent-bias.sell { color: #F23645; }
-.sent-bias.neutral { color: #9CA3AF; }
-.sent-note { font-size: 11px; color: #6B7280; margin-top: 8px; }
+/* ── banner ── */
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; line-height: 1.5; }
+.banner.err { background: rgba(239,83,80,.09); border: 1px solid rgba(239,83,80,.3); color: #FFB4B2; }
+.banner.note { background: rgba(232,163,61,.08); border: 1px solid rgba(232,163,61,.28); color: #F3CE94; }
+.banner b { color: inherit; }
 
-/* Focus visible */
-*:focus-visible { outline: 2px solid #38BDF8; outline-offset: 2px; }
+/* ── cards ── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 15px; transition: border-color .15s; }
+.card.sel { border-color: var(--accent); }
+.card.off { opacity: .62; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.sym { font-size: 16px; font-weight: 650; letter-spacing: .3px; }
+.badges { display: flex; gap: 5px; flex-wrap: wrap; }
+.b { font-size: 10px; font-weight: 650; padding: 3px 7px; border-radius: 5px; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+.b.on { background: rgba(38,166,154,.14); color: var(--long); }
+.b.no { background: rgba(124,138,156,.14); color: var(--muted); }
+.b.watch { background: rgba(77,166,255,.13); color: var(--accent); }
+.b.pass { background: rgba(38,166,154,.14); color: var(--long); }
+.b.fail { background: rgba(239,83,80,.14); color: var(--short); }
+.b.sign { background: rgba(232,163,61,.14); color: var(--warn); }
+
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.hero .lab { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 3px; }
+.hero .val { font-size: 26px; font-weight: 700; line-height: 1; }
+.hero .val.pos { color: var(--long); }
+.hero .val.neg { color: var(--short); }
+.hero .val.na { color: var(--dim); font-size: 20px; }
+.hero .sub { font-size: 11px; color: var(--dim); margin-top: 5px; }
+
+.rows { margin-top: 11px; display: grid; gap: 7px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+.row .k { color: var(--muted); }
+.row .v { color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row .v.dim { color: var(--dim); }
+.row .v.pos { color: var(--long); }
+.row .v.neg { color: var(--short); }
+
+/* sentiment */
+.sent { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bar { display: flex; height: 15px; border-radius: 4px; overflow: hidden; margin-top: 5px; font-size: 9px; font-weight: 700; }
+.bar .buy { background: var(--long); color: #04211d; display: flex; align-items: center; justify-content: center; min-width: 22px; }
+.bar .sell { background: var(--short); color: #2b0606; display: flex; align-items: center; justify-content: center; min-width: 22px; }
+.sent-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.sent-note { font-size: 11px; color: var(--dim); margin-top: 6px; line-height: 1.4; }
+.card-foot { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.link { font-size: 12px; color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
+.link:hover { text-decoration: underline; }
+.stamp { font-size: 10px; color: var(--dim); font-family: var(--mono); }
+
+/* ── chart ── */
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+select, input[type=text] {
+  background: var(--raised); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 7px; padding: 6px 9px; font-size: 13px; font-family: inherit;
+}
+#chartwrap { position: relative; height: 520px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+#chart { position: absolute; inset: 0; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 13px; padding: 20px; background: var(--surface); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 11px; font-size: 11px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+.stat { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.stat .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+.stat .v { font-size: 17px; font-weight: 650; margin-top: 4px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ── validation table ── */
+.tblwrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+tbody tr:hover { background: var(--raised); }
+td.pos { color: var(--long); font-weight: 600; }
+td.neg { color: var(--short); font-weight: 600; }
+td.na { color: var(--dim); }
+td.grp { color: var(--muted); }
+.sep { border-left: 1px solid var(--line); }
+.cap { font-size: 12px; color: var(--dim); line-height: 1.6; margin-top: 12px; }
+.cap b { color: var(--muted); }
+
+/* ── advice ── */
+pre.advice { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: #C9D5E4; margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 15px; max-height: 70vh; overflow: auto; }
+.reasons { display: grid; gap: 7px; margin-top: 12px; }
+.reason { font-size: 12.5px; color: #CBD6E4; line-height: 1.55; padding: 9px 12px; background: var(--raised); border-radius: 7px; border-left: 2px solid var(--accent); }
+.entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-top: 12px; }
+
+footer { padding: 16px 18px 28px; border-top: 1px solid var(--line); margin-top: 8px; color: var(--dim); font-size: 11.5px; line-height: 1.6; max-width: 1600px; }
+footer b { color: var(--muted); }
+.skel { height: 132px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 25%, var(--raised) 50%, var(--surface) 75%); background-size: 200% 100%; animation: sh 1.3s infinite; }
+@keyframes sh { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (max-width: 720px) { main { padding: 12px; } #chartwrap { height: 380px; } .hero .val { font-size: 22px; } }
+*:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ── тезис: направление важнее всех таблиц ── */
+.dir { display: flex; align-items: center; gap: 12px; padding-bottom: 12px;
+       border-bottom: 1px solid var(--line); }
+.dir .arrow { font-size: 30px; line-height: 1; width: 34px; text-align: center;
+              flex: none; }
+.dir.long .arrow { color: var(--long); }
+.dir.short .arrow { color: var(--short); }
+.dir.none .arrow { color: var(--dim); }
+.dir .what { font-size: 19px; font-weight: 700; line-height: 1.15; }
+.dir.long .what { color: var(--long); }
+.dir.short .what { color: var(--short); }
+.dir.none .what { color: var(--muted); font-weight: 600; font-size: 16px; }
+.dir .why { font-size: 11px; color: var(--dim); margin-top: 3px; line-height: 1.45; }
+.dir .px { margin-left: auto; text-align: right; flex: none; }
+.dir .px .v { font-size: 17px; font-weight: 650; font-family: var(--mono);
+              font-variant-numeric: tabular-nums; }
+.dir .px .l { font-size: 10px; color: var(--dim); text-transform: uppercase;
+              letter-spacing: .5px; }
+
+.tier { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px;
+        letter-spacing: .4px; white-space: nowrap; flex: none; }
+.tier.A { background: rgba(38,166,154,.18); color: var(--long); }
+.tier.B { background: rgba(77,166,255,.16); color: var(--accent); }
+.tier.C { background: rgba(232,163,61,.16); color: var(--warn); }
+.tier.D { background: rgba(124,138,156,.14); color: var(--muted); }
+
+/* уровни входа — то, по чему ставишь ордер; цифры крупные и моноширинные */
+.lvl { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr);
+       gap: 8px; }
+.lvl div { background: var(--raised); border: 1px solid var(--line);
+           border-radius: 8px; padding: 8px 10px; }
+.lvl .k { font-size: 10px; color: var(--dim); text-transform: uppercase;
+          letter-spacing: .5px; }
+.lvl .v { font-size: 15px; font-weight: 650; margin-top: 3px; font-family: var(--mono);
+          font-variant-numeric: tabular-nums; }
+.lvl .v.sl { color: var(--short); }
+.lvl .v.tp { color: var(--long); }
+.lvl .v.na { color: var(--dim); font-weight: 500; }
+
+.block { margin-top: 11px; display: grid; gap: 5px; }
+.block .it { font-size: 12px; color: var(--warn); line-height: 1.45;
+             padding-left: 14px; position: relative; }
+.block .it::before { content: "›"; position: absolute; left: 2px; color: var(--warn); }
+.block .it.bad { color: var(--short); }
+
+/* вердикт ИИ: догружается вторым запросом, поэтому имеет своё состояние */
+.ai { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-h { font-size: 10px; color: var(--dim); text-transform: uppercase;
+        letter-spacing: .6px; display: flex; align-items: center; gap: 7px; }
+.ai-h .conf { font-family: var(--mono); color: var(--muted); letter-spacing: 0; }
+.ai p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.ai p.lab { color: var(--dim); font-size: 10px; text-transform: uppercase;
+            letter-spacing: .5px; margin-top: 9px; }
+.ai .wait { color: var(--dim); font-size: 12px; margin-top: 6px; }
+.ai .err { color: var(--short); font-size: 12px; margin-top: 6px; line-height: 1.45; }
+
+/* детали по тапу: на телефоне экран не должен превращаться в простыню */
+details.det { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+details.det > summary { font-size: 12px; color: var(--accent); cursor: pointer;
+                        list-style: none; user-select: none; padding: 4px 0;
+                        -webkit-tap-highlight-color: transparent; }
+details.det > summary::-webkit-details-marker { display: none; }
+details.det > summary::before { content: "＋ "; color: var(--dim); }
+details.det[open] > summary::before { content: "− "; }
+details.det > .body { padding-top: 10px; }
+.mtf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mtf div { text-align: center; background: var(--raised); border: 1px solid var(--line);
+           border-radius: 7px; padding: 6px 4px; }
+.mtf .t { font-size: 9px; color: var(--dim); text-transform: uppercase; }
+.mtf .d { font-size: 11px; font-weight: 650; margin-top: 2px; }
+.mtf .d.bull { color: var(--long); }
+.mtf .d.bear { color: var(--short); }
+.mtf .d.na { color: var(--dim); }
+.news { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-top: 9px; }
+.news li { margin-bottom: 3px; }
+.q { font-size: 11.5px; color: var(--dim); line-height: 1.5; margin-top: 9px; }
+.q li { margin-bottom: 3px; }
+
+/* широта рынка: одно движение, а не шесть сетапов */
+.breadth { background: var(--surface); border: 1px solid var(--line);
+           border-left: 3px solid var(--warn); border-radius: 8px;
+           padding: 11px 13px; margin-bottom: 14px; font-size: 12.5px;
+           line-height: 1.5; color: var(--muted); }
+.breadth b { color: var(--ink); }
+.read { background: var(--surface); border: 1px solid var(--line);
+        border-left: 3px solid var(--accent); border-radius: 8px;
+        padding: 11px 13px; margin-bottom: 14px; font-size: 13px; line-height: 1.55; }
+.read .h { font-size: 10px; color: var(--dim); text-transform: uppercase;
+           letter-spacing: .6px; margin-bottom: 5px; }
+
+.rec { display: inline-flex; align-items: center; gap: 6px; background: var(--raised);
+       border: 1px solid var(--line); color: var(--ink); border-radius: 7px;
+       padding: 6px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+       -webkit-tap-highlight-color: transparent; }
+.rec:active { background: var(--line); }
+.rec[disabled] { opacity: .5; cursor: progress; }
+
+@media (max-width: 720px) {
+  .grid { grid-template-columns: 1fr; gap: 11px; }
+  .card { padding: 14px; }
+  .dir .arrow { font-size: 26px; width: 28px; }
+  .dir .what { font-size: 17px; }
+  .lvl { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lvl .v { font-size: 13.5px; }
+  .mtf { grid-template-columns: repeat(4, 1fr); }
+  button.act, .tab { min-height: 40px; }
+  .tab { padding: 11px 12px; font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 </style>
 </head>
 <body>
-<div class="top">
-  <div class="logo">⚡ TRADE DASHBOARD</div>
-  <div class="tabs" id="tabs"></div>
-  <button class="refresh-btn" onclick="refresh()">Обновить</button>
-</div>
 
-<div class="main">
-  <div class="sidebar">
-    <div id="sidebar-content" class="loading">Загрузка...</div>
-  </div>
-  <div class="content">
-    <div id="main-content" class="loading">Загрузка...</div>
-  </div>
-</div>
+<header>
+  <div class="brand"><span class="dot"></span>Liquidity Desk<small>ручной трейдинг · анализ, не исполнение</small></div>
+  <div class="hspace"></div>
+  <div class="hstat" id="provStat">источник: <b>—</b></div>
+  <div class="hstat" id="thesisStat">живой анализ: <b>—</b></div>
+  <div class="hstat" id="updStat">обновлено: <b>—</b></div>
+  <button class="act" id="btnRefresh">Обновить</button>
+</header>
 
+<nav role="tablist" id="tabs">
+  <button class="tab" role="tab" data-tab="overview" aria-selected="true">Обзор<span class="cnt" id="cntSyms"></span></button>
+  <button class="tab" role="tab" data-tab="chart" aria-selected="false">График</button>
+  <button class="tab" role="tab" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
+  <button class="tab" role="tab" data-tab="validation" aria-selected="false">Валидация</button>
+  <button class="tab" role="tab" data-tab="advice" aria-selected="false">Совет</button>
+</nav>
+
+<main>
+  <div id="banner"></div>
+
+  <section id="tab-overview">
+    <div id="readBox"></div>
+    <div id="breadthBox"></div>
+    <h2>Куда смотреть · все инструменты</h2>
+    <div class="grid" id="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section id="tab-chart" hidden>
+    <div class="toolbar">
+      <select id="cSym" aria-label="Символ"></select>
+      <select id="cInt" aria-label="Интервал">
+        <option value="15m">15 мин</option>
+        <option value="1h" selected>1 час</option>
+        <option value="4h">4 часа</option>
+        <option value="1d">1 день</option>
+      </select>
+      <button class="act" id="cLoad">Загрузить</button>
+      <span class="hstat" id="cStat">живой анализ тянет ~7 запросов к провайдеру — грузится по запросу, не сам</span>
+    </div>
+    <div id="chartwrap"><div class="overlay" id="chartMsg">Выбери символ — свечи и зоны подтянутся.</div></div>
+    <div class="legend">
+      <span><i style="background:#EF5350"></i>пул шорт (liquidity above)</span>
+      <span><i style="background:#26A69A"></i>пул лонг (below)</span>
+      <span><i style="background:#B967FF"></i>H4-R / H4-S</span>
+      <span><i style="background:#4DA6FF"></i>равновесие</span>
+      <span><i style="background:#FFD54F"></i>EMA200 H1</span>
+      <span><i style="background:#FF9800"></i>EMA50 H4</span>
+      <span>2+ источника на одном уровне → линия жирнее</span>
+    </div>
+    <div class="stats" id="cStats"></div>
+  </section>
+
+  <section id="tab-ledger" hidden>
+    <div class="toolbar">
+      <button class="rec" id="btnRecord">Записать текущие сигналы</button>
+      <button class="rec" id="btnGrade">Разобрать исходы</button>
+      <span class="hstat" id="ledgerStat">журнал — единственное место, где «80% прибыльных» становится фактом: тираж измеряется по закрытым сделкам, а не объявляется</span>
+    </div>
+    <div id="ledgerBody"></div>
+  </section>
+
+  <section id="tab-validation" hidden>
+    <h2>DEV → OOS → HOLDOUT · протокол grid_backtest</h2>
+    <div class="panel">
+      <div class="tblwrap"><table id="vtbl"></table></div>
+      <div class="cap" id="vcap"></div>
+    </div>
+  </section>
+
+  <section id="tab-advice" hidden>
+    <h2>Совет по символу</h2>
+    <div class="toolbar">
+      <select id="aSym" aria-label="Символ"></select>
+    </div>
+    <div id="adviceBody"></div>
+  </section>
+</main>
+
+<footer>
+  <b>Как читать.</b> Сигнал и скор — из advice-файла, если он есть; живой анализ — по запросу на вкладке «График».
+  Числа <span class="num">—</span> означают «данных нет», а не ноль: отсутствие сделки в выборке — не нулевая доходность.
+  <br><b>Валидация.</b> Конфиг считается пригодным только при <span class="num">holdout_ok = true</span>.
+  Положительная доходность на DEV-выборке при отрицательном холдауте — признак переобучения, а не сигнал.
+  <br><b>Риск.</b> Исследовательский инструмент. Не инвестиционная рекомендация; исполнений здесь нет и не планируется — торговля ручная.
+</footer>
+
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" onerror="window.__lchFail=1"></script>
 <script>
-const SYMBOLS = ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX"];
-let current = { symbol: "GBPJPY" };
-let allAdvices = {};
-let fxssiData = {};
+"use strict";
 
-// Load advices and initialize
-async function init() {
-  await Promise.all([loadAdvices(), loadFxssi()]);
-  if (allAdvices[current.symbol]?.enabled === false) {
-    current.symbol = SYMBOLS.find(s => allAdvices[s]?.enabled !== false) || current.symbol;
-  }
-  renderSymbols();
-  render();
+const state = { ov: null, th: null, vd: null, lg: null, tab: "overview",
+                symbol: null, interval: "1h", chart: null, series: null, lines: [] };
+
+/* ── утилиты: никаких || 0 для отсутствующих чисел ── */
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const dash = "—";
+function num(v, d = 2) { return isNum(v) ? v.toFixed(d) : dash; }
+function signed(v, d = 2, suffix = "") {
+  if (!isNum(v)) return { text: dash, cls: "" };
+  const cls = v > 0 ? "pos" : v < 0 ? "neg" : "";
+  return { text: (v > 0 ? "+" : "") + v.toFixed(d) + suffix, cls };
 }
+function ago(ts) {
+  if (!isNum(ts)) return dash;
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (s < 60) return s + " с";
+  if (s < 3600) return Math.floor(s / 60) + " мин";
+  if (s < 86400) return Math.floor(s / 3600) + " ч";
+  return Math.floor(s / 86400) + " д";
+}
+const $ = (id) => document.getElementById(id);
 
-async function loadAdvices() {
+function banner(kind, html) { $("banner").innerHTML = `<div class="banner ${kind}">${html}</div>`; }
+function clearBanner() { $("banner").innerHTML = ""; }
+
+/* ── загрузка ──
+   Три ступени, не одна: /api/overview мгновенен (без свечей), /api/thesis
+   холодный ~40 с (Yahoo, 6 символов), /api/verdict идёт через LLM и может
+   ждать минуты. Если бы страница ждала всё разом, на телефоне был бы пустой
+   экран на минуту. Поэтому обзор рисуется сразу, а направление и вердикт
+   дописываются по мере готовности. */
+async function loadOverview(force) {
+  $("btnRefresh").disabled = true;
   try {
-    const res = await fetch('/api/advices');
-    allAdvices = await res.json();
+    const r = await fetch("/api/overview" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.ov = await r.json();
+    clearBanner();
+    renderAll();
   } catch (e) {
-    console.error('Failed to load advices:', e);
+    banner("err", `<b>Обзор не загрузился:</b> ${esc(e.message)}. Сервер webui.py должен быть запущен.`);
+    $("cards").innerHTML = "";
+  } finally {
+    $("btnRefresh").disabled = false;
   }
+  if (force) { state.th = null; state.vd = null; }
+  loadThesis(force);
 }
 
-async function loadFxssi() {
+async function loadThesis(force) {
+  const el = $("thesisStat");
+  el.innerHTML = "живой анализ: <b>считывается…</b>";
   try {
-    const res = await fetch('/api/fxssi');
-    fxssiData = await res.json();
+    const r = await fetch("/api/thesis" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.th = await r.json();
+    // Источник обязан быть виден: Yahoo бесплатен, а fallback расходует платный
+    // лимит TwelveData. Показывать «уровни посчитаны» без подписи — значит
+    // прятать, что страница только что потратила бюджет.
+    const syms = state.th.symbols || {};
+    const live = Object.values(syms).filter((t) => t && t.ok).length;
+    const stale = Object.values(syms).filter((t) => t && t.stale).length;
+    el.innerHTML = "живой анализ: <b>" + (state.th.degraded ? "прошлый срез" : live + " из " + Object.keys(syms).length) +
+      "</b>" + (state.th.cached ? " · кэш" : "") + (stale ? " · " + stale + " устарели" : "");
+    // Прокси-инструменты видны отдельным числом: для золота на Kraken цена берётся
+    // из токенизированного аналога, и человек обязан это знать до входа, а не после.
+    const fid = state.th.fidelity || {};
+    const prox = Object.keys(fid).filter((k) => fid[k] === "proxy").length;
+    const nosrc = Object.keys(fid).filter((k) => fid[k] === "none").length;
+    $("provStat").innerHTML = "источник: <b>" + esc(String(state.th.source || "—")).slice(0, 90) + "</b>" +
+      (prox ? " · <b>" + prox + " замещён</b>" : "") + (nosrc ? " · " + nosrc + " без источника" : "");
+    renderCards();
+    renderRead();
+    renderBreadth();
+    loadVerdict(false);
   } catch (e) {
-    console.error('Failed to load fxssi:', e);
+    state.th = null;
+    el.innerHTML = "живой анализ: <b>недоступен</b>";
+    banner("warn", `<b>Живой анализ не пришёл:</b> ${esc(e.message)}. Ниже — то, что есть на диске: валидация, совет и сентимент без расчёта уровней.`);
+    renderCards();
   }
 }
 
-function fxssiRow(sym) {
-  const s = fxssiData?.symbols?.[sym];
-  if (!s) return '';
-  const buy = s.buy_pct, sell = s.sell_pct;
-  const biasCls = s.bias || 'neutral';
-  let biasTxt = 'Нейтрально';
-  if (biasCls === 'buy') biasTxt = 'Контрарианский BUY (розница шортит)';
-  if (biasCls === 'sell') biasTxt = 'Контрарианский SELL (розница в лонгах)';
-  return `<div class="sent-row">
-    <div class="sent-head"><span>FXSSI ${s.pair}</span><span>${buy.toFixed(1)}% / ${sell.toFixed(1)}%</span></div>
-    <div class="sent-bar">
-      <div class="sent-buy" style="width:${buy}%">${buy > 12 ? buy.toFixed(0) + '%' : ''}</div>
-      <div class="sent-sell" style="width:${sell}%">${sell > 12 ? sell.toFixed(0) + '%' : ''}</div>
-    </div>
-    <div class="sent-bias ${biasCls}">${biasTxt}</div>
-  </div>`;
+async function loadVerdict(force) {
+  if (!state.th) return;
+  state.vd = null;
+  renderCards();
+  try {
+    const r = await fetch("/api/verdict" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.vd = await r.json();
+  } catch (e) {
+    state.vd = { ok: false, error: e.message };
+  }
+  renderCards();
+  renderRead();
 }
 
-// Render symbol tabs
-function renderSymbols() {
-  const container = document.getElementById('sidebar-content');
-  const symbols = SYMBOLS.filter(s => allAdvices[s]?.enabled !== false);
-  
-  if (symbols.length === 0) {
-    container.innerHTML = '<div class="empty">Нет активных символов</div>';
+function renderAll() {
+  const ov = state.ov;
+  $("cntSyms").textContent = "(" + (ov.symbols || []).length + ")";
+  $("updStat").innerHTML = "обновлено: <b>" + ago(ov.generated) + " назад</b>";
+  // Источник цен здесь не заявляется: /api/overview свечей не считает вовсе.
+  // Живой источник приходит вместе с тезисом и подменяет эту строку в loadThesis.
+  $("provStat").innerHTML = "источник: <b>расчёт не запрашивался</b> · " +
+    esc((ov.limits || {}).provider_rate || "—");
+  renderCards();
+  renderRead();
+  renderBreadth();
+  renderValidation();
+  fillSymbolSelects();
+  renderAdvice();
+}
+
+/* ── рыночное чтение и широта ── */
+function renderRead() {
+  const box = $("readBox");
+  if (!box) return;
+  const vd = state.vd;
+  if (!vd) { box.innerHTML = ""; return; }
+  if (!vd.ok) {
+    box.innerHTML = `<div class="read"><div class="h">вердикт ИИ</div>
+      <div style="color:var(--short);font-size:12.5px;line-height:1.5">${esc(vd.error || "недоступен")}</div>
+      ${vd.failures ? `<div class="q" style="margin-top:7px">${vd.failures.slice(-3).map((f) => "<li>" + esc(String(f)).slice(0, 150) + "</li>").join("")}</div>` : ""}
+      </div>`;
     return;
   }
-  
-  container.innerHTML = symbols.map((sym) => {
-    const adv = allAdvices[sym] || {};
-    const enabled = adv.enabled !== false;
-    const signal = adv.signal || 'neutral';
-    const score = adv.entry_score || 0;
-    const change = adv.change ?? 0;
-    
-    let signalClass = 'wait';
-    let signalText = 'ЖДАТЬ';
-    if (!enabled) { signalClass = 'disabled'; signalText = 'ОТКЛЮЧЁН'; }
-    else if (signal === 'buy') { signalClass = 'buy'; signalText = '🚀 ПОКУПАТЬ'; }
-    else if (signal === 'sell') { signalClass = 'sell'; signalText = '🔻 ПРОДАВАТЬ'; }
-    
-    return `
-      <div class="symbol-card ${current.symbol === sym ? 'active' : ''} ${enabled ? '' : 'disabled'}" data-symbol="${sym}" onclick="selectSymbol('${sym}')">
-        <div class="symbol-header">
-          <span class="symbol-name">${sym}</span>
-          <span class="symbol-status ${enabled ? 'enabled' : 'disabled'}">${enabled ? 'Активен' : 'Отключен'}</span>
-        </div>
-        <div class="symbol-price">${adv.last_price ? adv.last_price.toFixed(3) : '-'}</div>
-        <div class="symbol-change ${change >= 0 ? 'up' : 'down'}">
-          <span>${change >= 0 ? '+' : ''}${change.toFixed(2)}%</span>
-        </div>
-        <div class="symbol-meta">
-          <span>Скор: ${score}</span>
-          <span>Снайпер: ${adv.m5_sniper ? 'Да' : 'Нет'}</span>
-        </div>
-        ${fxssiRow(sym)}
-        <span class="signal-tag ${signalClass}">${signalText}</span>
-      </div>
-    `;
-  }).join('');
+  box.innerHTML = `<div class="read"><div class="h">чтение рынка · ${esc(vd.model)} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "—"}</div>
+    <div>${esc(vd.market_read || "")}</div>
+    ${vd.total_risk_note ? `<p class="lab" style="margin:9px 0 0">суммарный риск</p><div style="margin-top:3px">${esc(vd.total_risk_note)}</div>` : ""}
+    </div>`;
 }
 
-// Render main content for selected symbol
-function render() {
-  const adv = allAdvices[current.symbol];
-  if (!adv) {
-    document.getElementById('main-content').innerHTML = '<div class="loading">Нет данных</div>';
-    return;
-  }
+function renderBreadth() {
+  const box = $("breadthBox");
+  if (!box) return;
+  const b = state.th && state.th.breadth;
+  if (!b || !b.total) { box.innerHTML = ""; return; }
+  const n = (a) => (a || []).length;
+  box.innerHTML = `<div class="breadth"><b>${n(b.long)} лонг / ${n(b.short)} шорт / ${n(b.none)} без картины</b> из ${b.total}
+    ${b.note ? " — " + esc(b.note) : ""}</div>`;
+}
 
-  const signal = adv.signal || 'neutral';
-  const score = adv.entry_score || 0;
-  const enabled = adv.enabled !== false;
-  
-  let signalClass = 'wait';
-  let signalText = 'ЖДАТЬ';
-  if (!enabled) { signalClass = 'disabled'; signalText = 'ОТКЛЮЧЁН'; }
-  else if (signal === 'buy') { signalClass = 'buy'; signalText = '🚀 ПОКУПАТЬ'; }
-  else if (signal === 'sell') { signalClass = 'sell'; signalText = '🔻 ПРОДАВАТЬ'; }
-
-  let sidebar = '';
-  
-  if (adv.veto) { sidebar += `<div class="alert">⚠️ ${adv.veto}</div>`; }
-
-  sidebar += `<div class="card">
-    <h3>Сигнал</h3>
-    <div class="signal-box">
-      <div class="signal-btn ${signalClass}">${signalText}</div>
-      <div class="score">${score}</div>
-      <div class="score-label">СКОР ВХОДА</div>
-    </div>
-  </div>`;
-
-  if (enabled && adv.reasons && adv.reasons.length > 0) {
-    sidebar += `<div class="card"><h3>Почему</h3>`;
-    adv.reasons.slice(0, 5).forEach(r => {
-      sidebar += `<div class="reason">${r}</div>`;
+/* ── карточки ── */
+function renderCards() {
+  const ov = state.ov;
+  if (!ov) return;
+  const syms = ov.symbols || [];
+  let order;
+  if (state.th && state.th.summary) {
+    // порядок задаёт thesis.summary: живой сигнал движка выше всего, затем
+    // согласие ТФ, затем близость к зоне. Это и есть «куда смотреть первым».
+    const rank = {};
+    (state.th.summary || []).forEach((r, i) => { rank[r.symbol] = i; });
+    order = syms.slice().sort((a, b) => (rank[a] ?? 99) - (rank[b] ?? 99));
+  } else {
+    order = syms.slice().sort((a, b) => {
+      const va = ((ov.validation || {})[a] || {}), vb = ((ov.validation || {})[b] || {});
+      const ra = va.holdout_ok === true ? 0 : va.holdout_ok === false ? 1 : 2;
+      const rb = vb.holdout_ok === true ? 0 : vb.holdout_ok === false ? 1 : 2;
+      return ra - rb || a.localeCompare(b);
     });
-    sidebar += `</div>`;
   }
-
-  if (adv.entry && enabled && signal !== 'neutral') {
-    sidebar += `<div class="card">
-      <h3>Параметры входа</h3>
-      <div class="entry-params">
-        <div class="entry-param">
-          <div class="entry-param-label">Вход</div>
-          <div class="entry-param-value">${adv.entry.toFixed(3)}</div>
-        </div>
-        <div class="entry-param">
-          <div class="entry-param-label">Stop Loss</div>
-          <div class="entry-param-value">${adv.sl.toFixed(3)}</div>
-        </div>
-        <div class="entry-param">
-          <div class="entry-param-label">Take Profit</div>
-          <div class="entry-param-value">${adv.tp.toFixed(3)}</div>
-        </div>
-        <div class="entry-param">
-          <div class="entry-param-label">Лот</div>
-          <div class="entry-param-value">${adv.lot || '—'}</div>
-        </div>
-      </div>
-    </div>`;
-  }
-
-  sidebar += `<div class="card">
-    <h3>Статистика</h3>
-    <div class="stat">
-      <span class="stat-label">Цена</span>
-      <span class="stat-value">${adv.last_price?.toFixed(3) || '—'}</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Тренд D1</span>
-      <span class="stat-value">${adv.trends?.d1 || '—'}</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Тренд H4</span>
-      <span class="stat-value">${adv.trends?.h4 || '—'}</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">Тренд H1</span>
-      <span class="stat-value">${adv.trends?.h1 || '—'}</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">RSI H1</span>
-      <span class="stat-value">${adv.rsi_h1?.toFixed(0) || '—'}</span>
-    </div>
-    <div class="stat">
-      <span class="stat-label">ATR H1</span>
-      <span class="stat-value">${adv.atr_h1?.toFixed(2) || '—'}</span>
-    </div>
-  </div>`;
-
-  const sent = fxssiRow(current.symbol);
-  if (sent) {
-    sidebar += `<div class="card">
-      <h3>Настроение рынка (FXSSI ratio)</h3>
-      ${sent}
-      <div class="sent-note">Розничные позиции, взвешено по 10 брокерам. Обновлено: ${fxssiData?.server_time || '—'} UTC</div>
-    </div>`;
-  }
-
-  if (adv.backtest) {
-    const bt = adv.backtest;
-    sidebar += `<div class="card">
-      <h3>Бэктест</h3>
-      <div class="stat">
-        <span class="stat-label">Сделок</span>
-        <span class="stat-value">${bt.trades_closed || 0}</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Винрейт</span>
-        <span class="stat-value ${bt.winrate >= 50 ? 'green' : 'red'}">${bt.winrate?.toFixed(1) || 0}%</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Expectancy</span>
-        <span class="stat-value ${bt.expectancy_r >= 0 ? 'green' : 'red'}">${bt.expectancy_r?.toFixed(2) || 0}R</span>
-      </div>
-      <div class="stat">
-        <span class="stat-label">Total R</span>
-        <span class="stat-value ${bt.total_r >= 0 ? 'green' : 'red'}">${bt.total_r?.toFixed(1) || 0}R</span>
-      </div>
-    </div>`;
-  }
-
-  let main = sidebar;
-  if (adv.chart_path) {
-    const chartName = adv.chart_path.replace(/\\/g, '/').split('/').pop();
-    main += `<div class="chart-container">
-      <img src="/snapshots/${chartName}" class="chart-img" alt="Chart ${current.symbol}">
-    </div>`;
-  }
-
-  if (adv.advice_text) {
-    main += `<div class="advice-text">${adv.advice_text.replace(/\n/g, '<br>')}</div>`;
-  }
-
-  document.getElementById("main-content").innerHTML = main || '<div class="loading">Нет данных для отображения</div>';
+  $("cards").innerHTML = order.map(cardHtml).join("") ||
+    '<div class="panel">Универсум пуст: YAHOO_SYMBOLS в strategy.py не заполнен.</div>';
 }
 
-// Initialize on DOM ready
-document.addEventListener('DOMContentLoaded', init);
+const DIR_TEXT = { long: "ЛОНГ", short: "ШОРТ", none: "НЕТ НАПРАВЛЕНИЯ" };
+const DIR_ARROW = { long: "▲", short: "▼", none: "•" };
+const SIDE_RU = { buy: "лонг", sell: "шорт", long: "лонг", short: "шорт",
+                  wait: "ждать", skip: "пропустить", neutral: "нейтрально",
+                  none: "нет", disabled: "выключен" };
 
-// Refresh all data
-function refreshAll() {
-  document.getElementById('sidebar-content').innerHTML = '<div class="loading">Обновление...</div>';
-  document.getElementById('main-content').innerHTML = '<div class="loading">Обновление...</div>';
-  init();
+function cardHtml(sym) {
+  const ov = state.ov;
+  const th = state.th && (state.th.symbols || {})[sym];
+  const p = (ov.params || {})[sym] || null;
+  const v = (th && th.validation) || (ov.validation || {})[sym] || {};
+  const a = (ov.advice || {})[sym] || {};
+  const s = (th && th.sentiment) || (ov.sentiment || {})[sym] || null;
+
+  /* Тезис-карточка: направление → уровни → что мешает → вердикт ИИ. */
+  if (th) return thesisCard(sym, th, p, v, a, s);
+
+  /* Деградация без живого анализа: показываем то, что есть на диске. */
+  const ho = signed(v.holdout && v.holdout.exp, 2, "R");
+  const dev = signed(v.dev && v.dev.exp, 2, "R");
+  const oos = signed(v.oos && v.oos.exp, 2, "R");
+  const gridAt = isNum(v.generated_s) ? ago(v.generated_s) : (v.generated ? ago(_s(v.generated)) : null);
+  let okBadge = '<span class="b no">нет холдаута</span>';
+  if (v.holdout_ok === true) okBadge = '<span class="b pass">holdout ok</span>';
+  if (v.holdout_ok === false) okBadge = '<span class="b fail">переобучен</span>';
+  const sigMap = { buy: ["on", "лонг"], sell: ["fail", "шорт"], neutral: ["no", "нейтрально"], disabled: ["no", "выключен"] };
+  const sig = sigMap[(a && a.signal) || "neutral"] || ["no", esc(a.signal)];
+  const parts = [];
+  parts.push(`<div class="card-top"><span class="sym">${esc(sym)}</span>
+    <span class="badges">${a.engine_enabled ? '<span class="b on">в движке</span>' : '<span class="b no">вне движка</span>'}
+    ${a.watched ? '<span class="b watch">сентинел</span>' : ""}</span></div>`);
+  parts.push(`<div class="hero"><div>
+      <div class="lab">Holdout expectancy</div>
+      <div class="val ${ho.cls || "na"}">${ho.text === dash ? "нет данных" : ho.text}</div>
+      <div class="sub">${v.holdout && isNum(v.holdout.trades) ? v.holdout.trades + " сделок" : "нет холдаут-выборки"}${gridAt ? " · " + gridAt + " назад" : ""}</div>
+    </div><div style="text-align:right">${okBadge}</div></div>`);
+  const rows = [row("DEV (подбор)", dev.text, dev.cls), row("OOS 6м", oos.text, oos.cls)];
+  if (v.holdout && isNum(v.holdout.winrate)) rows.push(row("Holdout winrate", num(v.holdout.winrate, 1) + "%", ""));
+  if (p) { rows.push(row("Конфиг", `k=${p.k} hold=${p.hold} ${p.filter}`, "dim"));
+            rows.push(row("Зона / SL / TP", `${num(p.zone, 3)} / ${num(p.sl_buf, 3)} / ${num(p.tp_buf, 3)}`, "dim")); }
+  else rows.push(row("Конфиг", "нет в SYMBOL_PARAMS", "dim"));
+  if (a.advice) {
+    if (isNum(a.entry_score)) rows.push(row("Скор входа", a.entry_score + "/100", a.entry_score >= 60 ? "pos" : "neg"));
+    rows.push(row("Сигнал (advice)", `<span class="b ${sig[0]}">${sig[1]}</span>`, ""));
+  }
+  parts.push(`<div class="rows">${rows.join("")}</div>`);
+  parts.push(sentHtml(s));
+  parts.push(`<div class="card-foot">
+    <button class="link" data-sym="${esc(sym)}" data-act="chart">график →</button>
+    ${a.advice ? `<button class="link" data-sym="${esc(sym)}" data-act="advice">совет →</button>` : '<span class="stamp">advice нет</span>'}
+    <span class="stamp">живой анализ не загружен</span></div>`);
+  return `<div class="card ${state.symbol === sym ? "sel" : ""} ${a.engine_enabled ? "" : "off"}">${parts.join("")}</div>`;
 }
 
-// Select symbol
-function selectSymbol(sym) {
-  current.symbol = sym;
-  document.querySelectorAll('.symbol-card').forEach(c => c.classList.remove('active'));
-  const card = document.querySelector(`.symbol-card[data-symbol="${sym}"]`);
-  if (card) card.classList.add('active');
-  
-  // Render main content for this symbol
-  render();
+function _s(iso) { const d = Date.parse(String(iso)); return Number.isFinite(d) ? d / 1000 : null; }
+
+function thesisCard(sym, th, p, v, a, s) {
+  const d = th.direction || {};
+  const lv = th.levels || {};
+  const tm = th.timing || {};
+  const q = th.quality || {};
+  const dir = d.direction || "none";
+  const tier = th.tier || (dir === "none" ? "D" : "C");
+  const ai = th.ai;
+  const parts = [];
+
+  parts.push(`<div class="card-top"><span class="sym">${esc(sym)}</span>
+    <span class="badges">
+      <span class="tier ${esc(tier)}" title="${esc(th.tier_text || "")}">тираж ${esc(tier)}</span>
+      ${v.holdout_ok === true ? '<span class="b pass">holdout ok</span>' :
+        v.holdout_ok === false ? '<span class="b fail">переобучен</span>' : '<span class="b no">нет холдаута</span>'}
+      ${tm.kill_zone ? '<span class="b on">' + esc(tm.kill_zone_name || "kill-zone") + '</span>' : '<span class="b no">не в KZ</span>'}
+      ${tm.veto ? '<span class="b sign">нов. вето</span>' : ""}
+    </span></div>`);
+
+  // направление — крупнейший элемент карточки: это то, что читается первым
+  const why = (d.reasons || [])[0] || (th.error ? esc(String(th.error)).slice(0, 120) : "");
+  parts.push(`<div class="dir ${dir}">
+    <div class="arrow">${DIR_ARROW[dir] || "•"}</div>
+    <div style="min-width:0">
+      <div class="what">${DIR_TEXT[dir] || "—"}</div>
+      <div class="why">${esc(why)}${isNum(d.conviction) ? " · " + d.conviction + "/3 ТФ" : ""}</div>
+    </div>
+    <div class="px"><div class="v">${isNum(lv.price) ? lv.price : dash}</div>
+      <div class="l">${isNum(lv.rsi_h1) ? "RSI " + num(lv.rsi_h1, 0) : ""}</div></div>
+  </div>`);
+
+  // уровни ордера: вход, стоп, цель. Если их нет — так и написано, а не нуль.
+  const cell = (k, val, cls) => `<div><div class="k">${k}</div>
+    <div class="v ${cls || ""}">${isNum(val) ? val : '<span class="na">нет</span>'}</div></div>`;
+  const eng = lv.engine_signal;
+  const inZone = eng === "buy" || eng === "sell";
+  parts.push(`<div class="lvl">
+    ${cell("вход", inZone ? lv.entry : null, inZone ? "" : "na")}
+    ${cell("стоп", lv.sl, "sl")}
+    ${cell("цель", lv.tp, "tp")}
+  </div>`);
+  parts.push(`<div class="rows" style="margin-top:9px">
+    ${row("Сигнал движка", `<span class="b ${inZone ? (eng === "buy" ? "on" : "fail") : "no"}">${esc(SIDE_RU[eng] || eng || "нет")}</span>`, "")}
+    ${isNum(lv.zone_below_pct) ? row("Зона лонг (пул)", `${lv.zone_below} · ${num(lv.zone_below_pct, 2)}%`, lv.zone_below_pct < 0 ? "neg" : "dim") : ""}
+    ${isNum(lv.zone_above_pct) ? row("Зона шорт (пул)", `${lv.zone_above} · ${num(lv.zone_above_pct, 2)}%`, lv.zone_above_pct > 0 ? "neg" : "dim") : ""}
+    ${isNum(lv.support) ? row("Поддержка / сопротивление", `${lv.support} / ${lv.resistance || dash}`, "dim") : ""}
+    ${isNum(lv.atr_h1) ? row("ATR H1", `${lv.atr_h1}${isNum(th.dist_atr) ? " · зона в " + num(th.dist_atr, 1) + " ATR" : ""}`, "dim") : ""}
+  </div>`);
+
+  // что мешает: сначала блокирующие тиража, потом замечания к данным
+  const blocks = (th.blocking || []);
+  if (blocks.length) {
+    parts.push(`<div class="block">${blocks.map((b) =>
+      `<div class="it ${/холдаут|не валидирован|нет данных|свечи/.test(b) ? "bad" : ""}">${esc(b)}</div>`).join("")}</div>`);
+  }
+
+  parts.push(sentHtml(s));
+
+  // вердикт ИИ — отдельное состояние: он догружается и может отсутствовать
+  if (ai && (ai.verdict || ai.reason)) {
+    parts.push(`<div class="ai">
+      <div class="ai-h">вердикт ИИ · ${esc(SIDE_RU[ai.verdict] || ai.verdict || "—")}
+        ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}</div>
+      ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
+      ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
+      ${ai.invalidates ? `<p class="lab">что опровергает</p><p>${esc(ai.invalidates)}</p>` : ""}
+      ${ai.data_trust ? `<p class="lab">доверие к данным</p><p>${esc(ai.data_trust)}</p>` : ""}
+    </div>`);
+  } else if (state.vd && !state.vd.ok) {
+    parts.push(`<div class="ai"><div class="ai-h">вердикт ИИ</div>
+      <div class="err">${esc(String(state.vd.error || "недоступен")).slice(0, 180)}</div></div>`);
+  } else {
+    parts.push(`<div class="ai"><div class="ai-h">вердикт ИИ</div>
+      <div class="wait">считывается${state.th ? "…" : " (нужен живой анализ)"}</div></div>`);
+  }
+
+  // детали — по тапу, чтобы на телефоне не было простыни
+  const tr = d.trends || {};
+  const tfCell = (k, lab) => `<div><div class="t">${lab}</div>
+    <div class="d ${tr[k] === "bullish" ? "bull" : tr[k] === "bearish" ? "bear" : "na"}">${
+      tr[k] === "bullish" ? "бык" : tr[k] === "bearish" ? "медв" : "—"}</div></div>`;
+  const det = [];
+  det.push(`<div class="mtf">${tfCell("trend_w1", "W1")}${tfCell("trend_d1", "D1")}${tfCell("trend_h4", "H4")}${tfCell("trend_h1", "H1")}</div>`);
+  if ((d.risks || []).length) det.push(`<ul class="q">${d.risks.map((r) => "<li>" + esc(r) + "</li>").join("")}</ul>`);
+  if (p) det.push(`<ul class="q"><li>конфиг движка: k=${p.k} hold=${p.hold} фильтр ${p.filter} · зона ${num(p.zone, 3)} / SL ${num(p.sl_buf, 3)} / TP ${num(p.tp_buf, 3)}</li></ul>`);
+  if (v.dev || v.holdout) {
+    const f = (c, lab) => c && c.exp !== undefined ? `${lab}: ${signed(c.exp, 2, "R").text}${isNum(c.trades) ? " (" + c.trades + " сд.)" : ""}` : null;
+    const bt = [f(v.dev, "DEV"), f(v.oos, "OOS 6м"), f(v.holdout, "холдаут")].filter(Boolean);
+    if (bt.length) det.push(`<ul class="q">${bt.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
+  }
+  if ((th.headlines || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">новости · ${esc(th.news || "")}</div>
+    <ul class="news">${th.headlines.map((h) => "<li>" + esc(h) + "</li>").join("")}</ul>`);
+  if ((q.issues || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">гнилые данные (${q.issues.length})</div>
+    <ul class="q">${q.issues.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
+  if ((q.method || []).length) det.push(`<details class="det" style="border-top:none;padding-top:4px"><summary>известные дефекты метода (${q.method.length})</summary>
+    <div class="body"><ul class="q">${q.method.map((m) => `<li><b>${esc(m.id)}</b> (${esc(m.where)}): ${esc(m.text)}</li>`).join("")}</ul></div></details>`);
+  parts.push(`<details class="det"><summary>детали: тренды, конфиг, валидация, данные</summary>
+    <div class="body">${det.join("")}</div></details>`);
+
+  parts.push(`<div class="card-foot">
+    <button class="link" data-sym="${esc(sym)}" data-act="chart">график →</button>
+    <button class="rec" data-rec="${esc(sym)}" style="font-size:11.5px;padding:5px 9px">записать сигнал</button>
+    ${a.advice ? `<button class="link" data-sym="${esc(sym)}" data-act="advice">совет →</button>` : ""}
+  </div>`);
+
+  return `<div class="card ${state.symbol === sym ? "sel" : ""}">${parts.join("")}</div>`;
 }
+
+function sentHtml(s) {
+  if (!s || !isNum(s.buy_pct)) return "";
+  const b = s.buy_pct, sl = 100 - b;
+  return `<div class="sent">
+      <div class="sent-cap"><span>FXSSI ${esc(s.pair || "")}</span><span class="num">${num(b, 1)}% / ${num(sl, 1)}%</span></div>
+      <div class="bar"><div class="buy" style="width:${b}%">${b > 14 ? num(b, 0) : ""}</div><div class="sell" style="width:${sl}%">${sl > 14 ? num(sl, 0) : ""}</div></div>
+      <div class="sent-note">${esc(s.reason || "")}${isNum(s.spread) ? " · разброс брокеров " + num(s.spread, 1) + "%" : ""}${s.formed_text ? " · снимок " + esc(String(s.formed_text)) : ""}</div>
+    </div>`;
+}
+function row(k, v, cls) { return `<div class="row"><span class="k">${k}</span><span class="v ${cls || ""}">${v}</span></div>`; }
+
+/* ── валидация ── */
+function renderValidation() {
+  const ov = state.ov, val = ov.validation || {};
+  const syms = ov.symbols || [];
+  const head = `<thead><tr>
+    <th>Символ</th>
+    <th class="sep">DEV exp</th><th>n</th>
+    <th class="sep">OOS exp</th><th>n</th>
+    <th class="sep">HOLDOUT exp</th><th>n</th><th>wr</th>
+    <th class="sep">Вердикт</th>
+  </tr></thead>`;
+  const cell = (x, d = 2) => {
+    if (!isNum(x)) return '<td class="na">—</td>';
+    return `<td class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${x > 0 ? "+" : ""}${x.toFixed(d)}</td>`;
+  };
+  const ncell = (n) => `<td class="grp">${isNum(n) ? n : "—"}</td>`;
+  const body = syms.map((sym) => {
+    const v = val[sym] || {}, d = v.dev || {}, o = v.oos || {}, h = v.holdout || {};
+    const verdict = v.holdout_ok === true ? '<td class="pos sep">пригоден</td>'
+      : v.holdout_ok === false ? '<td class="neg sep">переобучен</td>'
+      : '<td class="na sep">нет данных</td>';
+    return `<tr>
+      <td>${esc(sym)}</td>
+      ${cell(d.exp)}${ncell(d.trades)}
+      ${cell(o.exp)}${ncell(o.trades)}
+      ${cell(h.exp)}${ncell(h.trades)}${isNum(h.winrate) ? `<td class="grp">${h.winrate.toFixed(1)}%</td>` : '<td class="na">—</td>'}
+      ${verdict}
+    </tr>`;
+  }).join("");
+  $("vtbl").innerHTML = head + "<tbody>" + (body || "") + "</tbody>";
+  const pass = syms.filter((s) => (val[s] || {}).holdout_ok === true);
+  const fail = syms.filter((s) => (val[s] || {}).holdout_ok === false);
+  const gen = val[syms[0]] && val[syms[0]].generated;
+  $("vcap").innerHTML =
+    `<b>Пригодных по холдауту: ${pass.length ? esc(pass.join(", ")) : "ни одного."}</b>` +
+    (fail.length ? ` Переобучено: ${esc(fail.join(", "))}.` : "") +
+    (gen ? ` Снимок грида: <span class="num">${esc(String(gen).slice(0, 19))}</span>.` : " Нет backtest_grid.json — запусти grid_backtest.py.") +
+    `<br>Символ-набор меняется только перекалибровкой (<span class="num">grid_backtest.py</span>), не вручную.`;
+}
+
+/* ── селекты ── */
+function fillSymbolSelects() {
+  const ov = state.ov, syms = ov.symbols || [];
+  if (!state.symbol) {
+    const good = syms.find((s) => (ov.validation || {})[s] && ov.validation[s].holdout_ok === true);
+    state.symbol = good || syms[0];
+  }
+  [$("cSym"), $("aSym")].forEach((sel) => {
+    sel.innerHTML = syms.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    sel.value = state.symbol;
+    sel.onchange = () => { state.symbol = sel.value; renderCards(); renderAdvice(); };
+  });
+  $("cInt").onchange = () => { state.interval = $("cInt").value; };
+}
+
+/* ── совет ── */
+function renderAdvice() {
+  const ov = state.ov;
+  const a = ((ov.advice || {})[state.symbol] || {});
+  const adv = a.advice;
+  const body = $("adviceBody");
+  if (!adv) {
+    body.innerHTML = `<div class="panel"><div class="hstat">По <b>${esc(state.symbol)}</b> нет advice-файла.</div>
+      <div class="cap">Каталог <span class="num">advices/</span> в .gitignore и создаётся при запуске: <span class="num">python advice.py --symbol ${esc(state.symbol)}</span>.
+      Остальные вкладки работают без него — обзор строится на данных валидации и сентимента.</div></div>`;
+    return;
+  }
+  const reasons = (adv.entry_reasons || []).map((r) => `<div class="reason">${r}</div>`).join("");
+  const ep = adv.entry != null || adv.sl != null || adv.tp != null;
+  const egrid = ep ? `<div class="entries">
+    ${estat("Вход", num(adv.entry, 4))}${estat("Stop Loss", num(adv.sl, 4))}
+    ${estat("Take Profit", num(adv.tp, 4))}${estat("Лот", adv.lot != null ? num(adv.lot, 2) : dash)}
+  </div>` : "";
+  body.innerHTML =
+    (adv.veto ? `<div class="banner err"><b>${adv.veto}</b></div>` : "") +
+    `<div class="panel">
+      <div class="hstat">${esc(state.symbol)} · <b>${esc(adv.signal || "neutral").toUpperCase()}</b>
+        ${isNum(adv.entry_score) ? ` · скор <b class="num">${adv.entry_score}/100</b>` : ""}
+        ${adv.advice_file ? ` · <span class="stamp">${esc(adv.advice_file)}</span>` : ""}</div>
+      ${egrid}
+      ${reasons ? `<div class="reasons">${reasons}</div>` : ""}
+    </div>
+    <div class="panel"><h2>Полный текст</h2><pre class="advice">${esc(adv.advice_text || "")}</pre></div>`;
+  if (adv.chart_name) {
+    body.querySelector(".panel").insertAdjacentHTML("beforeend",
+      `<div style="margin-top:12px"><img src="/snapshots/${encodeURIComponent(adv.chart_name)}" alt="Чарт ${esc(state.symbol)}" style="width:100%;border-radius:8px;border:1px solid var(--line)"></div>`);
+  }
+}
+function estat(k, v) { return `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+
+/* ── график ── */
+const RANGES = { "15m": "5d", "1h": "2mo", "4h": "3mo", "1d": "6mo" };
+async function loadChart() {
+  const msg = $("chartMsg");
+  if (window.__lchFail || typeof LightweightCharts === "undefined") {
+    $("chartwrap").innerHTML = `<div class="overlay">Библиотека свечей не загрузилась (unpkg заблокирован или офлайн).<br>
+      Остальные вкладки работают — зоны и цены смотри в «Обзоре» и «Совете».</div>`;
+    return;
+  }
+  $("chartwrap").innerHTML = '<div class="overlay" id="chartMsg">Загрузка свечей…</div>';
+  const sym = state.symbol, iv = state.interval;
+  let candles, an;
+  try {
+    const [cr, ar] = await Promise.all([
+      fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&range_=${RANGES[iv]}`),
+      fetch(`/api/analysis?symbol=${encodeURIComponent(sym)}`),
+    ]);
+    if (!cr.ok) throw new Error("свечи: HTTP " + cr.status + " " + esc((await cr.json()).detail || ""));
+    if (!ar.ok) throw new Error("анализ: HTTP " + ar.status + " " + esc((await ar.json()).detail || ""));
+    candles = (await cr.json()).candles; an = await ar.json();
+  } catch (e) {
+    $("chartwrap").innerHTML = `<div class="overlay">Не удалось загрузить ${esc(sym)}: ${esc(String(e.message || e))}</div>`;
+    $("cStats").innerHTML = "";
+    return;
+  }
+  if (!Array.isArray(candles) || candles.length < 2) {
+    $("chartwrap").innerHTML = `<div class="overlay">Нет свечей по ${esc(sym)} на ${esc(iv)} — провайдер отдал пусто.</div>`;
+    return;
+  }
+  $("chartwrap").innerHTML = '<div id="chart"></div>';
+  const chart = LightweightCharts.createChart($("chart"), {
+    layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
+    grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
+    rightPriceScale: { borderColor: "#202936" },
+    timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 0 }, autoSize: true,
+  });
+  const series = chart.addCandlestickSeries({
+    upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A",
+    borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350",
+  });
+  series.setData(candles);
+  const levels = [
+    [an.liquidity_pool_above, "#EF5350", "SHORT"], [an.liquidity_pool_below, "#26A69A", "LONG"],
+    [an.h4_resistance, "#B967FF", "H4-R"], [an.h4_support, "#B967FF", "H4-S"],
+    [an.equilibrium, "#4DA6FF", "EQ"], [an.h1_ema200, "#FFD54F", "EMA200"], [an.h4_ema50, "#FF9800", "EMA50"],
+  ].filter((l) => isNum(l[0]));
+  const byPrice = new Map();
+  for (const [price, color, title] of levels) {
+    const key = price.toFixed(4);
+    if (!byPrice.has(key)) byPrice.set(key, { price, color, titles: [] });
+    byPrice.get(key).titles.push(title);
+  }
+  for (const { price, color, titles } of byPrice.values()) {
+    series.createPriceLine({ price, color, lineWidth: titles.length >= 2 ? 3 : 1, lineStyle: 2, axisLabelVisible: true, title: titles.join("+") });
+  }
+  chart.timeScale().fitContent();
+  state.chart = chart; state.series = series;
+  $("cStat").textContent = `${sym} ${iv} · ${candles.length} свечей · ${byPrice.size} уровней`;
+  const st = [
+    estat("Цена", num(an.last_price, 3)),
+    estat("Сигнал", esc((an.signal || "—").toUpperCase())),
+    estat("Тренд D1", esc((an.trends || {}).d1 || "—")),
+    estat("Тренд H4", esc((an.trends || {}).h4 || "—")),
+    estat("Тренд W1", esc((an.trends || {}).w1 || "—")),
+    estat("RSI H1", num(an.rsi_h1, 0)),
+    estat("ATR H1", num(an.atr_h1, 2)),
+    estat("Конфлюэнс", an.confluence === true ? "да" : an.confluence === false ? "нет" : dash),
+  ].join("");
+  $("cStats").innerHTML = st;
+}
+
+/* ── журнал сигналов: тиражи измеряются, а не объявляются ── */
+async function loadLedger() {
+  const body = $("ledgerBody");
+  try {
+    const r = await fetch("/api/ledger", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.lg = await r.json();
+    renderLedger();
+  } catch (e) {
+    body.innerHTML = '<div class="panel"><span style="color:var(--short)">Журнал не загрузился:</span> ' +
+      esc(e.message) + '. Запусти webui.py и нажми «Записать текущие сигналы».</div>';
+  }
+}
+
+function renderLedger() {
+  const lg = state.lg;
+  if (!lg) return;
+  const st = lg.stats || {};
+  const meta = st._meta || {};
+  $("cntLedger").textContent = meta.total ? "(" + meta.total + ")" : "";
+
+  const head = '<div class="rows" style="margin-bottom:12px">' +
+    row("записей всего", meta.total || 0, "") +
+    row("открытых", meta.open || 0, "dim") +
+    row("разобрано", (meta.total || 0) - (meta.open || 0) - (meta.invalid || 0), "") +
+    row("некорректная геометрия", meta.invalid || 0, meta.invalid ? "neg" : "dim") +
+    '</div>';
+
+  const tiers = ["A", "B", "C", "D"].map((t) => {
+    const x = st[t] || {};
+    const n = x.n_closed || 0;
+    const wr = (x.winrate == null) ? "нет данных" : num(x.winrate, 1) + "%";
+    const ci = n ? num(x.ci_low, 1) + "–" + num(x.ci_high, 1) + "%" : "—";
+    const ex = (x.expectancy_r == null) ? "—" : signed(x.expectancy_r, 2, "R").text;
+    // нижняя граница CI важнее самой ставки: 80% на 10 сделках ничего не значат
+    const real = n > 0 && x.ci_low >= 50;
+    return '<div class="panel" style="margin-bottom:10px;padding:13px">' +
+      '<div class="card-top" style="margin-bottom:8px">' +
+        '<span><span class="tier ' + t + '">тираж ' + t + '</span>' +
+        '<span style="font-size:11.5px;color:var(--muted);margin-left:8px">' + esc(x.text || "") + '</span></span>' +
+        '<span class="badges"><span class="b ' + (real ? "pass" : "no") + '">' +
+          (n ? (real ? "отличимо от монеты" : "не отличимо от 50%") : "нет выборки") +
+        '</span></span></div>' +
+      '<div class="lvl">' +
+        '<div><div class="k">закрыто</div><div class="v">' + n +
+          '<span style="font-size:10px;color:var(--dim)"> / откр ' + (x.n_open || 0) + '</span></div></div>' +
+        '<div><div class="k">winrate</div><div class="v ' + (n ? (x.winrate >= 50 ? "tp" : "sl") : "na") + '">' + wr + '</div></div>' +
+        '<div><div class="k">ожидание</div><div class="v ' + (n ? (x.expectancy_r > 0 ? "tp" : "sl") : "na") + '">' + ex + '</div></div>' +
+      '</div>' +
+      '<ul class="q" style="margin-top:9px">' +
+        '<li>доверительный интервал 95%: <b class="num">' + ci + '</b>' +
+          (n ? " — только нижняя граница доказывает край, сама ставка нет" : "") + '</li>' +
+        '<li>просадка <b class="num">' + num(x.maxdd_r, 2) + 'R</b> · выигрышей ' + (x.wins || 0) +
+          ', убытков ' + (x.losses || 0) + '</li>' +
+      '</ul></div>';
+  }).join("");
+
+  const bySym = st._by_symbol || {};
+  const symRows = Object.entries(bySym).map(([sy, x]) =>
+    '<tr><td>' + esc(sy) + '</td><td class="num">' + x.n + '</td><td class="num">' +
+    num(x.winrate, 1) + '%</td><td class="num ' + (x.expectancy_r > 0 ? "pos" : "neg") + '">' +
+    signed(x.expectancy_r, 2, "R").text + '</td></tr>').join("");
+
+  const recent = (lg.recent || []).slice(0, 25).map((r) => {
+    const cls = r.status === "win" ? "pos" : r.status === "loss" ? "neg" : "dim";
+    return '<tr><td class="num">' + esc(String(r.ts || "").slice(5, 16).replace("T", " ")) +
+      '</td><td>' + esc(r.symbol) + '</td><td>' + esc(r.side) +
+      '</td><td><span class="tier ' + esc(r.tier || "") + '">' + esc(r.tier || "?") + '</span></td>' +
+      '<td class="num">' + (r.entry ?? "—") + '</td><td class="num">' + (r.sl ?? "—") +
+      '</td><td class="num">' + (r.tp ?? "—") +
+      '</td><td class="' + cls + '">' + esc(r.status) +
+      (isNum(r.r) ? " " + signed(r.r, 2, "R").text : "") + '</td></tr>';
+  }).join("");
+
+  $("ledgerBody").innerHTML = head + tiers +
+    (symRows ? '<div class="panel"><h2>По инструментам</h2>' +
+      '<div class="tblwrap"><table><thead><tr><th>символ</th><th>сделок</th><th>WR</th><th>ожидание</th></tr></thead>' +
+      '<tbody>' + symRows + '</tbody></table></div></div>' : "") +
+    (recent ? '<div class="panel"><h2>Последние записи</h2>' +
+      '<div class="tblwrap"><table><thead><tr><th>когда</th><th>символ</th><th>стор.</th><th>тираж</th>' +
+      '<th>вход</th><th>стоп</th><th>цель</th><th>итог</th></tr></thead>' +
+      '<tbody>' + recent + '</tbody></table></div></div>' :
+      '<div class="panel">Журнал пуст. Нажми «Записать текущие сигналы» — с этого момента система накапливает то, чего у неё никогда не было: собственные измеренные исходы вместо чужого бэктеста.</div>');
+}
+
+async function ledgerAction(kind, btn) {
+  const stat = $("ledgerStat");
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = kind === "record" ? "записываю…" : "разбираю…";
+  try {
+    const r = await fetch("/api/ledger/" + kind, { method: "POST" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    stat.textContent = kind === "record"
+      ? "добавлено " + j.added + " · уже было " + j.already +
+        " · разобрано сейчас " + ((j.grade && j.grade.graded_now) || 0)
+      : "разобрано " + j.graded_now + " · осталось открытых " + j.still_open +
+        " · ошибок " + ((j.errors && j.errors.length) || 0);
+    await loadLedger();
+  } catch (e) {
+    stat.textContent = "ошибка: " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+}
+
+$("btnRecord").addEventListener("click", (ev) => ledgerAction("record", ev.currentTarget));
+$("btnGrade").addEventListener("click", (ev) => ledgerAction("grade", ev.currentTarget));
+
+/* ── вкладки ── */
+function showTab(name) {
+  state.tab = name;
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+  ["overview", "chart", "ledger", "validation", "advice"].forEach((n) => { $("tab-" + n).hidden = n !== name; });
+  if (name === "chart") loadChart();
+  if (name === "ledger") loadLedger();
+}
+$("tabs").addEventListener("click", (e) => {
+  const t = e.target.closest(".tab");
+  if (t) showTab(t.dataset.tab);
+});
+$("cards").addEventListener("click", (e) => {
+  // запись сигнала в журнал — отдельная ветка: кнопка не меняет вкладку
+  const rec = e.target.closest("[data-rec]");
+  if (rec) { recordOne(rec.dataset.rec, rec); return; }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  state.symbol = b.dataset.sym;
+  renderCards();
+  if (b.dataset.act === "chart") { $("cSym").value = state.symbol; showTab("chart"); }
+  else { $("aSym").value = state.symbol; showTab("advice"); }
+});
+
+/* Записать один сигнал, не дожидаясь кнопки на вкладке «Журнал».
+   Сервер делает record+grade разом, поэтому сразу видно, закрылся ли прошлый. */
+async function recordOne(sym, btn) {
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = "…";
+  try {
+    const r = await fetch("/api/ledger/record", { method: "POST" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    btn.textContent = "записано";
+    $("ledgerStat").textContent = sym + ": добавлено " + j.added +
+      " · разобрано сейчас " + ((j.grade && j.grade.graded_now) || 0);
+  } catch (e) {
+    btn.textContent = "ошибка";
+    $("ledgerStat").textContent = sym + ": " + e.message;
+  } finally {
+    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2500);
+  }
+}
+$("cLoad").addEventListener("click", loadChart);
+$("btnRefresh").addEventListener("click", () => loadOverview(true).then(() => { if (state.tab === "chart") loadChart(); }));
+
+loadOverview(false);
+setInterval(() => { if (document.visibilityState === "visible") loadOverview(false); }, 60000);
 </script>
 </body>
 </html>

@@ -157,6 +157,69 @@ def classify(sym: str, th: dict) -> dict:
 
 
 # ── фиксация ────────────────────────────────────────────────────────────────
+def geometry_from_zone(sym: str, side: str, lv: dict,
+                       dist_atr: float | None = None) -> dict:
+    """Вход, стоп и цель для сетапа, в котором движок молчит.
+
+    Строится только когда зона близка (dist_atr <= TIER_PROX_ATR). Это не новый
+    порог: тираж B определяется ровно как dist_atr <= 1.0, так что правило
+    совпадает с определением тиража. Для C точки входа нет по построению — зона
+    лежит в 3-4 ATR, и геометрия из неё даёт RR 20-60, что выглядит сигналом,
+    а является арифметическим артефактом. Измерять WR у такого нечего, и честный
+    ответ — «не измеримо», а не «ошибка разбора».
+
+    Проверено на живом срезе 24.11.2026: XAUUSD (dist_atr 3.75) дал бы
+    entry 4072.1 / sl 4100.8 / tp 3465.3 при цене 3557 — RR 21.1; BTCUSD
+    (зона 81179 против цены 60001) дал бы RR 64.6. Оба отброшены как близкие
+    к нулю по смыслу, а не как неполные по формату.
+
+    Тиражи B и C по определению не имеют движковых SL/TP: движок ждёт, пока цена
+    войдёт в зону, а запись делается, пока она к ней только подошла. Без геометрии
+    такие записи не разбирать никогда — и статистика по B/C не появилась бы ни разу,
+    что обнуляло весь смысл журнала.
+
+    Формулы берутся дословно из strategy_signal.signal_from_features (строки 52-57):
+    buy  -> sl = zone_lvl * sl_buf, tp = nearest_above * tp_buf
+    sell -> sl = zone_lvl / sl_buf, tp = nearest_below / tp_buf
+    Никаких новых коэффициентов здесь нет; меняется только то, что zone_lvl берётся
+    из границы зоны, а не из подтверждения триггера. Происхождение помечается,
+    чтобы наблюдение не выдавалось за сигнал: geometry_source = "zone".
+    """
+    if dist_atr is None or dist_atr > TIER_PROX_ATR:
+        return {}
+    from strategy import SYMBOL_PARAMS
+    prm = SYMBOL_PARAMS.get(sym) or {}
+    sl_buf, tp_buf = prm.get("sl_buf"), prm.get("tp_buf")
+    if not (sl_buf and tp_buf):
+        return {}
+    zb, za = lv.get("zone_below"), lv.get("zone_above")
+    sup, res = lv.get("support"), lv.get("resistance")
+    out = {}
+    if side == "long":
+        lvl = zb if zb is not None else sup
+        if lvl is None:
+            return {}
+        out["entry"] = lvl
+        out["sl"] = lvl * sl_buf
+        near = res if (res is not None and res > lvl) else za
+        out["tp"] = near * tp_buf if near is not None else lvl * (2 - sl_buf)
+    else:
+        lvl = za if za is not None else res
+        if lvl is None:
+            return {}
+        out["entry"] = lvl
+        out["sl"] = lvl / sl_buf
+        near = sup if (sup is not None and sup < lvl) else zb
+        out["tp"] = near / tp_buf if near is not None else lvl * (2 - sl_buf)
+    # геометрия обязана быть возможной, иначе она мусор: для long sl<entry<tp,
+    # для short tp<entry<sl. Порог защиты тот же, что в grade().
+    if side == "long" and not (out["sl"] < out["entry"] < out["tp"]):
+        return {}
+    if side == "short" and not (out["tp"] < out["entry"] < out["sl"]):
+        return {}
+    return {k: round(v, 6) for k, v in out.items()}
+
+
 def record(thesis: dict) -> tuple[int, int]:
     """Добавить новые сигналы. -> (добавлено, уже было)."""
     rows = load()
@@ -170,6 +233,12 @@ def record(thesis: dict) -> tuple[int, int]:
         if cls["tier"] == "D" or cls["side"] == "none":
             continue
         lv = th.get("levels") or {}
+        eng = {"entry": lv.get("entry"), "sl": lv.get("sl"), "tp": lv.get("tp")}
+        if eng["entry"] and eng["sl"] and eng["tp"]:
+            geo, geo_src = eng, "engine"
+        else:
+            geo, geo_src = geometry_from_zone(sym, cls["side"], lv,
+                                              cls.get("dist_atr")), "zone"
         rec = {
             "id": _slug({"symbol": sym, "side": cls["side"],
                          "bar_date": str(datetime.now(timezone.utc).date())}),
@@ -181,13 +250,17 @@ def record(thesis: dict) -> tuple[int, int]:
             "dist_atr": cls["dist_atr"],
             "conviction": cls["conviction"],
             "holdout_ok": cls["holdout_ok"],
-            "entry": lv.get("entry") or lv.get("price"),
+            "entry": geo.get("entry") or lv.get("price"),
             "price_at_signal": lv.get("price"),
-            "sl": lv.get("sl"),
-            "tp": lv.get("tp"),
-            "rr": None if not (lv.get("sl") and lv.get("tp") and lv.get("entry"))
-                  else round(abs(lv["tp"] - lv["entry"]) /
-                             max(abs(lv["entry"] - lv["sl"]), 1e-9), 2),
+            "sl": geo.get("sl"),
+            "tp": geo.get("tp"),
+            # происхождение геометрии обязательно наружу: наблюдение по зоне и
+            # подтверждённый движком вход — разные вещи, и смешивать их в одной
+            # статистике значит мерить несуществующий тираж
+            "geometry_source": geo_src,
+            "rr": None if not (geo.get("sl") and geo.get("tp") and geo.get("entry"))
+                  else round(abs(geo["tp"] - geo["entry"]) /
+                             max(abs(geo["entry"] - geo["sl"]), 1e-9), 2),
             "engine_signal": lv.get("engine_signal"),
             "ai_verdict": ((th.get("ai") or {}).get("verdict")),
             "status": "open",
@@ -237,7 +310,15 @@ def grade(force: bool = False) -> dict:
         return {"total": len(rows), "open": 0, "graded_now": 0, "still_open": 0,
                 "errors": []}
 
-    from strategy import YAHOO_SYMBOLS, fetch_candles_yahoo
+    from strategy import YAHOO_SYMBOLS
+    # Источник свечей выбирается там же, где у тезиса: жёсткий вызов
+    # fetch_candles_yahoo делал разбор исходов невозможным, пока Yahoo под баном,
+    # и выглядело это как «сигналы не закрываются», хотя закрыться они могли.
+    try:
+        import thesis as th_mod
+        fetcher, _label, _w, _fid = th_mod.pick_source()
+    except Exception:
+        from strategy import fetch_candles_yahoo as fetcher
     cache, errors = {}, []
     stats = {"graded_now": 0, "still_open": 0}
 
@@ -250,6 +331,13 @@ def grade(force: bool = False) -> dict:
         entry = r.get("entry")
         sl, tp = r.get("sl"), r.get("tp")
         if not (entry and sl and tp):
+            # тираж C без движкового входа зоны в нескольких ATR геометрии не
+            # имеет по построению; помечаем как не измеримое, а не как битое,
+            # иначе журнал выглядит сломанным там, где он честно пуст
+            if r.get("tier") == "C" and r.get("geometry_source") != "engine":
+                r["status"] = "not_measurable"
+                r["note"] = "тираж C: зона далеко, точки входа нет"
+                continue
             errors.append(f"{r['id']}: неполная геометрия (entry/sl/tp)")
             r["status"] = "invalid"
             continue
@@ -264,7 +352,7 @@ def grade(force: bool = False) -> dict:
 
         try:
             if y not in cache:
-                cache[y] = fetch_candles_yahoo(y, "1d", "6mo")
+                cache[y] = fetcher(y, "1d", "6mo")
             df = cache[y]
         except Exception as exc:
             errors.append(f"{sym}: свечи не получены ({str(exc)[:80]})")
@@ -337,10 +425,22 @@ def stats() -> dict:
         out[tier] = {
             "n_closed": n, "n_open": sum(1 for r in rows
                                          if r.get("tier") == tier and r.get("status") == "open"),
+            # не измеримые записи показываются отдельным числом: без них «0
+            # закрытых» неотличимо от «журнал сломан», а причина — в том, что
+            # у тиража C точки входа нет по построению
+            "n_not_measurable": sum(1 for r in rows
+                                    if r.get("tier") == tier
+                                    and r.get("status") == "not_measurable"),
             "wins": wins, "losses": n - wins,
             "winrate": round(wins / n * 100, 1) if n else None,
             "ci_low": round(lo * 100, 1) if n else None,
             "ci_high": round(hi * 100, 1) if n else None,
+            # RR каждой закрытой сделки: тираж мерится не только WR, но и тем,
+            # какую геометрию он даёт. RR 5.76 у тиража B (измерено 24.11.2026)
+            # — это следствие узкого sl_buf против ширины зоны, и его видно
+            # только по накопленной выборке, а не по одному прогону.
+            "rr_median": (lambda xs: round(sorted(xs)[len(xs) // 2], 2) if xs else None)(
+                [r["rr"] for r in t if isinstance(r.get("rr"), (int, float))]),
             "expectancy_r": round(eq, 3) if eq is not None else None,
             "maxdd_r": round(dd, 2),
             "text": TIERS[tier],

@@ -35,7 +35,16 @@ HERE = Path(__file__).parent
 CACHE_FILE = HERE / "verdict_cache.json"
 CACHE_TTL = 900  # совпадает с thesis: вердикт живёт, пока жив срез
 
-MAX_TOKENS = int(os.environ.get("VERDICT_MAX_TOKENS", "3000"))
+# 12000, а не 3000: измерено 24.11.2026 на настоящем срезе (вход 5 106 токенов).
+# У рассуждающих моделей finish_reason == "length" наступает, когда reasoning
+# занимает бюджет раньше JSON: gemini-3.7-flash при 3000 отдал completion=2996,
+# из них reasoning=1967, и JSON оборвался на середине (3 074 символа, не парсится).
+# При 12000 тот же запрос: completion=3953, reasoning=2757, finish=stop, все шесть
+# символов распарсились. qwen3.8-flash при 3000 возвращал пустой content по той же
+# причине (reasoning=7835 из 9712). То есть 3000 делали вердикт нерабочим молча:
+# страница показывала «ни одна модель не смогла», хотя модели умели — им не хватило
+# места, отведённого нами же.
+MAX_TOKENS = int(os.environ.get("VERDICT_MAX_TOKENS", "12000"))
 TIMEOUT = int(os.environ.get("VERDICT_TIMEOUT", "180"))
 
 # Провайдеры и каскад. Платный NeuroAPI — план A: он предсказуем по деньгам
@@ -44,13 +53,21 @@ TIMEOUT = int(os.environ.get("VERDICT_TIMEOUT", "180"))
 # деньги, а не как способ сэкономить: экономия ~0.9 ₽ за запрос не стоит
 # неопределённости.
 #
-# Стоимость одного запроса (вход ~5 000 токенов, выход ~1 200):
-#   gemini-3.7-flash   96,43/482,14 ₽/M  -> ~1,06 ₽  (intel 5, speed 5)
-#   qwen3.8-flash      19,29/60,43  ₽/M  -> ~0,17 ₽  (intel 4,5)
-#   claude-haiku-5-5   12,86/64,28  ₽/M  -> ~0,14 ₽  (intel 4)
-#   qwen3.7-flash       5,01/21,73  ₽/M  -> ~0,05 ₽  (intel 4)
-# Тир-надбавка за контекст (вход >32 000 токенов -> x3,3) здесь не срабатывает:
-# срез упакован в ~5 000 токенов, поэтому дороже модель, а не контекст.
+# Стоимость запроса — измерена 24.11.2026 на настоящем срезе (вход 5 106
+# токенов), а не оценена по длине ответа:
+#   gemini-3.7-flash   96,43/482,14 ₽/M  -> 3,53 ₽  (completion 6 303, из них
+#                                          reasoning 2 757 — он оплачивается по
+#                                          ставке выхода)
+#   claude-haiku-5-5   12,86/64,28  ₽/M  -> ~0,5 ₽ при completion 3 255 и
+#                                          reasoning 0 (считает быстрее и дешевле,
+#                                          но intel 4 против 5)
+#   qwen3.8-flash      19,29/60,43  ₽/M  -> ~0,6 ₽ при completion 9 712, из них
+#                                          reasoning 7 835, и 79 с ожидания
+# Прежняя оценка «~1,06 ₽» была вдвое ниже реальной, потому что предполагала
+# выход в 1 200 токенов. У рассуждающих моделей выход — это reasoning + ответ,
+# и именно reasoning делает счёт: платить надо за то, что модель думает.
+# Тир-надбавка за контекст (вход >32 000 токенов -> x3,3) не срабатывает:
+# срез упакован в ~5 100 токенов, поэтому дороже модель, а не контекст.
 PROVIDERS = [
     {"name": "neuroapi", "base": "https://neuroapi.host/v1",
      "key_env": ("NEUROAPI_API_KEY", "VERDICT_API_KEY"),
@@ -243,8 +260,13 @@ def _truncated(finish: str) -> bool:
 
 
 def call_llm(prompt: str, key: str, base: str, model: str,
-             max_field: str = "max_tokens") -> tuple[dict | None, str | None, int, str, str]:
-    """-> (verdict_dict | None, error | None, tokens_used, raw_text, finish_reason).
+             max_field: str = "max_tokens",
+             drop_temperature: bool = False) -> tuple[dict | None, str | None, int, str, str, bool]:
+    """-> (verdict_dict | None, error | None, tokens_used, raw_text, finish_reason,
+    drop_temperature).
+
+    Последний элемент — сигнал вызывающему: если провайдер сказал, что формат
+    запроса чем-то перегружен, повторять надо без необязательных параметров.
 
     max_field: neuroapi для qwen-семейства требует "max_completion_tokens";
     неверное поле даёт 400, поэтому оно переключается, а не угадывается.
@@ -253,8 +275,15 @@ def call_llm(prompt: str, key: str, base: str, model: str,
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
         max_field: MAX_TOKENS,
-        "temperature": 0.2,
     }
+    # temperature ставится не всем: claude-haiku-5-5 на neuroapi отвечает 400
+    # «формат запроса не поддерживает один из указанных параметров», если он есть.
+    # Проверено 24.11.2026 прямыми запросами: с temperature=0.2 → HTTP 400 за
+    # 0.4 с, без него → HTTP 200, finish=stop, JSON распарсился (6 символов).
+    # Поэтому параметр убирается при повторе после такого 400, а не хардкодится
+    # по списку имён: список пришлось бы поддерживать на каждую новую модель.
+    if not drop_temperature:
+        payload["temperature"] = 0.2
     headers = {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
     if "openrouter" in base:
         headers["HTTP-Referer"] = "http://localhost"
@@ -263,26 +292,32 @@ def call_llm(prompt: str, key: str, base: str, model: str,
         r = requests.post(f"{base.rstrip('/')}/chat/completions",
                           headers=headers, json=payload, timeout=TIMEOUT)
     except requests.RequestException as exc:
-        return None, f"сеть: {type(exc).__name__}: {str(exc)[:120]}", 0, "", ""
+        return None, f"сеть: {type(exc).__name__}: {str(exc)[:120]}", 0, "", "", drop_temperature
     if r.status_code != 200:
         # ключ в ответ не печатаем ни при каком статусе
-        return None, f"HTTP {r.status_code}: {r.text[:200]}", 0, "", ""
+        overloaded = r.status_code == 400 and "не поддерживает" in r.text
+        return None, f"HTTP {r.status_code}: {r.text[:200]}", 0, "", "", overloaded
     try:
         j = r.json()
     except ValueError:
-        return None, "ответ не JSON", 0, "", ""
+        return None, "ответ не JSON", 0, "", "", drop_temperature
     choice = (j.get("choices") or [{}])[0]
     msg = choice.get("message") or {}
     text = msg.get("content") or ""
     finish = str(choice.get("finish_reason") or "")
     usage = j.get("usage") or {}
     if not text:
-        # у рассуждающих моделей на free-тарифе reasoning может быть единственным
-        # полем; тащить его в вердикт нельзя (CODE_REVIEW: llm_review.py:61)
-        return None, "пустой content (модель вернула только reasoning)", \
-            int(usage.get("total_tokens") or 0), "", finish
+        # у рассуждающих моделей reasoning может быть единственным полем; тащить
+        # его в вердикт нельзя (CODE_REVIEW: llm_review.py:61). Причина сообщается
+        # с числом токенов, потому что «пустой content» при reasoning=7835 — это
+        # не отказ модели, а наш собственный лимит.
+        return None, ("пустой content (модель вернула только reasoning, "
+                      f"completion={usage.get('completion_tokens')}, "
+                      f"reasoning={(usage.get('completion_tokens_details') or {}).get('reasoning_tokens')}"
+                      f"; лимит max_tokens={MAX_TOKENS})"), \
+            int(usage.get("total_tokens") or 0), "", finish, drop_temperature
     return (parse_verdict(text), None, int(usage.get("total_tokens") or 0),
-            text, finish)
+            text, finish, drop_temperature)
 
 
 _JSON_RE = re.compile(r"\{[\s\S]*\}")
@@ -308,17 +343,26 @@ def parse_verdict(text: str) -> dict | None:
 
 
 # ── верхний уровень ─────────────────────────────────────────────────────────
-def _attempt(prompt: str, prov: dict, key: str, model: str,
-             max_field: str) -> tuple[dict | None, str, int]:
-    """Одна попытка. -> (verdict | None, причина отказа, токены)."""
-    data, err, tokens, raw, finish = call_llm(prompt, key, prov["base"], model, max_field)
+def _attempt(prompt: str, prov: dict, key: str, model: str, max_field: str,
+             drop_temperature: bool = False) -> tuple[dict | None, str, int, bool]:
+    """Одна попытка. -> (verdict | None, причина отказа, токены, drop_temperature).
+
+    Обрыв на лимите сообщается как отдельная причина, а не как «модель не смогла»:
+    это разные отказы, и чинятся они по-разному. До изменения лимита оба выглядели
+    одинаково, поэтому настоящий диагноз (нехватка места под reasoning) был
+    невидим для того, кто читал страницу.
+    """
+    data, err, tokens, raw, finish, overloaded = call_llm(
+        prompt, key, prov["base"], model, max_field, drop_temperature)
     if err:
-        return None, err, tokens
+        return None, err, tokens, overloaded
     if data is None:
+        if _truncated(finish):
+            return None, (f"JSON оборван на лимите max_tokens={MAX_TOKENS} "
+                          f"(finish=length); начало: {(raw or '')[:160]}"), tokens, False
         return None, ("ответ не распарсился как JSON"
-                      + (" (обрыв на max_tokens)" if _truncated(finish) else "")
-                      + f"; начало: {(raw or '')[:180]}"), tokens
-    return data, "", tokens
+                      f"; начало: {(raw or '')[:180]}"), tokens, False
+    return data, "", tokens, False
 
 
 # Тарифы ₽ за 1M токенов (вход, выход) — снято с neuroapi.host/price, см.
@@ -355,8 +399,13 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
 
     prompt = build_prompt(thesis)
     est_in = len(prompt) // 3  # русский текст ~3 символа на токен
-    deadline = time.time() + int(os.environ.get("VERDICT_BUDGET", "300"))
+    deadline = time.time() + int(os.environ.get("VERDICT_BUDGET", "420"))
     failures, tried, spent_in = [], 0, 0
+    models_tried, drop_temp = [], set()
+    # бюджет поднят с 300 до 420 с: измерено, что один успешный ответ gemini
+    # занимает 31 с, qwen3.8-flash — 79 с (reasoning 7 835 токенов). При 300 с
+    # каскад успевал израсходовать попытки на отказе и умереть до того, как
+    # добрался бы до модели, которая умеет отвечать.
 
     for prov in PROVIDERS:
         key = provider_keys(prov)
@@ -365,6 +414,7 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
                             f"(env {'/'.join(prov.get('key_env', ()))})")
             continue
         for model in prov["models"]:
+            models_tried.append(f"{prov['name']}/{model}")
             # qwen-семейство на neuroapi принимает только max_completion_tokens
             fields = (["max_completion_tokens", "max_tokens"]
                       if "qwen" in model else ["max_tokens"])
@@ -373,7 +423,16 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
                     if time.time() > deadline:
                         break
                     tried += 1
-                    data, why, tok = _attempt(prompt, prov, key, model, mf)
+                    data, why, tok, overloaded = _attempt(
+                        prompt, prov, key, model, mf, model in drop_temp)
+                    # 400 «формат запроса не поддерживает один из параметров» —
+                    # это отказ формата, а не способности модели. Повтор без
+                    # необязательных параметров дешевле, чем пропуск модели:
+                    # claude-haiku-5-5 именно так и начинает отвечать.
+                    if overloaded and model not in drop_temp:
+                        drop_temp.add(model)
+                        tried -= 1
+                        continue
                     spent_in = max(spent_in, tok)
                     if data is not None:
                         out_tok = max(tok - est_in, 0) if tok else 1200
@@ -382,6 +441,10 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
                             "provider": prov["name"], "model": model,
                             "tokens_in": est_in, "tokens_out": out_tok,
                             "tokens_reported": tok,
+                            # оценка len(prompt)//3 служит только для display;
+                            # настоящая стоимость считается по usage провайдера,
+                            # иначе цифра на странице расходится с тем, что
+                            # списывается со счёта
                             "cost_rub": cost_rub(model, est_in, out_tok),
                             "attempts": tried,
                             "prompt_chars": len(prompt),
@@ -406,9 +469,15 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
             if time.time() > deadline:
                 break
 
-    return {"ok": False, "cached": False, "model": MODEL,
+    # failures[-N:] здесь раньше отрезал ровно то, что надо читать первым: каскад
+    # идёт с самой дорогой модели, и при 10 отказах в ответ попадали последние
+    # восемь, т.е. gemini и qwen исчезали, а страница винила free-пул. Теперь
+    # сохраняются все, наружу отдаются первые с явной отметкой о числе отброшенных.
+    return {"ok": False, "cached": False,
+            "model": None, "models_tried": models_tried,
             "providers_tried": [p["name"] for p in PROVIDERS],
-            "failures": failures[-8:], "attempts": tried,
+            "failures": failures[:10],
+            "failures_total": len(failures), "attempts": tried,
             "prompt_chars": len(prompt),
             "error": "ни одна модель не дала пригодный JSON "
                      f"(попыток: {tried}) — см. failures",

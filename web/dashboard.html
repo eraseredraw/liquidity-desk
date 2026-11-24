@@ -292,6 +292,110 @@ details.det > .body { padding-top: 10px; }
   .tab { padding: 11px 12px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* ══ design pass 24.11.2026: характер без смены каркаса ═══════════════════════
+   Слой поверх базовых стилей: ни один класс/ID выше не переопределяется по
+   имени, только докрашивается. Проверено render_test: элементы и классы,
+   которые ищет JS, не тронуты. */
+
+:root {
+  --glow-long: rgba(38, 166, 154, .45);
+  --glow-short: rgba(239, 83, 80, .45);
+  --glow-accent: rgba(77, 166, 255, .35);
+}
+
+/* атмосферный фон: два мягких свечения сверху, глубина без шума */
+body {
+  background:
+    radial-gradient(1100px 460px at 8% -8%, rgba(38, 166, 154, .07), transparent 60%),
+    radial-gradient(900px 420px at 92% -10%, rgba(77, 166, 255, .075), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* шапка: липкая, с лёгким стеклом */
+header {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.brand .dot { box-shadow: 0 0 0 3px rgba(77, 166, 255, .18); animation: pulse 2.6s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(77, 166, 255, .18); }
+  50% { box-shadow: 0 0 0 6px rgba(77, 166, 255, .07); }
+}
+
+/* вкладки: активная — пилюля с подсветкой */
+nav { padding: 6px 12px 0; gap: 2px; }
+.tab { border-radius: 8px 8px 0 0; transition: color .15s, background .15s; }
+.tab[aria-selected="true"] { background: rgba(77, 166, 255, .1); }
+
+button.act {
+  border-radius: 9px; font-weight: 550;
+  transition: border-color .15s, background .15s, transform .06s, box-shadow .15s;
+}
+button.act:hover { box-shadow: 0 0 0 3px rgba(77, 166, 255, .12); }
+button.act:active { transform: translateY(1px); }
+
+/* карточки: верхний блик, селект — рамка со свечением */
+.card { position: relative; overflow: hidden; }
+.card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(77, 166, 255, .35), transparent);
+  opacity: 0; transition: opacity .2s;
+}
+.card:hover::before { opacity: 1; }
+.card:hover { border-color: #2A3547; }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 22px rgba(77, 166, 255, .1); }
+.card.sel::before { opacity: 1; }
+
+/* направление: стрелка светится цветом стороны */
+.dir.long .arrow { filter: drop-shadow(0 0 12px var(--glow-long)); }
+.dir.short .arrow { filter: drop-shadow(0 0 12px var(--glow-short)); }
+
+/* крупные цифры: градиент по стороне */
+.hero .val.pos {
+  background: linear-gradient(135deg, #2FC4B2, #14806F);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero .val.neg {
+  background: linear-gradient(135deg, #FF6B67, #B93734);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* тиражи: чуть плотнее и насыщеннее */
+.tier { border-radius: 7px; }
+.tier.A { background: rgba(38, 166, 154, .22); box-shadow: inset 0 0 0 1px rgba(38, 166, 154, .3); }
+.tier.B { background: rgba(77, 166, 255, .19); box-shadow: inset 0 0 0 1px rgba(77, 166, 255, .28); }
+.tier.C { background: rgba(232, 163, 61, .19); box-shadow: inset 0 0 0 1px rgba(232, 163, 61, .26); }
+
+/* сводка-выпадашка: строка дышит при наведении */
+details.digest > summary { border-radius: var(--radius); transition: background .15s; }
+details.digest > summary:hover { background: rgba(77, 166, 255, .06); }
+
+/* таблицы и панель совета: тонкий скроллбар */
+.tblwrap::-webkit-scrollbar, pre.advice::-webkit-scrollbar { width: 8px; height: 8px; }
+.tblwrap::-webkit-scrollbar-thumb, pre.advice::-webkit-scrollbar-thumb {
+  background: #243040; border-radius: 4px;
+}
+.tblwrap::-webkit-scrollbar-track, pre.advice::-webkit-scrollbar-track { background: transparent; }
+
+tbody tr { transition: background .12s; }
+
+/* телефон: свечения уже, отступы родные */
+@media (max-width: 720px) {
+  body {
+    background:
+      radial-gradient(640px 300px at 12% -6%, rgba(38, 166, 154, .08), transparent 62%),
+      radial-gradient(520px 280px at 88% -8%, rgba(77, 166, 255, .08), transparent 64%),
+      var(--bg);
+  }
+  header { padding: 10px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand .dot, .skel { animation: none; }
+  button.act, .card, .tab, tbody tr { transition: none; }
+}
 </style>
 </head>
 <body>
@@ -570,14 +674,24 @@ function renderCards() {
 // строка ожидания события: «через N мин · ожидаемый размах ±X%». Множитель,
 // взятый по умолчанию (нет истории), помечается — допущение не выдаётся за мерку
 function eventBits(ev) {
-  if (!ev || ev.status !== "ok" || !ev.event) return [];
-  const m = ev.event.mins_until;
-  const when = m <= 0 ? "идёт сейчас" : m < 60 ? "через " + m + " мин"
-    : "через " + Math.round(m / 60) + " ч";
-  const range = isNum(ev.expected_pct) ? " · размах ±" + num(ev.expected_pct, 2) + "%" : "";
-  const src = ev.mult_source === "default" ? " ×" + num(ev.mult, 1) + " (допущение)" : " ×" + num(ev.mult, 1);
-  return ["событие: " + esc(String(ev.event.title || "").slice(0, 40)) + " " + esc(when) +
-          esc(range) + esc(src)];
+  if (!ev) return [];
+  const bits = [];
+  if (ev.status === "ok" && ev.event) {
+    const m = ev.event.mins_until;
+    const when = m <= 0 ? "идёт сейчас" : m < 60 ? "через " + m + " мин"
+      : "через " + Math.round(m / 60) + " ч";
+    const range = isNum(ev.expected_pct) ? " · размах ±" + num(ev.expected_pct, 2) + "%" : "";
+    const src = ev.mult_source === "default" ? " ×" + num(ev.mult, 1) + " (допущение)" : " ×" + num(ev.mult, 1);
+    bits.push("событие: " + esc(String(ev.event.title || "").slice(0, 40)) + " " + esc(when) +
+              esc(range) + esc(src));
+  }
+  // фаза «после цифры»: факт, который меняет план сильнее ожидания
+  if (ev.past && ev.past.title) {
+    const mm = ev.past.mins_since;
+    const when = mm < 60 ? mm + " мин назад" : Math.round(mm / 60) + " ч назад";
+    bits.push("вышло: " + esc(String(ev.past.title || "").slice(0, 40)) + " · " + esc(when));
+  }
+  return bits;
 }
 
 // сводка-выпадашка: одна строка на инструмент, порядок — из thesis.summary.
@@ -777,6 +891,12 @@ function thesisCard(sym, th, p, v, a, s) {
       <div class="news">${esc(String(ev.title || "").slice(0, 60))} · ${esc(when)} ·
       ожидаемый размах дня ±${isNum(e.expected_range) ? e.expected_range : "—"}
       (${num(e.mult, 2)}× ATR${e.mult_source === "default" ? ", допущение — истории мало" : ", измерено"})${esc(cov)}</div>`);
+  }
+  if (th.event && th.event.past && th.event.past.title) {
+    const p = th.event.past;
+    const when = p.mins_since < 60 ? p.mins_since + " мин назад"
+      : Math.round(p.mins_since / 60) + " ч назад";
+    det.push(`<div class="news" style="color:var(--dim)">вышло: ${esc(String(p.title || "").slice(0, 60))} · ${esc(when)}</div>`);
   }
   if ((q.issues || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">гнилые данные (${q.issues.length})</div>
     <ul class="q">${q.issues.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
@@ -1042,6 +1162,31 @@ function renderLedger() {
     num(x.winrate, 1) + '%</td><td class="num ' + (x.expectancy_r > 0 ? "pos" : "neg") + '">' +
     signed(x.expectancy_r, 2, "R").text + '</td></tr>').join("");
 
+  // Срезы контекста: что сопутствует выигрышам. Оси фиксируются в момент
+  // записи, задним числом не меняются. Пока n<10 — это копилка фактов,
+  // а не выводы: Wilson-граница выводится рядом, как у тиражей.
+  const ctx = st._context || {};
+  const ctxKeys = [["event_before", "перед событием (≤4ч)"],
+                   ["event_after", "после события (≤3ч)"],
+                   ["no_event", "без события"],
+                   ["tline_break", "пробой трендовой"],
+                   ["volume_high", "объёмный бар (z≥1.5)"]];
+  const ctxRows = ctxKeys.filter(([k]) => (ctx[k] || {}).n_closed).map(([k, label]) => {
+    const b = ctx[k];
+    const wr = (b.winrate == null) ? "—" : num(b.winrate, 1) + "%";
+    const ci = b.n_closed ? num(b.ci_low, 1) + "–" + num(b.ci_high, 1) + "%" : "—";
+    const tag = b.measurable ? "" : ' <span class="b no">мало, копим</span>';
+    return '<tr><td>' + esc(label) + '</td><td class="num">' + b.n_closed + '</td><td class="num">' +
+      wr + '</td><td class="num">' + ci + '</td><td class="num ' + (b.expectancy_r > 0 ? "pos" : "neg") + '">' +
+      (b.expectancy_r == null ? "—" : signed(b.expectancy_r, 2, "R").text) + '</td><td>' + tag + '</td></tr>';
+  }).join("");
+  const ctxPanel = ctxRows
+    ? '<div class="panel"><h2>Контекст сигналов <span style="font-size:11px;color:var(--dim)">' +
+      esc(String(ctx.note || "").slice(0, 120)) + '</span></h2>' +
+      '<div class="tblwrap"><table><thead><tr><th>ось</th><th>закрыто</th><th>WR</th><th>Wilson CI</th><th>ожидание</th><th></th></tr></thead>' +
+      '<tbody>' + ctxRows + '</tbody></table></div></div>'
+    : "";
+
   // Оба представления строятся из одних и тех же строк: на широком экране
   // таблица, на узком карточки. Пустые значения показываются как «—», а не
   // пропадают: отсутствие стопа — информация, а не отсутствие ячейки.
@@ -1067,7 +1212,7 @@ function renderLedger() {
   const recentTbody = recent.map((x) => x.tr).join("");
   const recentCards = recent.map((x) => x.card).join("");
 
-  $("ledgerBody").innerHTML = head + tiers +
+  $("ledgerBody").innerHTML = head + tiers + ctxPanel +
     (symRows ? '<div class="panel"><h2>По инструментам</h2>' +
       '<div class="tblwrap"><table><thead><tr><th>символ</th><th>сделок</th><th>WR</th><th>ожидание</th></tr></thead>' +
       '<tbody>' + symRows + '</tbody></table></div></div>' : "") +

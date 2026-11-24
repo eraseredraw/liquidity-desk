@@ -1,65 +1,149 @@
 # Liquidity Desk
 
-Personal institutional-liquidity trading system: levels/zones detection, signal engine,
-backtesting, 24/7 sentinel with alerts, multi-timeframe oracle, and a local web dashboard.
+Личная система анализа для ручной торговли: уровни и зоны ликвидности, движок сигналов,
+бэктесты с честным DEV→OOS→HOLDOUT протоколом, фоновый сентинел с алертами и локальный дашборд.
 
-> **Status: beta.** The core works end-to-end (analysis, backtests, alerts, dashboard),
-> but it is a research/demo project, not a production trading product.
-> No guarantee of profitability; use at your own risk.
+> **Статус: исследовательский инструмент.** Исполнения ордеров здесь нет и не будет —
+> торговля ручная, система только анализирует и предупреждает.
+> Никаких гарантий доходности. Не инвестиционная рекомендация.
 
-![python](https://img.shields.io/badge/python-3.13-blue)
-![status](https://img.shields.io/badge/status-beta-orange)
+## Главное про чтение цифр
 
-## What it does
+Система подбирает параметры по сетке, и этого подбора **недостаточно**. Конфиг считается
+пригодным только если он прошёл холдаут — отложенный отрезок, который не участвовал в подборе:
 
-| Module | Purpose |
+| Выборка | Что это | Почему не доказательство |
+|---|---|---|
+| DEV | подбор по всем данным кроме последних 180 дней | на ней параметры подогнаны — это переобученная выборка |
+| OOS 6м | следующие 180–365 дней назад | промежуточная проверка |
+| **HOLDOUT 6м** | последние 180 дней, в подбор не входили | **единственный честный ответ, работает ли конфиг** |
+
+Положительная expectancy на DEV при отрицательном холдауте — признак переобучения, а не сигнал.
+Дашборд показывает холдаут крупным числом именно поэтому. Актуальный снимок:
+`holdout_ok = true` только у GBPJPY, остальные конфигуры переобучены — см. вкладку «Валидация».
+
+**Символ-набор меняется только перекалибровкой (`grid_backtest.py`), не вручную.**
+Выводы грида чувствительны к источнику данных и выборке.
+
+## Модули
+
+| Модуль | Назначение |
 |---|---|
-| `strategy.py` / `strategy_signal.py` | Support/resistance pools (H4/D1), liquidity zones, POI, market structure; single source of truth for signals |
-| `backtest.py` / `grid_backtest.py` | Event-driven backtests identical to live logic; grid search + holdout stats |
-| `sentinel.py` | Background watcher: adaptive ATR-based zones, M5 BOS confirmation, kill-zone and econ-calendar filters, Telegram/desktop alerts |
-| `advice.py` / `chart.py` | On-demand symbol report: signal, score, confidence, risk levels, rendered chart |
-| `oracle.py` | Multi-timeframe consensus: records advice vs. actual outcome for calibration |
-| `journal.py` | Trade journal with R-based risk bookkeeping |
-| `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
-| `webui.py` | Local dashboard (`http://localhost:8000`): market now, signals, journal, charts |
-| `econ_calendar.py` | High-impact news veto window |
+| `strategy.py` / `strategy_signal.py` | Пулы уровней H4/D1, зоны ликвидности, POI, структура рынка. `signal_from_features()` — единственный источник правды о сигнале для лайва, бэктеста и грида |
+| `backtest.py` / `grid_backtest.py` | Событийный бэктест на той же логике сигнала; поиск по сетке с DEV→OOS→HOLDOUT |
+| `sentinel.py` | Фоновый наблюдатель: адаптивные ATR-зоны, подтверждение BOS на M5, kill-zone и новостные фильтры, алерты в Telegram |
+| `agent_loop.py` / `strategy_registry.py` | Маршрутизация стратегий сентинела: routing → planner → step → evaluator → stop → synthesis |
+| `advice.py` / `chart.py` | Отчёт по символу на Demand: сигнал, скор, уровни риска, рендер графика |
+| `oracle.py` | Много-TF консенсус: сопоставляет прошлые советы с фактом через 24ч, для калибровки скора |
+| `journal.py` | Журнал сделок с учётом риска в R; `check` напоминает сейф-правило, `trail` — трейлинг по H4 |
+| `telegram_bot.py` / `telegram_alert.py` | Long-polling бот (`/market`, `/advice`, `/status`) и push-алерты |
+| `webui.py` + `web/dashboard.html` | Дашборд `http://localhost:8000`: обзор, живой тезис, вердикт ИИ, график с зонами, валидация, советы |
+| `thesis.py` | Агрегатор «куда смотреть» по всем шести инструментам сразу: направление из согласия МТФ, уровни, kill-zone, сентимент, новости, качество данных |
+| `verdict.py` | Вердикт ИИ одним вызовом на весь срез; только advisory, уровни и SL/TP не переопределяет |
+| `signals_log.py` | Журнал сигналов: тиражи A/B/C/D, разбор исходов по барам, WR с интервалом Уилсона |
+| `econ_calendar.py` | Вето за 30 минут до high-impact событий |
+| `fxssi.py` | Розничный Current Ratio, контрарианский байас |
+| `providers.py` | Цепочка свечей: TwelveData → Finnhub → Kraken → Yahoo |
 
-## Architecture
+## Архитектура
 
 ```
- data (providers.py)          HTTP: market candles, econ calendar
+ данные (providers.py)      HTTP: свечи, экономический календарь
         |
- core logic                  strategy / zones / structure -> signal
+ логика                    strategy → зоны/структура → signal_from_features
         |
- consumers                   sentinel (pull loop) | advice (one-shot) | oracle (tracking)
+ потребители                sentinel (фоновый цикл) | advice (on-demand) | oracle (трекинг)
         |
- outputs                     Telegram | web dashboard | markdown reports | journal
+ выводы                     Telegram | дашборд | markdown-отчёты | журнал
 ```
 
-Config-driven: risk limits (`risk_guard.json`), sentinel params (`sentinel_config.json`),
-ATR baselines (`atr_baseline.json`). Secrets (API keys, bot tokens) live in an
-untracked `data_source.json` — see `data_source.json.example`.
+Конфиг управляется файлами: `risk_guard.json` (лимиты риска), `sentinel_config.json`
+(параметры сентинела и универсум), `atr_baseline.json` (базлайн волатильности).
+Секреты — только в неотслеживаемом `data_source.json`, см. `data_source.json.example`.
 
-## Quick start
+## Быстрый старт
 
 ```bash
-python -m venv .venv && .venv/Scripts/activate     # Windows
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-copy data_source.json.example data_source.json     # fill in your keys
-python sentinel.py                                 # start background watcher
-python webui.py                                    # open http://localhost:8000
+cp data_source.json.example data_source.json   # заполни ключи
+python webui.py                      # http://localhost:8000
 ```
 
-One-shot tools:
+Одноразовые инструменты:
 
 ```bash
-python advice.py --symbol XAUUSD          # full report for a symbol
-python backtest.py                        # backtest vs live logic
-python signals_watch.py                   # track signal outcomes
+python advice.py --symbol XAUUSD     # полный отчёт по символу
+python backtest.py                   # бэктест против живой логики
+python grid_backtest.py              # перекалибровка параметров + холдаут
+python signals_watch.py              # трекинг исходов сигналов
+python journal.py stats              # журнал в R
 ```
 
-## Notes
+Проверка дашборда без браузера (Chromium в этой среде не запускается, renderer
+падает с GPU exit_code=5):
 
-- Runs on Windows batch wrappers (`run_*.bat`) or directly with Python.
-- No MT5 terminal dependency for analysis; live execution (`execution/broker.py`)
-  uses the MetaTrader Python API and is optional.
+```bash
+node tests/render_test.mjs           # фикстуры, офлайн, 26 проверок
+node tests/render_test.mjs --live    # против http://127.0.0.1:8000
+```
+
+Фон: `python sentinel.py --once` для одной проверки, `python sentinel.py` для цикла.
+На Windows — обёртки `run_*.bat`; `install_sentinel.bat` ставит сентинел в планировщик
+на логон без консоли.
+
+## Лимиты источника данных
+
+Конструкция дашборда определена тем, что рабочего платного источника у проекта нет,
+а бесплатный — под баном. Измерено 24.11.2026 на этом хосте:
+
+| источник | состояние |
+|---|---|
+| Yahoo Finance | TCP-handshake уходит в таймаут (query1 и query2; 12 с × 2 хоста × 2 попытки). Google, GitHub и neuroapi с того же хоста дают 200, значит это бан по IP после ~48 запросов на прогон, а не rate limit |
+| TwelveData free | 8 запр/мин, 800/день — но в `data_source.json` лежат заглушки вида `YOUR_..._KEY` (23 символа против настоящих 32 hex). Настоящего ключа в проекте никогда не было |
+| Finnhub | то же: заглушка (20 символов) |
+| Kraken | работает без ключа: XAUTUSD, ZGBPZUSD, ZEURZUSD, XBTUSD отдают OHLC (сверено прямым запросом, 1436 пар) |
+| stooq | отдаёт proof-of-work страницу вместо CSV |
+
+Отсюда правила, зашитые в код, а не в надежду:
+
+- `/api/overview` не делает ни одного запроса к провайдеру свечей. Тяжёлый
+  `analyze_symbol` — это 2 запроса на символ (`1d/6mo` и `1h/2mo`, остальные ТФ
+  ресемпл) — живёт в отдельном `/api/thesis`, а вердикт ИИ в `/api/verdict`.
+  Разные эндпоинты потому, что стоимости различаются на два порядка: мгновенно,
+  ~37 с, минуты.
+- Источник выбирается пробником перед прогоном. Подпись источника, число
+  замещённых и число инструментов без источника видны в шапке страницы.
+- Замещение видно в карточке инструмента, а не только в шапке: золото на Kraken —
+  токенизированный XAUT, не спот. База измерена: 3559.8 против 3571.9 (−0.34 %),
+  что существенно против стопа 0.5 %.
+- GBP/JPY и DAX помечаются `none`. Синтетический кросс через стейблкоин не строится
+  намеренно: цена, собранная из двух книг, не является ценой инструмента.
+- В кэш попадают только успешные символы; полный провал не записывается как
+  «свежий». Иначе одна неудачная минута превращается в 15 минут пустой страницы.
+
+Yahoo и TwelveData датируют бары по-разному, а `GC=F` — фьючерс против спота
+`XAU/USD` (порядка 1.5 %). Система унифицирована на spot через `providers.fetch`.
+
+## Структура
+
+```
+ *.py               логика: strategy, backtest, sentinel, advice, oracle, journal, webui
+ web/dashboard.html дашборд (одна страница, вкладки Обзор/График/Валидация/Совет)
+ *.json (config)    risk_guard, sentinel_config, atr_baseline
+ *.json (артефакты) backtest_stats, backtest_grid, oracle — сгенерированные снапшоты
+ run_*.bat          Windows-обёртки
+ CHECKLIST.md       статус работ; SYSTEM_BRIEF.md — контракт рефакторинга
+```
+
+Runtime-артефакты (`advices/`, `alerts/`, `snapshots/`, кэши, `journal.json`,
+`positions.json`, `oracle.json`) в `.gitignore` — они пересоздаются прогонами.
+
+## Бэклог
+
+- 20–40 сделок на демо → калибровка вход-скора (приоритет №1)
+- Тесты на критичное: уровни, сигнал, R-множитель; CI с ruff + pytest
+- Бенчмарк против buy-and-hold
+- MT5: экспорт котировок со спредами и алерты зон (сигнал, не исполнение)
+- VPIN/токсичность потока — нужны тики, форекс-объёмы Yahoo непригодны

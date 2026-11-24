@@ -32,3 +32,9 @@ venv/
 # локальные отладочные скрипты
 _dbg_*.py
 _demo_*.py
+# atr_baseline.json НЕ игнорируется намеренно: его читает advice.py:206, он уже
+# в индексе, и ignore на отслеживаемый файл не действует — строка создала бы
+# ложное чувство, что состояние не коммитится
+thesis_cache.json
+verdict_cache.json
+signals_log.json

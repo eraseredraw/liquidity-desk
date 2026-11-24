@@ -1020,7 +1020,11 @@ async function recordOne(sym, btn) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const j = await r.json();
     btn.textContent = "записано";
-    $("ledgerStat").textContent = sym + ": добавлено " + j.added +
+    // Кнопка на карточке записывает ВЕСЬ срез, не один символ: перечисляем
+    // фактически добавленные, иначе «GBPJPY: добавлено 1» создаёт ложное
+    // представление о том, какая запись появилась в журнале
+    const ids = (j.added_ids && j.added_ids.length) ? j.added_ids.join(", ") : "новых нет";
+    $("ledgerStat").textContent = "записано: " + ids +
       " · разобрано сейчас " + ((j.grade && j.grade.graded_now) || 0);
   } catch (e) {
     btn.textContent = "ошибка";

@@ -220,11 +220,16 @@ def geometry_from_zone(sym: str, side: str, lv: dict,
     return {k: round(v, 6) for k, v in out.items()}
 
 
-def record(thesis: dict) -> tuple[int, int]:
-    """Добавить новые сигналы. -> (добавлено, уже было)."""
+def record(thesis: dict) -> tuple[int, int, list]:
+    """Добавить новые сигналы. -> (добавлено, уже было, список добавленных id).
+
+    Список возвращается наружу, потому что кнопка «записать» на карточке GBPJPY
+    записывает весь срез: без фактического перечня сообщение «GBPJPY: добавлено
+    1» врало — добавлялся, например, GBPUSD. Измерено 24.11.2026 по скриншоту.
+    """
     rows = load()
     seen = {r.get("id") for r in rows}
-    added = 0
+    added, added_ids = 0, []
     now = datetime.now(timezone.utc).isoformat()
     for sym, th in (thesis.get("symbols") or {}).items():
         if not th.get("ok"):
@@ -279,6 +284,7 @@ def record(thesis: dict) -> tuple[int, int]:
         rows.append(rec)
         seen.add(rec["id"])
         added += 1
+        added_ids.append(f"{sym} {cls['tier']} {cls['side']}")
     save(rows)
     return added, len(rows) - added
 

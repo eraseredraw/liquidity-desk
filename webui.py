@@ -515,9 +515,11 @@ def ledger_record(refresh: bool = False):
     import signals_log as slog
     with _thesis_lock:
         th = thesis_mod.collect(force=refresh)
-    added, kept = slog.record(th)
+    added, kept, added_ids = slog.record(th)
     graded = slog.grade()
-    return {"added": added, "already": kept, "grade": graded}
+    # added_ids наружу: кнопка на карточке GBPJPY записывает весь срез, и
+    # сообщение «GBPJPY: добавлено 1» без перечня фактически врало
+    return {"added": added, "already": kept, "added_ids": added_ids, "grade": graded}
 
 
 @app.post("/api/ledger/grade")

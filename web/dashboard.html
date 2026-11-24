@@ -440,8 +440,15 @@ async function loadThesis(force) {
     const fid = state.th.fidelity || {};
     const prox = Object.keys(fid).filter((k) => fid[k] === "proxy").length;
     const nosrc = Object.keys(fid).filter((k) => fid[k] === "none").length;
+    // здоровье новостных фидов: мёртвый фид — состояние, которое обязано
+    // быть видимым, иначе «новостей нет» неотличимо от тишины рынка
+    const feeds = state.th.news_feeds || {};
+    const feedLine = Object.entries(feeds).map(([name, f]) =>
+      "<b>" + esc(name) + "</b> " + esc(String(f.status).slice(0, 28)) +
+      (f.error ? " (" + esc(String(f.error).slice(0, 40)) + ")" : "")).join(" · ");
     $("provStat").innerHTML = "источник: <b>" + esc(String(state.th.source || "—")).slice(0, 90) + "</b>" +
-      (prox ? " · <b>" + prox + " замещён</b>" : "") + (nosrc ? " · " + nosrc + " без источника" : "");
+      (prox ? " · <b>" + prox + " замещён</b>" : "") + (nosrc ? " · " + nosrc + " без источника" : "") +
+      (feedLine ? "<br>фиды: " + feedLine : "");
     renderCards();
     renderRead();
     renderBreadth();

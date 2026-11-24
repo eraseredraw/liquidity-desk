@@ -576,9 +576,13 @@ def collect(force: bool = False, workers: int = 2) -> dict:
     news_line, headlines = {}, {}
     try:
         import trade_signal as ts
-        news = ts.fetch_news(24)
+        nd = ts.fetch_news_detail(24)
+        news = nd["items"]
+        # здоровье фидов наружу: «фид мёртв» обязан быть виден на экране,
+        # а не жить только в тестах (шаг 1 раздела 1)
+        feeds = nd["feeds"]
     except Exception:
-        news = []
+        news, feeds = [], {}
     for s in YAHOO_SYMBOLS:
         # news_bias/news_for_symbol используют .get: новый инструмент без
         # ключевых слов даёт пустой результат, а не KeyError (шаг 2 раздела 1)
@@ -705,6 +709,7 @@ def collect(force: bool = False, workers: int = 2) -> dict:
         "generated_ms": int(time.time() * 1000),
         "took_ms": int((time.time() - started) * 1000),
         "source": source_label,
+        "news_feeds": feeds,
         "yahoo_probe": {"alive": bool(_probe["alive"]), "error": _probe["err"],
                         "probed_s": round(time.time() - _probe["at"]) if _probe["at"] else None},
         "fidelity": {s: fidelity(y) for s, y in YAHOO_SYMBOLS.items()},

@@ -449,6 +449,10 @@ if (!LIVE) {
     chk(/Max retries|не получен|свечи не получены|нет источника|нет данных/.test(plain("cards")),
         "--live: в срезе " + failed.length + " упавших, но на странице нет текста ошибки");
   }
+  // здоровье новостных фидов: если сервер их отдал, шапка обязана показать
+  if (Object.keys(tj.news_feeds || {}).length) {
+    chk(/фиды:/.test(text("provStat")), "--live: health фидов не дошёл до provStat");
+  }
 }
 
 console.log("\n=== ASSERTIONS (" + (LIVE ? "живой сервер" : "фикстуры") + ") ===");

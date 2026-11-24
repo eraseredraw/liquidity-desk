@@ -1,18 +1,34 @@
+# секреты — единственный источник, никогда не коммитим
 data_source.json
-__pycache__/
-*.pyc
+.env
+
+# артефакты прогона (пересоздаются run_*.bat / grid_backtest.py)
 advices/
 alerts/
 snapshots/
+llm_reviews/
 *.log
 sentinel_state.json
+sentinel.log
 signals_cache.json
 positions.json
 journal.json
 calendar_cache.json
 fxssi_cache.json
+oracle.json
 market_now.md
 oracle_report.*
 signals_report.*
 report_20*.md
 report_20*.json
+backtest_grid.json.bak
+
+# python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# локальные отладочные скрипты
+_dbg_*.py
+_demo_*.py

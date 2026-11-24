@@ -39,3 +39,5 @@ thesis_cache.json
 verdict_cache.json
 signals_log.json
 news_cache.json
+calendar_cache.json
+event_history.json

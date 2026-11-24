@@ -483,6 +483,7 @@ def build_thesis(sym: str, ctx: dict) -> dict:
     news_line = ctx["news"].get(sym, "новостей нет")
     headlines = ctx["headlines"].get(sym, [])
     veto = ctx["veto"].get(sym) or {"veto": False, "reason": None}
+    event = (ctx.get("events") or {}).get(sym)
 
     if ana is None:
         return {
@@ -492,6 +493,7 @@ def build_thesis(sym: str, ctx: dict) -> dict:
                           "trends": {}, "reasons": [], "risks": []},
             "levels": {}, "timing": _timing(veto),
             "sentiment": sent, "news": news_line, "headlines": headlines,
+            "event": event,
             "validation": grid_row,
             "quality": _quality(sym, None, grid_row, sent, news_line, ctx["cal"]),
         }
@@ -534,6 +536,7 @@ def build_thesis(sym: str, ctx: dict) -> dict:
         "sentiment_note": sent_note,
         "news": news_line,
         "headlines": headlines,
+        "event": event,
         "validation": grid_row,
         "params": ana.get("params"),
         "quality": _quality(sym, ana, grid_row, sent, news_line, ctx["cal"]),
@@ -609,6 +612,18 @@ def collect(force: bool = False, workers: int = 2) -> dict:
             else:
                 cal["uncovered"].append(s)
     except Exception:
+        events = []
+
+    # событие → точка (шаг 3): накопить измерения и отдать ожидание по каждому
+    # символу. Сбой модуля не имеет права уронить срез — без ожидания карточка
+    # живая, с ним — мёртвая
+    exp = {}
+    try:
+        import events as ev_mod
+        ev_mod.update_history(events)
+        for s in YAHOO_SYMBOLS:
+            exp[s] = ev_mod.expectation(s, events)
+    except Exception:
         pass
 
     # 2. тяжёлое — свечи через Yahoo (платный лимит не трогаем).
@@ -654,7 +669,8 @@ def collect(force: bool = False, workers: int = 2) -> dict:
 
     ctx = {"analysis": analysis, "errors": errors, "grid": grid,
            "sentiment": {k: v for k, v in sentiment.items() if not k.startswith("_")},
-           "news": news_line, "headlines": headlines, "veto": veto, "cal": cal}
+           "news": news_line, "headlines": headlines, "veto": veto, "cal": cal,
+           "events": exp}
 
     symbols = {}
     for sym in YAHOO_SYMBOLS:
@@ -665,6 +681,7 @@ def collect(force: bool = False, workers: int = 2) -> dict:
             prev["sentiment"] = (ctx["sentiment"] or {}).get(sym) or prev.get("sentiment") or {}
             prev["news"] = ctx["news"].get(sym, prev.get("news", "новостей нет"))
             prev["headlines"] = ctx["headlines"].get(sym, prev.get("headlines") or [])
+            prev["event"] = ctx["events"].get(sym, prev.get("event"))
             prev["timing"] = _timing(ctx["veto"].get(sym) or {})
             prev["stale"] = True
             prev["stale_age_min"] = round((time.time() - float(prev.pop("_ts", 0) or 0)) / 60)

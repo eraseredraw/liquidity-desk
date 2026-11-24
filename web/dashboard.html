@@ -884,11 +884,17 @@ function renderLedger() {
   const meta = st._meta || {};
   $("cntLedger").textContent = meta.total ? "(" + meta.total + ")" : "";
 
+  // not_measurable считается по тиражам, а не по meta: журнал может содержать
+  // записи, которые grade() ещё не трогал
+  const nmTotal = ["A", "B", "C", "D"].reduce((a, t) => a + ((st[t] || {}).n_not_measurable || 0), 0);
   const head = '<div class="rows" style="margin-bottom:12px">' +
     row("записей всего", meta.total || 0, "") +
     row("открытых", meta.open || 0, "dim") +
-    row("разобрано", (meta.total || 0) - (meta.open || 0) - (meta.invalid || 0), "") +
+    row("разобрано", (meta.total || 0) - (meta.open || 0) - (meta.invalid || 0) - nmTotal, "") +
     row("некорректная геометрия", meta.invalid || 0, meta.invalid ? "neg" : "dim") +
+    // «нет точки входа» и «журнал сломался» — разные вещи. Смешать их значит
+    // заставить человека чинить то, что чинить не надо.
+    row("не измеримо (тираж C)", nmTotal, nmTotal ? "dim" : "dim") +
     '</div>';
 
   const tiers = ["A", "B", "C", "D"].map((t) => {
@@ -908,7 +914,13 @@ function renderLedger() {
         '</span></span></div>' +
       '<div class="lvl">' +
         '<div><div class="k">закрыто</div><div class="v">' + n +
-          '<span style="font-size:10px;color:var(--dim)"> / откр ' + (x.n_open || 0) + '</span></div></div>' +
+          '<span style="font-size:10px;color:var(--dim)"> / откр ' + (x.n_open || 0) +
+          (x.n_not_measurable ? ' / не изм ' + x.n_not_measurable : '') + '</span></div></div>' +
+        // медиана RR по закрытым: тираж мерится не только ставкой, но и тем,
+        // какую геометрию он реально даёт
+        '<div><div class="k">RR медиана</div><div class="v ' +
+          (x.rr_median == null ? "na" : (x.rr_median >= 1 ? "tp" : "sl")) + '">' +
+          (x.rr_median == null ? "—" : num(x.rr_median, 2)) + '</div></div>' +
         '<div><div class="k">winrate</div><div class="v ' + (n ? (x.winrate >= 50 ? "tp" : "sl") : "na") + '">' + wr + '</div></div>' +
         '<div><div class="k">ожидание</div><div class="v ' + (n ? (x.expectancy_r > 0 ? "tp" : "sl") : "na") + '">' + ex + '</div></div>' +
       '</div>' +

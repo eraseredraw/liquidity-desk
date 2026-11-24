@@ -169,13 +169,20 @@ const VD_FAIL = { ok: false, cached: false, model: "gemini-3.7-flash", attempts:
   generated: new Date().toISOString() };
 
 const LG = { stats: {
-    A: { n_closed: 0, n_open: 2, wins: 0, losses: 0, winrate: null, ci_low: null, ci_high: null,
+    A: { n_closed: 0, n_open: 0, n_not_measurable: 0, rr_median: null, wins: 0, losses: 0,
+         winrate: null, ci_low: null, ci_high: null,
          expectancy_r: null, maxdd_r: 0, text: "вход: движок дал buy/sell, холдаут пройден, вето нет" },
-    B: { n_closed: 3, n_open: 1, wins: 2, losses: 1, winrate: 66.7, ci_low: 20.8, ci_high: 93.9,
+    B: { n_closed: 3, n_open: 1, n_not_measurable: 0, rr_median: 5.76, wins: 2, losses: 1,
+         winrate: 66.7, ci_low: 20.8, ci_high: 93.9,
          expectancy_r: 0.41, maxdd_r: 1.0, text: "точка рядом: зона в 1 ATR, движок ещё молчит" },
-    C: { n_closed: 12, n_open: 4, wins: 5, losses: 7, winrate: 41.7, ci_low: 19.3, ci_high: 68.6,
+    // тираж C не имеет точки входа по построению (зона в 3-8 ATR), и его записи
+    // помечаются not_measurable, а не invalid: журнал обязан отличать
+    // «мерить нечего» от «сломано»
+    C: { n_closed: 12, n_open: 0, n_not_measurable: 2, rr_median: 1.21, wins: 5, losses: 7,
+         winrate: 41.7, ci_low: 19.3, ci_high: 68.6,
          expectancy_r: -0.22, maxdd_r: 3.4, text: "наблюдение: направление есть, зона далеко" },
-    D: { n_closed: 0, n_open: 0, wins: 0, losses: 0, winrate: null, ci_low: null, ci_high: null,
+    D: { n_closed: 0, n_open: 0, n_not_measurable: 0, rr_median: null, wins: 0, losses: 0,
+         winrate: null, ci_low: null, ci_high: null,
          expectancy_r: null, maxdd_r: 0, text: "нет картины" },
     _by_symbol: { GBPJPY: { n: 4, wins: 3, winrate: 75.0, expectancy_r: 1.12 },
                   XAUUSD: { n: 11, wins: 4, winrate: 36.4, expectancy_r: -0.31 } },
@@ -183,7 +190,10 @@ const LG = { stats: {
   },
   recent: [
     { ts: new Date().toISOString(), symbol: "GBPJPY", side: "short", tier: "A", entry: 208.659,
-      sl: 209.608, tp: 206.898, status: "open", r: null },
+      sl: 209.608, tp: 206.898, status: "open", r: null, rr: 1.6, geometry_source: "engine" },
+    { ts: new Date().toISOString(), symbol: "XAUUSD", side: "short", tier: "C", entry: 3557.0,
+      sl: null, tp: null, status: "not_measurable", r: null, rr: null,
+      geometry_source: "zone", dist_atr: 3.75 },
     { ts: new Date(Date.now() - 86400e3).toISOString(), symbol: "XAUUSD", side: "short", tier: "C",
       entry: 3612.4, sl: 3638.1, tp: 3552.0, status: "win", r: 1.71 },
     { ts: new Date(Date.now() - 172800e3).toISOString(), symbol: "XAUUSD", side: "long", tier: "B",
@@ -200,9 +210,15 @@ function mk(id) {
     classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
     set innerHTML(v) { this._html = String(v); },
     get innerHTML() { return this._html; },
-    addEventListener() {}, setAttribute() {}, getAttribute: () => null,
+    _listeners: {},
+    addEventListener(ev, fn) { (this._listeners[ev] = this._listeners[ev] || []).push(fn); },
+    setAttribute() {}, getAttribute: () => null,
     appendChild() {}, insertAdjacentHTML(_p, v) { this._html += String(v); },
-    querySelector: () => null, querySelectorAll: () => [], closest: () => null,
+    querySelector: () => null, querySelectorAll: () => [],
+    // closest() нужен для делегированного клика: страница вешает один слушатель
+    // на контейнер и ищет target.closest('.tab'). Без него обход вкладок
+    // молча ничего не делает, и тест проверяет только первую вкладку.
+    closest(sel) { return sel === ".tab" && this.dataset && this.dataset.tab ? this : null; },
     getBoundingClientRect: () => ({ width: 1200, height: 500 }),
   };
   els.set(id, e);
@@ -292,6 +308,31 @@ while (!settled() && waitedMs < WAIT_MAX_MS) {
 
 const text = (id) => (els.get(id) || {})._html || "";
 const plain = (id) => text(id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+
+// Обход вкладок. Журнал, валидация, совет и график грузятся лениво — при клике.
+// Это правильное поведение (не спрашивать /api/ledger, если человек туда не
+// смотрит), но тест, который не кликает, не проверяет четыре вкладки из пяти.
+// Именно так пропущенный renderLedger и дал «нет строки не измеримо» при
+// исправном коде: проверка требовала разметки, которая ещё не была запрошена.
+async function visitTabs() {
+  const tabs = ["overview", "chart", "ledger", "validation", "advice"];
+  const seen = {};
+  for (const name of tabs) {
+    const btn = els.get("tabbtn-" + name);
+    const ln = (btn && btn._listeners && btn._listeners.click) || [];
+    // страница вешает слушатель на #tabs, а не на кнопку: дёргаем его напрямую
+    const root = els.get("tabs");
+    const dl = (root && root._listeners && root._listeners.click) || [];
+    const ev = { target: btn || { closest: () => null }, currentTarget: btn };
+    for (const fn of dl) { try { fn(ev); } catch (e) { errors.push("tab click " + name + ": " + e.message); } }
+    for (const fn of ln) { try { fn(ev); } catch (e) { errors.push("tab btn " + name + ": " + e.message); } }
+    await new Promise((r) => setTimeout(r, LIVE ? 3000 : 400));
+    seen[name] = plain("tab-" + name).slice(0, 120);
+  }
+  return seen;
+}
+const tabsSeen = await visitTabs();
+
 const all = ["readBox", "breadthBox", "cards", "vtbl", "vcap", "adviceBody", "ledgerBody"]
   .map(plain).join(" | ");
 
@@ -301,6 +342,8 @@ const out = {
   readBox_len: text("readBox").length, breadthBox_len: text("breadthBox").length,
   cards_len: text("cards").length,
   cards_plain_head: plain("cards").slice(0, 400),
+  ledger_head: plain("ledgerBody").slice(0, 300),
+  tabs_seen: tabsSeen,
 };
 console.log(JSON.stringify(out, null, 1));
 
@@ -355,6 +398,10 @@ chk(/источник:/.test(text("provStat")), "шапка не показыв�
 chk(/BTCUSD/.test(plain("cards")), "пропал BTCUSD (должен быть, даже упав)");
 chk(/Max retries|не получен|свечи не получены|нет источника/.test(plain("cards")),
     "нет явной ошибки по упавшему символу");
+
+// журнал: не измеримое видно и отделено от сломанного
+chk(/не измеримо/.test(plain("ledgerBody")), "нет строки «не измеримо» в сводке журнала");
+chk(/RR медиана/.test(plain("ledgerBody")), "нет RR медианы по тиражам");
 
 // все шесть инструментов на экране
 for (const s of OV.symbols) chk(new RegExp(s).test(plain("cards")), "нет символа " + s);

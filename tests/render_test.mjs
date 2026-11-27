@@ -224,12 +224,12 @@ function mk(id) {
   els.set(id, e);
   return e;
 }
-["cntSyms", "cntLedger", "updStat", "provStat", "cards", "vtbl", "vcap", "cSym", "aSym",
- "cInt", "banner", "btnRefresh", "btnRecord", "btnGrade", "ledgerBody", "ledgerStat",
+["cntSyms", "cntLedger", "updStat", "provStat", "cards", "vtbl", "vcap", "cSym", "aSym", "pSym",
+ "btnPyramid", "pyramidBody", "cInt", "banner", "btnRefresh", "btnRecord", "btnGrade", "ledgerBody", "ledgerStat",
  "adviceBody", "chartwrap", "chartMsg", "cStat", "cStats", "tabs", "cLoad", "readBox",
- "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-ledger", "tab-validation", "tab-advice",
+ "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid",
 ].forEach(mk);
-const tabEls = ["overview", "chart", "ledger", "validation", "advice"].map((t) => {
+const tabEls = ["overview", "chart", "ledger", "validation", "advice", "pyramid"].map((t) => {
   const e = mk("tabbtn-" + t); e.dataset.tab = t; return e;
 });
 
@@ -244,11 +244,34 @@ const document = {
   visibilityState: "visible",
 };
 
+// демо «пирамида»: план аддонов по длинному входу, три блока, цель в 3R от входа
+const PYR = {
+  symbol: "EURUSD", tier: "A", side: "long", engine_signal: "buy",
+  entry: 1.1, sl: 1.095, tp: 1.115, price: 1.1012, rr: 3,
+  plan: {
+    side: "long", r: 0.005, peak_risk_pct: 1.0, tail_risk_pct: 6.0, n_addons: 2,
+    size_rule: "лот всех блоков одинаковый: расстояние до стопа = R у каждого",
+    blocked: null, preregistered: "правила зафиксированы 24.11.2026 до первой выборки",
+    units: [
+      { n: 1, price: 1.1, sl: 1.095, risk_pct: 1.0, note: "первый вход" },
+      { n: 2, price: 1.105, sl: 1.1, risk_pct: 1.0, note: "аддон 1: стоп предыдущего блока уже в безубыток" },
+      { n: 3, price: 1.11, sl: 1.105, risk_pct: 1.0, note: "аддон 2: стоп предыдущего блока уже в безубыток" },
+    ],
+  },
+  averaging: { against_price: 1.095, risk_if_old_stop: 0.01, risk_pct_at_2r: 2.0,
+    breakeven_move: 0.0025,
+    note: "общего стопа нет: чтобы выйти в ноль, цене нужно пройти половину пути обратно от точки усреднения; журнал такую сделку помечает not_measurable — мерить её нечем" },
+  event: { title: null, mins_until: null, locked: false },
+  rules: { addon_max: 2, addon_trigger_r: 1.0, tail_mult: 6.0,
+    preregistered: "правила зафиксированы 24.11.2026, до первой закрытой выборки" },
+};
+
 // fetch: фикстурами (офлайн) или живым сервером (--live)
 const realFetch = globalThis.fetch;
 const fetchLog = [];
 const FIX = {
   "/api/overview": OV, "/api/thesis": TH, "/api/verdict": VD_OK, "/api/ledger": LG,
+  "/api/pyramid": PYR,
 };
 const stubFetch = async (url) => {
   const key = String(url).split("?")[0].replace(BASE, "");
@@ -315,7 +338,7 @@ const plain = (id) => text(id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").tri
 // Именно так пропущенный renderLedger и дал «нет строки не измеримо» при
 // исправном коде: проверка требовала разметки, которая ещё не была запрошена.
 async function visitTabs() {
-  const tabs = ["overview", "chart", "ledger", "validation", "advice"];
+  const tabs = ["overview", "chart", "ledger", "validation", "advice", "pyramid"];
   const seen = {};
   for (const name of tabs) {
     const btn = els.get("tabbtn-" + name);
@@ -410,6 +433,19 @@ chk(/recent-card/.test(htmlOf("ledgerBody")), "нет карточек запи�
 chk(/<span>стоп<\/span>|<span>цель<\/span>/.test(htmlOf("ledgerBody")),
     "в карточке записи нет подписанных стопа и цели");
 
+// демо «пирамида»: страница обязана ответить всегда — либо планом аддонов, либо
+// объяснением, почему плана нет (у тиража C точки входа нет по построению).
+// Пустой блок означал бы, что /api/pyramid отвалился молча.
+const pyr = plain("pyramidBody");
+chk(pyr.length > 0, "вкладка «Пирамида» осталась пустой");
+chk(/Пирамида по прибыли|Нет геометрии для плана/.test(pyr),
+    "на вкладке «Пирамида» нет ни плана аддонов, ни объяснения его отсутствия");
+// fetchLog в живом режиме хранит URL со знаком вопроса, в фикстурах — ключ без
+// параметров: проверка должна работать в обоих режимах, а не только там, где
+// удобнее формату лога
+chk(fetchLog.some((f) => f.startsWith("/api/pyramid")),
+    "не было запроса /api/pyramid при открытии вкладки");
+
 // все шесть инструментов на экране
 for (const s of OV.symbols) chk(new RegExp(s).test(plain("cards")), "нет символа " + s);
 
@@ -432,6 +468,13 @@ if (!LIVE) {
   // и требовать от страницы «одно движение» в таком срезе — значит требовать
   // вранья. Проверка остаётся фикстуре, у которой есть свой срез.
   chk(/одно движение/.test(plain("breadthBox")), "нет предупреждения об односторонности");
+  // пирамида по фикстуре: три блока, риск гэпа и противопоставление усреднению
+  chk(/блок 3/.test(pyr), "в фикстуре не показан третий блок (правило позволяет два аддона)");
+  chk(/хвост \(гэп через все стопы\)/.test(pyr), "не показан риск гэпа через все стопы");
+  chk(/Как звучит то же самое, но неправильно/.test(pyr), "нет блока сравнения с усреднением по убытку");
+  chk(/not_measurable/.test(pyr), "усреднение не связано с пометкой журнала not_measurable");
+  chk((htmlOf("pyramidBody").match(/pyr-mark/g) || []).length >= 5,
+      "на линейке меньше пяти меток: блоки и стопы не показаны");
 } else {
   // живой контур: вердикт обязан дойти до карточек в любом состоянии, и
   // хотя бы один инструмент получить содержательный план

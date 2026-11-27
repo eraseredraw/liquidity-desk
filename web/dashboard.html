@@ -292,6 +292,33 @@ details.det > .body { padding-top: 10px; }
   .tab { padding: 11px 12px; font-size: 12.5px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* ── пирамида · демо ── */
+.pyr-scale { position: relative; height: 104px; margin: 14px 0 6px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pyr-axis { position: absolute; left: 5%; right: 5%; top: 52px; height: 2px; background: var(--line); }
+.pyr-mark { position: absolute; top: 36px; width: 2px; height: 34px; transform: translateX(-1px); }
+.pyr-mark.sl { background: var(--short); }
+.pyr-mark.entry { background: var(--accent); }
+.pyr-mark.addon { background: var(--warn); }
+.pyr-mark.tp { background: var(--long); }
+.pyr-lab { position: absolute; font-size: 10px; color: var(--muted); white-space: nowrap;
+  transform: translateX(-50%); text-align: center; line-height: 1.35; }
+.pyr-lab.top { top: 10px; }
+.pyr-lab.bot { top: 74px; }
+.pyr-lab b { color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.pyr-unit { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn);
+  border-radius: 8px; background: var(--raised); margin-top: 8px; font-size: 12.5px; }
+.pyr-unit.first { border-left-color: var(--accent); }
+.pyr-unit .u-n { font-weight: 700; font-family: var(--mono); }
+.pyr-unit .u-note { color: var(--dim); font-size: 11.5px; }
+.pyr-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px; margin-top: 12px; }
+.pyr-sum .v.pos { color: var(--long); }
+.pyr-sum .v.neg { color: var(--short); }
+.pyr-bad { border-left: 3px solid var(--short); }
+.pyr-good { border-left: 3px solid var(--long); }
+
 /* ══ design pass 24.11.2026: характер без смены каркаса ═══════════════════════
    Слой поверх базовых стилей: ни один класс/ID выше не переопределяется по
    имени, только докрашивается. Проверено render_test: элементы и классы,
@@ -415,6 +442,7 @@ tbody tr { transition: background .12s; }
   <button class="tab" role="tab" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
   <button class="tab" role="tab" data-tab="validation" aria-selected="false">Валидация</button>
   <button class="tab" role="tab" data-tab="advice" aria-selected="false">Совет</button>
+  <button class="tab" role="tab" data-tab="pyramid" aria-selected="false">Пирамида · демо</button>
 </nav>
 
 <main>
@@ -479,6 +507,19 @@ tbody tr { transition: background .12s; }
       <select id="aSym" aria-label="Символ"></select>
     </div>
     <div id="adviceBody"></div>
+  </section>
+
+  <section id="tab-pyramid" hidden>
+    <h2>Пирамида · демо на текущем срезе</h2>
+    <div class="toolbar">
+      <select id="pSym" aria-label="Символ"></select>
+      <button class="act" id="btnPyramid">Пересчитать</button>
+    </div>
+    <div class="cap" style="margin:0 0 12px">Страница ничего не пишет в журнал и не ставит ордеров. Она показывает
+      разницу между двумя техниками, которые на слух звучат одинаково — «увеличить объём»:
+      <b>пирамида по прибыли</b> и <b>усреднение по убытку</b>. Правила аддонов зафиксированы
+      <b>до</b> первой закрытой выборки — иначе сравнение «с аддонами / без» было бы подгонкой.</div>
+    <div id="pyramidBody"></div>
   </section>
 </main>
 
@@ -977,6 +1018,11 @@ function fillSymbolSelects() {
     sel.value = state.symbol;
     sel.onchange = () => { state.symbol = sel.value; renderCards(); renderAdvice(); };
   });
+  // пирамида читает срез через /api/pyramid, поэтому смена символа перегружает её
+  const pSel = $("pSym");
+  pSel.innerHTML = syms.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  pSel.value = state.symbol;
+  pSel.onchange = () => { state.symbol = pSel.value; renderCards(); loadPyramid(); };
   $("cInt").onchange = () => { state.interval = $("cInt").value; };
 }
 
@@ -1013,7 +1059,7 @@ function renderAdvice() {
       `<div style="margin-top:12px"><img src="/snapshots/${encodeURIComponent(adv.chart_name)}" alt="Чарт ${esc(state.symbol)}" style="width:100%;border-radius:8px;border:1px solid var(--line)"></div>`);
   }
 }
-function estat(k, v) { return `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`; }
+function estat(k, v, cls) { return `<div class="stat"><div class="k">${k}</div><div class="v ${cls || ""}">${v}</div></div>`; }
 
 /* ── график ── */
 const RANGES = { "15m": "5d", "1h": "2mo", "4h": "3mo", "1d": "6mo" };
@@ -1170,7 +1216,9 @@ function renderLedger() {
                    ["event_after", "после события (≤3ч)"],
                    ["no_event", "без события"],
                    ["tline_break", "пробой трендовой"],
-                   ["volume_high", "объёмный бар (z≥1.5)"]];
+                   ["volume_high", "объёмный бар (z≥1.5)"],
+                   ["pyramid_allowed", "пирамида разрешена (геометрия)"],
+                   ["pyramid_none", "пирамида не влезает"]];
   const ctxRows = ctxKeys.filter(([k]) => (ctx[k] || {}).n_closed).map(([k, label]) => {
     const b = ctx[k];
     const wr = (b.winrate == null) ? "—" : num(b.winrate, 1) + "%";
@@ -1249,13 +1297,130 @@ async function ledgerAction(kind, btn) {
 $("btnRecord").addEventListener("click", (ev) => ledgerAction("record", ev.currentTarget));
 $("btnGrade").addEventListener("click", (ev) => ledgerAction("grade", ev.currentTarget));
 
+/* ── пирамида · демо ── */
+async function loadPyramid(force) {
+  const body = $("pyramidBody");
+  const sym = $("pSym").value || state.symbol || "";
+  body.innerHTML = '<div class="skel"></div>';
+  try {
+    const r = await fetch("/api/pyramid?symbol=" + encodeURIComponent(sym) + (force ? "&refresh=1" : ""),
+      { headers: { accept: "application/json" } });
+    if (!r.ok) {
+      body.innerHTML = '<div class="banner err">Не посчиталось: ' + esc((await r.text()).slice(0, 220)) + "</div>";
+      return;
+    }
+    renderPyramid(await r.json());
+  } catch (e) {
+    body.innerHTML = '<div class="banner err">Ошибка: ' + esc(String(e)) + "</div>";
+  }
+}
+
+function renderPyramid(d) {
+  const body = $("pyramidBody");
+  const tier = '<span class="tier ' + esc(d.tier || "") + '">' + esc(d.tier || "?") + "</span>";
+  const sideTxt = d.side === "long" ? "ЛОНГ ▲" : d.side === "short" ? "ШОРТ ▼" : "стороны нет";
+  const head = '<div class="panel"><div class="rows">' +
+    row("инструмент", esc(d.symbol) + " · " + sideTxt + " · " + tier, "") +
+    row("сигнал движка", esc(d.engine_signal || "—"), "") +
+    row("вход / стоп / цель", num(d.entry, 4) + " / " + num(d.sl, 4) + " / " + num(d.tp, 4), "") +
+    row("RR цели", isNum(d.rr) ? num(d.rr, 2) + "R" : "—", "") +
+    "</div></div>";
+
+  const plan = d.plan || {};
+  const units = plan.units || [];
+  // пример подставляется сервером, когда живой срез не даёт геометрии: механику
+  // надо видеть, но называть круглые числа сигналом нельзя — поэтому плашка
+  // стоит ПЕРЕД линейкой, а не в подвале
+  const exBanner = d.example
+    ? '<div class="banner note">Сейчас план из реальных чисел не строится: ' +
+      esc(d.no_geometry_reason || "нет геометрии") +
+      '. Ниже — <b>механика на примерных круглых числах</b> (вход 1.1000, стоп 1.0950, цель 1.1150). ' +
+      "Это не сигнал и не рекомендация: настоящие уровни появляются только из карточки с тиражем A или B.</div>"
+    : "";
+  if (!units.length) {
+    // честный ответ вместо картинки: у тиража C точки входа нет по построению,
+    // поэтому и плана аддонов нет — это не поломка страницы
+    body.innerHTML = head + '<div class="banner note">Нет геометрии для плана: у тиража <b>' +
+      esc(d.tier || "?") + "</b> (" + esc(d.side || "нет стороны") + ") точки входа нет по построению — " +
+      "движок не подтвердил сторону. Пирамида строится только от входа, у которого есть стоп: " +
+      "сначала тираж A или B, потом аддоны.</div>";
+    return;
+  }
+
+  // линейка: метки по реальной цене, слева меньшая цена. Для шорта цель лежит
+  // ниже входа — масштаб это показывает сам, без отдельной ветки
+  const pts = [{ p: d.entry, k: "entry", t: "вход" }, { p: d.tp, k: "tp", t: "цель" },
+    { p: units[0].sl, k: "sl", t: "стоп 1" }];
+  units.slice(1).forEach((u) => {
+    pts.push({ p: u.price, k: "addon", t: "аддон " + u.n });
+    pts.push({ p: u.sl, k: "sl", t: "стоп " + u.n });
+  });
+  const lo = Math.min.apply(null, pts.map((x) => x.p));
+  const hi = Math.max.apply(null, pts.map((x) => x.p));
+  const span = (hi - lo) || 1;
+  const pos = (p) => 5 + (p - lo) / span * 90;
+  const marks = pts.map((x) =>
+    '<div class="pyr-mark ' + x.k + '" style="left:' + pos(x.p).toFixed(2) + '%"></div>' +
+    '<div class="pyr-lab ' + (x.k === "sl" ? "bot" : "top") + '" style="left:' + pos(x.p).toFixed(2) + '%">' +
+    esc(x.t) + "<br><b>" + num(x.p, 4) + "</b></div>").join("");
+  const scale = '<div class="pyr-scale"><div class="pyr-axis"></div>' + marks + "</div>";
+
+  const unitRows = units.map((u) =>
+    '<div class="pyr-unit' + (u.n === 1 ? " first" : "") + '">' +
+    '<span class="u-n">блок ' + u.n + "</span>" +
+    "<span>цена <b class=\"num\">" + num(u.price, 4) + "</b></span>" +
+    "<span>стоп <b class=\"num\">" + num(u.sl, 4) + "</b></span>" +
+    "<span>риск <b class=\"num\">" + num(u.risk_pct, 2) + "%</b></span>" +
+    '<span class="u-note">' + esc(u.note) + "</span></div>").join("");
+
+  // сколько R даёт цель при аддонах: каждый блок идёт к той же цели со своей цены
+  const r0 = plan.r || 1;
+  const gainR = units.reduce((a, u) => a + Math.abs(d.tp - u.price) / r0, 0);
+  const sum = '<div class="pyr-sum">' +
+    estat("пиковый риск", num(plan.peak_risk_pct, 2) + "%", "pos") +
+    estat("если цель сразу", isNum(d.rr) ? "+" + num(d.rr, 2) + "R" : dash, "") +
+    estat("если цель с аддонами", "+" + num(gainR, 2) + "R", "pos") +
+    estat("хвост (гэп через все стопы)", "−" + num(plan.tail_risk_pct, 2) + "%", "neg") +
+    "</div>";
+
+  const lock = d.event && d.event.locked
+    ? '<div class="banner note">Событие рядом — <b>' + esc(String(d.event.title || "").slice(0, 60)) +
+      "</b> через " + d.event.mins_until + " мин. Аддоны запрещены: гэп через несколько стопов " +
+      "забирает сразу все блоки (хвост = " + num(plan.tail_risk_pct, 2) + "% против пиковых " +
+      num(plan.peak_risk_pct, 2) + "%). Первый вход остаётся, тело не раздувается.</div>"
+    : "";
+
+  const av = d.averaging || {};
+  const bad = '<div class="panel pyr-bad"><h2>Как звучит то же самое, но неправильно</h2>' +
+    '<div class="rows">' +
+    row("цена ушла против нас на −1R", num(av.against_price, 4), "neg") +
+    row("объём удвоен, стоп остался прежний", "−" + num(av.risk_pct_at_2r, 2) + "% вместо " +
+        num(plan.peak_risk_pct, 2) + "%", "neg") +
+    row("до выхода в ноль", "цене нужно пройти " + num(av.breakeven_move, 4), "") +
+    row("общий стоп", "нет ни одного уровня", "neg") +
+    "</div><div class=\"cap\">" + esc(av.note || "") + "</div></div>";
+
+  body.innerHTML = head + lock + exBanner +
+    '<div class="panel pyr-good"><h2>Пирамида по прибыли' + (d.example ? " · пример" : "") +
+    " · " + esc(plan.size_rule || "") + "</h2>" +
+    scale + unitRows + sum +
+    '<div class="cap">Правила: ' + esc((d.rules || {}).preregistered || "") +
+    " · аддонов максимум " + ((d.rules || {}).addon_max) + ", шаг " +
+    ((d.rules || {}).addon_trigger_r) + "R, стоп каждого нового блока — в безубыток предыдущего. " +
+    "Считать будет <span class=\"num\">stats()._context</span> по оси «сколько блоков» — решение не раньше n≥10 закрытых.</div></div>" +
+    bad;
+}
+
+$("btnPyramid").addEventListener("click", () => loadPyramid(true));
+
 /* ── вкладки ── */
 function showTab(name) {
   state.tab = name;
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
-  ["overview", "chart", "ledger", "validation", "advice"].forEach((n) => { $("tab-" + n).hidden = n !== name; });
+  ["overview", "chart", "ledger", "validation", "advice", "pyramid"].forEach((n) => { $("tab-" + n).hidden = n !== name; });
   if (name === "chart") loadChart();
   if (name === "ledger") loadLedger();
+  if (name === "pyramid") loadPyramid();
 }
 $("tabs").addEventListener("click", (e) => {
   const t = e.target.closest(".tab");

@@ -528,6 +528,106 @@ def ledger_grade():
     return slog.grade()
 
 
+@app.get("/api/pyramid")
+def pyramid_api(symbol: str, refresh: bool = False):
+    """Демо «пирамида»: план аддонов на текущем срезе.
+
+    Только чтение: в журнал не пишет, ордер не ставит, ожидания не гарантирует.
+    Страница нужна, чтобы увидеть разницу между двумя техниками, которые на
+    слух звучат одинаково — «увеличить объём»: по прибыли (блоки с собственным
+    стопом, пиковый риск = исходный) и по убытку (усреднение, общего стопа нет,
+    и именно поэтому журнал такую сделку не может разобрать).
+    """
+    import thesis as thesis_mod
+    import signals_log as slog
+    from advice import addon_plan, ADDON_MAX, ADDON_TAIL_MULT, ADDON_TRIGGER_R
+
+    with _thesis_lock:
+        all_th = thesis_mod.collect(force=refresh)
+    th = (all_th.get("symbols") or {}).get(symbol)
+    if not th or not th.get("ok"):
+        raise HTTPException(404, f"{symbol}: нет данных в текущем срезе")
+
+    cls = slog.classify(symbol, th)
+    lv = th.get("levels") or {}
+    ev = th.get("event") or {}
+    mins = (ev.get("event") or {}).get("mins_until")
+    locked = isinstance(mins, (int, float)) and 0 < mins <= slog.EVENT_BEFORE_MIN
+    side = cls.get("side")
+    plan = addon_plan(lv.get("entry"), lv.get("sl"), lv.get("tp"), side,
+                      risk_pct=1.0, event_lock=locked)
+
+    # иллюстрация противоположной техники на тех же числах: вход против нас на
+    # -1R, объём удвоен, стоп прежний -> риск 2R и нет ни одного уровня, где
+    # сделка закрывается целиком. Чистая арифметика, не прогноз.
+    entry, sl = lv.get("entry"), lv.get("sl")
+    avg = None
+    if isinstance(entry, (int, float)) and isinstance(sl, (int, float)) and abs(entry - sl) > 0:
+        r = abs(entry - sl)
+        sign = 1 if side == "long" else -1
+        avg = {
+            "against_price": round(entry - sign * r, 6),
+            "risk_if_old_stop": round(2 * r, 6),
+            "risk_pct_at_2r": round(2.0 * 2, 2),  # исходный 1% x 2 блока против старого стопа
+            "breakeven_move": round(r / 2, 6),
+            "note": ("общего стопа нет: чтобы выйти в ноль, цене нужно пройти "
+                     "половину пути обратно от точки усреднения; журнал такую "
+                     "сделку помечает not_measurable — мерить её нечем"),
+        }
+
+    # Когда живой срез не даёт геометрии (движок neutral по всем инструментам —
+    # обычное состояние), страница показывала бы пустой блок и человек не видел
+    # бы, что вообще имеется в виду. Ниже — пример на круглых числах, помеченный
+    # как пример: механика та же, цифры не рыночные, и называть их сигналом
+    # нельзя. Порядок веток важен: пример подставляется только вместо плана,
+    # настоящий срез при этом остаётся показан как «геометрии нет».
+    example = False
+    if not plan:
+        plan = addon_plan(entry=1.10, sl=1.095, tp=1.115, side="long", risk_pct=1.0)
+        plan["example"] = True
+        example = True
+        side = side or "long"
+        entry, sl, tp_x = 1.10, 1.095, 1.115
+        avg = {
+            "against_price": 1.095,          # вход минус 1R на тех же круглых числах
+            "risk_if_old_stop": 0.01,
+            "risk_pct_at_2r": 2.0,
+            "breakeven_move": 0.0025,
+            "note": ("общего стопа нет: чтобы выйти в ноль, цене нужно пройти "
+                     "половину пути обратно от точки усреднения; журнал такую "
+                     "сделку помечает not_measurable — мерить её нечем"),
+        }
+    else:
+        tp_x = lv.get("tp")
+
+    return {
+        "symbol": symbol,
+        "tier": cls.get("tier"),
+        "side": side,
+        "engine_signal": lv.get("engine_signal"),
+        "no_geometry_reason": (None if plan and not example else
+                               f"движок: {lv.get('engine_signal')}, тираж {cls.get('tier')}"),
+        "entry": entry, "sl": sl, "tp": tp_x,
+        "price": lv.get("price"),
+        "rr": None if not (tp_x and entry and sl) else
+              round(abs(tp_x - entry) / max(abs(entry - sl), 1e-9), 2),
+        "plan": plan,
+        "averaging": avg,
+        "example": example,
+        "event": {
+            "title": (ev.get("event") or {}).get("title"),
+            "mins_until": mins,
+            "locked": locked,
+        },
+        "rules": {
+            "addon_max": ADDON_MAX,
+            "addon_trigger_r": ADDON_TRIGGER_R,
+            "tail_mult": ADDON_TAIL_MULT,
+            "preregistered": "правила зафиксированы 24.11.2026, до первой закрытой выборки",
+        },
+    }
+
+
 @app.get("/api/fxssi")
 def fxssi():
     """Настроение рынка FXSSI по всем нашим символам (% розничных покупок)."""

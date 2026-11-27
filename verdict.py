@@ -71,15 +71,21 @@ TIMEOUT = int(os.environ.get("VERDICT_TIMEOUT", "180"))
 PROVIDERS = [
     {"name": "neuroapi", "base": "https://neuroapi.host/v1",
      "key_env": ("NEUROAPI_API_KEY", "VERDICT_API_KEY"),
-     # intel 5 + speed 5 + 1M контекста; для вердикта по шести инструментам
-     # это лучший разум на рубль. Резервы — дешевле, тот же формат JSON.
-     "models": ["gemini-3.7-flash", "qwen3.8-flash", "claude-haiku-5-5"]},
+     # Порядок = измеренная живость, а не надежда. 27.11.2026 gemini-3.7-flash
+     # и gemini-3.8-flash отдают 503 model_tariff_unavailable: каскад тратил на
+     # мёртвую модель ~60 с (две попытки + бэк-офф) перед тем как добраться до
+     # отвечающей. qwen3.8-flash — рабочий разум (79 с, ~0,6 ₽); claude-haiku-5-5
+     # — резерв в том же JSON-формате; gemini — последней надеждой, если тариф
+     # отпустят.
+     "models": ["qwen3.8-flash", "claude-haiku-5-5", "gemini-3.7-flash"]},
     {"name": "openrouter-free", "base": "https://openrouter.ai/api/v1",
      "key_env": ("OPENROUTER_API_KEY", "VERDICT_API_KEY"),
      "models": ["nvidia/nemotron-3-ultra-550b-a55b:free",
                 "google/gemma-4-31b-it:free"]},
 ]
-MODEL = os.environ.get("VERDICT_MODEL", "gemini-3.7-flash")
+
+# Прежняя константа MODEL была мёртвым кодом и указывала на заблокированную
+# модель; порядок каскада в PROVIDERS — единственный источник истины.
 
 RETRIES = int(os.environ.get("VERDICT_RETRIES", "1"))
 BACKOFF = (15, 40)  # сек; нужно только free-пулу, платный отвечает сразу
@@ -131,16 +137,24 @@ def _atomic_write(path: Path, blob: str) -> None:
         raise
 
 
-def read_cache() -> dict | None:
+def read_cache(max_age: float | None = None) -> dict | None:
     if not CACHE_FILE.is_file():
         return None
     try:
         blob = json.loads(CACHE_FILE.read_text(encoding="utf-8"))
     except Exception:
         return None
-    if time.time() - float(blob.get("ts", 0)) > CACHE_TTL:
+    if time.time() - float(blob.get("ts", 0)) > (max_age if max_age is not None else CACHE_TTL):
         return None
     return blob.get("data")
+
+
+def _cache_ts() -> float:
+    """Возраст кэша для пометки stale: читается из того же файла, что и данные."""
+    try:
+        return float(json.loads(CACHE_FILE.read_text(encoding="utf-8")).get("ts", 0))
+    except Exception:
+        return 0.0
 
 
 def write_cache(data: dict) -> None:
@@ -473,6 +487,21 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
     # идёт с самой дорогой модели, и при 10 отказах в ответ попадали последние
     # восемь, т.е. gemini и qwen исчезали, а страница винила free-пул. Теперь
     # сохраняются все, наружу отдаются первые с явной отметкой о числе отброшенных.
+    # Каскад исчерпан. Молчаливый отказ («вердикта нет») заставляет страницу
+    # терять блок чтения целиком, хотя часы назад модель отвечала по этому же
+    # срезу. Последний успешный ответ отдаётся наружу как stale с возрастом:
+    # это честный прошлый вердикт, а не настоящий — фронт обязан пометить его
+    # так, иначе человек примет двухчасовое мнение за текущее.
+    stale = read_cache(max_age=float("inf"))
+    if stale:
+        out = dict(stale)
+        out.update({
+            "ok": True, "cached": True, "stale": True,
+            "stale_age_s": int(time.time() - float(_cache_ts())),
+            "failures": failures[:5], "failures_total": len(failures),
+            "attempts": tried,
+        })
+        return out
     return {"ok": False, "cached": False,
             "model": None, "models_tried": models_tried,
             "providers_tried": [p["name"] for p in PROVIDERS],

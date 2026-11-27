@@ -4,6 +4,7 @@
 """
 import html
 import json
+import os
 import re
 import sys
 import threading
@@ -673,4 +674,10 @@ def snapshot(filename: str):
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    # Хост и порт — из окружения, но по умолчанию только localhost: дашборд
+    # без аутентификации, а /api/ledger/record пишет в журнал. Выставить
+    # LD_HOST=0.0.0.0 — значит отдать возможность менять журнал любому устройству
+    # в той же wifi-сети; публичный туннель без токена опаснее вдвойне.
+    host = os.environ.get("LD_HOST", "127.0.0.1")
+    port = int(os.environ.get("LD_PORT", "8000"))
+    uvicorn.run(app, host=host, port=port, log_level="warning")

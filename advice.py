@@ -207,6 +207,69 @@ def lot_size(balance: float, risk_pct: float, sl_dist: float, point_value_per_lo
     return round(risk_money / (sl_dist * point_value_per_lot), 2)
 
 
+# ── пирамида: правила зафиксированы 24.11.2026, ДО первой закрытой выборки ────
+# Порядок здесь важнее содержимого: если уровни аддонов сочинить после того, как
+# увидел исходы, любое сравнение «с аддонами / без» превращается в подгонку.
+# Тот же принцип, что холдаут-скобка в events.py.
+ADDON_MAX = 2          # два аддона: третий блок — это уже не пирамида, а сетка
+ADDON_TRIGGER_R = 1.0  # тело добавляется при +1R, затем при +2R от первого входа
+ADDON_HEADROOM_R = 0.5 # аддон ближе 0.5R к цели не ставится: толкать тело в TP незачем
+ADDON_TAIL_MULT = 6.0  # гэп через все стопы бьёт 1R+2R+3R = 6 исходных рисков
+
+
+def addon_plan(entry: float, sl: float, tp: float, side: str,
+               risk_pct: float, event_lock: bool = False) -> dict:
+    """План пирамиды: цены аддонов и стоп каждого блока. Чистое вычисление.
+
+    Каждый блок несёт то же расстояние R, что и первый вход, поэтому лот у всех
+    блоков одинаковый и риск каждого блока = risk_pct. Пока новый блок не
+    добавлен, старый закрыт стопом в безубыток — пиковый риск счёта остаётся
+    risk_pct, а не 2x/3x. Цена этого спокойствия — хвост: гэп ниже исходного
+    стопа забирает все блоки разом (1R+2R+3R = 6 исходных рисков), поэтому рядом
+    с high-impact событием аддоны запрещены.
+
+    Возвращает {} когда геометрии нет: не хватает уровня, расстояние до цели
+    короче одного шага, сторона не совпадает с геометрией.
+    """
+    if not all(isinstance(v, (int, float)) for v in (entry, sl, tp)) or risk_pct <= 0:
+        return {}
+    r = abs(entry - sl)
+    if r <= 0:
+        return {}
+    if side == "long" and not (sl < entry < tp):
+        return {}
+    if side == "short" and not (tp < entry < sl):
+        return {}
+    sign = 1 if side == "long" else -1
+
+    units = [{"n": 1, "price": round(entry, 6), "sl": round(sl, 6),
+              "risk_pct": round(risk_pct, 2), "note": "первый вход"}]
+    for k in range(1, ADDON_MAX + 1):
+        trig = entry + sign * k * ADDON_TRIGGER_R * r
+        # аддон имеет смысл, только до цели остаётся запас и следующий шаг влезет
+        if abs(tp - trig) < ADDON_HEADROOM_R * r:
+            break
+        prev = entry + sign * (k - 1) * ADDON_TRIGGER_R * r if k > 1 else entry
+        units.append({"n": k + 1, "price": round(trig, 6), "sl": round(prev, 6),
+                      "risk_pct": round(risk_pct, 2),
+                      "note": f"аддон {k}: стоп предыдущего блока уже в безубыток"})
+
+    out = {
+        "side": side, "r": round(r, 6), "units": units,
+        "n_addons": len(units) - 1,
+        "peak_risk_pct": round(risk_pct, 2),
+        "tail_risk_pct": round(risk_pct * ADDON_TAIL_MULT, 2),
+        "size_rule": "лот всех блоков одинаковый: расстояние до стопа = R у каждого",
+        "blocked": ("событие рядом: аддон запрещён (гэп-хвост 6R)"
+                    if event_lock else None),
+        "preregistered": "правила зафиксированы 24.11.2026 до первой выборки",
+    }
+    if event_lock:
+        out["units"] = units[:1]
+        out["n_addons"] = 0
+    return out
+
+
 def atr_risk_factor(sym: str, atr_now: float) -> tuple:
     """Риск обратно-пропорционален волатильности против базлайна (EWMA)."""
     path = HERE / "atr_baseline.json"

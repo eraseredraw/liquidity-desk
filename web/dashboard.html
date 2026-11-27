@@ -656,6 +656,13 @@ function renderAll() {
   renderValidation();
   fillSymbolSelects();
   renderAdvice();
+  // хэш применяется после первого рендера: до fillSymbolSelects в селектах нет
+  // символов, и loadPyramid ушёл бы в 404 с пустым symbol
+  if (!state.hashApplied) {
+    state.hashApplied = true;
+    const h = tabFromHash();
+    if (h && h !== "overview") showTab(h);
+  }
 }
 
 /* ── рыночное чтение и широта ── */
@@ -1413,11 +1420,31 @@ function renderPyramid(d) {
 
 $("btnPyramid").addEventListener("click", () => loadPyramid(true));
 
-/* ── вкладки ── */
+/* ── вкладки ──
+   Deep-link по хэшу (#pyramid, #ledger, …): ссылку можно кинуть в мессенджер и
+   открыться сразу на нужной вкладке, а не на «Обзоре». Доступ к location и
+   history обёрнут в typeof/try: страница исполняется и в песочнице render_test,
+   где этих глобалов нет, — падать там она не имеет права. */
+const TABS = ["overview", "chart", "ledger", "validation", "advice", "pyramid"];
+
+function tabFromHash() {
+  try {
+    const h = String(location.hash || "").replace(/^#/, "");
+    return TABS.indexOf(h) >= 0 ? h : null;
+  } catch (e) { return null; }
+}
+
+function setTabHash(name) {
+  try {
+    if (String(location.hash || "").replace(/^#/, "") !== name) history.replaceState(null, "", "#" + name);
+  } catch (e) { /* без history вкладка работает так же */ }
+}
+
 function showTab(name) {
   state.tab = name;
   document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
-  ["overview", "chart", "ledger", "validation", "advice", "pyramid"].forEach((n) => { $("tab-" + n).hidden = n !== name; });
+  TABS.forEach((n) => { $("tab-" + n).hidden = n !== name; });
+  setTabHash(name);
   if (name === "chart") loadChart();
   if (name === "ledger") loadLedger();
   if (name === "pyramid") loadPyramid();

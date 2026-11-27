@@ -118,3 +118,47 @@ def test_report_text_mentions_context_only_when_present():
     sl.save(rows)
     txt = sl.report_text()
     assert "КОНТЕКСТ" in txt and "пробой трендовой" in txt and "мало, копим" in txt
+
+
+# ── ось пирамиды ────────────────────────────────────────────────────────────
+
+def test_pyramid_axis_records_what_geometry_allowed():
+    """Геометрия TH: вход 99, стоп 98, цель 103 → R=1, цель в 4R: аддонов два.
+    Число фиксируется при записи и показывает, сколько блоков ПОЗВОЛЯЛА геометрия,
+    а не сколько добавил человек."""
+    sl.record(TH("EURUSD"))
+    assert sl.load()[0]["ctx"]["addons_allowed"] == 2
+
+
+def test_pyramid_axis_splits_closed_trades_and_keeps_unknown_out():
+    """None (не посчиталось) не должно попадать ни в «разрешена», ни в «не влезает»:
+    иначе неизвестное станет группой и срез начнёт врать."""
+    sl.record(TH("EURUSD"))
+    rows = sl.load()
+    rows[0].update({"status": "win", "r": 3.0})
+    rows[0]["ctx"]["addons_allowed"] = None
+    rows[0]["ctx"]["volume_z_d1"] = None
+    sl.save(rows)
+    ctx = sl.stats()["_context"]
+    assert ctx["pyramid_allowed"]["n_closed"] == 0
+    assert ctx["pyramid_none"]["n_closed"] == 0
+    assert ctx["pyramid_allowed"]["winrate"] is None
+
+
+def test_pyramid_axis_counts_allowed_and_forbidden():
+    sl.record(TH("EURUSD"))                      # аддоны возможны
+    rows = sl.load()
+    rows[0].update({"status": "win", "r": 3.0})
+    rows[0]["ctx"]["addons_allowed"] = 2
+    # вторая сделка без возможности пирамиды: строкой сразу, потому что
+    # record() берёт геометрию из среза, а нам нужен лишь факт в журнале
+    rows.append(dict(rows[0], id="GBPUSD-long-2026-01-02", symbol="GBPUSD",
+                     status="loss", r=-1.0,
+                     ctx=dict(rows[0]["ctx"], addons_allowed=0)))
+    sl.save(rows)
+    ctx = sl.stats()["_context"]
+    assert ctx["pyramid_allowed"]["n_closed"] == 1
+    assert ctx["pyramid_allowed"]["winrate"] == 100.0
+    assert ctx["pyramid_none"]["n_closed"] == 1
+    assert ctx["pyramid_none"]["winrate"] == 0.0
+    assert "пирамида разрешена" in sl.report_text()

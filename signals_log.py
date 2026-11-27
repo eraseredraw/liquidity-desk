@@ -249,6 +249,20 @@ def record(thesis: dict) -> tuple[int, int, list]:
         else:
             geo, geo_src = geometry_from_zone(sym, cls["side"], lv,
                                               cls.get("dist_atr")), "zone"
+        # сколько блоков позволяла геометрия в момент записи: ось пирамиды.
+        # Число берётся из addon_plan и больше не пересчитывается. Сколько
+        # блоков человек добавил НА САМОМ ДЕЛЕ — отдельный факт, его надо
+        # вводить руками (см. TASKS): планировать и исполнять — разные вещи,
+        # и смешивать их в одной оси нельзя.
+        try:
+            from advice import addon_plan as _addon_plan
+            _p = _addon_plan(geo.get("entry"), geo.get("sl"), geo.get("tp"),
+                             cls["side"], risk_pct=1.0,
+                             event_lock=bool((th.get("timing") or {}).get("veto")))
+            addons_allowed = _p.get("n_addons") if _p else None
+        except Exception:
+            addons_allowed = None   # None, а не 0: «не посчиталось» не равно «нельзя»
+
         rec = {
             "id": _slug({"symbol": sym, "side": cls["side"],
                          "bar_date": str(datetime.now(timezone.utc).date())}),
@@ -289,6 +303,7 @@ def record(thesis: dict) -> tuple[int, int, list]:
                 "event_mins": ((th.get("event") or {}).get("event") or {}).get("mins_until"),
                 "event_mult": (th.get("event") or {}).get("mult"),
                 "event_mult_source": (th.get("event") or {}).get("mult_source"),
+                "addons_allowed": addons_allowed,
             },
             "status": "open",
             "r": None,
@@ -518,6 +533,17 @@ def stats() -> dict:
         "volume_high": _bucket([r for r in closed
                                 if isinstance(r.get("ctx", {}).get("volume_z_d1"), (int, float))
                                 and r["ctx"]["volume_z_d1"] >= CONTEXT_VOLUME_HIGH]),
+        # ось пирамиды: позволяла ли геометрия добавить блоки в момент записи.
+        # Отдельно считается «не посчиталось» — иначе неизвестное попадёт в
+        # одну из двух групп и срез начнёт врать
+        "pyramid_allowed": _bucket([r for r in closed
+                                    if isinstance((r.get("ctx") or {}).get("addons_allowed"),
+                                                  (int, float))
+                                    and r["ctx"]["addons_allowed"] >= 1]),
+        "pyramid_none": _bucket([r for r in closed
+                                 if isinstance((r.get("ctx") or {}).get("addons_allowed"),
+                                               (int, float))
+                                 and r["ctx"]["addons_allowed"] == 0]),
         "note": (f"оси фиксируются в момент записи; решение по срезу — не раньше "
                  f"n>={CONTEXT_MIN_N} закрытых в ячейке (шаг 4 ROADMAP: Wilson CI, "
                  "multiple comparisons)"),
@@ -554,13 +580,16 @@ def report_text(thesis: dict | None = None) -> str:
     # копилка фактов, а не выводы (шаг 4 ROADMAP: multiple comparisons)
     ctx = st.get("_context") or {}
     if any((ctx.get(k) or {}).get("n_closed") for k in
-           ("event_before", "event_after", "no_event", "tline_break", "volume_high")):
+           ("event_before", "event_after", "no_event", "tline_break", "volume_high",
+            "pyramid_allowed", "pyramid_none")):
         lines.append("КОНТЕКСТ (решение не раньше n=10):")
         for key, label in (("event_before", "перед событием"),
                            ("event_after", "после события"),
                            ("no_event", "без события"),
                            ("tline_break", "пробой трендовой"),
-                           ("volume_high", "объёмный бар")):
+                           ("volume_high", "объёмный бар"),
+                           ("pyramid_allowed", "пирамида разрешена (геометрия)"),
+                           ("pyramid_none", "пирамида не влезает")):
             b = ctx.get(key) or {}
             if not b.get("n_closed"):
                 continue

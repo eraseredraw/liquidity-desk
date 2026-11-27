@@ -71,13 +71,14 @@ TIMEOUT = int(os.environ.get("VERDICT_TIMEOUT", "180"))
 PROVIDERS = [
     {"name": "neuroapi", "base": "https://neuroapi.host/v1",
      "key_env": ("NEUROAPI_API_KEY", "VERDICT_API_KEY"),
-     # Порядок = измеренная живость, а не надежда. 27.11.2026 gemini-3.7-flash
-     # и gemini-3.8-flash отдают 503 model_tariff_unavailable: каскад тратил на
-     # мёртвую модель ~60 с (две попытки + бэк-офф) перед тем как добраться до
-     # отвечающей. qwen3.8-flash — рабочий разум (79 с, ~0,6 ₽); claude-haiku-5-5
-     # — резерв в том же JSON-формате; gemini — последней надеждой, если тариф
-     # отпустят.
-     "models": ["qwen3.8-flash", "claude-haiku-5-5", "gemini-3.7-flash"]},
+     # Порядок оставлен как был (gemini первым) по указанию владельца: смена
+     # модели вердикта — не технический выбор, а решение о том, чьё мнение
+     # становится лицом системы. 27.11.2026 gemini-3.7-flash и 3.8-flash отдают
+     # 503 model_tariff_unavailable (тариф, не код): каскад тратит на мёртвую
+     # модель ~60 с (две попытки + бэк-офф) и только потом доходит до отвечающей.
+     # Ценой этого — stale-ответ отдаётся мгновенно, поэтому страница больше не
+     # висит. Ждать ответа gemini или сменить порядок — решает владелец.
+     "models": ["gemini-3.7-flash", "qwen3.8-flash", "claude-haiku-5-5"]},
     {"name": "openrouter-free", "base": "https://openrouter.ai/api/v1",
      "key_env": ("OPENROUTER_API_KEY", "VERDICT_API_KEY"),
      "models": ["nvidia/nemotron-3-ultra-550b-a55b:free",

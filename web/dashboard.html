@@ -678,7 +678,7 @@ function renderRead() {
       </div>`;
     return;
   }
-  box.innerHTML = `<div class="read"><div class="h">чтение рынка · ${esc(vd.model)} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "—"}</div>
+  box.innerHTML = `<div class="read"><div class="h">чтение рынка · ${esc(vd.model)} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "—"}${vd.stale ? ` · <span style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (vd.stale_age_s || 0))} назад · каскад ИИ недоступен сейчас</span>` : ""}</div>
     <div>${esc(vd.market_read || "")}</div>
     ${vd.total_risk_note ? `<p class="lab" style="margin:9px 0 0">суммарный риск</p><div style="margin-top:3px">${esc(vd.total_risk_note)}</div>` : ""}
     </div>`;
@@ -897,7 +897,8 @@ function thesisCard(sym, th, p, v, a, s) {
   if (ai && (ai.verdict || ai.reason)) {
     parts.push(`<div class="ai">
       <div class="ai-h">вердикт ИИ · ${esc(SIDE_RU[ai.verdict] || ai.verdict || "—")}
-        ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}</div>
+        ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}
+        ${state.vd && state.vd.stale ? `<span class="conf" style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (state.vd.stale_age_s || 0))} назад</span>` : ""}</div>
       ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
       ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
       ${ai.invalidates ? `<p class="lab">что опровергает</p><p>${esc(ai.invalidates)}</p>` : ""}

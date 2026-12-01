@@ -527,7 +527,7 @@ tbody tr { transition: background .12s; }
     <h2>Вердикты · снимок и проверка исхода</h2>
     <div class="panel">
       <div class="cap" style="margin:0 0 10px"><b>Ответ ИИ сохраняется автоматически</b> после успешного свежего вызова: вместе с точным рыночным срезом, моделью, решением по каждому символу, уверенностью, аргументами, планом и условием отмены.
-        Исходы проверяются через 1/3/5 завершённых дневных сессий. Проверенные цифры попадут в контекст следующего вердикта; веса модели сами не меняются.
+        Исходы проверяются через 1/3/5 последующих provider daily-баров по UTC-дате — это не биржевые сессии. Проверенные цифры попадут в контекст следующего вердикта; веса модели сами не меняются.
         Кнопка ниже — только отдельный ручной снимок системы, не вердикт ИИ.</div>
       <div class="toolbar">
         <input id="verdictNote" type="text" placeholder="Заметка к ручному снимку системы (необязательно)" aria-label="Заметка к ручному снимку">
@@ -695,8 +695,9 @@ function renderRead() {
       </div>`;
     return;
   }
-  box.innerHTML = `<div class="read"><div class="h">чтение рынка · ${esc(vd.model)} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "—"}${vd.stale ? ` · <span style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (vd.stale_age_s || 0))} назад · каскад ИИ недоступен сейчас</span>` : ""}</div>
+  box.innerHTML = `<div class="read"><div class="h">вердикт модели · ${esc(vd.provider || "провайдер неизвестен")} / ${esc(vd.model || "модель неизвестна")} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "цена неизвестна"}${vd.stale ? ` · <span style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (vd.stale_age_s || 0))} назад · каскад ИИ недоступен сейчас</span>` : ""}</div>
     <div>${esc(vd.market_read || "")}</div>
+    <div class="cap">Проценты — оценки ИИ, не калиброваны. Горизонт архива: 3 provider daily-бара по UTC-дате; финальность баров и exchange-календарь источник не подтверждает.</div>
     ${vd.total_risk_note ? `<p class="lab" style="margin:9px 0 0">суммарный риск</p><div style="margin-top:3px">${esc(vd.total_risk_note)}</div>` : ""}
     </div>`;
 }
@@ -914,10 +915,15 @@ function thesisCard(sym, th, p, v, a, s) {
   if (ai && (ai.verdict || ai.reason)) {
     parts.push(`<div class="ai">
       <div class="ai-h">вердикт ИИ · ${esc(SIDE_RU[ai.verdict] || ai.verdict || "—")}
+        ${state.vd && state.vd.ok ? `<span class="conf">${esc(state.vd.provider || "?")} / ${esc(state.vd.model || "модель неизвестна")}</span>` : ""}
         ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}
         ${state.vd && state.vd.ok ? `<span class="conf" style="color:var(--good)">${state.vd.archive_id ? "архивировано" : "архив недоступен"}</span>` : ""}
         ${state.vd && state.vd.stale ? `<span class="conf" style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (state.vd.stale_age_s || 0))} назад</span>` : ""}</div>
       ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
+      ${ai.scenario_probabilities ? `<p class="lab">сценарии на 3 дневных бара источника (UTC-дата) · оценки ИИ, не биржевые сессии и не статистически откалиброваны</p>
+        <p>↑ ${num(ai.scenario_probabilities.up_pct, 0)}% · ↓ ${num(ai.scenario_probabilities.down_pct, 0)}% · ↔ ${num(ai.scenario_probabilities.sideways_pct, 0)}%</p>` : ""}
+      ${(ai.reversal_zones || []).length ? `<p class="lab">возможная реакция после касания уровня · условная оценка</p>
+        <ul class="q">${ai.reversal_zones.map((z) => `<li>${esc(z.direction_after_touch === "up" ? "↑ вверх" : "↓ вниз")} от ${num(z.level, 5)} (${esc(z.basis || "уровень")}) · реакция ${num(z.reaction_probability_pct, 0)}% после касания · ${esc(z.condition || "условие не указано")}</li>`).join("")}</ul>` : ""}
       ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
       ${ai.invalidates ? `<p class="lab">что опровергает</p><p>${esc(ai.invalidates)}</p>` : ""}
       ${ai.data_trust ? `<p class="lab">доверие к данным</p><p>${esc(ai.data_trust)}</p>` : ""}
@@ -1466,7 +1472,7 @@ function renderVerdictLog(data) {
   const summaryHtml = '<div class="stats">' + [1, 3, 5].map((n) => {
     const s = summary[String(n)] || {};
     const w = abstentions[String(n)] || {};
-    return estat("ИИ: направление через " + n + " сесс." ,
+    return estat("ИИ: направление через " + n + " daily-бар(а)" ,
       s.n ? num(s.accuracy_pct, 1) + "% · n=" + s.n : "копим снимки") +
       (s.n ? '<div class="cap">ср. bias-return ' + signed(s.mean_bias_return_pct, 2, "%").text + "</div>" : "") +
       (w.n ? '<div class="cap">wait/skip: ср. ход цены ' + num(w.mean_absolute_move_pct, 2) + "% · n=" + w.n + "</div>" : "");
@@ -1487,12 +1493,25 @@ function renderVerdictLog(data) {
         const g = (x.horizons || {})[String(n)] || {};
         const value = g.status === "graded"
           ? signed(g.return_pct, 2, "%").text + (g.bias_return_pct == null ? " · move" : " / bias " + signed(g.bias_return_pct, 2, "%").text)
-          : "сессий: " + n + " · ждём";
+          : "daily-баров: " + n + " · ждём";
         const cls = g.status !== "graded" || g.direction_correct == null ? "dim" : (g.direction_correct ? "pos" : "neg");
         return '<td class="num ' + cls + '">' + esc(value) + "</td>";
       }).join("");
       if (isAI) {
-        const detail = '<b>' + esc(x.ai_reason || "—") + '</b><br><span class="cap">План: ' + esc(x.ai_plan || "—") +
+        const prob = x.scenario_probabilities || {};
+        const probabilityText = "Сценарии (3 daily-бара UTC, не биржевые сессии): ↑ " + (prob.up_pct ?? "—") + "% / ↓ " +
+          (prob.down_pct ?? "—") + "% / ↔ " + (prob.sideways_pct ?? "—") + "% (оценка ИИ, не калибрована)";
+        const zonesText = (x.reversal_zones || []).map((z) => {
+          const o = z.outcome || {};
+          const observed = o.status === "touched_observed"
+            ? `касание: бар ${o.bars_to_touch}; MFE ${o.post_touch_mfe_pct_in_expected_direction}% / MAE ${o.post_touch_mae_pct_against_expected_direction}% (реакция не классифицирована)`
+            : o.status === "not_touched" ? "не касалась за 3 бара"
+              : o.status === "touched_no_followup" ? "каснулась на последнем баре, продолжения нет"
+                : "исход касания ожидается";
+          return `${z.direction_after_touch === "up" ? "↑" : "↓"} ${z.level} ${z.basis}: ${z.reaction_probability_pct}% после касания; ${z.condition}; факт: ${observed}`;
+        }).join("; ") || "—";
+        const detail = '<b>' + esc(x.ai_reason || "—") + '</b><br><span class="cap">' + esc(probabilityText) +
+          '<br>Реакции после касания: ' + esc(zonesText) + '<br>План: ' + esc(x.ai_plan || "—") +
           '<br>Отмена: ' + esc(x.ai_invalidates || "—") + '<br>Доверие к данным: ' + esc(x.ai_data_trust || "—") + '</span>';
         return "<tr><td>" + esc(sym) + "</td><td>" + esc(x.ai_verdict || "—") + "</td><td>" +
           esc(x.ai_conviction == null ? "—" : x.ai_conviction + "/5") + "</td><td class=\"num\">" +

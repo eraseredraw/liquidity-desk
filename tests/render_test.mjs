@@ -114,6 +114,9 @@ const TH = {
       validation: OV.validation.GBPJPY, params: OV.params.GBPJPY,
       quality: { n_issues: 2, issues: ["бэктест 98 д назад (2026-08-18)"], method: [] },
       ai: { verdict: "short", conviction: 4, reason: "Единственный инструмент с валидным holdout",
+        scenario_probabilities: { up_pct: 20, down_pct: 65, sideways_pct: 15 },
+        reversal_zones: [{ level: 209.969, basis: "resistance", direction_after_touch: "down",
+          reaction_probability_pct: 57, condition: "reject on H4" }],
         plan: "Вход при ретесте сопротивления в зоне 209.969",
         invalidates: "Закрытие H4 выше 209.969", data_trust: "Высокое" },
     },
@@ -409,11 +412,13 @@ chk(/переобучен/.test(all), "нет вердикта «переобу�
 chk(/holdout ok/.test(all), "нет вердикта «holdout ok» (GBPJPY)");
 chk(/-0\.67R/.test(all), "нет холдаут -0.67R у XAUUSD");
 chk(/1\.63R/.test(all), "нет холдаут +1.63R у GBPJPY");
+chk(/65%/.test(plain("cards")), "карточка не показывает вероятность сценария");
+chk(/57% после касания/.test(plain("cards")), "карточка не показывает условную вероятность реакции");
 chk(/98 д/.test(all) || /бэктест/.test(all), "нет возраста бэктеста");
 
 // вердикт ИИ: состояние «считывается» или содержимое, но не пустота
 chk(/вердикт ИИ/i.test(text("cards")), "нет блока вердикта ИИ");
-chk(/чтение рынка|вердикт ИИ/.test(text("readBox")), "нет блока рыночного чтения (market_read)");
+chk(/чтение рынка|вердикт ИИ|вердикт модели/.test(text("readBox")), "нет блока рыночного чтения (market_read)");
 // Сумма не фиксируется: она зависит и от модели, и от длины ответа, а
 // рассуждающие модели оплачивают reasoning по ставке выхода (измерено
 // 24.11.2026: 3.53 ₽ вместо ожидавших 1.74 ₽). Проверка «есть ли цифра с ₽»

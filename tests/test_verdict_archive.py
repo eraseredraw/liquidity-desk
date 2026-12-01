@@ -61,15 +61,27 @@ def ai_response(generated="2026-12-01T10:01:00+00:00"):
         "total_risk_note": "Avoid correlated USD exposure.",
         "symbols": {
             "EURUSD": {"verdict": "short", "conviction": 4,
+                       "scenario_probabilities": {"up_pct": 25, "down_pct": 60, "sideways_pct": 15},
+                       "reversal_zones": [{"level": 1.10, "basis": "zone_above",
+                                           "direction_after_touch": "down",
+                                           "reaction_probability_pct": 55,
+                                           "condition": "H4 rejection"}],
                        "reason": "Bearish daily structure; wait for zone.",
                        "plan": "Wait for return to 1.10 and rejection.",
                        "invalidates": "Daily close above 1.105.",
                        "data_trust": "Yahoo prices; holdout failed."},
             "BTCUSD": {"verdict": "skip", "conviction": 1,
+                       "scenario_probabilities": {"up_pct": 30, "down_pct": 30, "sideways_pct": 40},
+                       "reversal_zones": [],
                        "reason": "News veto.", "plan": "No trade.",
                        "invalidates": "Veto clears.", "data_trust": "Event calendar."},
         },
     }
+
+
+def archive_ai(thesis, answer, **kwargs):
+    return vl.record_ai(thesis, answer, verdict.market_snapshot(thesis),
+                        request_at=thesis["generated"], **kwargs)
 
 
 def test_ai_archive_stores_exact_market_and_model_words_idempotently():
@@ -77,8 +89,10 @@ def test_ai_archive_stores_exact_market_and_model_words_idempotently():
     snapshot = verdict.market_snapshot(thesis)
     snapshot["symbols"]["EURUSD"]["rsi_h1"] = float("nan")
     answer = ai_response()
-    first = vl.record_ai(thesis, answer, snapshot, {"verified_ai_forecasts": 0})
-    second = vl.record_ai(thesis, answer, snapshot, {"verified_ai_forecasts": 0})
+    first = vl.record_ai(thesis, answer, snapshot, {"verified_ai_forecasts": 0},
+                         request_at=thesis["generated"])
+    second = vl.record_ai(thesis, answer, snapshot, {"verified_ai_forecasts": 0},
+                          request_at=thesis["generated"])
 
     assert first["id"] == second["id"]
     assert vl.list_records()["count"] == 1
@@ -87,6 +101,8 @@ def test_ai_archive_stores_exact_market_and_model_words_idempotently():
     assert stored["market_snapshot"]["symbols"]["EURUSD"]["price"] == 1.08
     assert stored["market_snapshot"]["symbols"]["EURUSD"]["rsi_h1"] is None
     assert stored["symbols"]["EURUSD"]["ai_verdict"] == "short"
+    assert stored["symbols"]["EURUSD"]["scenario_probabilities"]["down_pct"] == 60
+    assert stored["symbols"]["EURUSD"]["reversal_zones"][0]["level"] == 1.10
     assert stored["symbols"]["EURUSD"]["ai_invalidates"] == "Daily close above 1.105."
     assert stored["symbols"]["BTCUSD"]["ai_verdict"] == "skip"
     assert stored["model_response"]["symbols"]["EURUSD"]["reason"] == "Bearish daily structure; wait for zone."
@@ -95,7 +111,7 @@ def test_ai_archive_stores_exact_market_and_model_words_idempotently():
 
 def test_prompt_receives_only_verified_numeric_feedback_not_old_prose():
     thesis = market()
-    vl.record_ai(thesis, ai_response(), verdict.market_snapshot(thesis))
+    archive_ai(thesis, ai_response())
     data = vl.get_record(vl.list_records()["records"][0]["id"])
     data["symbols"]["EURUSD"]["horizons"]["1"] = {
         "status": "graded", "direction_correct": False,
@@ -112,12 +128,46 @@ def test_prompt_receives_only_verified_numeric_feedback_not_old_prose():
     assert "Daily close above 1.105" not in prompt
 
 
+def test_structured_scenarios_validate_sum_and_zones_must_quote_input_level():
+    thesis = market()
+    answer = ai_response()
+    assert verdict.validate_structured_forecast(answer, thesis) is None
+    answer["symbols"]["EURUSD"]["scenario_probabilities"]["down_pct"] = 59
+    assert "sum to 100" in verdict.validate_structured_forecast(answer, thesis)
+    answer = ai_response()
+    answer["symbols"]["EURUSD"]["reversal_zones"][0]["level"] = 1.11
+    assert "exact candidate level" in verdict.validate_structured_forecast(answer, thesis)
+    answer = ai_response()
+    answer["symbols"].pop("BTCUSD")
+    assert "exactly match" in verdict.validate_structured_forecast(answer, thesis)
+
+
+def test_unpriced_symbol_must_be_skip_with_null_probability():
+    thesis = market()
+    thesis["symbols"]["BTCUSD"]["ok"] = False
+    thesis["symbols"]["BTCUSD"]["levels"] = {}
+    answer = ai_response()
+    answer["symbols"]["BTCUSD"]["scenario_probabilities"] = None
+    answer["symbols"]["BTCUSD"]["reversal_zones"] = []
+    assert verdict.validate_structured_forecast(answer, thesis) is None
+    answer["symbols"]["BTCUSD"]["verdict"] = "wait"
+    assert "requires skip" in verdict.validate_structured_forecast(answer, thesis)
+
+
+def test_prompt_contains_scenarios_and_unverified_finality_warning():
+    prompt = verdict.build_prompt(market())
+    assert '"scenario_probabilities"' in prompt
+    assert '"reversal_zones"' in prompt
+    assert '"candidate_reversal_levels"' in prompt
+    assert "не безусловная вероятность" in prompt
+
+
 def test_grade_anchors_horizon_to_market_snapshot_not_ai_completion(monkeypatch):
     thesis = market()
     answer = ai_response(generated="2026-12-02T00:10:00+00:00")
-    rec = vl.record_ai(thesis, answer, verdict.market_snapshot(thesis))
+    rec = archive_ai(thesis, answer)
     bars = pd.DataFrame(
-        {"close": [1.07]},
+        {"open": [1.08], "high": [1.09], "low": [1.06], "close": [1.07]},
         index=pd.date_range("2026-12-02", periods=1, tz="UTC", freq="D"),
     )
     monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda ticker, interval, range_: bars)
@@ -131,9 +181,12 @@ def test_grade_anchors_horizon_to_market_snapshot_not_ai_completion(monkeypatch)
 
 def test_wait_and_skip_grade_observed_move_without_fake_direction_accuracy(monkeypatch):
     thesis = market()
-    rec = vl.record_ai(thesis, ai_response(), verdict.market_snapshot(thesis))
+    rec = archive_ai(thesis, ai_response())
     bars = pd.DataFrame(
-        {"close": [1.09, 1.10, 1.11, 61000, 62000]},
+        {"open": [1.08, 1.09, 1.10, 60000, 61000],
+         "high": [1.10, 1.11, 1.12, 62000, 63000],
+         "low": [1.06, 1.08, 1.09, 59000, 60000],
+         "close": [1.09, 1.10, 1.11, 61000, 62000]},
         index=pd.date_range("2026-12-02", periods=5, tz="UTC", freq="D"),
     )
     # One isolated frame is sufficient to check grading rules; BTC's scale
@@ -142,7 +195,7 @@ def test_wait_and_skip_grade_observed_move_without_fake_direction_accuracy(monke
     result = vl.grade(today=datetime(2026, 12, 9, tzinfo=timezone.utc), ai_only=True)
     stored = vl.get_record(rec["id"])
     skip = stored["symbols"]["BTCUSD"]["horizons"]["1"]
-    assert result["graded"] == 6
+    assert result["graded"] == 7  # six symbol/horizon outcomes + one zone observation
     assert skip["status"] == "graded"
     assert skip["direction_correct"] is None
     assert "bias_return_pct" not in skip
@@ -150,6 +203,26 @@ def test_wait_and_skip_grade_observed_move_without_fake_direction_accuracy(monke
     feedback = vl.feedback_context()
     assert feedback["graded_abstentions"] == 1
     assert feedback["abstention_by_horizon"]["1"]["n"] == 1
+
+
+def test_zone_outcome_requires_touch_and_reports_observed_excursions_only(monkeypatch):
+    thesis = market()
+    rec = archive_ai(thesis, ai_response())
+    bars = pd.DataFrame(
+        {"open": [1.09, 1.10, 1.09],
+         "high": [1.11, 1.11, 1.10],
+         "low": [1.08, 1.08, 1.07],
+         "close": [1.10, 1.09, 1.08]},
+        index=pd.date_range("2026-12-02", periods=3, tz="UTC", freq="D"),
+    )
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda ticker, interval, range_: bars)
+    vl.grade(today=datetime(2026, 12, 7, tzinfo=timezone.utc), ai_only=True, force=True)
+    zone = vl.get_record(rec["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "touched_observed"
+    assert zone["bars_to_touch"] == 1
+    assert zone["reaction_class"] is None
+    assert zone["post_touch_mfe_pct_in_expected_direction"] > 0
+    assert "threshold not preregistered" in zone["note"]
 
 
 def test_get_verdict_archives_successful_live_response_automatically(monkeypatch):
@@ -162,7 +235,7 @@ def test_get_verdict_archives_successful_live_response_automatically(monkeypatch
     monkeypatch.setattr(verdict, "provider_keys", lambda _prov: "test-key")
     monkeypatch.setattr(vl, "grade", lambda **_kwargs: {"graded": 0})
     monkeypatch.setattr(vl, "feedback_context", lambda: {"verified_ai_forecasts": 0})
-    monkeypatch.setattr(verdict, "_attempt", lambda *args, **kwargs: (response, "", 800, False))
+    monkeypatch.setattr(verdict, "_attempt", lambda *args, **kwargs: (response, "", 800, False, json.dumps(response)))
 
     result = verdict.get_verdict(thesis, force=True)
     assert result["ok"] is True
@@ -173,9 +246,39 @@ def test_get_verdict_archives_successful_live_response_automatically(monkeypatch
     assert rows[0]["record_type"] == "ai_verdict"
     assert rows[0]["symbols"]["EURUSD"]["ai_verdict"] == "short"
     assert rows[0]["prompt_sha256"]
-    assert "market_read" in vl.get_record(rows[0]["id"])["prompt_text"]
-    # A cache hit may backfill a missing archive record, but cannot duplicate it.
+    full_record = vl.get_record(rows[0]["id"])
+    assert "market_read" in full_record["prompt_text"]
+    assert full_record["timestamp_order_valid"] is True
+    assert full_record["market_snapshot_sha256"]
+    assert full_record["prompt_version"] and full_record["rules_version"]
+    assert full_record["raw_model_text"].startswith("{")
+    # Cache hit must reuse the exact captured market snapshot and never duplicate.
     cached = verdict.get_verdict(thesis, force=False)
     assert cached["cached"] is True
     assert cached["archive_id"] == rows[0]["id"]
     assert vl.list_records()["count"] == 1
+
+
+def test_bad_timestamp_order_is_retained_for_audit_but_excluded_from_feedback():
+    thesis = market()
+    answer = ai_response()
+    answer["generated"] = "2026-12-01T09:00:00+00:00"  # response before request
+    rec = vl.record_ai(thesis, answer, verdict.market_snapshot(thesis),
+                       request_at="2026-12-01T10:02:00+00:00")
+    assert rec["timestamp_order_valid"] is False
+    assert vl.feedback_context()["verified_ai_forecasts"] == 0
+
+
+def test_no_touch_is_only_marked_after_full_observation_window(monkeypatch):
+    thesis = market()
+    rec = archive_ai(thesis, ai_response())
+    bars = pd.DataFrame(
+        {"open": [1.04, 1.05, 1.06], "high": [1.06, 1.07, 1.08],
+         "low": [1.03, 1.04, 1.05], "close": [1.05, 1.06, 1.07]},
+        index=pd.date_range("2026-12-02", periods=3, tz="UTC", freq="D"),
+    )
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda ticker, interval, range_: bars)
+    vl.grade(today=datetime(2026, 12, 7, tzinfo=timezone.utc), ai_only=True, force=True)
+    zone = vl.get_record(rec["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "not_touched"
+    assert zone["reaction_class"] is None

@@ -274,7 +274,19 @@ const fetchLog = [];
 const FIX = {
   "/api/overview": OV, "/api/thesis": TH, "/api/verdict": VD_OK, "/api/ledger": LG,
   "/api/pyramid": PYR,
-  "/api/verdict-log": { count: 0, records: [], horizons: [1, 3, 5] },
+  "/api/verdict-log": {
+    count: 1, horizons: [1, 3, 5],
+    summary: { "1": {}, "3": {}, "5": {} },
+    ai_summary: { "1": {}, "3": {}, "5": {} },
+    records: [{ id: "ai-fixture", record_type: "ai_verdict", has_snapshot: true, created_at: "2026-12-01T10:00:00+00:00",
+      provider: "fixture-provider", model: "fixture-model", market_read: "broad USD strength",
+      total_risk_note: "correlated exposure", symbols: { EURUSD: {
+        ai_verdict: "short", ai_conviction: 4, price: 1.08,
+        ai_reason: "fixture AI reason", ai_plan: "wait for retest", ai_invalidates: "close above level",
+        ai_data_trust: "feed fresh", horizons: { "1": { status: "pending" }, "3": { status: "pending" }, "5": { status: "pending" } },
+      } },
+    }],
+  },
 };
 const stubFetch = async (url) => {
   const key = String(url).split("?")[0].replace(BASE, "");
@@ -450,8 +462,12 @@ chk(fetchLog.some((f) => f.startsWith("/api/pyramid")),
     "не было запроса /api/pyramid при открытии вкладки");
 chk(fetchLog.some((f) => f.startsWith("/api/verdict-log")),
     "не было запроса /api/verdict-log при открытии вкладки прогноза");
-chk(/Снимков пока нет/.test(plain("verdictLogBody")),
-    "журнал вердиктов не показывает пустое состояние с приглашением сохранить снимок");
+chk(/fixture-provider \/ fixture-model/.test(plain("verdictLogBody")),
+    "архив не показывает провайдера и модель AI-вердикта");
+chk(/fixture AI reason/.test(plain("verdictLogBody")),
+    "архив не показывает аргумент AI-вердикта");
+chk(/точный снимок рынка/.test(plain("verdictLogBody")),
+    "в архиве нет раскрываемого аудита снимка и prompt");
 
 // все шесть инструментов на экране
 for (const s of OV.symbols) chk(new RegExp(s).test(plain("cards")), "нет символа " + s);

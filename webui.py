@@ -657,7 +657,16 @@ def verdict_log_capture(payload: dict = Body(default=None)):
 @app.post("/api/verdict-log/grade")
 def verdict_log_grade():
     import verdict_log
-    return verdict_log.grade()
+    return verdict_log.grade(force=True)
+
+
+@app.get("/api/verdict-log/{record_id}")
+def verdict_log_record(record_id: str):
+    import verdict_log
+    record = verdict_log.get_record(record_id)
+    if record is None:
+        raise HTTPException(status_code=404, detail="verdict record not found")
+    return record
 
 
 @app.get("/api/fxssi")

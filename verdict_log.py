@@ -65,6 +65,8 @@ def _json_safe(value):
 def list_records(limit: int = 100) -> dict:
     records = _load()["records"]
     records = sorted(records, key=lambda r: r.get("created_at", ""), reverse=True)
+    valid_ai_records = [r for r in records if r.get("record_type") == "ai_verdict"
+                        and r.get("timestamp_order_valid") is True]
     summary = {}
     ai_summary = {}
     abstention_summary = {}
@@ -82,7 +84,7 @@ def list_records(limit: int = 100) -> dict:
                                            / len(graded), 3) if graded else None,
         }
         ai_graded = [((x.get("horizons") or {}).get(str(horizon)) or {})
-                     for r in records if r.get("record_type") == "ai_verdict"
+                     for r in valid_ai_records
                      for x in (r.get("symbols") or {}).values()]
         ai_graded = [g for g in ai_graded if g.get("status") == "graded"
                      and g.get("direction_correct") is not None]
@@ -96,7 +98,7 @@ def list_records(limit: int = 100) -> dict:
         }
         abstention_moves = [float((((x.get("horizons") or {}).get(str(horizon)) or {})
                                    .get("absolute_return_pct") or 0))
-                            for r in records if r.get("record_type") == "ai_verdict"
+                             for r in valid_ai_records
                             for x in (r.get("symbols") or {}).values()
                             if x.get("ai_verdict") in ("wait", "skip")
                             and ((x.get("horizons") or {}).get(str(horizon)) or {}).get("status") == "graded"]
@@ -114,6 +116,7 @@ def list_records(limit: int = 100) -> dict:
         row["feedback_abstentions_used"] = feedback.get("graded_abstentions", 0)
         row.pop("prompt_text", None)
         row.pop("model_response", None)
+        row.pop("raw_model_text", None)
         compact.append(row)
     return {"count": len(records), "records": compact,
             "horizons": list(HORIZONS), "summary": summary,
@@ -133,6 +136,18 @@ def _record_snapshot_time(record: dict) -> datetime:
     raw = record.get("thesis_generated") if record.get("record_type") == "ai_verdict" else None
     raw = raw or record.get("created_at")
     return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).astimezone(timezone.utc)
+
+
+def _timestamp_order(snapshot_at, request_at, response_at) -> bool:
+    try:
+        times = [datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+                 for value in (snapshot_at, request_at, response_at)]
+        if any(value.tzinfo is None for value in times):
+            return False
+        snapshot, request, response = [value.astimezone(timezone.utc) for value in times]
+        return snapshot <= request <= response
+    except (TypeError, ValueError):
+        return False
 
 
 def capture(thesis: dict, note: str = "") -> dict:
@@ -194,7 +209,8 @@ def capture(thesis: dict, note: str = "") -> dict:
 
 def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
               feedback_used: dict | None = None, prompt_text: str | None = None,
-              prompt_exact: bool | None = None) -> dict | None:
+              prompt_exact: bool | None = None, request_at: str | None = None,
+              prompt_version: str | None = None, rules_version: str | None = None) -> dict | None:
     """Persist one successful model verdict, idempotently, with exact inputs."""
     if not verdict.get("ok") or verdict.get("stale"):
         return None
@@ -230,6 +246,12 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
             "zones": {"below": market.get("zone_below"), "above": market.get("zone_above")},
             "ai_verdict": decision,
             "ai_conviction": ai.get("conviction"),
+            "scenario_horizon_sessions": 3,
+            "scenario_probabilities": _json_safe(ai.get("scenario_probabilities")),
+            "reversal_zones": [{**_json_safe(zone),
+                                "outcome": {"status": "pending", "horizon_bars": 3}}
+                               for zone in (ai.get("reversal_zones") or [])],
+            "scenario_evaluation": {"status": "awaiting_preregistered_outcome_rule"},
             "ai_reason": str(ai.get("reason") or "")[:3000],
             "ai_plan": str(ai.get("plan") or "")[:2000],
             "ai_invalidates": str(ai.get("invalidates") or "")[:1500],
@@ -239,11 +261,21 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
                         {str(h): {"status": "not_applicable"} for h in HORIZONS},
         }
 
+    snapshot_at = thesis.get("snapshot_at") or thesis_generated
+    request_time = request_at or verdict.get("request_at")
+    response_time = verdict.get("response_at") or generated
     record = {
         "id": uuid.uuid4().hex,
         "record_key": identity,
         "record_type": "ai_verdict",
         "created_at": generated,
+        "snapshot_at": snapshot_at,
+        "request_at": request_time,
+        "response_at": response_time,
+        "timestamp_order_valid": _timestamp_order(snapshot_at, request_time, response_time),
+        "timestamp_semantics": "snapshot_at is thesis assembly completion, not per-source quote/bar close time",
+        "bar_finality": "unknown_from_source",
+        "market_snapshot_truncated_in_prompt": verdict.get("market_snapshot_truncated_in_prompt"),
         "thesis_generated": thesis_generated,
         "source": thesis.get("source"),
         "provider": verdict.get("provider"), "model": verdict.get("model"),
@@ -251,6 +283,11 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
         "total_risk_note": str(verdict.get("total_risk_note") or "")[:2000],
         "feedback_used": feedback_used or {},
         "market_snapshot": _json_safe(market_snapshot),
+        "market_snapshot_sha256": hashlib.sha256(json.dumps(
+            _json_safe(market_snapshot), ensure_ascii=False,
+            sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest(),
+        "prompt_version": prompt_version or verdict.get("prompt_version"),
+        "rules_version": rules_version or verdict.get("rules_version"),
         "prompt_sha256": hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
                          if prompt_text is not None else None,
         "prompt_exact": (prompt_text is not None) if prompt_exact is None else bool(prompt_exact),
@@ -260,6 +297,9 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
             "total_risk_note": verdict.get("total_risk_note"),
             "symbols": verdict.get("symbols") or {},
         }),
+        "raw_model_text": str(verdict.get("raw_model_text") or ""),
+        "raw_model_text_sha256": hashlib.sha256(
+            str(verdict.get("raw_model_text") or "").encode("utf-8")).hexdigest(),
         "symbols": symbols,
     }
     record = _json_safe(record)
@@ -276,6 +316,7 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
 def feedback_context() -> dict:
     """Compact, verified numeric feedback for the next model prompt."""
     records = [r for r in _load()["records"] if r.get("record_type") == "ai_verdict"]
+    records = [r for r in records if r.get("timestamp_order_valid") is True]
     records.sort(key=lambda r: r.get("created_at", ""))
     by_horizon = {}
     by_symbol = {}
@@ -359,7 +400,8 @@ def feedback_context() -> dict:
             "by_horizon": by_horizon, "by_symbol": by_symbol,
             "by_direction": by_direction, "by_confidence": by_confidence,
             "abstention_by_horizon": abstention_by_horizon,
-            "recent_verified": recent[:8]}
+            "recent_verified": recent[:8],
+            "outcome_semantics": "provider daily bars selected by UTC date; exchange session and source finality are unverified"}
 
 
 def grade(today: datetime | None = None, ai_only: bool = False,
@@ -381,6 +423,8 @@ def grade(today: datetime | None = None, ai_only: bool = False,
     for rec in data["records"]:
         if ai_only and rec.get("record_type") != "ai_verdict":
             continue
+        if ai_only and rec.get("timestamp_order_valid") is not True:
+            continue
         try:
             asof_date = _record_snapshot_time(rec).date()
         except (KeyError, ValueError):
@@ -393,8 +437,12 @@ def grade(today: datetime | None = None, ai_only: bool = False,
             if (rec.get("record_type") != "ai_verdict"
                     and item.get("bias") not in ("long", "short")):
                 continue
-            if any((item.get("horizons") or {}).get(str(h), {}).get("status") == "pending"
-                   for h in HORIZONS):
+            horizons_pending = any((item.get("horizons") or {}).get(str(h), {}).get("status") == "pending"
+                                   for h in HORIZONS)
+            zones_pending = any((z.get("outcome") or {}).get("status") in
+                                ("pending", "pending_post_touch")
+                                for z in item.get("reversal_zones", []))
+            if horizons_pending or zones_pending:
                 pending.setdefault(sym, asof_date)
 
     if not pending:
@@ -424,8 +472,11 @@ def grade(today: datetime | None = None, ai_only: bool = False,
             errors.append(f"{sym}: {str(exc)[:120]}")
 
     graded_updates = []
+    zone_updates = []
     for rec in data["records"]:
         if ai_only and rec.get("record_type") != "ai_verdict":
+            continue
+        if ai_only and rec.get("timestamp_order_valid") is not True:
             continue
         try:
             asof_date = _record_snapshot_time(rec).date()
@@ -439,9 +490,70 @@ def grade(today: datetime | None = None, ai_only: bool = False,
             if frame is None or frame.empty:
                 continue
             # Не засчитываем текущую дневную свечу: она ещё формируется и её
-            # close меняется. Нужны завершённые UTC-даты строго после снимка.
+            # close меняется. Нужны provider daily-бары на UTC-даты после снимка;
+            # точные exchange-session границы источник не сообщает.
             future = frame[frame.index.map(lambda x: asof_date < x.date() < today_utc)]
             closes = future["close"].dropna().tolist()
+            if rec.get("record_type") == "ai_verdict":
+                zone_window = future.iloc[:3]
+                for zone_index, zone in enumerate(item.get("reversal_zones", [])):
+                    old_outcome = zone.get("outcome") or {}
+                    if old_outcome.get("status") not in ("pending", "pending_post_touch"):
+                        continue
+                    level = zone.get("level")
+                    if not isinstance(level, (int, float)) or not isfinite(float(level)):
+                        continue
+                    touches = [i for i, (_, bar) in enumerate(zone_window.iterrows())
+                               if float(bar["low"]) <= float(level) <= float(bar["high"])]
+                    if not touches:
+                        if len(zone_window) >= 3:
+                            zone_updates.append((rec.get("id"), sym, zone_index, {
+                                "status": "not_touched", "bars_observed": 3,
+                                "reaction_class": None,
+                                "note": "no price touch within 3 provider daily bars",
+                            }))
+                        continue
+                    touch_i = touches[0]
+                    if touch_i == len(zone_window) - 1 and len(zone_window) >= 3:
+                        zone_updates.append((rec.get("id"), sym, zone_index, {
+                            "status": "touched_no_followup", "bars_observed": 3,
+                            "bars_to_touch": touch_i + 1,
+                            "touch_at": zone_window.index[touch_i].isoformat(),
+                            "post_touch_bars": 0, "reaction_class": None,
+                            "note": "zone touched on final horizon bar; no post-touch bar available",
+                        }))
+                        continue
+                    if len(zone_window) < 3:
+                        zone_updates.append((rec.get("id"), sym, zone_index, {
+                            "status": "pending_post_touch", "bars_observed": len(zone_window),
+                            "bars_to_touch": touch_i + 1,
+                            "touch_at": zone_window.index[touch_i].isoformat(),
+                            "reaction_class": None,
+                        }))
+                        continue
+                    after_touch = zone_window.iloc[touch_i + 1:]
+                    expected = zone.get("direction_after_touch")
+                    if not after_touch.empty:
+                        if expected == "up":
+                            mfe = (float(after_touch["high"].max()) / float(level) - 1) * 100
+                            mae = (1 - float(after_touch["low"].min()) / float(level)) * 100
+                        else:
+                            mfe = (1 - float(after_touch["low"].min()) / float(level)) * 100
+                            mae = (float(after_touch["high"].max()) / float(level) - 1) * 100
+                        close_return = (float(after_touch["close"].iloc[-1]) / float(level) - 1) * 100
+                    else:
+                        mfe = mae = close_return = None
+                    zone_updates.append((rec.get("id"), sym, zone_index, {
+                        "status": "touched_observed", "bars_observed": 3,
+                        "bars_to_touch": touch_i + 1,
+                        "touch_at": zone_window.index[touch_i].isoformat(),
+                        "post_touch_bars": len(after_touch),
+                        "post_touch_mfe_pct_in_expected_direction": round(mfe, 4) if mfe is not None else None,
+                        "post_touch_mae_pct_against_expected_direction": round(mae, 4) if mae is not None else None,
+                        "post_touch_close_return_pct_raw": round(close_return, 4) if close_return is not None else None,
+                        "reaction_class": None,
+                        "note": "observed OHLC only; reaction success threshold not preregistered",
+                    }))
             for horizon in HORIZONS:
                 slot = (item.setdefault("horizons", {}).get(str(horizon)) or {"status": "pending"})
                 if slot.get("status") != "pending" or len(closes) < horizon:
@@ -457,16 +569,22 @@ def grade(today: datetime | None = None, ai_only: bool = False,
                     signed = ret if item["bias"] == "long" else -ret
                     outcome["bias_return_pct"] = round(signed, 4)
                     outcome["direction_correct"] = signed > 0
+                    outcome["direction_hit"] = 1 if signed > 0 else -1 if signed < 0 else 0
+                    outcome["net_return_after_costs_pct"] = None
+                    outcome["net_return_status"] = "unavailable_no_execution_or_cost_model"
                 else:
                     # Abstention is not labelled right/wrong without an entry
                     # level. Record subsequent movement, so missed moves are
                     # visible without pretending a hypothetical trade existed.
                     outcome["direction_correct"] = None
+                    outcome["direction_hit"] = None
+                    outcome["net_return_after_costs_pct"] = None
+                    outcome["net_return_status"] = "not_a_trade"
                 item["horizons"][str(horizon)] = outcome
                 graded_updates.append((rec.get("id"), sym, str(horizon), outcome))
 
     graded = 0
-    if graded_updates or ai_only:
+    if graded_updates or zone_updates or ai_only:
         # Merge into current archive under lock; do not overwrite a concurrent
         # verdict appended while candle requests were in flight.
         with _LOCK:
@@ -481,6 +599,18 @@ def grade(today: datetime | None = None, ai_only: bool = False,
                 if slot.get("status") != "pending":
                     continue
                 target["symbols"][sym].setdefault("horizons", {})[horizon] = outcome
+                graded += 1
+            for record_id, sym, zone_index, outcome in zone_updates:
+                target = by_id.get(record_id)
+                if not target:
+                    continue
+                zones = target.get("symbols", {}).get(sym, {}).get("reversal_zones", [])
+                if zone_index >= len(zones):
+                    continue
+                current = zones[zone_index].get("outcome") or {}
+                if current.get("status") not in ("pending", "pending_post_touch"):
+                    continue
+                zones[zone_index]["outcome"] = outcome
                 graded += 1
             if ai_only:
                 latest["last_ai_grade_check"] = now.isoformat()

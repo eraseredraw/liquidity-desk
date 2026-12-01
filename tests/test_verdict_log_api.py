@@ -25,10 +25,11 @@ def test_verdict_log_routes_are_separate_from_trade_ledger(tmp_path, monkeypatch
         }},
     })
     paths = {route.path for route in webui.app.routes}
-    assert {"/api/verdict-log", "/api/verdict-log/grade"} <= paths
+    assert {"/api/verdict-log", "/api/verdict-log/grade", "/api/verdict-log/{record_id}"} <= paths
     assert webui.verdict_log_api()["count"] == 0
     posted = webui.verdict_log_capture({"note": "wait for level"})
     assert posted["symbols"]["EURUSD"]["action"] == "wait"
     assert webui.verdict_log_api()["count"] == 1
-    monkeypatch.setattr(verdict_log, "grade", lambda: {"graded": 0})
+    assert webui.verdict_log_record(posted["id"])["note"] == "wait for level"
+    monkeypatch.setattr(verdict_log, "grade", lambda **kwargs: {"graded": 0})
     assert webui.verdict_log_grade()["graded"] == 0  # no future daily closes yet

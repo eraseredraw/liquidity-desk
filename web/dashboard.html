@@ -526,13 +526,12 @@ tbody tr { transition: background .12s; }
   <section id="tab-verdict-log" hidden>
     <h2>Вердикты · снимок и проверка исхода</h2>
     <div class="panel">
-      <div class="cap" style="margin:0 0 10px">Ручной снимок не равен сделке: bias (лонг/шорт) мерится даже при решении «ждать».
-        Сохраняются цена, дата, условия, движковый сигнал, holdout и причина ожидания.
-        Через 1/3/5 следующих дневных закрытий журнал сравнит направление с фактом.
-        Снимки append-only, сделочный журнал не меняется.</div>
+      <div class="cap" style="margin:0 0 10px"><b>Ответ ИИ сохраняется автоматически</b> после успешного свежего вызова: вместе с точным рыночным срезом, моделью, решением по каждому символу, уверенностью, аргументами, планом и условием отмены.
+        Исходы проверяются через 1/3/5 завершённых дневных сессий. Проверенные цифры попадут в контекст следующего вердикта; веса модели сами не меняются.
+        Кнопка ниже — только отдельный ручной снимок системы, не вердикт ИИ.</div>
       <div class="toolbar">
-        <input id="verdictNote" type="text" placeholder="Короткий вердикт/заметка: например, ждать отката к зоне" aria-label="Вердикт и заметка к снимку">
-        <button class="act" id="btnSaveVerdict">Зафиксировать мой вердикт</button>
+        <input id="verdictNote" type="text" placeholder="Заметка к ручному снимку системы (необязательно)" aria-label="Заметка к ручному снимку">
+        <button class="act" id="btnSaveVerdict">Сохранить ручной снимок системы</button>
         <button class="act" id="btnGradeVerdicts">Проверить исходы</button>
         <span id="verdictLogStatus" class="hstat"></span>
       </div>
@@ -916,6 +915,7 @@ function thesisCard(sym, th, p, v, a, s) {
     parts.push(`<div class="ai">
       <div class="ai-h">вердикт ИИ · ${esc(SIDE_RU[ai.verdict] || ai.verdict || "—")}
         ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}
+        ${state.vd && state.vd.ok ? `<span class="conf" style="color:var(--good)">${state.vd.archive_id ? "архивировано" : "архив недоступен"}</span>` : ""}
         ${state.vd && state.vd.stale ? `<span class="conf" style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (state.vd.stale_age_s || 0))} назад</span>` : ""}</div>
       ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
       ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
@@ -1461,47 +1461,93 @@ async function loadVerdictLog() {
 
 function renderVerdictLog(data) {
   const records = data.records || [];
-  const summary = data.summary || {};
+  const summary = data.ai_summary || data.summary || {};
+  const abstentions = data.abstention_summary || {};
   const summaryHtml = '<div class="stats">' + [1, 3, 5].map((n) => {
     const s = summary[String(n)] || {};
-    return estat("направление через " + n + " сесс." ,
+    const w = abstentions[String(n)] || {};
+    return estat("ИИ: направление через " + n + " сесс." ,
       s.n ? num(s.accuracy_pct, 1) + "% · n=" + s.n : "копим снимки") +
-      (s.n ? '<div class="cap">ср. bias-return ' + signed(s.mean_bias_return_pct, 2, "%").text + "</div>" : "");
+      (s.n ? '<div class="cap">ср. bias-return ' + signed(s.mean_bias_return_pct, 2, "%").text + "</div>" : "") +
+      (w.n ? '<div class="cap">wait/skip: ср. ход цены ' + num(w.mean_absolute_move_pct, 2) + "% · n=" + w.n + "</div>" : "");
   }).join("") + "</div>";
   if (!records.length) {
-    $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка точности</h2>' + summaryHtml +
-      '<div class="cap">Снимков пока нет. Нажми «Зафиксировать мой вердикт», чтобы сохранить текущий рыночный срез.</div></div>';
+    $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка ИИ</h2>' + summaryHtml +
+      '<div class="cap">Ответ ИИ появится здесь автоматически после успешного вызова на вкладке «Совет». Сейчас записей нет.</div></div>';
     return;
   }
-  $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка точности · hit rate направления</h2>' +
+  $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка ИИ · hit rate направлений</h2>' +
     summaryHtml + '<div class="cap">Accuracy = доля закрытий в сторону bias; bias-return учитывает знак и размер хода. Статистика описательная, не доказательство преимущества.</div></div>' +
     records.map((rec) => {
-    const stamp = esc(String(rec.created_at || "").replace("T", " ").slice(0, 19));
+    const snapshotAt = rec.record_type === "ai_verdict" ? (rec.thesis_generated || rec.created_at) : rec.created_at;
+    const stamp = esc(String(snapshotAt || "").replace("T", " ").slice(0, 19));
+    const isAI = rec.record_type === "ai_verdict";
     const rows = Object.entries(rec.symbols || {}).map(([sym, x]) => {
       const h = [1, 3, 5].map((n) => {
         const g = (x.horizons || {})[String(n)] || {};
         const value = g.status === "graded"
-          ? signed(g.return_pct, 2, "%").text + " / bias " + signed(g.bias_return_pct, 2, "%").text
+          ? signed(g.return_pct, 2, "%").text + (g.bias_return_pct == null ? " · move" : " / bias " + signed(g.bias_return_pct, 2, "%").text)
           : "сессий: " + n + " · ждём";
-        const cls = g.status === "graded" ? (g.direction_correct ? "pos" : "neg") : "dim";
+        const cls = g.status !== "graded" || g.direction_correct == null ? "dim" : (g.direction_correct ? "pos" : "neg");
         return '<td class="num ' + cls + '">' + esc(value) + "</td>";
       }).join("");
+      if (isAI) {
+        const detail = '<b>' + esc(x.ai_reason || "—") + '</b><br><span class="cap">План: ' + esc(x.ai_plan || "—") +
+          '<br>Отмена: ' + esc(x.ai_invalidates || "—") + '<br>Доверие к данным: ' + esc(x.ai_data_trust || "—") + '</span>';
+        return "<tr><td>" + esc(sym) + "</td><td>" + esc(x.ai_verdict || "—") + "</td><td>" +
+          esc(x.ai_conviction == null ? "—" : x.ai_conviction + "/5") + "</td><td class=\"num\">" +
+          num(x.price, 5) + "</td>" + h + "<td>" + detail + "</td></tr>";
+      }
       const reasons = (x.blocking || []).slice(0, 2).join("; ") || (x.reasons || []).slice(0, 1).join("; ") || "—";
-      return "<tr><td>" + esc(sym) + "</td><td>" + esc(x.bias || "none") + "</td><td>" +
+      return "<tr><td>" + esc(sym) + "</td><td>система: " + esc(x.bias || "none") + "</td><td>" +
         esc(x.action || "wait") + "</td><td>" + esc(x.tier || "—") + "</td><td class=\"num\">" +
         num(x.price, 5) + "</td>" + h + "<td>" + esc(reasons) + "</td></tr>";
     }).join("");
-    return '<div class="panel"><h2>' + stamp + ' · ' + esc(rec.source || "источник неизвестен") +
+    const title = isAI ? ((rec.provider || "ИИ") + " / " + (rec.model || "модель")) : (rec.source || "ручной системный снимок");
+    const headers = isAI
+      ? "<th>символ</th><th>вердикт ИИ</th><th>уверенность</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>аргумент · план · отмена</th>"
+      : "<th>символ</th><th>bias системы</th><th>действие</th><th>тираж</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>основание</th>";
+    return '<div class="panel"><h2>' + stamp + ' · ' + esc(title) +
+      (isAI ? ' · ' + esc(rec.market_read || "") + '<div class="cap">Общий риск: ' + esc(rec.total_risk_note || "—") + '</div>' : "") +
+      (isAI && rec.created_at !== snapshotAt ? '<div class="cap">AI-ответ сформирован: ' + esc(String(rec.created_at || "").replace("T", " ").slice(0, 19)) + ' UTC</div>' : "") +
+      (isAI ? '<div class="cap">Предыдущие проверенные прогнозы в prompt: ' + (rec.feedback_forecasts_used || 0) +
+        ' · проверенные решения wait/skip: ' + (rec.feedback_abstentions_used || 0) +
+        (rec.has_snapshot ? ' · точный снимок сохранён' : '') + '</div>' : "") +
       '</h2>' + (rec.note ? '<div class="cap">' + esc(rec.note) + "</div>" : "") +
-      '<div class="tblwrap"><table><thead><tr><th>символ</th><th>bias</th><th>решение</th><th>тираж</th><th>цена</th>' +
-      '<th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>почему ждать / основание</th></tr></thead><tbody>' + rows +
-      "</tbody></table></div></div>";
+      '<div class="tblwrap"><table><thead><tr>' + headers + '</tr></thead><tbody>' + rows +
+      "</tbody></table></div></div>" +
+      (isAI && rec.has_snapshot ? '<details class="panel ai-audit" data-record-id="' + esc(rec.id) + '"><summary>Аудит: точный снимок рынка и полный prompt</summary>' +
+        '<pre style="max-height:480px;overflow:auto;white-space:pre-wrap">Открой для загрузки архива…</pre></details>' : "");
   }).join("");
 }
 
+$("verdictLogBody").addEventListener("click", async (ev) => {
+  const details = ev.target && ev.target.closest ? ev.target.closest("details.ai-audit") : null;
+  if (!details || details.dataset.loaded || details.dataset.loading) return;
+  const id = details.dataset.recordId;
+  const pre = details.querySelector("pre");
+  details.dataset.loading = "1";
+  try {
+    const r = await fetch("/api/verdict-log/" + encodeURIComponent(id));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const rec = await r.json();
+    pre.textContent = JSON.stringify({
+      market_snapshot: rec.market_snapshot,
+      feedback_used: rec.feedback_used,
+      prompt_sha256: rec.prompt_sha256,
+      prompt_text: rec.prompt_text,
+    }, null, 2);
+    details.dataset.loaded = "1";
+  } catch (e) {
+    pre.textContent = "Ошибка загрузки аудита: " + e.message;
+    delete details.dataset.loading;
+  }
+  if (details.dataset.loaded) delete details.dataset.loading;
+});
+
 async function captureVerdict() {
   const btn = $("btnSaveVerdict"), status = $("verdictLogStatus");
-  btn.disabled = true; status.textContent = "фиксирую свежий снимок…";
+  btn.disabled = true; status.textContent = "фиксирую системный снимок…";
   try {
     const note = $("verdictNote").value || "";
     const r = await fetch("/api/verdict-log", {

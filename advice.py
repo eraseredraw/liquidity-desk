@@ -9,6 +9,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -214,7 +215,7 @@ def lot_size(balance: float, risk_pct: float, sl_dist: float, point_value_per_lo
 ADDON_MAX = 2          # два аддона: третий блок — это уже не пирамида, а сетка
 ADDON_TRIGGER_R = 1.0  # тело добавляется при +1R, затем при +2R от первого входа
 ADDON_HEADROOM_R = 0.5 # аддон ближе 0.5R к цели не ставится: толкать тело в TP незачем
-ADDON_TAIL_MULT = 6.0  # гэп через все стопы бьёт 1R+2R+3R = 6 исходных рисков
+ADDON_TAIL_MULT = 6.0  # максимальный gap-хвост при двух аддонах; для плана считается динамически
 
 
 def addon_plan(entry: float, sl: float, tp: float, side: str,
@@ -231,7 +232,10 @@ def addon_plan(entry: float, sl: float, tp: float, side: str,
     Возвращает {} когда геометрии нет: не хватает уровня, расстояние до цели
     короче одного шага, сторона не совпадает с геометрией.
     """
-    if not all(isinstance(v, (int, float)) for v in (entry, sl, tp)) or risk_pct <= 0:
+    if (not all(isinstance(v, (int, float)) and math.isfinite(v) and v > 0
+                 for v in (entry, sl, tp, risk_pct))):
+        return {}
+    if side not in ("long", "short"):
         return {}
     r = abs(entry - sl)
     if r <= 0:
@@ -254,19 +258,40 @@ def addon_plan(entry: float, sl: float, tp: float, side: str,
                       "risk_pct": round(risk_pct, 2),
                       "note": f"аддон {k}: стоп предыдущего блока уже в безубыток"})
 
+    # Показываем исходный стоп отдельно от активного стопа на конце плана.
+    # Без этого UI одновременно писал «стоп предыдущего блока в БЕ» и показывал
+    # у него прежний стоп, т.е. визуально отменял собственное правило.
+    units[0]["sl_initial"] = units[0]["sl"]
+    units[0]["sl_active"] = round(entry, 6) if len(units) >= 2 else units[0]["sl"]
+    if len(units) >= 2:
+        units[1]["sl_initial"] = units[1]["sl"]
+        units[1]["sl_active"] = (round(units[1]["price"], 6)
+                                  if len(units) >= 3 else units[1]["sl"])
+    if len(units) >= 3:
+        units[2]["sl_initial"] = units[2]["sl"]
+        units[2]["sl_active"] = units[2]["sl"]
+
+    # Событие блокирует любые добавления: план должен описывать только первый
+    # блок, поэтому tail тоже пересчитывается ниже именно по активным блокам.
+    if event_lock:
+        units = units[:1]
+
+    # Худший gap-сценарий явно ограничен: цена одним скачком проходит все
+    # trailing stops и исполняет каждый блок по исходному стопу. Потери блоков
+    # составляют 1R, 2R, …, NR. Без add-on это 1R, с одним — 3R, с двумя — 6R.
+    tail_r = len(units) * (len(units) + 1) / 2
+
     out = {
         "side": side, "r": round(r, 6), "units": units,
         "n_addons": len(units) - 1,
         "peak_risk_pct": round(risk_pct, 2),
-        "tail_risk_pct": round(risk_pct * ADDON_TAIL_MULT, 2),
+        "tail_risk_r": round(tail_r, 2),
+        "tail_risk_pct": round(risk_pct * tail_r, 2),
         "size_rule": "лот всех блоков одинаковый: расстояние до стопа = R у каждого",
-        "blocked": ("событие рядом: аддон запрещён (гэп-хвост 6R)"
+        "blocked": (f"событие рядом: аддон запрещён (gap-хвост до исходного стопа {tail_r:g}R)"
                     if event_lock else None),
         "preregistered": "правила зафиксированы 24.11.2026 до первой выборки",
     }
-    if event_lock:
-        out["units"] = units[:1]
-        out["n_addons"] = 0
     return out
 
 

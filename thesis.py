@@ -382,6 +382,32 @@ def _timing(cal_veto: dict) -> dict:
     }
 
 
+def _calendar_guards(symbols, currency_map: dict, detail: dict, check_veto) -> tuple[dict, list]:
+    """Fail closed when calendar coverage is unknown; empty-success is not error.
+
+    A missing/stale feed cannot be represented as `veto=False`: that would
+    silently turn a data outage into permission to trade through an event.
+    """
+    events = detail.get("events") or []
+    status = detail.get("status", "error")
+    stale = bool(detail.get("stale"))
+    veto, uncovered = {}, []
+    for sym in symbols:
+        if sym not in currency_map:
+            uncovered.append(sym)
+            veto[sym] = {"veto": True, "reason": "economic-calendar coverage unknown"}
+        elif status != "ok" or stale:
+            why = "calendar stale" if stale else "calendar unavailable"
+            veto[sym] = {"veto": True, "reason": why}
+        elif events:
+            veto[sym] = check_veto(sym)
+        else:
+            # Пустой, но успешно полученный календарь — известное отсутствие
+            # high-impact событий, не outage и не вето.
+            veto[sym] = {"veto": False, "reason": None}
+    return veto, uncovered
+
+
 # Известные дефекты метода — из CODE_REVIEW.md, каждый с цитатой file:line.
 # Они не зависят от конкретного прогона и ничего не отключают: это пометка к
 # числу «насколько ему верить», а не запрет на инструмент.
@@ -602,21 +628,32 @@ def collect(force: bool = False, workers: int = 2) -> dict:
             news_line[s] = "новостей нет"
             headlines[s] = []
 
-    cal = {"ok": False, "uncovered": []}
+    cal = {"ok": False, "status": "error", "stale": False,
+           "events": 0, "uncovered": []}
     veto = {}
+    detail = {"status": "error", "stale": False, "events": []}
     try:
         import econ_calendar as ec
-        events = ec.fetch_calendar()
-        cal["ok"] = bool(events)
+        detail = ec.fetch_calendar_detail()
+        events = detail.get("events") or []
+        cal.update({"ok": detail.get("status") == "ok" and not bool(detail.get("stale")),
+                    "status": detail.get("status", "error"),
+                    "stale": bool(detail.get("stale")),
+                    "error": detail.get("error"),
+                    "age_sec": detail.get("age_sec")})
         cal["events"] = len(events) if events else 0
-        for s in YAHOO_SYMBOLS:
-            if s in ec.SYMBOL_CURRENCIES:
-                if events:
-                    veto[s] = ec.check_news_veto(s)
-            else:
-                cal["uncovered"].append(s)
+        veto, cal["uncovered"] = _calendar_guards(
+            YAHOO_SYMBOLS, ec.SYMBOL_CURRENCIES, detail, ec.check_news_veto)
     except Exception:
         events = []
+        try:
+            import econ_calendar as ec
+            veto, cal["uncovered"] = _calendar_guards(
+                YAHOO_SYMBOLS, ec.SYMBOL_CURRENCIES,
+                {"status": "error", "stale": False, "events": []}, ec.check_news_veto)
+        except Exception:
+            veto = {s: {"veto": True, "reason": "economic-calendar unavailable"}
+                    for s in YAHOO_SYMBOLS}
 
     # событие → точка (шаг 3): накопить измерения и отдать ожидание по каждому
     # символу. Сбой модуля не имеет права уронить срез — без ожидания карточка
@@ -627,6 +664,8 @@ def collect(force: bool = False, workers: int = 2) -> dict:
         ev_mod.update_history(events)
         for s in YAHOO_SYMBOLS:
             exp[s] = ev_mod.expectation(s, events)
+            exp[s]["calendar_status"] = cal.get("status", "error")
+            exp[s]["calendar_stale"] = cal.get("stale", False)
     except Exception:
         pass
 

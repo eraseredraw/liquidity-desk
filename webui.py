@@ -12,7 +12,7 @@ import time
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Body, HTTPException
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -553,27 +553,32 @@ def pyramid_api(symbol: str, refresh: bool = False):
     lv = th.get("levels") or {}
     ev = th.get("event") or {}
     mins = (ev.get("event") or {}).get("mins_until")
-    locked = isinstance(mins, (int, float)) and 0 < mins <= slog.EVENT_BEFORE_MIN
+    past_mins = (ev.get("past") or {}).get("mins_since")
+    calendar_unknown = ev.get("calendar_status") != "ok" or bool(ev.get("calendar_stale"))
+    locked = (bool((th.get("timing") or {}).get("veto")) or calendar_unknown
+              or (isinstance(mins, (int, float)) and 0 < mins <= slog.EVENT_BEFORE_MIN)
+              or (isinstance(past_mins, (int, float)) and 0 <= past_mins <= slog.EVENT_AFTER_MIN))
     side = cls.get("side")
     plan = addon_plan(lv.get("entry"), lv.get("sl"), lv.get("tp"), side,
                       risk_pct=1.0, event_lock=locked)
 
-    # иллюстрация противоположной техники на тех же числах: вход против нас на
-    # -1R, объём удвоен, стоп прежний -> риск 2R и нет ни одного уровня, где
-    # сделка закрывается целиком. Чистая арифметика, не прогноз.
+    # Иллюстрация усреднения: второй равный блок добавлен на -0.5R, пока старый
+    # стоп ещё не задет. Общий стоп остаётся исходным, но риск возрастает с 1R
+    # до 1.5R. Это измеримо при учёте обеих ног; текущая схема журнала хранит
+    # только один entry и потому пока не умеет честно разобрать multi-leg.
     entry, sl = lv.get("entry"), lv.get("sl")
     avg = None
     if isinstance(entry, (int, float)) and isinstance(sl, (int, float)) and abs(entry - sl) > 0:
         r = abs(entry - sl)
         sign = 1 if side == "long" else -1
         avg = {
-            "against_price": round(entry - sign * r, 6),
-            "risk_if_old_stop": round(2 * r, 6),
-            "risk_pct_at_2r": round(2.0 * 2, 2),  # исходный 1% x 2 блока против старого стопа
-            "breakeven_move": round(r / 2, 6),
-            "note": ("общего стопа нет: чтобы выйти в ноль, цене нужно пройти "
-                     "половину пути обратно от точки усреднения; журнал такую "
-                     "сделку помечает not_measurable — мерить её нечем"),
+            "against_price": round(entry - sign * 0.5 * r, 6),
+            "risk_if_old_stop": round(1.5 * r, 6),
+            "risk_pct_total": 1.5,  # два одинаковых лота, второй добавлен на -0.5R
+            "breakeven_price": round(entry - sign * 0.25 * r, 6),
+            "note": ("общий исходный стоп есть; два входа дают 1.5R риска вместо "
+                     "1R. Усреднение само по себе измеримо, но текущий журнал "
+                     "хранит одну ногу — нужен multi-leg учёт"),
         }
 
     # Когда живой срез не даёт геометрии (движок neutral по всем инструментам —
@@ -590,13 +595,13 @@ def pyramid_api(symbol: str, refresh: bool = False):
         side = side or "long"
         entry, sl, tp_x = 1.10, 1.095, 1.115
         avg = {
-            "against_price": 1.095,          # вход минус 1R на тех же круглых числах
-            "risk_if_old_stop": 0.01,
-            "risk_pct_at_2r": 2.0,
-            "breakeven_move": 0.0025,
-            "note": ("общего стопа нет: чтобы выйти в ноль, цене нужно пройти "
-                     "половину пути обратно от точки усреднения; журнал такую "
-                     "сделку помечает not_measurable — мерить её нечем"),
+            "against_price": 1.0975,
+            "risk_if_old_stop": 0.0075,
+            "risk_pct_total": 1.5,
+            "breakeven_price": 1.09875,
+            "note": ("общий исходный стоп есть; два входа дают 1.5R риска вместо "
+                     "1R. Усреднение само по себе измеримо, но текущий журнал "
+                     "хранит одну ногу — нужен multi-leg учёт"),
         }
     else:
         tp_x = lv.get("tp")
@@ -618,7 +623,10 @@ def pyramid_api(symbol: str, refresh: bool = False):
         "event": {
             "title": (ev.get("event") or {}).get("title"),
             "mins_until": mins,
+            "past_title": (ev.get("past") or {}).get("title"),
+            "mins_since": past_mins,
             "locked": locked,
+            "calendar_unknown": calendar_unknown,
         },
         "rules": {
             "addon_max": ADDON_MAX,
@@ -627,6 +635,29 @@ def pyramid_api(symbol: str, refresh: bool = False):
             "preregistered": "правила зафиксированы 24.11.2026, до первой закрытой выборки",
         },
     }
+
+
+@app.get("/api/verdict-log")
+def verdict_log_api(limit: int = 100):
+    import verdict_log
+    return verdict_log.list_records(limit)
+
+
+@app.post("/api/verdict-log")
+def verdict_log_capture(payload: dict = Body(default=None)):
+    """Manually capture current prices, bias, wait/buy/sell action and reasons."""
+    import thesis as thesis_mod
+    import verdict_log
+    with _thesis_lock:
+        th = thesis_mod.collect(force=True)
+    payload = payload if isinstance(payload, dict) else {}
+    return verdict_log.capture(th, str(payload.get("note") or ""))
+
+
+@app.post("/api/verdict-log/grade")
+def verdict_log_grade():
+    import verdict_log
+    return verdict_log.grade()
 
 
 @app.get("/api/fxssi")

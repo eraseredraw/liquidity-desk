@@ -114,13 +114,19 @@ def classify(sym: str, th: dict) -> dict:
     veto = bool(tm.get("veto"))
     kz = bool(tm.get("kill_zone"))
 
-    # дистанция до ближайшей зоны в ATR: безразмерная, одинакова для золота и DAX
+    # Дистанция до ЗОНЫ ПО НАПРАВЛЕНИЮ, в ATR. Раньше брался минимум до любой
+    # из двух зон: при bearish-сценарии цена могла стоять прямо на нижнем
+    # liquidity_buy, получить dist=0 и тираж B, хотя короткая зона сверху была
+    # за 12 ATR. Это превращало встречный пул в ложный кандидат на вход.
     dist_atr = None
-    for k in ("zone_below", "zone_above"):
-        lvl = lv.get(k)
-        if lvl and lv.get("price") and atr:
-            dist_atr = min(dist_atr if dist_atr is not None else 9e9,
-                           abs(lvl - lv["price"]) / atr)
+    planned_side = ("long" if sig == "buy" else "short" if sig == "sell"
+                    else d.get("direction"))
+    target_zone = "zone_below" if planned_side == "long" else \
+                  "zone_above" if planned_side == "short" else None
+    lvl = lv.get(target_zone) if target_zone else None
+    if isinstance(lvl, (int, float)) and isinstance(lv.get("price"), (int, float)) \
+            and isinstance(atr, (int, float)) and atr > 0:
+        dist_atr = abs(lvl - lv["price"]) / atr
 
     blocking = []
     if sig not in ("buy", "sell"):
@@ -263,6 +269,18 @@ def record(thesis: dict) -> tuple[int, int, list]:
         except Exception:
             addons_allowed = None   # None, а не 0: «не посчиталось» не равно «нельзя»
 
+        event_ctx = th.get("event") or {}
+        upcoming = event_ctx.get("event") or {}
+        past = event_ctx.get("past") or {}
+        before_mins = (upcoming.get("mins_until")
+                       if isinstance(upcoming.get("mins_until"), (int, float)) else None)
+        after_mins = (-past["mins_since"]
+                      if isinstance(past.get("mins_since"), (int, float)) else None)
+        # Совместимость для старых consumers: при наличии будущего сохраняем
+        # его в legacy-поле, отдельные signed поля больше не теряют второй край.
+        event_title = upcoming.get("title") or past.get("title") or None
+        event_mins = before_mins if before_mins is not None else after_mins
+
         rec = {
             "id": _slug({"symbol": sym, "side": cls["side"],
                          "bar_date": str(datetime.now(timezone.utc).date())}),
@@ -299,10 +317,19 @@ def record(thesis: dict) -> tuple[int, int, list]:
                 "tline_break": lv.get("tline_break"),
                 # событие: предстоящее в момент сигнала (сигнал перед CPI и
                 # сигнал в тихий день — разные сущности для статистики)
-                "event": ((th.get("event") or {}).get("event") or {}).get("title"),
-                "event_mins": ((th.get("event") or {}).get("event") or {}).get("mins_until"),
-                "event_mult": (th.get("event") or {}).get("mult"),
-                "event_mult_source": (th.get("event") or {}).get("mult_source"),
+                "event": event_title,
+                # положительное = минут ДО ближайшего события; отрицательное =
+                # минут ПОСЛЕ ближайшего прошедшего. Так event_after достижим,
+                # а запись остаётся замороженным снимком момента сигнала.
+                "event_mins": event_mins,
+                "event_before_mins": before_mins,
+                "event_after_mins": after_mins,
+                "event_before_title": upcoming.get("title"),
+                "event_after_title": past.get("title"),
+                "event_mult": event_ctx.get("mult"),
+                "event_mult_source": event_ctx.get("mult_source"),
+                "calendar_status": event_ctx.get("calendar_status"),
+                "calendar_stale": bool(event_ctx.get("calendar_stale")),
                 "addons_allowed": addons_allowed,
             },
             "status": "open",
@@ -520,15 +547,49 @@ def stats() -> dict:
                 "expectancy_r": round(sum(rs) / len(rs), 3) if rs else None,
                 "measurable": n >= CONTEXT_MIN_N}
 
-    has_ev = lambda r: isinstance(r.get("ctx", {}) or {}, dict) and r["ctx"].get("event")
+    def _ctx(r):
+        value = r.get("ctx") or {}
+        return value if isinstance(value, dict) else {}
+
+    def _calendar_known(r):
+        c = _ctx(r)
+        # Старые записи с конкретным событием остаются пригодны для event-среза.
+        # Запись без события должна иметь явный успешный calendar status,
+        # иначе «данные неизвестны» ошибочно станут «события не было».
+        return (c.get("calendar_status") == "ok" and not c.get("calendar_stale")) \
+            or (not c.get("calendar_status") and bool(c.get("event")))
+
+    def _event_minutes(r, phase):
+        c = _ctx(r)
+        key = "event_before_mins" if phase == "before" else "event_after_mins"
+        legacy = c.get("event_mins")
+        value = c.get(key, legacy)
+        if not isinstance(value, (int, float)):
+            return None
+        if phase == "before" and value > 0:
+            return value
+        if phase == "after" and value < 0:
+            return value
+        return None
+
+    def _within_event_window(r):
+        before = _event_minutes(r, "before")
+        after = _event_minutes(r, "after")
+        return ((before is not None and before <= EVENT_BEFORE_MIN)
+                or (after is not None and after >= -EVENT_AFTER_MIN))
+
     out["_context"] = {
         "event_before": _bucket([r for r in closed
-                                 if has_ev(r) and isinstance(r["ctx"]["event_mins"], (int, float))
-                                 and 0 < r["ctx"]["event_mins"] <= EVENT_BEFORE_MIN]),
+                                 if _calendar_known(r)
+                                 and _event_minutes(r, "before") is not None
+                                 and _event_minutes(r, "before") <= EVENT_BEFORE_MIN]),
         "event_after": _bucket([r for r in closed
-                                if has_ev(r) and isinstance(r["ctx"]["event_mins"], (int, float))
-                                and -EVENT_AFTER_MIN <= r["ctx"]["event_mins"] <= 0]),
-        "no_event": _bucket([r for r in closed if not has_ev(r)]),
+                                if _calendar_known(r)
+                                and _event_minutes(r, "after") is not None
+                                and _event_minutes(r, "after") >= -EVENT_AFTER_MIN]),
+        "no_event": _bucket([r for r in closed
+                             if _calendar_known(r) and not _within_event_window(r)]),
+        "event_calendar_unknown": _bucket([r for r in closed if not _calendar_known(r)]),
         "tline_break": _bucket([r for r in closed if r.get("ctx", {}).get("tline_break")]),
         "volume_high": _bucket([r for r in closed
                                 if isinstance(r.get("ctx", {}).get("volume_z_d1"), (int, float))
@@ -581,11 +642,12 @@ def report_text(thesis: dict | None = None) -> str:
     ctx = st.get("_context") or {}
     if any((ctx.get(k) or {}).get("n_closed") for k in
            ("event_before", "event_after", "no_event", "tline_break", "volume_high",
-            "pyramid_allowed", "pyramid_none")):
+            "event_calendar_unknown", "pyramid_allowed", "pyramid_none")):
         lines.append("КОНТЕКСТ (решение не раньше n=10):")
         for key, label in (("event_before", "перед событием"),
                            ("event_after", "после события"),
-                           ("no_event", "без события"),
+                           ("no_event", "без события в окне"),
+                           ("event_calendar_unknown", "календарь неизвестен"),
                            ("tline_break", "пробой трендовой"),
                            ("volume_high", "объёмный бар"),
                            ("pyramid_allowed", "пирамида разрешена (геометрия)"),

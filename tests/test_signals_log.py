@@ -72,6 +72,45 @@ def test_context_snapshot_is_frozen_at_record_time():
     assert r2["ctx"]["event"] == "CPI" and r2["ctx"]["tline_break"] is None
 
 
+def test_past_event_is_snapshotted_as_negative_minutes_and_reaches_event_after():
+    """Положительное event_mins = до; отрицательное = после. Ось after не должна
+    быть мёртвой: expectation отдаёт past.mins_since, а журнал хранит signed mins."""
+    sl.record(TH("EURUSD", event={"past": {"title": "CPI", "mins_since": 45},
+                                  "mult": 1.4, "mult_source": "default"}))
+    row = sl.load()[0]
+    assert row["ctx"]["event"] == "CPI"
+    assert row["ctx"]["event_mins"] == -45
+    row.update({"status": "win", "r": 1.5})
+    sl.save([row])
+    ctx = sl.stats()["_context"]
+    assert ctx["event_after"]["n_closed"] == 1
+    assert ctx["event_after"]["winrate"] == 100.0
+    assert ctx["event_before"]["n_closed"] == 0
+
+
+def test_event_windows_can_be_snapshotted_simultaneously():
+    sl.record(TH("EURUSD", event={
+        "event": {"title": "FOMC", "mins_until": 180},
+        "past": {"title": "CPI", "mins_since": 60},
+    }))
+    ctx = sl.load()[0]["ctx"]
+    assert ctx["event_before_mins"] == 180
+    assert ctx["event_after_mins"] == -60
+    assert ctx["event_before_title"] == "FOMC"
+    assert ctx["event_after_title"] == "CPI"
+
+
+def test_calendar_unknown_is_not_mislabeled_no_event():
+    sl.record(TH("EURUSD"))
+    row = sl.load()[0]
+    row.update({"status": "win", "r": 1.0})
+    row["ctx"].update({"calendar_status": "error", "event": None})
+    sl.save([row])
+    ctx = sl.stats()["_context"]
+    assert ctx["event_calendar_unknown"]["n_closed"] == 1
+    assert ctx["no_event"]["n_closed"] == 0
+
+
 def test_grade_uses_sl_first_touch_convention(monkeypatch):
     """SL и TP внутри одного бара -> loss (конвенция backtest.py:112)."""
     sl.record(TH("EURUSD"))
@@ -128,6 +167,18 @@ def test_pyramid_axis_records_what_geometry_allowed():
     а не сколько добавил человек."""
     sl.record(TH("EURUSD"))
     assert sl.load()[0]["ctx"]["addons_allowed"] == 2
+
+
+def test_classification_measures_zone_in_planned_direction_only():
+    th = TH("EURUSD")["symbols"]["EURUSD"]
+    th["direction"]["direction"] = "short"
+    th["levels"].update({"price": 100.0, "zone_below": 100.0,
+                         "zone_above": 112.0, "atr_h1": 1.0,
+                         "engine_signal": "neutral"})
+    c = sl.classify("EURUSD", th)
+    assert c["dist_atr"] == 12.0
+    assert c["tier"] == "C"
+    assert "B" not in c["tier_text"]
 
 
 def test_pyramid_axis_splits_closed_trades_and_keeps_unknown_out():

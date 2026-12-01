@@ -226,10 +226,11 @@ function mk(id) {
 }
 ["cntSyms", "cntLedger", "updStat", "provStat", "cards", "vtbl", "vcap", "cSym", "aSym", "pSym",
  "btnPyramid", "pyramidBody", "cInt", "banner", "btnRefresh", "btnRecord", "btnGrade", "ledgerBody", "ledgerStat",
+ "verdictNote", "btnSaveVerdict", "btnGradeVerdicts", "verdictLogStatus", "verdictLogBody",
  "adviceBody", "chartwrap", "chartMsg", "cStat", "cStats", "tabs", "cLoad", "readBox",
- "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid",
+ "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid", "tab-verdict-log",
 ].forEach(mk);
-const tabEls = ["overview", "chart", "ledger", "validation", "advice", "pyramid"].map((t) => {
+const tabEls = ["overview", "chart", "ledger", "validation", "advice", "pyramid", "verdict-log"].map((t) => {
   const e = mk("tabbtn-" + t); e.dataset.tab = t; return e;
 });
 
@@ -249,18 +250,19 @@ const PYR = {
   symbol: "EURUSD", tier: "A", side: "long", engine_signal: "buy",
   entry: 1.1, sl: 1.095, tp: 1.115, price: 1.1012, rr: 3,
   plan: {
-    side: "long", r: 0.005, peak_risk_pct: 1.0, tail_risk_pct: 6.0, n_addons: 2,
+    side: "long", r: 0.005, peak_risk_pct: 1.0, tail_risk_r: 6.0,
+    tail_risk_pct: 6.0, n_addons: 2,
     size_rule: "лот всех блоков одинаковый: расстояние до стопа = R у каждого",
     blocked: null, preregistered: "правила зафиксированы 24.11.2026 до первой выборки",
     units: [
-      { n: 1, price: 1.1, sl: 1.095, risk_pct: 1.0, note: "первый вход" },
-      { n: 2, price: 1.105, sl: 1.1, risk_pct: 1.0, note: "аддон 1: стоп предыдущего блока уже в безубыток" },
-      { n: 3, price: 1.11, sl: 1.105, risk_pct: 1.0, note: "аддон 2: стоп предыдущего блока уже в безубыток" },
+      { n: 1, price: 1.1, sl: 1.095, sl_initial: 1.095, sl_active: 1.1, risk_pct: 1.0, note: "первый вход" },
+      { n: 2, price: 1.105, sl: 1.1, sl_initial: 1.1, sl_active: 1.105, risk_pct: 1.0, note: "аддон 1: стоп предыдущего блока уже в безубыток" },
+      { n: 3, price: 1.11, sl: 1.105, sl_initial: 1.105, sl_active: 1.105, risk_pct: 1.0, note: "аддон 2: стоп предыдущего блока уже в безубыток" },
     ],
   },
-  averaging: { against_price: 1.095, risk_if_old_stop: 0.01, risk_pct_at_2r: 2.0,
-    breakeven_move: 0.0025,
-    note: "общего стопа нет: чтобы выйти в ноль, цене нужно пройти половину пути обратно от точки усреднения; журнал такую сделку помечает not_measurable — мерить её нечем" },
+  averaging: { against_price: 1.0975, risk_if_old_stop: 0.0075, risk_pct_total: 1.5,
+    breakeven_price: 1.09875,
+    note: "общий исходный стоп есть; два входа дают 1.5R риска вместо 1R. Усреднение само по себе измеримо, но текущий журнал хранит одну ногу — нужен multi-leg учёт" },
   event: { title: null, mins_until: null, locked: false },
   rules: { addon_max: 2, addon_trigger_r: 1.0, tail_mult: 6.0,
     preregistered: "правила зафиксированы 24.11.2026, до первой закрытой выборки" },
@@ -272,6 +274,7 @@ const fetchLog = [];
 const FIX = {
   "/api/overview": OV, "/api/thesis": TH, "/api/verdict": VD_OK, "/api/ledger": LG,
   "/api/pyramid": PYR,
+  "/api/verdict-log": { count: 0, records: [], horizons: [1, 3, 5] },
 };
 const stubFetch = async (url) => {
   const key = String(url).split("?")[0].replace(BASE, "");
@@ -338,7 +341,7 @@ const plain = (id) => text(id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").tri
 // Именно так пропущенный renderLedger и дал «нет строки не измеримо» при
 // исправном коде: проверка требовала разметки, которая ещё не была запрошена.
 async function visitTabs() {
-  const tabs = ["overview", "chart", "ledger", "validation", "advice", "pyramid"];
+  const tabs = ["overview", "chart", "ledger", "validation", "advice", "pyramid", "verdict-log"];
   const seen = {};
   for (const name of tabs) {
     const btn = els.get("tabbtn-" + name);
@@ -445,6 +448,10 @@ chk(/Пирамида по прибыли|Нет геометрии для пл�
 // удобнее формату лога
 chk(fetchLog.some((f) => f.startsWith("/api/pyramid")),
     "не было запроса /api/pyramid при открытии вкладки");
+chk(fetchLog.some((f) => f.startsWith("/api/verdict-log")),
+    "не было запроса /api/verdict-log при открытии вкладки прогноза");
+chk(/Снимков пока нет/.test(plain("verdictLogBody")),
+    "журнал вердиктов не показывает пустое состояние с приглашением сохранить снимок");
 
 // все шесть инструментов на экране
 for (const s of OV.symbols) chk(new RegExp(s).test(plain("cards")), "нет символа " + s);
@@ -470,9 +477,9 @@ if (!LIVE) {
   chk(/одно движение/.test(plain("breadthBox")), "нет предупреждения об односторонности");
   // пирамида по фикстуре: три блока, риск гэпа и противопоставление усреднению
   chk(/блок 3/.test(pyr), "в фикстуре не показан третий блок (правило позволяет два аддона)");
-  chk(/хвост \(гэп через все стопы\)/.test(pyr), "не показан риск гэпа через все стопы");
-  chk(/Как звучит то же самое, но неправильно/.test(pyr), "нет блока сравнения с усреднением по убытку");
-  chk(/not_measurable/.test(pyr), "усреднение не связано с пометкой журнала not_measurable");
+  chk(/gap через все стопы к исходному SL/.test(pyr), "не показан стресс-gap до исходного стопа");
+  chk(/Усреднение против позиции/.test(pyr), "нет блока сравнения с усреднением по убытку");
+  chk(/1\.50%/.test(pyr), "усреднение не показывает рассчитанный рост риска до 1.5%");
   chk((htmlOf("pyramidBody").match(/pyr-mark/g) || []).length >= 5,
       "на линейке меньше пяти меток: блоки и стопы не показаны");
 } else {

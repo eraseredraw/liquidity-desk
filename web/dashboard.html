@@ -134,6 +134,11 @@ select, input[type=text] {
 .overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 13px; padding: 20px; background: var(--surface); }
 .legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 11px; font-size: 11px; color: var(--muted); }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.forecast-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+.forecast-level { background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--level-color, var(--accent)); border-radius: 7px; padding: 9px 11px; font-size: 12px; line-height: 1.45; }
+.forecast-level .fl-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
+.forecast-level .fl-note { color: var(--muted); margin-top: 4px; }
+.forecast-level .fl-zone { color: var(--accent); margin-top: 4px; }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
 .stat { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .stat .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
@@ -439,6 +444,7 @@ tbody tr { transition: background .12s; }
 <nav role="tablist" id="tabs">
   <button class="tab" role="tab" data-tab="overview" aria-selected="true">Обзор<span class="cnt" id="cntSyms"></span></button>
   <button class="tab" role="tab" data-tab="chart" aria-selected="false">График</button>
+  <button class="tab" role="tab" data-tab="forecast" aria-selected="false">Прогноз на графике</button>
   <button class="tab" role="tab" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
   <button class="tab" role="tab" data-tab="validation" aria-selected="false">Валидация</button>
   <button class="tab" role="tab" data-tab="advice" aria-selected="false">Совет</button>
@@ -485,6 +491,27 @@ tbody tr { transition: background .12s; }
     <div class="stats" id="cStats"></div>
   </section>
 
+  <section id="tab-forecast" hidden>
+    <h2>Мой прогноз · свечи, сценарии и аннотации уровней</h2>
+    <div class="toolbar">
+      <select id="fSym" aria-label="Символ прогноза"></select>
+      <select id="fInt" aria-label="Интервал прогноза">
+        <option value="15m">15 мин</option><option value="1h" selected>1 час</option>
+        <option value="4h">4 часа</option><option value="1d">1 день</option>
+      </select>
+      <button class="act" id="fLoad">Обновить прогноз</button>
+      <span class="hstat" id="fStat">прогноз появится после моего рыночного разбора</span>
+    </div>
+    <div id="forecastSummary"></div>
+    <div id="forecastChartWrap" style="position:relative;height:480px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden">
+      <div class="overlay">Загружаю сохранённый прогноз…</div>
+    </div>
+    <div class="legend" id="forecastLegend"></div>
+    <h2 style="margin-top:18px">Что означает каждый уровень</h2>
+    <div id="forecastLevels" class="forecast-levels"></div>
+    <div class="cap" id="forecastCaveat"></div>
+  </section>
+
   <section id="tab-ledger" hidden>
     <div class="toolbar">
       <button class="rec" id="btnRecord">Записать текущие сигналы</button>
@@ -526,9 +553,9 @@ tbody tr { transition: background .12s; }
   <section id="tab-verdict-log" hidden>
     <h2>Вердикты · снимок и проверка исхода</h2>
     <div class="panel">
-      <div class="cap" style="margin:0 0 10px"><b>Ответ ИИ сохраняется автоматически</b> после успешного свежего вызова: вместе с точным рыночным срезом, моделью, решением по каждому символу, уверенностью, аргументами, планом и условием отмены.
-        Исходы проверяются через 1/3/5 последующих provider daily-баров по UTC-дате — это не биржевые сессии. Проверенные цифры попадут в контекст следующего вердикта; веса модели сами не меняются.
-        Кнопка ниже — только отдельный ручной снимок системы, не вердикт ИИ.</div>
+      <div class="cap" style="margin:0 0 10px"><b>Вердикты ИИ и мои аналитические прогнозы сохраняются раздельно.</b>
+        LLM: 1/3/5 provider daily-баров по UTC-дате. Мой прогноз: 24–36 календарных часов, проверка по ближайшему завершённому hourly-бару. Источник не гарантирует финальность баров или точные биржевые сессии.
+        Результаты — направление/движение, не доходность сделки. Веса модели не меняются.</div>
       <div class="toolbar">
         <input id="verdictNote" type="text" placeholder="Заметка к ручному снимку системы (необязательно)" aria-label="Заметка к ручному снимку">
         <button class="act" id="btnSaveVerdict">Сохранить ручной снимок системы</button>
@@ -553,7 +580,8 @@ tbody tr { transition: background .12s; }
 "use strict";
 
 const state = { ov: null, th: null, vd: null, lg: null, tab: "overview",
-                symbol: null, interval: "1h", chart: null, series: null, lines: [] };
+                symbol: null, interval: "1h", chart: null, series: null, lines: [],
+                forecast: null, forecastChart: null };
 
 /* ── утилиты: никаких || 0 для отсутствующих чисел ── */
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
@@ -599,7 +627,7 @@ async function loadOverview(force) {
   } finally {
     $("btnRefresh").disabled = false;
   }
-  if (force) { state.th = null; state.vd = null; }
+  if (force) { state.th = null; state.vd = null; state.forecast = null; }
   loadThesis(force);
 }
 
@@ -1045,7 +1073,7 @@ function fillSymbolSelects() {
     const good = syms.find((s) => (ov.validation || {})[s] && ov.validation[s].holdout_ok === true);
     state.symbol = good || syms[0];
   }
-  [$("cSym"), $("aSym")].forEach((sel) => {
+  [$("cSym"), $("aSym"), $("fSym")].forEach((sel) => {
     sel.innerHTML = syms.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
     sel.value = state.symbol;
     sel.onchange = () => { state.symbol = sel.value; renderCards(); renderAdvice(); };
@@ -1056,6 +1084,8 @@ function fillSymbolSelects() {
   pSel.value = state.symbol;
   pSel.onchange = () => { state.symbol = pSel.value; renderCards(); loadPyramid(); };
   $("cInt").onchange = () => { state.interval = $("cInt").value; };
+  $("fInt").onchange = () => { if (state.tab === "forecast") loadForecast(); };
+  $("fSym").onchange = () => { state.symbol = $("fSym").value; loadForecast(); };
 }
 
 /* ── совет ── */
@@ -1163,6 +1193,112 @@ async function loadChart() {
     estat("Конфлюэнс", an.confluence === true ? "да" : an.confluence === false ? "нет" : dash),
   ].join("");
   $("cStats").innerHTML = st;
+}
+
+/* ── отдельный архивный прогноз на графике ── */
+const FORECAST_COLORS = {
+  price: "#E6EDF6", zone_below: "#26A69A", zone_above: "#EF5350",
+  support: "#26A69A", resistance: "#EF5350", equilibrium: "#4DA6FF",
+  entry: "#FFD54F", sl: "#FF7043", tp: "#AB8BFF",
+};
+function renderForecastEmpty(message) {
+  $("forecastSummary").innerHTML = '<div class="panel"><div class="banner note">' + esc(message) + '</div>' +
+    '<div class="cap">После каждого моего содержательного разбора сюда попадёт отдельный прогноз ассистента. Ответ внешней LLM показывается только в «Мои вердикты».</div></div>';
+  $("forecastChartWrap").innerHTML = '<div class="overlay">Нет сохранённого прогноза для отображения.</div>';
+  $("forecastLevels").innerHTML = "";
+  $("forecastLegend").innerHTML = "";
+  $("forecastCaveat").textContent = "";
+}
+async function loadForecast() {
+  const sym = $("fSym").value || state.symbol;
+  const interval = $("fInt").value || "1h";
+  $("fStat").textContent = "загружаю архив и свечи…";
+  try {
+    if (!state.forecast) {
+      const r = await fetch("/api/assistant-forecast/latest");
+      if (!r.ok) throw new Error("архив: HTTP " + r.status);
+      state.forecast = await r.json();
+    }
+    const forecast = state.forecast;
+    const record = (forecast.symbols || {})[sym];
+    if (!record) {
+      renderForecastEmpty(forecast.status === "no_forecast"
+        ? "Мой прогноз ещё не сохранён."
+        : "В последнем прогнозе нет данных для " + sym + ". Выбери другой символ.");
+      $("fStat").textContent = "нет прогноза для " + sym;
+      return;
+    }
+    const probabilities = record.scenario_probabilities || {};
+    const created = String(forecast.created_at || "").replace("T", " ").slice(0, 19);
+    const horizon = forecast.horizon_hours || 36;
+    const direction = record.bias === "long" ? "вверх" : record.bias === "short" ? "вниз" : "направление не выбрано";
+    $("forecastSummary").innerHTML = '<div class="panel"><div class="dir ' +
+      (record.bias === "long" ? "long" : record.bias === "short" ? "short" : "none") + '"><div class="arrow">' +
+      (record.bias === "long" ? "↑" : record.bias === "short" ? "↓" : "·") + '</div><div><div class="what">' +
+      esc(sym + " · " + direction) + '</div><div class="why">' + esc(record.ai_reason || "") + '</div></div><div class="px">' +
+      '<div class="lab">цена снимка</div><div class="v num">' + num(record.price, 5) + '</div></div></div>' +
+      '<div class="stats">' + estat("Вверх", num(probabilities.up_pct, 0) + "%") +
+      estat("Вниз", num(probabilities.down_pct, 0) + "%") +
+      estat("Боковик", num(probabilities.sideways_pct, 0) + "%") +
+      estat("Горизонт", horizon + " ч") + '</div><div class="cap"><b>План:</b> ' + esc(record.ai_plan || "—") +
+      ' · <b>Отмена тезиса:</b> ' + esc(record.ai_invalidates || "—") +
+      '<br><b>Обзор рынка:</b> ' + esc(forecast.market_read || "—") +
+      '<br>Прогноз ассистента, не ответ LLM; вероятности субъективны и пока не калиброваны. Снимок: ' + esc(created) + ' UTC.</div></div>';
+
+    const levels = (record.chart_levels || []).filter((x) => isNum(x.level));
+    const zones = record.reversal_zones || [];
+    const zoneFor = (level) => zones.find((z) => z.basis === level.basis && Number(z.level) === Number(level.level));
+    const colorFor = (level) => FORECAST_COLORS[level.basis] || "#7C8A9C";
+    $("forecastLevels").innerHTML = levels.length ? levels.map((level) => {
+      const zone = zoneFor(level);
+      const zoneNote = zone
+        ? '<div class="fl-zone">Прогноз реакции: ' + (zone.direction_after_touch === "up" ? "↑ вверх" : "↓ вниз") +
+          ' · вероятность ' + esc(zone.reaction_probability_pct) + '% после касания. Условие: ' + esc(zone.condition) + '</div>'
+        : '<div class="fl-zone">Не отмечен как зона разворота в этом прогнозе.</div>';
+      return '<div class="forecast-level" style="--level-color:' + colorFor(level) + '"><div class="fl-head"><span>' +
+        esc(level.title || level.basis) + '</span><span class="num">' + num(level.level, 5) + '</span></div><div class="fl-note">' +
+        esc(level.annotation || "Уровень из снимка рынка.") + '</div>' + zoneNote + '</div>';
+    }).join("") : '<div class="cap">В сохранённом снимке нет числовых уровней.</div>';
+    $("forecastLegend").innerHTML = levels.map((level) => '<span><i style="background:' + colorFor(level) + '"></i>' +
+      esc(level.title || level.basis) + ' · ' + num(level.level, 5) + '</span>').join("");
+    $("forecastCaveat").textContent = "Линии показывают только уровни из зафиксированного снимка; сценарные проценты не задают ценовую траекторию. Баровая финальность источником не подтверждена. Уровни движка не являются размещёнными ордерами.";
+
+    if (window.__lchFail || typeof LightweightCharts === "undefined") {
+      $("forecastChartWrap").innerHTML = '<div class="overlay">Библиотека графика недоступна. Все уровни и аннотации показаны ниже.</div>';
+      $("fStat").textContent = sym + " · прогноз загружен, библиотека графика недоступна";
+      return;
+    }
+    const range = RANGES[interval] || "2mo";
+    const cr = await fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(interval)}&range_=${range}`);
+    if (!cr.ok) throw new Error("свечи: HTTP " + cr.status);
+    const candles = (await cr.json()).candles || [];
+    if (candles.length < 2) throw new Error("недостаточно свечей для графика");
+    $("forecastChartWrap").innerHTML = '<div id="forecastChart" style="position:absolute;inset:0"></div>';
+    const chart = LightweightCharts.createChart($("forecastChart"), {
+      layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
+      grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
+      rightPriceScale: { borderColor: "#202936" },
+      timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+      crosshair: { mode: 0 }, autoSize: true,
+    });
+    const series = chart.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350",
+      borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" });
+    series.setData(candles);
+    const seen = new Set();
+    for (const level of levels) {
+      const key = String(level.level);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      series.createPriceLine({ price: level.level, color: colorFor(level), lineWidth: 2,
+        lineStyle: 2, axisLabelVisible: true, title: String(level.title || level.basis).slice(0, 18) });
+    }
+    chart.timeScale().fitContent();
+    state.forecastChart = chart;
+    $("fStat").textContent = sym + " · " + candles.length + " свечей · " + levels.length + " аннотированных уровней";
+  } catch (e) {
+    $("fStat").textContent = "не удалось загрузить: " + e.message;
+    if (!$("forecastLevels").innerHTML) renderForecastEmpty("Ошибка загрузки прогноза: " + e.message);
+  }
 }
 
 /* ── журнал сигналов: тиражи измеряются, а не объявляются ── */
@@ -1487,9 +1623,18 @@ function renderVerdictLog(data) {
     records.map((rec) => {
     const snapshotAt = rec.record_type === "ai_verdict" ? (rec.thesis_generated || rec.created_at) : rec.created_at;
     const stamp = esc(String(snapshotAt || "").replace("T", " ").slice(0, 19));
-    const isAI = rec.record_type === "ai_verdict";
+    const isAI = rec.record_type === "ai_verdict" || rec.record_type === "assistant_forecast";
+    const isAssistant = rec.record_type === "assistant_forecast";
     const rows = Object.entries(rec.symbols || {}).map(([sym, x]) => {
-      const h = [1, 3, 5].map((n) => {
+      const h = isAssistant
+        ? (() => {
+            const g = x.hourly_outcome || {};
+            const value = g.status === "graded"
+              ? signed(g.return_pct, 2, "%").text + " · итог-бар " + esc(String(g.actual_bar_end || "").slice(0, 16))
+              : "горизонт " + (g.horizon_hours || 36) + " ч · ждём";
+            return '<td class="num dim">' + value + '</td>';
+          })()
+        : [1, 3, 5].map((n) => {
         const g = (x.horizons || {})[String(n)] || {};
         const value = g.status === "graded"
           ? signed(g.return_pct, 2, "%").text + (g.bias_return_pct == null ? " · move" : " / bias " + signed(g.bias_return_pct, 2, "%").text)
@@ -1499,7 +1644,7 @@ function renderVerdictLog(data) {
       }).join("");
       if (isAI) {
         const prob = x.scenario_probabilities || {};
-        const probabilityText = "Сценарии (3 daily-бара UTC, не биржевые сессии): ↑ " + (prob.up_pct ?? "—") + "% / ↓ " +
+        const probabilityText = "Сценарии (" + (isAssistant ? (rec.forecast_horizon_hours || 36) + "ч" : "3 daily-бара UTC") + "): ↑ " + (prob.up_pct ?? "—") + "% / ↓ " +
           (prob.down_pct ?? "—") + "% / ↔ " + (prob.sideways_pct ?? "—") + "% (оценка ИИ, не калибрована)";
         const zonesText = (x.reversal_zones || []).map((z) => {
           const o = z.outcome || {};
@@ -1523,20 +1668,25 @@ function renderVerdictLog(data) {
         num(x.price, 5) + "</td>" + h + "<td>" + esc(reasons) + "</td></tr>";
     }).join("");
     const title = isAI ? ((rec.provider || "ИИ") + " / " + (rec.model || "модель")) : (rec.source || "ручной системный снимок");
-    const headers = isAI
-      ? "<th>символ</th><th>вердикт ИИ</th><th>уверенность</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>аргумент · план · отмена</th>"
+    const headers = isAssistant
+      ? "<th>символ</th><th>мой прогноз</th><th>уверенность</th><th>цена</th><th>исход 24–36ч</th><th>аргумент · план · отмена</th>"
+      : isAI
+      ? "<th>символ</th><th>вердикт ИИ</th><th>уверенность</th><th>цена</th><th>+1 daily</th><th>+3 daily</th><th>+5 daily</th><th>аргумент · план · отмена</th>"
       : "<th>символ</th><th>bias системы</th><th>действие</th><th>тираж</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>основание</th>";
     return '<div class="panel"><h2>' + stamp + ' · ' + esc(title) +
       (isAI ? ' · ' + esc(rec.market_read || "") + '<div class="cap">Общий риск: ' + esc(rec.total_risk_note || "—") + '</div>' : "") +
-      (isAI && rec.created_at !== snapshotAt ? '<div class="cap">AI-ответ сформирован: ' + esc(String(rec.created_at || "").replace("T", " ").slice(0, 19)) + ' UTC</div>' : "") +
-      (isAI ? '<div class="cap">Предыдущие проверенные прогнозы в prompt: ' + (rec.feedback_forecasts_used || 0) +
+      (isAI && rec.created_at !== snapshotAt ? '<div class="cap">' + (isAssistant ? 'Мой прогноз сформирован' : 'AI-ответ сформирован') + ': ' +
+        esc(String(rec.created_at || "").replace("T", " ").slice(0, 19)) + ' UTC</div>' : "") +
+      (isAI && !isAssistant ? '<div class="cap">Предыдущие проверенные прогнозы в prompt: ' + (rec.feedback_forecasts_used || 0) +
         ' · проверенные решения wait/skip: ' + (rec.feedback_abstentions_used || 0) +
         (rec.has_snapshot ? ' · точный снимок сохранён' : '') + '</div>' : "") +
       '</h2>' + (rec.note ? '<div class="cap">' + esc(rec.note) + "</div>" : "") +
       '<div class="tblwrap"><table><thead><tr>' + headers + '</tr></thead><tbody>' + rows +
       "</tbody></table></div></div>" +
-      (isAI && rec.has_snapshot ? '<details class="panel ai-audit" data-record-id="' + esc(rec.id) + '"><summary>Аудит: точный снимок рынка и полный prompt</summary>' +
-        '<pre style="max-height:480px;overflow:auto;white-space:pre-wrap">Открой для загрузки архива…</pre></details>' : "");
+      (isAI && rec.has_snapshot ? '<details class="panel ai-audit" data-record-id="' + esc(rec.id) +
+        '" data-record-type="' + esc(rec.record_type) + '"><summary>' +
+        (isAssistant ? "Аудит: точный снимок рынка и исходные данные прогноза" : "Аудит: точный снимок рынка и полный prompt") +
+        '</summary><pre style="max-height:480px;overflow:auto;white-space:pre-wrap">Открой для загрузки архива…</pre></details>' : "");
   }).join("");
 }
 
@@ -1550,7 +1700,15 @@ $("verdictLogBody").addEventListener("click", async (ev) => {
     const r = await fetch("/api/verdict-log/" + encodeURIComponent(id));
     if (!r.ok) throw new Error("HTTP " + r.status);
     const rec = await r.json();
-    pre.textContent = JSON.stringify({
+    const assistant = details.dataset.recordType === "assistant_forecast";
+    pre.textContent = JSON.stringify(assistant ? {
+      market_snapshot: rec.market_snapshot,
+      market_snapshot_sha256: rec.market_snapshot_sha256,
+      analysis_basis: rec.analysis_basis,
+      forecast_at: rec.forecast_at,
+      model: rec.model,
+      model_response: rec.model_response,
+    } : {
       market_snapshot: rec.market_snapshot,
       feedback_used: rec.feedback_used,
       prompt_sha256: rec.prompt_sha256,
@@ -1605,7 +1763,7 @@ $("btnGradeVerdicts").addEventListener("click", gradeVerdicts);
    открыться сразу на нужной вкладке, а не на «Обзоре». Доступ к location и
    history обёрнут в typeof/try: страница исполняется и в песочнице render_test,
    где этих глобалов нет, — падать там она не имеет права. */
-const TABS = ["overview", "chart", "ledger", "validation", "advice", "pyramid", "verdict-log"];
+const TABS = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"];
 
 function tabFromHash() {
   try {
@@ -1626,6 +1784,7 @@ function showTab(name) {
   TABS.forEach((n) => { $("tab-" + n).hidden = n !== name; });
   setTabHash(name);
   if (name === "chart") loadChart();
+  if (name === "forecast") loadForecast();
   if (name === "ledger") loadLedger();
   if (name === "pyramid") loadPyramid();
   if (name === "verdict-log") loadVerdictLog();
@@ -1671,7 +1830,11 @@ async function recordOne(sym, btn) {
   }
 }
 $("cLoad").addEventListener("click", loadChart);
-$("btnRefresh").addEventListener("click", () => loadOverview(true).then(() => { if (state.tab === "chart") loadChart(); }));
+$("fLoad").addEventListener("click", () => { state.forecast = null; loadForecast(); });
+$("btnRefresh").addEventListener("click", () => loadOverview(true).then(() => {
+  if (state.tab === "chart") loadChart();
+  if (state.tab === "forecast") loadForecast();
+}));
 
 loadOverview(false);
 setInterval(() => { if (document.visibilityState === "visible") loadOverview(false); }, 60000);

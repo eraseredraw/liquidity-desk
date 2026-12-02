@@ -118,7 +118,8 @@ def list_records(limit: int = 100) -> dict:
         row.pop("model_response", None)
         row.pop("raw_model_text", None)
         compact.append(row)
-    return {"count": len(records), "records": compact,
+    return {"count": len(records), "assistant_count": sum(r.get("record_type") == "assistant_forecast" for r in records),
+            "records": compact,
             "horizons": list(HORIZONS), "summary": summary,
             "ai_summary": ai_summary, "abstention_summary": abstention_summary}
 
@@ -133,8 +134,7 @@ def get_record(record_id: str) -> dict | None:
 
 def _record_snapshot_time(record: dict) -> datetime:
     """Use market-data timestamp, not model completion time, for grading."""
-    raw = record.get("thesis_generated") if record.get("record_type") == "ai_verdict" else None
-    raw = raw or record.get("created_at")
+    raw = record.get("thesis_generated") or record.get("created_at")
     return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).astimezone(timezone.utc)
 
 
@@ -313,6 +313,156 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
     return record
 
 
+def record_assistant(thesis: dict, forecast: dict, model: str,
+                     horizon_hours: int = 36) -> dict:
+    """Persist assistant-authored forecast separately from external LLM output."""
+    from datetime import timedelta
+
+    snapshot = forecast.get("market_snapshot") or {}
+    snapshot_symbols = snapshot.get("symbols") or {}
+    if not snapshot_symbols:
+        raise ValueError("assistant forecast requires packed market_snapshot with symbols")
+    snapshot_at = thesis.get("generated")
+    created = datetime.now(timezone.utc)
+    symbols = {}
+    for sym, item in (forecast.get("symbols") or {}).items():
+        market = snapshot_symbols.get(sym) or {}
+        if not market:
+            raise ValueError(f"{sym}: missing symbol in market_snapshot")
+        probabilities = item.get("scenario_probabilities")
+        zones = [{**_json_safe(z), "outcome": {"status": "pending", "horizon_hours": horizon_hours}}
+                 for z in (item.get("reversal_zones") or [])]
+        if probabilities is not None:
+            keys = ("up_pct", "down_pct", "sideways_pct")
+            values = [probabilities.get(k) for k in keys]
+            if (not isinstance(probabilities, dict)
+                    or any(isinstance(v, bool) or not isinstance(v, (int, float)) for v in values)
+                    or sum(values) != 100):
+                raise ValueError(f"{sym}: scenario probabilities must be integers summing to 100")
+        candidates = market.get("candidate_reversal_levels") or []
+        for zone in zones:
+            basis, level = zone.get("basis"), zone.get("level")
+            if not any(c.get("basis") == basis and float(c.get("level")) == float(level)
+                       for c in candidates if c.get("level") is not None):
+                raise ValueError(f"{sym}: reversal zone must quote an exact market candidate level")
+            if zone.get("direction_after_touch") not in ("up", "down"):
+                raise ValueError(f"{sym}: reversal zone direction must be up or down")
+            if not isinstance(zone.get("condition"), str) or not zone["condition"].strip():
+                raise ValueError(f"{sym}: reversal zone condition is required")
+        level_titles = {
+            "price": ("Цена снимка", "Текущая цена в момент формирования прогноза."),
+            "zone_below": ("Пул ликвидности снизу", "Нижняя зона ликвидности из рыночного снимка."),
+            "zone_above": ("Пул ликвидности сверху", "Верхняя зона ликвидности из рыночного снимка."),
+            "support": ("Поддержка", "Ближайшая расчётная поддержка из снимка."),
+            "resistance": ("Сопротивление", "Ближайшее расчётное сопротивление из снимка."),
+            "equilibrium": ("Равновесие", "Расчётный уровень равновесия из снимка."),
+            "entry": ("Уровень входа движка", "Условный уровень сигнала; не является исполненным ордером."),
+            "sl": ("Уровень отмены / SL движка", "Расчётный стоп-уровень движка; не размещённый ордер."),
+            "tp": ("Цель движка", "Расчётная цель движка; не гарантированный прогноз цены."),
+        }
+        chart_levels = []
+        for candidate in market.get("candidate_reversal_levels") or []:
+            basis, level = candidate.get("basis"), candidate.get("level")
+            title, description = level_titles.get(
+                basis, (f"Уровень {basis}", "Расчётный уровень из рыночного снимка."))
+            if basis and basis.startswith("range."):
+                title = f"Граница диапазона · {basis.split('.', 1)[1]}"
+                description = "Расчётная граница диапазона из снимка; не цель с гарантией достижения."
+            elif basis and basis.startswith("fib."):
+                title = f"Уровень Фибоначчи · {basis.split('.', 1)[1]}"
+                description = "Расчётный уровень Фибоначчи из снимка; реакция не подтверждена статистикой."
+            matching_zone = next((z for z in zones
+                                  if z.get("basis") == basis and z.get("level") == level), None)
+            chart_levels.append({
+                "basis": basis, "level": level, "title": title,
+                "annotation": description,
+                "forecast_zone": _json_safe(matching_zone) if matching_zone else None,
+            })
+        bias = item.get("bias") if item.get("bias") in ("long", "short") else "none"
+        symbols[sym] = {
+            "price": market.get("price"), "bias": bias,
+            "candidate_levels": _json_safe(market.get("candidate_reversal_levels") or []),
+            "chart_levels": _json_safe(chart_levels),
+            "trends": _json_safe(market.get("trends") or {}),
+            "action": item.get("verdict", "wait"),
+            "ai_verdict": item.get("verdict", "wait"),
+            "ai_conviction": item.get("conviction"),
+            "scenario_horizon_hours": horizon_hours,
+            "scenario_probabilities": _json_safe(probabilities),
+            "reversal_zones": zones,
+            "scenario_evaluation": {"status": "awaiting_horizon_close",
+                                    "horizon_hours": horizon_hours},
+            "ai_reason": str(item.get("reason") or "")[:3000],
+            "ai_plan": str(item.get("plan") or "")[:2000],
+            "ai_invalidates": str(item.get("invalidates") or "")[:1500],
+            "ai_data_trust": str(item.get("data_trust") or "")[:1500],
+            "engine_signal": market.get("engine_signal"),
+            "system_bias": market.get("direction"),
+            "holdout_ok": (market.get("backtest") or {}).get("holdout_ok"),
+            "veto": market.get("news_veto"),
+            "entry": market.get("entry"), "sl": market.get("sl"), "tp": market.get("tp"),
+            "zones": {"below": market.get("zone_below"), "above": market.get("zone_above")},
+            "horizons": {str(h): {"status": "not_applicable"} for h in HORIZONS},
+            "hourly_outcome": {"status": "pending", "horizon_hours": horizon_hours},
+        }
+    request_at = created.isoformat()
+    response_at = created.isoformat()
+    response = {"market_read": forecast.get("market_read"),
+                "total_risk_note": forecast.get("total_risk_note"),
+                "symbols": forecast.get("symbols") or {}}
+    record = {
+        "id": uuid.uuid4().hex,
+        "record_type": "assistant_forecast",
+        "created_at": response_at,
+        "snapshot_at": snapshot_at,
+        "request_at": request_at,
+        "response_at": response_at,
+        "timestamp_order_valid": _timestamp_order(snapshot_at, request_at, response_at),
+        "timestamp_semantics": "snapshot_at is thesis assembly completion, forecast_at is assistant response time; neither certifies per-source quote/bar close time",
+        "forecast_at": response_at,
+        "bar_finality": "unknown_from_source",
+        "forecast_horizon_hours": horizon_hours,
+        "source": thesis.get("source"),
+        "provider": "OpenCode assistant (not verdict cascade)",
+        "model": model,
+        "market_read": str(forecast.get("market_read") or "")[:3000],
+        "total_risk_note": str(forecast.get("total_risk_note") or "")[:2000],
+        "analysis_basis": "assistant-authored synthesis of current deterministic market snapshot; no verdict LLM call",
+        "market_snapshot": _json_safe(snapshot),
+        "market_snapshot_sha256": hashlib.sha256(json.dumps(
+            _json_safe(snapshot), ensure_ascii=False, sort_keys=True,
+            separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest(),
+        "prompt_exact": False,
+        "model_response": _json_safe(response),
+        "symbols": symbols,
+    }
+    record = _json_safe(record)
+    with _LOCK:
+        data = _load()
+        data["records"].append(record)
+        _save(data)
+    return record
+
+
+def latest_assistant_forecast() -> dict | None:
+    """Return newest assistant forecast in chart-friendly, non-secret form."""
+    records = [r for r in _load()["records"]
+               if r.get("record_type") == "assistant_forecast"]
+    if not records:
+        return None
+    record = max(records, key=lambda r: str(r.get("created_at") or ""))
+    return {
+        "id": record.get("id"),
+        "created_at": record.get("created_at"),
+        "snapshot_at": record.get("snapshot_at"),
+        "horizon_hours": record.get("forecast_horizon_hours", 36),
+        "source": record.get("source"),
+        "market_read": record.get("market_read"),
+        "total_risk_note": record.get("total_risk_note"),
+        "symbols": _json_safe(record.get("symbols") or {}),
+    }
+
+
 def feedback_context() -> dict:
     """Compact, verified numeric feedback for the next model prompt."""
     records = [r for r in _load()["records"] if r.get("record_type") == "ai_verdict"]
@@ -423,6 +573,8 @@ def grade(today: datetime | None = None, ai_only: bool = False,
     for rec in data["records"]:
         if ai_only and rec.get("record_type") != "ai_verdict":
             continue
+        if rec.get("record_type") == "assistant_forecast":
+            continue  # assistant forecasts use elapsed-hour grading, not daily bars
         if ai_only and rec.get("timestamp_order_valid") is not True:
             continue
         try:
@@ -475,6 +627,8 @@ def grade(today: datetime | None = None, ai_only: bool = False,
     zone_updates = []
     for rec in data["records"]:
         if ai_only and rec.get("record_type") != "ai_verdict":
+            continue
+        if rec.get("record_type") == "assistant_forecast":
             continue
         if ai_only and rec.get("timestamp_order_valid") is not True:
             continue
@@ -619,3 +773,110 @@ def grade(today: datetime | None = None, ai_only: bool = False,
                 _save(latest)
     return {"graded": graded, "pending_symbols": len(pending), "errors": errors,
             "log": list_records()}
+
+
+def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
+    """Grade assistant forecasts at elapsed-hour horizon using completed 1h bars.
+
+    Source timestamps/session boundaries are not certified. Outcome stores target
+    and actual bar-end timestamps so any overshoot remains visible to the user.
+    """
+    from datetime import timedelta
+
+    now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    data = _load()
+    pending = []
+    symbols = set()
+    for rec in data["records"]:
+        if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
+            continue
+        try:
+            forecast_at = rec.get("forecast_at") or rec.get("response_at") or rec["snapshot_at"]
+            snapshot_at = datetime.fromisoformat(forecast_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        hours = int(rec.get("forecast_horizon_hours") or 36)
+        target_at = snapshot_at + timedelta(hours=hours)
+        if now < target_at:
+            continue
+        for sym, item in (rec.get("symbols") or {}).items():
+            if (item.get("hourly_outcome") or {}).get("status") == "pending":
+                pending.append((rec, sym, snapshot_at, target_at, hours))
+                symbols.add(sym)
+    if not pending:
+        return {"graded": 0, "pending_until_horizon": sum(
+            1 for r in data["records"] if r.get("record_type") == "assistant_forecast"
+            for x in (r.get("symbols") or {}).values()
+            if (x.get("hourly_outcome") or {}).get("status") == "pending"),
+            "errors": [], "log": list_records()}
+
+    if _FETCH_OVERRIDE is not None:
+        fetcher = _FETCH_OVERRIDE
+    else:
+        import thesis
+        fetcher, _label, _workers, _fidelity = thesis.pick_source()
+    from strategy import YAHOO_SYMBOLS
+    frames, errors = {}, []
+    for sym in symbols:
+        ticker = YAHOO_SYMBOLS.get(sym)
+        if not ticker:
+            errors.append(f"{sym}: no ticker mapping")
+            continue
+        try:
+            frames[sym] = fetcher(ticker, "1h", "1mo")
+        except Exception as exc:
+            errors.append(f"{sym}: {str(exc)[:120]}")
+
+    updates = []
+    for rec, sym, snapshot_at, target_at, hours in pending:
+        frame = frames.get(sym)
+        if frame is None or frame.empty or not {"high", "low", "close"}.issubset(frame.columns):
+            continue
+        starts = frame.index
+        ends = starts + timedelta(hours=1)
+        # Do not use a still-forming hourly bar. Select first completed bar-end
+        # at/after target, but refuse large overshoot (closed-market gap).
+        mask = (ends >= target_at) & (ends <= now) & (ends <= target_at + timedelta(hours=3))
+        candidates = frame.loc[mask]
+        if candidates.empty:
+            continue
+        bar = candidates.iloc[0]
+        bar_start = candidates.index[0]
+        bar_end = bar_start + timedelta(hours=1)
+        item = (rec.get("symbols") or {}).get(sym) or {}
+        price = item.get("price")
+        if not isinstance(price, (int, float)) or not isfinite(float(price)) or float(price) == 0:
+            continue
+        ret = (float(bar["close"]) / float(price) - 1) * 100
+        bias = item.get("bias")
+        outcome = {
+            "status": "graded", "horizon_hours": hours,
+            "target_at": target_at.isoformat(), "actual_bar_start": bar_start.isoformat(),
+            "actual_bar_end": bar_end.isoformat(),
+            "bar_end_overshoot_minutes": round((bar_end - target_at).total_seconds() / 60, 1),
+            "close": round(float(bar["close"]), 8), "return_pct": round(ret, 4),
+            "direction_hit": (1 if ret > 0 else -1 if ret < 0 else 0) if bias == "long"
+                             else (-1 if ret > 0 else 1 if ret < 0 else 0) if bias == "short" else None,
+            "bias_return_pct": round(ret if bias == "long" else -ret, 4) if bias in ("long", "short") else None,
+            "net_return_after_costs_pct": None,
+            "net_return_status": "unavailable_no_execution_or_cost_model" if bias in ("long", "short") else "not_a_trade",
+            "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
+        }
+        updates.append((rec.get("id"), sym, outcome))
+
+    graded = 0
+    if updates:
+        with _LOCK:
+            latest = _load()
+            by_id = {r.get("id"): r for r in latest["records"]}
+            for record_id, sym, outcome in updates:
+                target = by_id.get(record_id)
+                slot = ((target or {}).get("symbols", {}).get(sym, {}).get("hourly_outcome") or {})
+                if slot.get("status") != "pending":
+                    continue
+                target["symbols"][sym]["hourly_outcome"] = outcome
+                graded += 1
+            if graded:
+                _save(latest)
+    return {"graded": graded, "pending_until_horizon": len(pending) - graded,
+            "errors": errors, "log": list_records()}

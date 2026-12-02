@@ -109,6 +109,72 @@ def test_ai_archive_stores_exact_market_and_model_words_idempotently():
     json.dumps(stored, allow_nan=False)
 
 
+def test_assistant_forecast_is_separate_and_exposes_annotated_chart_levels():
+    thesis = market()
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"]["EURUSD"]["candidate_reversal_levels"] = [
+        {"basis": "price", "level": 1.08},
+        {"basis": "zone_above", "level": 1.10},
+    ]
+    forecast = {
+        "market_snapshot": snapshot,
+        "market_read": "USD broad strength",
+        "symbols": {
+            "EURUSD": {
+                "bias": "short", "verdict": "wait", "conviction": 3,
+                "scenario_probabilities": {"up_pct": 20, "down_pct": 55, "sideways_pct": 25},
+                "reversal_zones": [{"basis": "zone_above", "level": 1.10,
+                                    "direction_after_touch": "down",
+                                    "reaction_probability_pct": 60,
+                                    "condition": "H4 rejection"}],
+                "reason": "Lower-high structure; wait for retest.",
+                "plan": "Observe reaction at 1.10.",
+                "invalidates": "Sustained move above 1.10.",
+            },
+        },
+    }
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    assert rec["record_type"] == "assistant_forecast"
+    assert rec["provider"] == "OpenCode assistant (not verdict cascade)"
+    assert vl.list_records()["assistant_count"] == 1
+    symbol = rec["symbols"]["EURUSD"]
+    assert symbol["hourly_outcome"]["status"] == "pending"
+    assert symbol["chart_levels"][0]["title"] == "Цена снимка"
+    assert symbol["chart_levels"][1]["forecast_zone"]["condition"] == "H4 rejection"
+    latest = vl.latest_assistant_forecast()
+    assert latest["symbols"]["EURUSD"]["scenario_probabilities"]["down_pct"] == 55
+    assert "market_snapshot" not in latest
+
+
+def test_assistant_forecast_grades_at_first_completed_hourly_bar_after_36h():
+    thesis = market()
+    thesis["generated"] = "2026-12-01T00:00:00+00:00"
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"] = {"EURUSD": snapshot["symbols"]["EURUSD"]}
+    forecast = {"market_snapshot": snapshot, "symbols": {"EURUSD": {
+        "bias": "short", "verdict": "wait", "conviction": 2,
+        "scenario_probabilities": {"up_pct": 20, "down_pct": 50, "sideways_pct": 30},
+        "reversal_zones": [], "reason": "test", "plan": "wait", "invalidates": "above level",
+    }}}
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    archive = vl._load()
+    archive["records"][0]["forecast_at"] = "2026-12-01T00:00:00+00:00"
+    archive["records"][0]["response_at"] = "2026-12-01T00:00:00+00:00"
+    vl._save(archive)
+    index = pd.date_range("2026-12-02T10:00:00+00:00", periods=5, freq="h")
+    frame = pd.DataFrame({"open": [1.08] * 5, "high": [1.10] * 5,
+                          "low": [1.07] * 5, "close": [1.08, 1.09, 1.09, 1.09, 1.09]},
+                         index=index)
+    vl._FETCH_OVERRIDE = lambda *_args: frame
+    result = vl.grade_assistant(now=datetime.fromisoformat("2026-12-02T14:00:00+00:00"), force=True)
+    assert result["graded"] == 1
+    outcome = vl.get_record(rec["id"])["symbols"]["EURUSD"]["hourly_outcome"]
+    assert outcome["status"] == "graded"
+    assert outcome["actual_bar_end"] == "2026-12-02T12:00:00+00:00"
+    assert outcome["direction_hit"] == -1
+    assert outcome["net_return_after_costs_pct"] is None
+
+
 def test_prompt_receives_only_verified_numeric_feedback_not_old_prose():
     thesis = market()
     archive_ai(thesis, ai_response())

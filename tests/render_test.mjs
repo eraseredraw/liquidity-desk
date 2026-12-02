@@ -230,14 +230,26 @@ function mk(id) {
 ["cntSyms", "cntLedger", "updStat", "provStat", "cards", "vtbl", "vcap", "cSym", "aSym", "pSym",
  "btnPyramid", "pyramidBody", "cInt", "banner", "btnRefresh", "btnRecord", "btnGrade", "ledgerBody", "ledgerStat",
  "verdictNote", "btnSaveVerdict", "btnGradeVerdicts", "verdictLogStatus", "verdictLogBody",
- "adviceBody", "chartwrap", "chartMsg", "cStat", "cStats", "tabs", "cLoad", "readBox",
- "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid", "tab-verdict-log",
+  "adviceBody", "chartwrap", "chartMsg", "cStat", "cStats", "tabs", "cLoad", "fSym", "fInt", "fLoad",
+  "fStat", "forecastSummary", "forecastChartWrap", "forecastLegend", "forecastLevels", "forecastCaveat", "readBox",
+  "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-forecast", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid", "tab-verdict-log",
 ].forEach(mk);
-const tabEls = ["overview", "chart", "ledger", "validation", "advice", "pyramid", "verdict-log"].map((t) => {
+const tabEls = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"].map((t) => {
   const e = mk("tabbtn-" + t); e.dataset.tab = t; return e;
 });
 
 const errors = [];
+const forecastLineTitles = [];
+const mockLightweightCharts = {
+  createChart() {
+    return {
+      addCandlestickSeries() {
+        return { setData() {}, createPriceLine(line) { forecastLineTitles.push(line.title); } };
+      },
+      timeScale() { return { fitContent() {} }; },
+    };
+  },
+};
 const document = {
   getElementById: (id) => els.get(id) || mk(id),
   querySelectorAll: (sel) => (sel === ".tab" ? tabEls : []),
@@ -277,6 +289,36 @@ const fetchLog = [];
 const FIX = {
   "/api/overview": OV, "/api/thesis": TH, "/api/verdict": VD_OK, "/api/ledger": LG,
   "/api/pyramid": PYR,
+  "/api/chart": { symbol: "GBPJPY", interval: "1h", candles: [
+    { time: 1796140800, open: 208.4, high: 208.6, low: 208.3, close: 208.5 },
+    { time: 1796144400, open: 208.5, high: 208.7, low: 208.4, close: 208.6 },
+  ] },
+  "/api/analysis": { symbol: "GBPJPY", last_price: 208.5 },
+  "/api/assistant-forecast/latest": {
+    id: "assistant-fixture", created_at: "2026-12-01T19:00:00+00:00", snapshot_at: "2026-12-01T18:00:00+00:00",
+    horizon_hours: 36, source: "fixture feed", market_read: "fixture market read",
+    symbols: { GBPJPY: {
+      price: 208.5, bias: "short", ai_verdict: "wait", ai_conviction: 3,
+      scenario_probabilities: { up_pct: 20, down_pct: 55, sideways_pct: 25 },
+      ai_reason: "fixture assistant forecast", ai_plan: "wait at resistance",
+      ai_invalidates: "hourly close above resistance", candidate_levels: [],
+      chart_levels: [{ basis: "price", level: 208.5, title: "Цена снимка", annotation: "Текущая цена." },
+        { basis: "zone_above", level: 209.0, title: "Пул ликвидности сверху", annotation: "Верхняя зона.",
+          forecast_zone: { direction_after_touch: "down", reaction_probability_pct: 60, condition: "H4 rejection" } }],
+      reversal_zones: [{ basis: "zone_above", level: 209.0, direction_after_touch: "down",
+        reaction_probability_pct: 60, condition: "H4 rejection" }],
+    }, EURUSD: {
+      price: 1.08, bias: "short", ai_verdict: "wait", ai_conviction: 3,
+      scenario_probabilities: { up_pct: 20, down_pct: 55, sideways_pct: 25 },
+      ai_reason: "fixture assistant forecast", ai_plan: "wait at resistance",
+      ai_invalidates: "hourly close above resistance", candidate_levels: [],
+      chart_levels: [{ basis: "price", level: 1.08, title: "Цена снимка", annotation: "Текущая цена." },
+        { basis: "zone_above", level: 1.10, title: "Пул ликвидности сверху", annotation: "Верхняя зона.",
+          forecast_zone: { direction_after_touch: "down", reaction_probability_pct: 60, condition: "H4 rejection" } }],
+      reversal_zones: [{ basis: "zone_above", level: 1.10, direction_after_touch: "down",
+        reaction_probability_pct: 60, condition: "H4 rejection" }],
+    } },
+  },
   "/api/verdict-log": {
     count: 1, horizons: [1, 3, 5],
     summary: { "1": {}, "3": {}, "5": {} },
@@ -287,6 +329,20 @@ const FIX = {
         ai_verdict: "short", ai_conviction: 4, price: 1.08,
         ai_reason: "fixture AI reason", ai_plan: "wait for retest", ai_invalidates: "close above level",
         ai_data_trust: "feed fresh", horizons: { "1": { status: "pending" }, "3": { status: "pending" }, "5": { status: "pending" } },
+      } },
+    }, { id: "assistant-fixture-log", record_type: "assistant_forecast", has_snapshot: true,
+      created_at: "2026-12-01T19:00:00+00:00", forecast_horizon_hours: 36,
+      provider: "OpenCode assistant (not verdict cascade)", model: "assistant-fixture",
+      market_read: "fixture assistant market read", total_risk_note: "fixture assistant risk",
+      symbols: { GBPJPY: {
+        ai_verdict: "wait", ai_conviction: 3, bias: "short", price: 208.5,
+        ai_reason: "fixture assistant journal reason", ai_plan: "wait for rejection",
+        ai_invalidates: "hourly close above resistance", ai_data_trust: "fixture data",
+        scenario_probabilities: { up_pct: 20, down_pct: 55, sideways_pct: 25 },
+        reversal_zones: [{ basis: "zone_above", level: 209, direction_after_touch: "down",
+          reaction_probability_pct: 60, condition: "H4 rejection", outcome: { status: "pending" } }],
+        chart_levels: [{ basis: "zone_above", level: 209, title: "Пул ликвидности сверху", annotation: "Верхняя зона." }],
+        hourly_outcome: { status: "pending", horizon_hours: 36 },
       } },
     }],
   },
@@ -311,7 +367,7 @@ const sandbox = {
   setInterval: () => 0, clearInterval: () => {}, setTimeout, clearTimeout,
   Date, Math, JSON, Number, String, Array, Object, Map, Set, Promise,
   parseInt, parseFloat, isNaN, isFinite, encodeURIComponent, decodeURIComponent, Intl,
-  LightweightCharts: undefined,
+  LightweightCharts: mockLightweightCharts,
 };
 sandbox.window.__lchFail = 0;
 vm.createContext(sandbox);
@@ -356,7 +412,7 @@ const plain = (id) => text(id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").tri
 // Именно так пропущенный renderLedger и дал «нет строки не измеримо» при
 // исправном коде: проверка требовала разметки, которая ещё не была запрошена.
 async function visitTabs() {
-  const tabs = ["overview", "chart", "ledger", "validation", "advice", "pyramid", "verdict-log"];
+  const tabs = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"];
   const seen = {};
   for (const name of tabs) {
     const btn = els.get("tabbtn-" + name);
@@ -385,6 +441,8 @@ const out = {
   cards_plain_head: plain("cards").slice(0, 400),
   ledger_head: plain("ledgerBody").slice(0, 300),
   tabs_seen: tabsSeen,
+  forecast_lines: forecastLineTitles,
+  forecast_levels: plain("forecastLevels"),
 };
 console.log(JSON.stringify(out, null, 1));
 
@@ -471,6 +529,15 @@ chk(/fixture-provider \/ fixture-model/.test(plain("verdictLogBody")),
     "архив не показывает провайдера и модель AI-вердикта");
 chk(/fixture AI reason/.test(plain("verdictLogBody")),
     "архив не показывает аргумент AI-вердикта");
+chk(/fixture assistant forecast|fixture/.test(plain("forecastSummary")),
+    "отдельная вкладка не показывает прогноз ассистента");
+chk(/Пул ликвидности сверху/.test(plain("forecastLevels")),
+    "прогнозная вкладка не аннотирует уровень");
+chk(forecastLineTitles.includes("Цена снимка") && forecastLineTitles.some((x) => x.startsWith("Пул ликвидности")),
+    "график не рисует все сохранённые уровни прогноза");
+chk(/мой прогноз/.test(plain("verdictLogBody")), "архив вердиктов не отделяет мой прогноз от ответа LLM");
+chk(/Аудит: точный снимок рынка и исходные данные прогноза/.test(htmlOf("verdictLogBody")),
+    "аудит моего прогноза подписан как prompt LLM");
 chk(/точный снимок рынка/.test(plain("verdictLogBody")),
     "в архиве нет раскрываемого аудита снимка и prompt");
 

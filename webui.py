@@ -643,6 +643,14 @@ def verdict_log_api(limit: int = 100):
     return verdict_log.list_records(limit)
 
 
+@app.get("/api/assistant-forecast/latest")
+def assistant_forecast_latest():
+    """Latest assistant-authored forecast for the separate chart tab."""
+    import verdict_log
+    record = verdict_log.latest_assistant_forecast()
+    return record or {"symbols": {}, "status": "no_forecast"}
+
+
 @app.post("/api/verdict-log")
 def verdict_log_capture(payload: dict = Body(default=None)):
     """Manually capture current prices, bias, wait/buy/sell action and reasons."""
@@ -657,7 +665,10 @@ def verdict_log_capture(payload: dict = Body(default=None)):
 @app.post("/api/verdict-log/grade")
 def verdict_log_grade():
     import verdict_log
-    return verdict_log.grade(force=True)
+    daily = verdict_log.grade(force=True)
+    hourly = verdict_log.grade_assistant(force=True)
+    daily["assistant_hourly"] = {k: hourly.get(k) for k in ("graded", "pending_until_horizon", "errors")}
+    return daily
 
 
 @app.get("/api/verdict-log/{record_id}")

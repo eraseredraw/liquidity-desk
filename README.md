@@ -1,5 +1,8 @@
 # Liquidity Desk
 
+[![CI](https://github.com/eraseredraw/liquidity-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/eraseredraw/liquidity-desk/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+
 Личная система анализа для ручной торговли: уровни и зоны ликвидности, движок сигналов,
 бэктесты с честным DEV→OOS→HOLDOUT протоколом, фоновый сентинел с алертами и локальный дашборд.
 
@@ -37,10 +40,11 @@
 | `oracle.py` | Много-TF консенсус: сопоставляет прошлые советы с фактом через 24ч, для калибровки скора |
 | `journal.py` | Журнал сделок с учётом риска в R; `check` напоминает сейф-правило, `trail` — трейлинг по H4 |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling бот (`/market`, `/advice`, `/status`) и push-алерты |
-| `webui.py` + `web/dashboard.html` | Дашборд `http://localhost:8000`: обзор, живой тезис, вердикт ИИ, график с зонами, валидация, советы |
+| `webui.py` + `web/dashboard.html` | Дашборд `http://localhost:8000`: обзор, живой тезис, вердикт ИИ, график с зонами, прогноз на графике, журнал, валидация, советы |
 | `thesis.py` | Агрегатор «куда смотреть» по всем шести инструментам сразу: направление из согласия МТФ, уровни, kill-zone, сентимент, новости, качество данных |
 | `verdict.py` | Вердикт ИИ одним вызовом на весь срез; только advisory, уровни и SL/TP не переопределяет |
 | `signals_log.py` | Журнал сигналов: тиражи A/B/C/D, разбор исходов по барам, WR с интервалом Уилсона |
+| `verdict_log.py` | Архив вердиктов: снимок рынка со SHA-256, исходы по 1/3/5 дневным закрытиям, отдельный тип записи `assistant_forecast` с проверкой по прошедшим часовым барам |
 | `econ_calendar.py` | Вето за 30 минут до high-impact событий |
 | `fxssi.py` | Розничный Current Ratio, контрарианский байас |
 | `providers.py` | Цепочка свечей: TwelveData → Finnhub → Kraken → Yahoo |
@@ -81,11 +85,15 @@ python signals_watch.py              # трекинг исходов сигна�
 python journal.py stats              # журнал в R
 ```
 
+Тесты офлайн в обоих смыслах: `python -m pytest -q` (107 тестов — транспорт баров
+подменяется фикстурами через `_FETCH_OVERRIDE`, сети нет), а CI дополнительно гоняет
+pytest на 3.11/3.12 и render-тест дашборда на Node.
+
 Проверка дашборда без браузера (Chromium в этой среде не запускается, renderer
 падает с GPU exit_code=5):
 
 ```bash
-node tests/render_test.mjs           # фикстуры, офлайн, 26 проверок
+node tests/render_test.mjs           # фикстуры, офлайн, 57 проверок
 node tests/render_test.mjs --live    # против http://127.0.0.1:8000
 ```
 
@@ -130,7 +138,7 @@ Yahoo и TwelveData датируют бары по-разному, а `GC=F` —
 
 ```
  *.py               логика: strategy, backtest, sentinel, advice, oracle, journal, webui
- web/dashboard.html дашборд (одна страница, вкладки Обзор/График/Валидация/Совет)
+ web/dashboard.html дашборд (одна страница, вкладки Обзор/График/Прогноз/Журнал/Валидация/Совет/Пирамида/Мои вердикты)
  *.json (config)    risk_guard, sentinel_config, atr_baseline
  *.json (артефакты) backtest_stats, backtest_grid, oracle — сгенерированные снапшоты
  run_*.bat          Windows-обёртки

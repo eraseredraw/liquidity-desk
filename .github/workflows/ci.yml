@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: pytest (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+
+      # Сеть в CI не трогается: тесты подменяют транспорт баров фикстурами
+      # (_FETCH_OVERRIDE), а config с ключами (data_source.json) в репо нет.
+      - name: pytest
+        run: python -m pytest -q
+
+  dashboard:
+    name: dashboard render check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+
+      # Инлайн-JS дашборда исполняется на Node с DOM-стабом и фикстурами
+      # вместо сети: браузера не требует, офлайн.
+      - name: render_test.mjs (fixtures, offline)
+        run: node tests/render_test.mjs

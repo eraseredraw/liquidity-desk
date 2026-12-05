@@ -42,3 +42,6 @@ news_cache.json
 calendar_cache.json
 event_history.json
 verdict_journal.json
+
+# internal planning notes
+.planning/

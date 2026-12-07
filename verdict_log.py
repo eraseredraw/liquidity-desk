@@ -14,7 +14,7 @@ import os
 import tempfile
 import threading
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from math import isfinite
 from pathlib import Path
 
@@ -775,14 +775,186 @@ def grade(today: datetime | None = None, ai_only: bool = False,
             "log": list_records()}
 
 
+# Критерии реакции на зону и классификации сценария регистрируются здесь, до
+# первого грейдя, и сохраняются в каждый outcome — чтобы потом нельзя было
+# подогнать порог под уже увиденный факт.
+ZONE_POST_TOUCH_BARS = 6    # часовых баров после касания, в которых ждём реакцию
+ZONE_BAND_ATR = 0.5         # порог реакции и отмены, в долях ATR H1 из снимка
+SCENARIO_SIGMA_ATR = 0.5    # нейтральная полоса сценария = половина оценки разброса за горизонт
+# Источник даёт не 36 баров на 36 часов: сессионные рынки (DAX) и пропуски в
+# почасовой ленте. Наблюдение считается достаточным для терминального вердикта
+# только при MIN_ZONE_BARS закрытых баров; после GRACE_HOURS новых баров в окне
+# уже быть не может, поэтому pending становится терминальным, а не вечным.
+MIN_ZONE_BARS = 24
+SETTLE_GRACE_HOURS = 6
+
+
+def _snapshot_atr(record: dict, sym: str) -> float | None:
+    """ATR H1 из зафиксированного снимка, а не из живых данных на момент грейда."""
+    market = ((record.get("market_snapshot") or {}).get("symbols") or {}).get(sym) or {}
+    atr = market.get("atr_h1")
+    if isinstance(atr, bool) or not isinstance(atr, (int, float)) or not isfinite(float(atr)) or float(atr) <= 0:
+        return None
+    return float(atr)
+
+
+def _as_utc_index(frame):
+    idx = frame.index
+    if getattr(idx, "tz", None) is None:
+        frame = frame.set_axis(idx.tz_localize("UTC"))
+    elif str(idx.tz) != "UTC":
+        frame = frame.set_axis(idx.tz_convert("UTC"))
+    return frame
+
+
+def _window_bars(frame, snapshot_at, target_at):
+    """Закрытые часовые бары, целиком внутри [snapshot, target].
+
+    Бар, начавшийся до снимка, отброшен: часть его движения случилась до
+    формулировки прогноза. Бар, заканчивающийся после цели, тоже: горизонт
+    на нём уже вышел бы за заявленные 36 ч.
+    """
+    frame = _as_utc_index(frame)
+    ends = frame.index + timedelta(hours=1)
+    return frame.loc[(frame.index >= snapshot_at) & (ends <= target_at)]
+
+
+def _zone_criterion(band: float, horizon_hours: int) -> str:
+    return (f"касание = уровень внутри low/high закрытого H1-бара источника внутри горизонта "
+            f"[{horizon_hours} ч]; реакция = ход {ZONE_BAND_ATR}·ATR(H1) = {band:.6g} в ожидаемую "
+            f"сторону уровня в течение {ZONE_POST_TOUCH_BARS} закрытых H1-баров после касания; "
+            f"отмена = закрытие H1 на {band:.6g} по другую сторону уровня; "
+            f"исход терминален при ≥{MIN_ZONE_BARS} закрытых баров наблюдения либо после "
+            f"{SETTLE_GRACE_HOURS} ч грации (новых баров в окне быть не может)")
+
+
+def _grade_zone(zone: dict, window, atr: float, horizon_hours: int, settled: bool) -> dict:
+    level = float(zone.get("level"))
+    expected = zone.get("direction_after_touch")
+    band = ZONE_BAND_ATR * atr
+    observed = len(window)
+    base = {
+        "horizon_hours": horizon_hours, "bars_observed": observed,
+        "bars_expected": horizon_hours, "observation_partial": observed < horizon_hours,
+        "atr_h1": atr, "reaction_band": round(band, 8),
+        "expected_direction": expected, "criterion": _zone_criterion(band, horizon_hours),
+        "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
+    }
+    gap_note = ("" if observed >= horizon_hours else
+                f"; источник дал {observed} закрытых H1-баров из {horizon_hours} (сессии/пропуски ленты)")
+    lows, highs = window["low"].tolist(), window["high"].tolist()
+    touches = [i for i in range(observed) if float(lows[i]) <= level <= float(highs[i])]
+    if not touches:
+        if observed < MIN_ZONE_BARS and not settled:
+            return {**base, "status": "pending", "bars_to_touch": None, "touch_at": None,
+                    "post_touch_bars": 0, "reaction_hit": None,
+                    "note": f"наблюдено {observed} баров из нужных {MIN_ZONE_BARS}{gap_note}"}
+        if observed < MIN_ZONE_BARS:
+            return {**base, "status": "not_measurable", "bars_to_touch": None, "touch_at": None,
+                    "post_touch_bars": 0, "reaction_hit": None,
+                    "note": f"наблюдение исчерпано: {observed} закрытых баров меньше порога "
+                            f"{MIN_ZONE_BARS}{gap_note} — ни вердикт, ни опровержение"}
+        return {**base, "status": "not_touched", "bars_to_touch": None, "touch_at": None,
+                "post_touch_bars": 0, "reaction_hit": None,
+                "note": f"уровень не касался ни в одном из {observed} закрытых H1-баров{gap_note}"}
+
+    touch_i = touches[0]
+    after = window.iloc[touch_i + 1: touch_i + 1 + ZONE_POST_TOUCH_BARS]
+    if after.empty:
+        if not settled:
+            return {**base, "status": "pending", "bars_to_touch": touch_i + 1,
+                    "touch_at": window.index[touch_i].isoformat(), "post_touch_bars": 0,
+                    "reaction_hit": None, "note": "касание в последнем закрытом баре окна"}
+        return {**base, "status": "touched_no_followup", "bars_to_touch": touch_i + 1,
+                "touch_at": window.index[touch_i].isoformat(), "post_touch_bars": 0,
+                "reaction_hit": None,
+                "note": f"касание в последнем баре окна — баров после касания нет{gap_note}"}
+    closes, highs_a, lows_a = after["close"].tolist(), after["high"].tolist(), after["low"].tolist()
+    reach_i = fail_i = None
+    for j in range(len(after)):
+        if expected == "up":
+            if float(highs_a[j]) - level >= band and reach_i is None:
+                reach_i = j
+            if float(closes[j]) < level - band and fail_i is None:
+                fail_i = j
+        else:
+            if level - float(lows_a[j]) >= band and reach_i is None:
+                reach_i = j
+            if float(closes[j]) > level + band and fail_i is None:
+                fail_i = j
+    if expected == "up":
+        mfe = (float(max(highs_a)) - level) / atr
+        mae = (level - float(min(lows_a))) / atr
+    else:
+        mfe = (level - float(min(lows_a))) / atr
+        mae = (float(max(highs_a)) - level) / atr
+    mfe_pct = mfe * atr / level * 100.0
+    mae_pct = mae * atr / level * 100.0
+
+    if reach_i is not None and (fail_i is None or reach_i <= fail_i):
+        status, hit = "touched_reacted", True
+    elif fail_i is not None:
+        status, hit = "touched_failed", False
+    elif len(after) < ZONE_POST_TOUCH_BARS and not settled:
+        return {**base, "status": "pending", "bars_to_touch": touch_i + 1,
+                "touch_at": window.index[touch_i].isoformat(), "post_touch_bars": len(after),
+                "reaction_hit": None,
+                "note": f"касание есть, после него закрыто {len(after)} из {ZONE_POST_TOUCH_BARS} баров"}
+    else:
+        status, hit = "touched_inconclusive", None
+    note = ("реакция/отмена определены по зарегистрированному критерию" if hit is not None
+            else f"за {len(after)} закрытых H1-бара после касания ни порог реакции, ни порог отмены "
+                 f"не достигнуты{gap_note}")
+    return {**base, "status": status, "bars_to_touch": touch_i + 1,
+            "touch_at": window.index[touch_i].isoformat(),
+            "post_touch_bars": len(after),
+            "bars_to_reaction": reach_i + 1 if reach_i is not None else None,
+            "bars_to_cancellation": fail_i + 1 if fail_i is not None else None,
+            "post_touch_mfe_atr": round(mfe, 4), "post_touch_mae_atr": round(mae, 4),
+            "post_touch_mfe_pct": round(mfe_pct, 4), "post_touch_mae_pct": round(mae_pct, 4),
+            "reaction_hit": hit, "note": note}
+
+
+def _grade_scenario(item: dict, atr: float, close_end: float, horizon_hours: int) -> dict | None:
+    """Реализованный сценарий и Brier против заявленных процентов."""
+    probs = item.get("scenario_probabilities") or {}
+    price = item.get("price")
+    if not isinstance(price, (int, float)) or not isfinite(float(price)) or float(price) <= 0:
+        return None
+    keys = {"up": "up_pct", "down": "down_pct", "sideways": "sideways_pct"}
+    if not all(isinstance(probs.get(v), (int, float)) and not isinstance(probs.get(v), bool)
+               for v in keys.values()):
+        return None
+    # Разброс за горизонт оценивается как случайное блуждание: почасовой ATR
+    # примерно равен размаху бара, стандартное отклонение закрытия ~ ATR/2 за
+    # бар, за N баров ~ ATR/2·sqrt(N). Боковик = |Δ| меньше половины этой сигмы.
+    sigma = atr * (horizon_hours ** 0.5) / 2.0
+    band = SCENARIO_SIGMA_ATR * sigma
+    delta = float(close_end) - float(price)
+    realized = "up" if delta > band else "down" if delta < -band else "sideways"
+    brier = sum((float(probs[keys[k]]) / 100.0 - (1.0 if k == realized else 0.0)) ** 2
+                for k in keys) / 3.0
+    return {
+        "status": "graded", "horizon_hours": horizon_hours,
+        "realized_class": realized, "delta_price": round(delta, 8),
+        "delta_pct": round(delta / float(price) * 100.0, 4),
+        "sigma_estimate_price": round(sigma, 8), "sideways_band_price": round(band, 8),
+        "brier_score": round(brier, 5),
+        "criterion": (f"сигма горизонта = ATR(H1)·sqrt({horizon_hours})/2 = {sigma:.6g}; "
+                      f"боковик = |Δ| ≤ {band:.6g} (половина сигмы); Brier = среднее по 3 классам"),
+        "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
+    }
+
+
 def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
     """Grade assistant forecasts at elapsed-hour horizon using completed 1h bars.
 
-    Source timestamps/session boundaries are not certified. Outcome stores target
-    and actual bar-end timestamps so any overshoot remains visible to the user.
+    Проверяются три независимые части прогноза: направление по закрытию бара на
+    горизонте, каждая зона разворота (касание + реакция против заранее
+    зарегистрированного порога) и класс сценария с Brier-оценкой заявленных
+    процентов. Source timestamps/session boundaries are not certified: outcome
+    хранит target и фактический bar-end, чтобы перелёт оставался виден.
     """
-    from datetime import timedelta
-
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     data = _load()
     pending = []
@@ -800,14 +972,20 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         if now < target_at:
             continue
         for sym, item in (rec.get("symbols") or {}).items():
-            if (item.get("hourly_outcome") or {}).get("status") == "pending":
+            hourly_pending = (item.get("hourly_outcome") or {}).get("status") == "pending"
+            zones_pending = any((z.get("outcome") or {}).get("status") == "pending"
+                                for z in item.get("reversal_zones", []))
+            scenario_pending = not item.get("scenario_outcome")
+            if hourly_pending or zones_pending or scenario_pending:
                 pending.append((rec, sym, snapshot_at, target_at, hours))
                 symbols.add(sym)
     if not pending:
         return {"graded": 0, "pending_until_horizon": sum(
             1 for r in data["records"] if r.get("record_type") == "assistant_forecast"
             for x in (r.get("symbols") or {}).values()
-            if (x.get("hourly_outcome") or {}).get("status") == "pending"),
+            if (x.get("hourly_outcome") or {}).get("status") == "pending"
+            or any((z.get("outcome") or {}).get("status") == "pending" for z in x.get("reversal_zones", []))
+            or not x.get("scenario_outcome")),
             "errors": [], "log": list_records()}
 
     if _FETCH_OVERRIDE is not None:
@@ -832,51 +1010,107 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         frame = frames.get(sym)
         if frame is None or frame.empty or not {"high", "low", "close"}.issubset(frame.columns):
             continue
-        starts = frame.index
-        ends = starts + timedelta(hours=1)
-        # Do not use a still-forming hourly bar. Select first completed bar-end
-        # at/after target, but refuse large overshoot (closed-market gap).
-        mask = (ends >= target_at) & (ends <= now) & (ends <= target_at + timedelta(hours=3))
-        candidates = frame.loc[mask]
-        if candidates.empty:
-            continue
-        bar = candidates.iloc[0]
-        bar_start = candidates.index[0]
-        bar_end = bar_start + timedelta(hours=1)
+        frame = _as_utc_index(frame)
         item = (rec.get("symbols") or {}).get(sym) or {}
         price = item.get("price")
-        if not isinstance(price, (int, float)) or not isfinite(float(price)) or float(price) == 0:
-            continue
-        ret = (float(bar["close"]) / float(price) - 1) * 100
-        bias = item.get("bias")
-        outcome = {
-            "status": "graded", "horizon_hours": hours,
-            "target_at": target_at.isoformat(), "actual_bar_start": bar_start.isoformat(),
-            "actual_bar_end": bar_end.isoformat(),
-            "bar_end_overshoot_minutes": round((bar_end - target_at).total_seconds() / 60, 1),
-            "close": round(float(bar["close"]), 8), "return_pct": round(ret, 4),
-            "direction_hit": (1 if ret > 0 else -1 if ret < 0 else 0) if bias == "long"
-                             else (-1 if ret > 0 else 1 if ret < 0 else 0) if bias == "short" else None,
-            "bias_return_pct": round(ret if bias == "long" else -ret, 4) if bias in ("long", "short") else None,
-            "net_return_after_costs_pct": None,
-            "net_return_status": "unavailable_no_execution_or_cost_model" if bias in ("long", "short") else "not_a_trade",
-            "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
-        }
-        updates.append((rec.get("id"), sym, outcome))
+        has_price = isinstance(price, (int, float)) and isfinite(float(price)) and float(price) != 0
+        atr = _snapshot_atr(rec, sym)
+
+        # Направление: первый закрытый часовой бар, закончившийся на/после цели,
+        # но не позже +3 ч (иначе это уже разрыв через закрытый рынок).
+        ends = frame.index + timedelta(hours=1)
+        mask = (ends >= target_at) & (ends <= now) & (ends <= target_at + timedelta(hours=3))
+        candidates = frame.loc[mask]
+        settled = now >= target_at + timedelta(hours=SETTLE_GRACE_HOURS)
+        window = _window_bars(frame, snapshot_at, target_at)
+        hourly = None
+        if candidates.empty and settled and has_price:
+            # Сессионный рынок или разрыв ленты: бара на горизонте не будет никогда.
+            hourly = {
+                "status": "not_measurable", "horizon_hours": hours,
+                "target_at": target_at.isoformat(),
+                "bars_observed": len(window),
+                "note": "в источнике нет закрытого H1-бара на горизонте в пределах грации "
+                        f"{SETTLE_GRACE_HOURS} ч (сессионный рынок или разрыв ленты)",
+                "bar_finality": "no bar available; provider does not certify finality",
+            }
+        elif not candidates.empty and has_price:
+            bar = candidates.iloc[0]
+            bar_start = candidates.index[0]
+            bar_end = bar_start + timedelta(hours=1)
+            ret = (float(bar["close"]) / float(price) - 1) * 100
+            bias = item.get("bias")
+            hourly = {
+                "status": "graded", "horizon_hours": hours,
+                "target_at": target_at.isoformat(), "actual_bar_start": bar_start.isoformat(),
+                "actual_bar_end": bar_end.isoformat(),
+                "bar_end_overshoot_minutes": round((bar_end - target_at).total_seconds() / 60, 1),
+                "close": round(float(bar["close"]), 8), "return_pct": round(ret, 4),
+                "direction_hit": (1 if ret > 0 else -1 if ret < 0 else 0) if bias == "long"
+                                 else (-1 if ret > 0 else 1 if ret < 0 else 0) if bias == "short" else None,
+                "bias_return_pct": round(ret if bias == "long" else -ret, 4) if bias in ("long", "short") else None,
+                "net_return_after_costs_pct": None,
+                "net_return_status": "unavailable_no_execution_or_cost_model" if bias in ("long", "short") else "not_a_trade",
+                "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
+            }
+
+        # Зоны и сценарий смотрят только на закрытые бары целиком внутри горизонта.
+        zone_updates = []
+        for zi, zone in enumerate(item.get("reversal_zones") or []):
+            if (zone.get("outcome") or {}).get("status") != "pending":
+                continue
+            level = zone.get("level")
+            if not isinstance(level, (int, float)) or not isfinite(float(level)):
+                zone_updates.append((zi, {"status": "not_measurable",
+                                          "note": "уровень зоны не числовой"}))
+                continue
+            if not atr:
+                zone_updates.append((zi, {
+                    "status": "not_measurable", "horizon_hours": hours,
+                    "bars_observed": len(window),
+                    "note": "в снимке нет ATR H1 — порог реакции не определить",
+                    "criterion": "нет базовой волатильности в зафиксированном снимке"}))
+                continue
+            zone_updates.append((zi, _grade_zone(zone, window, atr, hours, settled)))
+
+        scenario = None
+        if hourly is not None and hourly["status"] == "graded" and atr:
+            scenario = _grade_scenario(item, atr, float(hourly["close"]), hours)
+        elif hourly is not None and hourly["status"] == "graded":
+            scenario = {"status": "not_measurable", "horizon_hours": hours,
+                        "note": "в снимке нет ATR H1 — сигма горизонта не оценить",
+                        "criterion": "нет базовой волатильности в зафиксированном снимке"}
+        elif hourly is not None:
+            scenario = {"status": "not_measurable", "horizon_hours": hours,
+                        "note": hourly.get("note") or "нет закрытого H1-бара на горизонте",
+                        "criterion": "класс сценария требует закрытый H1-бар на горизонте"}
+        if hourly is not None or zone_updates or scenario:
+            updates.append((rec.get("id"), sym, hourly, zone_updates, scenario))
 
     graded = 0
     if updates:
         with _LOCK:
             latest = _load()
             by_id = {r.get("id"): r for r in latest["records"]}
-            for record_id, sym, outcome in updates:
+            for record_id, sym, hourly, zone_updates, scenario in updates:
                 target = by_id.get(record_id)
-                slot = ((target or {}).get("symbols", {}).get(sym, {}).get("hourly_outcome") or {})
-                if slot.get("status") != "pending":
+                slot = ((target or {}).get("symbols") or {}).get(sym)
+                if not slot:
                     continue
-                target["symbols"][sym]["hourly_outcome"] = outcome
-                graded += 1
-            if graded:
-                _save(latest)
+                changed = False
+                if hourly is not None and (slot.get("hourly_outcome") or {}).get("status") == "pending":
+                    slot["hourly_outcome"] = hourly
+                    graded += 1
+                    changed = True
+                for zi, outcome in zone_updates:
+                    zones = slot.get("reversal_zones") or []
+                    if zi < len(zones) and (zones[zi].get("outcome") or {}).get("status") == "pending":
+                        zones[zi]["outcome"] = outcome
+                        changed = True
+                if scenario is not None and not slot.get("scenario_outcome"):
+                    slot["scenario_outcome"] = scenario
+                    changed = True
+                if changed:
+                    _save(latest)
     return {"graded": graded, "pending_until_horizon": len(pending) - graded,
             "errors": errors, "log": list_records()}

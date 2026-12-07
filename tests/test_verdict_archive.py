@@ -2,7 +2,7 @@
 
 import json
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -348,3 +348,169 @@ def test_no_touch_is_only_marked_after_full_observation_window(monkeypatch):
     zone = vl.get_record(rec["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
     assert zone["status"] == "not_touched"
     assert zone["reaction_class"] is None
+
+
+# ── грейдер assistant_forecast: зоны и сценарий по закрытым H1-барам ─────────
+SNAPSHOT_AT = "2026-12-01T00:00:00+00:00"
+TARGET_AT = "2026-12-02T12:00:00+00:00"   # +36 ч
+
+
+def archive_assistant(thesis=None, atr_h1=0.01, zones=None, probs=None):
+    thesis = thesis or market()
+    thesis["generated"] = SNAPSHOT_AT
+    if atr_h1 is None:
+        thesis["symbols"]["EURUSD"]["levels"].pop("atr_h1", None)
+    else:
+        thesis["symbols"]["EURUSD"]["levels"]["atr_h1"] = atr_h1
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"] = {"EURUSD": snapshot["symbols"]["EURUSD"]}
+    forecast = {"market_snapshot": snapshot, "market_read": "test read",
+                "total_risk_note": "test risk",
+                "symbols": {"EURUSD": {
+                    "bias": "short", "verdict": "wait", "conviction": 2,
+                    "scenario_probabilities": probs or {"up_pct": 20, "down_pct": 50, "sideways_pct": 30},
+                    "reversal_zones": zones if zones is not None else [
+                        {"basis": "zone_above", "level": 1.10, "direction_after_touch": "down",
+                         "reaction_probability_pct": 55, "condition": "H1 close below level"}],
+                    "reason": "test", "plan": "wait for the zone", "invalidates": "H1 close above 1.105",
+                }}}
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    data = vl._load()
+    for row in data["records"]:
+        if row.get("id") == rec["id"]:
+            # forecast_at — время формулировки прогноза; в тесте он совпадает со снимком
+            row["forecast_at"] = SNAPSHOT_AT
+            row["response_at"] = SNAPSHOT_AT
+    vl._save(data)
+    return rec
+
+
+def hourly_frame(rows):
+    """rows: list of (high, low, close) по часам, начиная с SNAPSHOT_AT."""
+    index = pd.date_range(SNAPSHOT_AT, periods=len(rows), freq="h", tz="UTC")
+    return pd.DataFrame(
+        {"open": [1.08] * len(rows),
+         "high": [r[0] for r in rows], "low": [r[1] for r in rows], "close": [r[2] for r in rows]},
+        index=index)
+
+
+FLAT = (1.09, 1.075, 1.085)
+
+
+def test_assistant_zone_reaction_is_graded_by_preregistered_band(monkeypatch):
+    archive_assistant()
+    # касание на 6-м баре, на 7-м уровень - low = 0.011 ≥ 0.5·ATR (0.005) → реакция
+    rows = [FLAT] * 5 + [(1.1005, 1.09, 1.095), (1.098, 1.089, 1.09)] + [FLAT] * 30
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    result = vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert result["graded"] == 1
+    assert zone["status"] == "touched_reacted" and zone["reaction_hit"] is True
+    assert zone["bars_to_touch"] == 6 and zone["bars_to_reaction"] == 1
+    assert zone["atr_h1"] == 0.01 and zone["reaction_band"] == 0.005
+    assert zone["post_touch_mfe_atr"] >= 1.0
+    # критерий сохранён вместе с исходом и зафиксирован до просмотра факта
+    assert "0.5·ATR(H1)" in zone["criterion"] and "6 закрытых H1-баров" in zone["criterion"]
+    assert zone["bars_observed"] == 36
+
+
+def test_assistant_zone_cancellation_is_a_miss_not_an_absence(monkeypatch):
+    archive_assistant()
+    # касание, затем закрытие на 0.006 выше уровня → отмена
+    rows = ([FLAT] * 5 + [(1.1005, 1.09, 1.095)]
+            + [(1.108, 1.099, 1.107)] + [FLAT] * 29)
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "touched_failed" and zone["reaction_hit"] is False
+    assert zone["bars_to_cancellation"] == 1
+
+
+def test_assistant_zone_without_touch_waits_for_full_window(monkeypatch):
+    archive_assistant()
+    partial = hourly_frame([FLAT] * 12)          # только 12 ч из 36
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: partial)
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "pending" and zone["bars_observed"] == 12
+
+    full = hourly_frame([FLAT] * 36 + [(1.09, 1.075, 1.082)])
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: full)
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "not_touched" and zone["bars_observed"] == 36
+    assert zone["reaction_hit"] is None
+
+
+def test_assistant_zone_touch_in_last_bar_has_no_followup_yet(monkeypatch):
+    archive_assistant()
+    rows = [FLAT] * 35 + [(1.1005, 1.09, 1.095)] + [(1.098, 1.089, 1.082)]
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    # пока действует грация, исход остаётся pending: бары после касания ещё могут прийти
+    assert zone["status"] == "pending" and zone["bars_to_touch"] == 36
+    settled = datetime.fromisoformat(TARGET_AT) + timedelta(hours=7)
+    vl.grade_assistant(now=settled, force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "touched_no_followup" and zone["post_touch_bars"] == 0
+
+
+def test_assistant_session_market_zone_becomes_terminal_not_endless(monkeypatch):
+    """DAX-подобный случай: за горизонт источник даёт мало почасовых баров."""
+    archive_assistant()
+    rows = [FLAT] * 12 + [(1.09, 1.075, 1.082)]
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    settled = datetime.fromisoformat(TARGET_AT) + timedelta(hours=7)
+    vl.grade_assistant(now=settled, force=True)
+    zone = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["reversal_zones"][0]["outcome"]
+    assert zone["status"] == "not_measurable" and zone["bars_observed"] == 13
+    assert zone["observation_partial"] is True
+    assert "меньше порога" in zone["note"]
+    item = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]
+    assert item["hourly_outcome"]["status"] == "not_measurable"
+    assert item["scenario_outcome"]["status"] == "not_measurable"
+    # терминальный статус: повторный грейд не перечитывает источник бесконечно
+    assert vl.grade_assistant(now=settled, force=True)["pending_until_horizon"] == 0
+
+
+def test_assistant_scenario_outcome_scores_brier_against_declared_probs(monkeypatch):
+    archive_assistant()
+    rows = [FLAT] * 36
+    rows[-1] = (1.09, 1.075, 1.082)   # закрытие на горизонте
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    item = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]
+    sc = item["scenario_outcome"]
+    # сигма = ATR·sqrt(36)/2 = 0.03, полоса боковика = 0.015 → Δ 0.002 = sideways
+    assert sc["status"] == "graded" and sc["realized_class"] == "sideways"
+    assert abs(sc["sigma_estimate_price"] - 0.03) < 1e-9
+    assert abs(sc["sideways_band_price"] - 0.015) < 1e-9
+    # Brier = mean((0.2)² + (0.5)² + (1-0.3)²) = 0.26
+    assert abs(sc["brier_score"] - 0.26) < 1e-6
+    assert "sqrt(36)" in sc["criterion"]
+    assert item["hourly_outcome"]["direction_hit"] == -1  # шорт против +0.185%
+
+
+def test_assistant_grading_without_snapshot_atr_is_not_measurable(monkeypatch):
+    archive_assistant(atr_h1=None)
+    rows = [FLAT] * 36 + [(1.09, 1.075, 1.082)]
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    item = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]
+    assert item["hourly_outcome"]["status"] == "graded"   # направление считается без ATR
+    assert item["reversal_zones"][0]["outcome"]["status"] == "not_measurable"
+    assert item["scenario_outcome"]["status"] == "not_measurable"
+    # not_measurable — терминальный статус: повторный грейд не бесконечен
+    assert vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)["pending_until_horizon"] == 0
+
+
+def test_assistant_grading_is_idempotent(monkeypatch):
+    archive_assistant()
+    rows = [FLAT] * 5 + [(1.1005, 1.09, 1.095), (1.098, 1.089, 1.09)] + [FLAT] * 30 + [(1.09, 1.075, 1.082)]
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    now = datetime.fromisoformat(TARGET_AT)
+    first = vl.grade_assistant(now=now, force=True)
+    second = vl.grade_assistant(now=now, force=True)
+    assert first["graded"] == 1
+    assert second["graded"] == 0 and second["pending_until_horizon"] == 0

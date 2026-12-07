@@ -139,6 +139,14 @@ select, input[type=text] {
 .forecast-level .fl-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
 .forecast-level .fl-note { color: var(--muted); margin-top: 4px; }
 .forecast-level .fl-zone { color: var(--accent); margin-top: 4px; }
+.forecast-level .fl-outcome { color: var(--muted); margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 4px; }
+.fl-badge { align-self: center; font: 600 10px/1 var(--mono); letter-spacing: .4px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); }
+.fl-badge.hit { color: var(--long); border-color: rgba(38,166,154,.45); background: rgba(38,166,154,.1); }
+.fl-badge.miss { color: var(--short); border-color: rgba(239,83,80,.45); background: rgba(239,83,80,.1); }
+.fl-badge.note { color: var(--warn); border-color: rgba(232,163,61,.4); background: rgba(232,163,61,.09); }
+.stat .v.long { color: var(--long); }
+.stat .v.short { color: var(--short); }
+.stat .v.dim { color: var(--dim); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
 .stat { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
 .stat .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
@@ -1201,6 +1209,36 @@ const FORECAST_COLORS = {
   support: "#26A69A", resistance: "#EF5350", equilibrium: "#4DA6FF",
   entry: "#FFD54F", sl: "#FF7043", tp: "#AB8BFF",
 };
+
+// Исход зоны по зарегистрированному критерию (verdict_log.ZONE_*). Слова
+// совпадают со статусами архива: ничего не домЫсливаем на фронте.
+function assistantZoneText(o) {
+  switch (o.status) {
+    case "touched_reacted":
+      return `✓ коснулась (бар ${o.bars_to_touch}) и отреагировала в ожидаемую сторону: ход ${o.post_touch_mfe_atr}·ATR через ${o.bars_to_reaction} бар(ов)`;
+    case "touched_failed":
+      return `✗ коснулась (бар ${o.bars_to_touch}), затем отмена: закрытие по другую сторону порога через ${o.bars_to_cancellation} бар(ов)`;
+    case "touched_inconclusive":
+      return `коснулась (бар ${o.bars_to_touch}), за ${o.post_touch_bars} бар(ов) после касания ни порог реакции, ни порог отмены; MFE ${o.post_touch_mfe_atr}·ATR / MAE ${o.post_touch_mae_atr}·ATR`;
+    case "touched_no_followup":
+      return "каснулась в последнем баре горизонта — баров после касания нет";
+    case "not_touched":
+      return `не касалась ни в одном из ${o.bars_observed} закрытых H1-баров горизонта`;
+    case "not_measurable":
+      return o.note || "не измеримо";
+    default:
+      return `ждёт закрытия баров горизонта (наблюдено ${o.bars_observed ?? 0})`;
+  }
+}
+function zoneBadge(o) {
+  const map = { touched_reacted: ["hit", "РЕАКЦИЯ ПОДТВЕРЖДЕНА"], touched_failed: ["miss", "ОТМЕНЕНА"],
+    touched_inconclusive: ["note", "НЕЯСНО"], not_touched: ["note", "НЕ КАСАЛАСЬ"],
+    touched_no_followup: ["note", "КАСАНИЕ В ПОСЛЕДНЕМ БАРЕ"], not_measurable: ["note", "НЕ ИЗМЕРИМО"] };
+  const hit = o.status === "touched_reacted" ? "hit" : o.status === "touched_failed" ? "miss"
+    : o.status && o.status !== "pending" ? "note" : "";
+  const label = (map[o.status] || ["", "ЖДЁТ ФАКТА"])[1];
+  return hit || label ? '<span class="fl-badge ' + hit + '">' + esc(label) + "</span>" : "";
+}
 function renderForecastEmpty(message) {
   $("forecastSummary").innerHTML = '<div class="panel"><div class="banner note">' + esc(message) + '</div>' +
     '<div class="cap">После каждого моего содержательного разбора сюда попадёт отдельный прогноз ассистента. Ответ внешней LLM показывается только в «Мои вердикты».</div></div>';
@@ -1229,9 +1267,20 @@ async function loadForecast() {
       return;
     }
     const probabilities = record.scenario_probabilities || {};
+    const hourly = record.hourly_outcome || {};
+    const scen = record.scenario_outcome || {};
     const created = String(forecast.created_at || "").replace("T", " ").slice(0, 19);
     const horizon = forecast.horizon_hours || 36;
     const direction = record.bias === "long" ? "вверх" : record.bias === "short" ? "вниз" : "направление не выбрано";
+    const hitStat = hourly.status === "graded"
+      ? estat("Итог направления", (hourly.direction_hit === 1 ? "попал " : hourly.direction_hit === -1 ? "мимо " : "нейтрально ") +
+          signed(hourly.return_pct, 2, "%").text,
+          hourly.direction_hit === 1 ? "long" : hourly.direction_hit === -1 ? "short" : "")
+      : estat("Итог направления", hourly.status === "not_measurable" ? "не измерим" : "ждёт факта", "dim");
+    const scenStat = scen.status === "graded"
+      ? estat("Реализованный сценарий", (scen.realized_class === "up" ? "↑ вверх" : scen.realized_class === "down" ? "↓ вниз" : "↔ боковик") +
+          " · Brier " + num(scen.brier_score, 3), "")
+      : estat("Реализованный сценарий", scen.status === "not_measurable" ? "не измерим" : "ждёт факта", "dim");
     $("forecastSummary").innerHTML = '<div class="panel"><div class="dir ' +
       (record.bias === "long" ? "long" : record.bias === "short" ? "short" : "none") + '"><div class="arrow">' +
       (record.bias === "long" ? "↑" : record.bias === "short" ? "↓" : "·") + '</div><div><div class="what">' +
@@ -1240,7 +1289,10 @@ async function loadForecast() {
       '<div class="stats">' + estat("Вверх", num(probabilities.up_pct, 0) + "%") +
       estat("Вниз", num(probabilities.down_pct, 0) + "%") +
       estat("Боковик", num(probabilities.sideways_pct, 0) + "%") +
-      estat("Горизонт", horizon + " ч") + '</div><div class="cap"><b>План:</b> ' + esc(record.ai_plan || "—") +
+      estat("Горизонт", horizon + " ч") + hitStat + scenStat +
+      (hourly.status === "graded" && hourly.bar_end_overshoot_minutes != null
+        ? estat("Перелёт бар(а)", num(hourly.bar_end_overshoot_minutes, 0) + " мин", "dim") : "") +
+      '</div><div class="cap"><b>План:</b> ' + esc(record.ai_plan || "—") +
       ' · <b>Отмена тезиса:</b> ' + esc(record.ai_invalidates || "—") +
       '<br><b>Обзор рынка:</b> ' + esc(forecast.market_read || "—") +
       '<br>Прогноз ассистента, не ответ LLM; вероятности субъективны и пока не калиброваны. Снимок: ' + esc(created) + ' UTC.</div></div>';
@@ -1251,17 +1303,23 @@ async function loadForecast() {
     const colorFor = (level) => FORECAST_COLORS[level.basis] || "#7C8A9C";
     $("forecastLevels").innerHTML = levels.length ? levels.map((level) => {
       const zone = zoneFor(level);
+      const o = (zone && zone.outcome) || null;
       const zoneNote = zone
         ? '<div class="fl-zone">Прогноз реакции: ' + (zone.direction_after_touch === "up" ? "↑ вверх" : "↓ вниз") +
-          ' · вероятность ' + esc(zone.reaction_probability_pct) + '% после касания. Условие: ' + esc(zone.condition) + '</div>'
+          ' · вероятность ' + esc(zone.reaction_probability_pct) + '% после касания. Условие: ' + esc(zone.condition) + '</div>' +
+          (o && o.status !== "pending"
+            ? '<div class="fl-outcome"><b>Факт по зарегистрированному критерию:</b> ' + esc(assistantZoneText(o)) +
+              (o.criterion ? '<br><span class="cap">Критерий: ' + esc(o.criterion) + '</span>' : "") + '</div>'
+            : "")
         : '<div class="fl-zone">Не отмечен как зона разворота в этом прогнозе.</div>';
       return '<div class="forecast-level" style="--level-color:' + colorFor(level) + '"><div class="fl-head"><span>' +
-        esc(level.title || level.basis) + '</span><span class="num">' + num(level.level, 5) + '</span></div><div class="fl-note">' +
+        esc(level.title || level.basis) + '</span><span class="num">' + num(level.level, 5) + '</span>' +
+        (zone ? zoneBadge(o || {}) : "") + '</div><div class="fl-note">' +
         esc(level.annotation || "Уровень из снимка рынка.") + '</div>' + zoneNote + '</div>';
     }).join("") : '<div class="cap">В сохранённом снимке нет числовых уровней.</div>';
     $("forecastLegend").innerHTML = levels.map((level) => '<span><i style="background:' + colorFor(level) + '"></i>' +
       esc(level.title || level.basis) + ' · ' + num(level.level, 5) + '</span>').join("");
-    $("forecastCaveat").textContent = "Линии показывают только уровни из зафиксированного снимка; сценарные проценты не задают ценовую траекторию. Баровая финальность источником не подтверждена. Уровни движка не являются размещёнными ордерами.";
+    $("forecastCaveat").textContent = "Линии показывают только уровни из зафиксированного снимка; сценарные проценты не задают ценовую траекторию. Исходы зон и сценария считаются по критериям, записанным в архиве до просмотра факта (0.5·ATR(H1) на реакцию, сигма горизонта ATR·√N/2 на класс сценария); пороги не подгонялись под результат. Баровая финальность источником не подтверждена. Уровни движка не являются размещёнными ордерами.";
 
     if (window.__lchFail || typeof LightweightCharts === "undefined") {
       $("forecastChartWrap").innerHTML = '<div class="overlay">Библиотека графика недоступна. Все уровни и аннотации показаны ниже.</div>';
@@ -1631,6 +1689,8 @@ function renderVerdictLog(data) {
             const g = x.hourly_outcome || {};
             const value = g.status === "graded"
               ? signed(g.return_pct, 2, "%").text + " · итог-бар " + esc(String(g.actual_bar_end || "").slice(0, 16))
+              : g.status === "not_measurable"
+              ? "не измеримо: " + esc(g.note || "нет закрытого H1-бара на горизонте")
               : "горизонт " + (g.horizon_hours || 36) + " ч · ждём";
             return '<td class="num dim">' + value + '</td>';
           })()
@@ -1648,14 +1708,24 @@ function renderVerdictLog(data) {
           (prob.down_pct ?? "—") + "% / ↔ " + (prob.sideways_pct ?? "—") + "% (оценка ИИ, не калибрована)";
         const zonesText = (x.reversal_zones || []).map((z) => {
           const o = z.outcome || {};
-          const observed = o.status === "touched_observed"
+          const observed = isAssistant ? assistantZoneText(o) : (
+            o.status === "touched_observed"
             ? `касание: бар ${o.bars_to_touch}; MFE ${o.post_touch_mfe_pct_in_expected_direction}% / MAE ${o.post_touch_mae_pct_against_expected_direction}% (реакция не классифицирована)`
             : o.status === "not_touched" ? "не касалась за 3 бара"
               : o.status === "touched_no_followup" ? "каснулась на последнем баре, продолжения нет"
-                : "исход касания ожидается";
+                : "исход касания ожидается");
           return `${z.direction_after_touch === "up" ? "↑" : "↓"} ${z.level} ${z.basis}: ${z.reaction_probability_pct}% после касания; ${z.condition}; факт: ${observed}`;
         }).join("; ") || "—";
+        const scenarioText = isAssistant && x.scenario_outcome
+          ? (() => {
+              const s = x.scenario_outcome;
+              if (s.status !== "graded") return s.status === "not_measurable" ? "сценарий не измерим (нет ATR в снимке)" : "сценарий ждёт закрытия бара";
+              const cls = s.realized_class === "up" ? "↑ вверх" : s.realized_class === "down" ? "↓ вниз" : "↔ боковик";
+              return `реализовался ${cls} (Δ ${s.delta_pct}%, полоса боковика ±${s.sideways_band_price}); Brier ${s.brier_score} (меньше — лучше)`;
+            })()
+          : null;
         const detail = '<b>' + esc(x.ai_reason || "—") + '</b><br><span class="cap">' + esc(probabilityText) +
+          (scenarioText ? '<br>Итог сценария: ' + esc(scenarioText) : "") +
           '<br>Реакции после касания: ' + esc(zonesText) + '<br>План: ' + esc(x.ai_plan || "—") +
           '<br>Отмена: ' + esc(x.ai_invalidates || "—") + '<br>Доверие к данным: ' + esc(x.ai_data_trust || "—") + '</span>';
         return "<tr><td>" + esc(sym) + "</td><td>" + esc(x.ai_verdict || "—") + "</td><td>" +

@@ -306,7 +306,17 @@ const FIX = {
         { basis: "zone_above", level: 209.0, title: "Пул ликвидности сверху", annotation: "Верхняя зона.",
           forecast_zone: { direction_after_touch: "down", reaction_probability_pct: 60, condition: "H4 rejection" } }],
       reversal_zones: [{ basis: "zone_above", level: 209.0, direction_after_touch: "down",
-        reaction_probability_pct: 60, condition: "H4 rejection" }],
+        reaction_probability_pct: 60, condition: "H4 rejection",
+        outcome: { status: "touched_reacted", horizon_hours: 36, bars_observed: 36, atr_h1: 0.6,
+          reaction_band: 0.3, expected_direction: "down", bars_to_touch: 6, bars_to_reaction: 1,
+          post_touch_mfe_atr: 1.4, post_touch_mae_atr: 0.2, reaction_hit: true,
+          criterion: "реакция = ход 0.5·ATR(H1) = 0.3 в ожидаемую сторону уровня в течение 6 закрытых H1-баров после касания" } }],
+      scenario_outcome: { status: "graded", horizon_hours: 36, realized_class: "down",
+        delta_price: -1.2, delta_pct: -0.5754, sigma_estimate_price: 1.8, sideways_band_price: 0.9,
+        brier_score: 0.135, criterion: "сигма горизонта = ATR(H1)·sqrt(36)/2 = 1.8" },
+      hourly_outcome: { status: "graded", horizon_hours: 36, target_at: "2026-12-02T19:00:00+00:00",
+        actual_bar_end: "2026-12-02T20:00:00+00:00", bar_end_overshoot_minutes: 60,
+        close: 207.3, return_pct: -0.5755, direction_hit: 1, bias_return_pct: 0.5755 },
     }, EURUSD: {
       price: 1.08, bias: "short", ai_verdict: "wait", ai_conviction: 3,
       scenario_probabilities: { up_pct: 20, down_pct: 55, sideways_pct: 25 },
@@ -340,9 +350,28 @@ const FIX = {
         ai_invalidates: "hourly close above resistance", ai_data_trust: "fixture data",
         scenario_probabilities: { up_pct: 20, down_pct: 55, sideways_pct: 25 },
         reversal_zones: [{ basis: "zone_above", level: 209, direction_after_touch: "down",
-          reaction_probability_pct: 60, condition: "H4 rejection", outcome: { status: "pending" } }],
+          reaction_probability_pct: 60, condition: "H4 rejection",
+          outcome: { status: "touched_reacted", horizon_hours: 36, bars_observed: 36, atr_h1: 0.6,
+            reaction_band: 0.3, expected_direction: "down", bars_to_touch: 6, bars_to_reaction: 1,
+            post_touch_mfe_atr: 1.4, post_touch_mae_atr: 0.2, reaction_hit: true,
+            criterion: "реакция = ход 0.5·ATR(H1) = 0.3 в ожидаемую сторону уровня в течение 6 закрытых H1-баров после касания" } }],
+        scenario_outcome: { status: "graded", horizon_hours: 36, realized_class: "down",
+          delta_price: -1.2, delta_pct: -0.5754, sigma_estimate_price: 1.8, sideways_band_price: 0.9,
+          brier_score: 0.135, criterion: "сигма горизонта = ATR(H1)·sqrt(36)/2 = 1.8" },
         chart_levels: [{ basis: "zone_above", level: 209, title: "Пул ликвидности сверху", annotation: "Верхняя зона." }],
-        hourly_outcome: { status: "pending", horizon_hours: 36 },
+        hourly_outcome: { status: "graded", horizon_hours: 36, target_at: "2026-12-02T19:00:00+00:00",
+          actual_bar_end: "2026-12-02T20:00:00+00:00", bar_end_overshoot_minutes: 60,
+          close: 207.3, return_pct: -0.5755, direction_hit: 1, bias_return_pct: 0.5755 },
+      }, XAUUSD: {
+        ai_verdict: "wait", ai_conviction: 2, bias: "short", price: 3632,
+        ai_reason: "fixture pending journal reason", ai_plan: "wait", ai_invalidates: "—",
+        ai_data_trust: "fixture data",
+        scenario_probabilities: { up_pct: 24, down_pct: 42, sideways_pct: 34 },
+        reversal_zones: [{ basis: "support", level: 3502.9, direction_after_touch: "up",
+          reaction_probability_pct: 52, condition: "H1 close above level", outcome: { status: "pending", horizon_hours: 36, bars_observed: 12 } }],
+        chart_levels: [{ basis: "support", level: 3502.9, title: "Поддержка", annotation: "Нижняя зона." }],
+        hourly_outcome: { status: "not_measurable", horizon_hours: 36, target_at: "2026-12-03T07:00:00+00:00",
+          bars_observed: 12, note: "в источнике нет закрытого H1-бара на горизонте в пределах грации 6 ч (сессионный рынок или разрыв ленты)" },
       } },
     }],
   },
@@ -535,6 +564,24 @@ chk(/Пул ликвидности сверху/.test(plain("forecastLevels")),
     "прогнозная вкладка не аннотирует уровень");
 chk(forecastLineTitles.includes("Цена снимка") && forecastLineTitles.some((x) => x.startsWith("Пул ликвидности")),
     "график не рисует все сохранённые уровни прогноза");
+chk(/РЕАКЦИЯ ПОДТВЕРЖДЕНА/.test(htmlOf("forecastLevels")),
+    "вкладка прогноза не показывает бейдж исхода зоны");
+chk(/Критерий: реакция = ход 0\.5·ATR/.test(plain("forecastLevels")),
+    "исход зоны показан без зарегистрированного критерия");
+chk(/Brier 0\.135/.test(plain("forecastSummary")),
+    "вкладка прогноза не показывает Brier реализованного сценария");
+chk(/попал/.test(plain("forecastSummary")),
+    "вкладка прогноза не показывает итог направления по часовому бару");
+chk(/Перелёт бар/.test(plain("forecastSummary")),
+    "вкладка прогноза скрывает перелёт бар-энд относительно цели");
+chk(/отреагировала в ожидаемую сторону/.test(plain("verdictLogBody")),
+    "архив не классифицирует реакцию зоны по зарегистрированному критерию");
+chk(/ждёт закрытия баров горизонта \(наблюдено 12\)/.test(plain("verdictLogBody")),
+    "архив не показывает частичное наблюдение зоны");
+chk(/реализовался ↓ вниз/.test(plain("verdictLogBody")),
+    "архив не показывает реализованный класс сценария");
+chk(/не измеримо: /.test(plain("verdictLogBody")),
+    "архив скрывает терминальный «не измеримо» для направления");
 chk(/мой прогноз/.test(plain("verdictLogBody")), "архив вердиктов не отделяет мой прогноз от ответа LLM");
 chk(/Аудит: точный снимок рынка и исходные данные прогноза/.test(htmlOf("verdictLogBody")),
     "аудит моего прогноза подписан как prompt LLM");

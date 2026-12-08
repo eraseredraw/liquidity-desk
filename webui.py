@@ -153,16 +153,16 @@ def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
 
 @app.get("/api/analysis")
 def analysis(symbol: str):
-    yahoo = YAHOO_SYMBOLS.get(symbol)
-    if not yahoo:
-        raise HTTPException(404, f"no such symbol: {symbol}")
-    cached = _cache_get(_analysis_cache, symbol)
+    import analysis_context as ac
+    with _thesis_lock:
+        ctx = ac.request_context()
+    cached = _cache_get(_analysis_cache, (ctx.snapshot_sha256, symbol))
     if cached:
         return cached
-    try:
-        a = analyze_symbol(symbol, yahoo)
-    except Exception as exc:
-        raise HTTPException(502, f"analysis failed: {exc}")
+    rows = ctx.analysis_for(symbol)
+    if not rows:
+        raise HTTPException(502, f"no analysis for {symbol} in shared context")
+    a = rows[0]
     out = {
         "symbol": symbol,
         "enabled": a.get("params") is not None,
@@ -184,7 +184,7 @@ def analysis(symbol: str):
         "h4_ema50": a.get("h4_ema50"),
         "params": a.get("params"),
     }
-    _cache_put(_analysis_cache, symbol, out)
+    _cache_put(_analysis_cache, (ctx.snapshot_sha256, symbol), out)
     return out
 
 
@@ -468,29 +468,32 @@ _verdict_lock = threading.Lock()
 @app.get("/api/thesis")
 def thesis_api(refresh: bool = False):
     """Куда смотреть по каждому инструменту: направление, уровни, kill-zone,
-    сентимент, новости и качество данных. Все шесть символов, включая BTCUSD."""
-    import thesis as thesis_mod
+    сентимент, новости и качество данных. Все шесть символов, включая BTCUSD.
+
+    Один AnalysisContext на обращение: collect() вызывается最多 один раз и его
+    результат переиспользуется /api/verdict и /api/overview в том же цикле.
+    """
+    import analysis_context as ac
     with _thesis_lock:
-        return thesis_mod.collect(force=refresh)
+        return ac.request_context(force=refresh).thesis
 
 
 @app.get("/api/verdict")
 def verdict_api(refresh: bool = False):
     """Вердикт ИИ на всём срезе сразу. Только поверх thesis — сам он ничего
-    не считает и не может переопределить уровни или SL/TP."""
-    import thesis as thesis_mod
+    не считает и не может переопределить уровни или SL/TP.
+
+    Тезис берётся из того же AnalysisContext, что и /api/thesis: второй collect
+    за один цикл страницы больше не запускается.
+    """
+    import analysis_context as ac
     import verdict as verdict_mod
-    # collect() обязан идти под _thesis_lock: без него два клиента (или один
-    # клик по странице, который сначала зовёт /api/thesis, потом /api/verdict)
-    # стартуют два холодных прогона разом — это 96 запросов к Yahoo вместо 48,
-    # и именно так Yahoo был забанен по IP. Лок берётся в том же порядке, что
-    # везде (_verdict → thesis), обратного порядка в файле нет, значит тупика нет.
-    # Сам LLM-вызов идёт уже без блокировки на расчёт: он может ждать минуты,
-    # и держать под локом тезис всё это время означало бы очередь из кликов.
+    # Порядок локов (_verdict → thesis) сохраняем: обратного в файле нет.
+    # LLM-вызов идёт без блокировки на расчёт — он может ждать минуты.
     with _verdict_lock:
         with _thesis_lock:
-            th = thesis_mod.collect()
-        return verdict_mod.get_verdict(th, force=refresh)
+            ctx = ac.request_context(force=refresh)
+        return verdict_mod.get_verdict(ctx.thesis, force=refresh)
 
 
 @app.get("/api/ledger")
@@ -512,11 +515,11 @@ def ledger_record(refresh: bool = False):
     """Зафиксировать текущие сигналы в журнал. Вызывается кнопкой, а не
     автоматически при каждом просмотре: просмотр страницы не должен менять
     данные, на которых потом считается статистика."""
-    import thesis as thesis_mod
+    import analysis_context as ac
     import signals_log as slog
     with _thesis_lock:
-        th = thesis_mod.collect(force=refresh)
-    added, kept, added_ids = slog.record(th)
+        ctx = ac.request_context(force=refresh)
+    added, kept, added_ids = slog.record(ctx.thesis)
     graded = slog.grade()
     # added_ids наружу: кнопка на карточке GBPJPY записывает весь срез, и
     # сообщение «GBPJPY: добавлено 1» без перечня фактически врало

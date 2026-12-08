@@ -34,7 +34,8 @@ def register(id_: str, name: str, check_fn, defaults: dict = None, enabled: bool
 # ── Strategy №1: M5 BOS (Break of Structure) ──────────────────────────────
 
 
-def _check_m5(yahoo_symbol: str, sym: str, cfg: dict) -> dict | None:
+def _check_m5(yahoo_symbol: str, sym: str, cfg: dict,
+              _analysis: list = None) -> dict | None:
     """Обёртка над m5_sniper.check() в единый формат."""
     params = SYMBOL_PARAMS.get(sym)
     if not params:
@@ -81,7 +82,8 @@ register("m5", "M5 Break of Structure", _check_m5, M5_DEFAULTS)
 # ── Strategy №2: NY Open 5m Candle (Casper SMC) ───────────────────────────
 
 
-def _check_ny(yahoo_symbol: str, sym: str, cfg: dict) -> dict | None:
+def _check_ny(yahoo_symbol: str, sym: str, cfg: dict,
+              _analysis: list = None) -> dict | None:
     """Обёртка над ny_open.check() в единый формат."""
     result = ny_check(yahoo_symbol, sym=sym, cfg=cfg)
     if not result:
@@ -218,7 +220,8 @@ register("zone", "Zone Liquidity", _check_zone,
 # ── Strategy №4: FXSSI Sentiment (розничный ratio, контрарианский) ────────
 
 
-def _check_fxssi(yahoo_symbol: str, sym: str, cfg: dict) -> dict | None:
+def _check_fxssi(yahoo_symbol: str, sym: str, cfg: dict,
+                 _analysis: list = None) -> dict | None:
     """Сигнал по настроению рынка FXSSI (Current Ratio).
 
     Источник: fxssi.py — % покупателей от 10 брокеров (average, взвешенный).
@@ -231,19 +234,18 @@ def _check_fxssi(yahoo_symbol: str, sym: str, cfg: dict) -> dict | None:
       sl_atr/tp_atr: стоп/тейк в ATR(H1)
       min_rr/max_rr: рамки по RR
     """
-    import time as _time
-
-    from strategy import analyze_all
-
     try:
         from fxssi import get as fxssi_get
         s = fxssi_get(sym)
         if not s:
             return None
-        analysis, _ = analyze_all(sym)
-        if not analysis:
-            return None
-        a = analysis[0]
+        if _analysis:
+            a = _analysis[0]
+        else:
+            analysis, _ = analyze_all(sym)
+            if not analysis:
+                return None
+            a = analysis[0]
     except Exception:
         return None
 
@@ -346,10 +348,12 @@ def check_strategy(strategy_id: str, yahoo_symbol: str, sym: str,
         return None
     merged = {**s["defaults"], **(cfg or {})}
     try:
-        if strategy_id == "zone":
-            _analysis = (cfg or {}).get("_analysis")
-            return s["check"](yahoo_symbol, sym, merged, _analysis=_analysis)
-        return s["check"](yahoo_symbol, sym, merged)
+        # Один и тот же analysis из AnalysisContext передаётся ВСЕМ стратегиям
+        # цикла: раньше каждая из них тянула analyze_all заново (2–3 прогона).
+        analysis = (cfg or {}).get("_analysis")
+        if analysis is None and not merged.get("_analysis"):
+            analysis = merged.get("_analysis")
+        return s["check"](yahoo_symbol, sym, merged, _analysis=analysis)
     except Exception:
         return None
 

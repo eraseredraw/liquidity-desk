@@ -105,7 +105,14 @@ def log(msg: str) -> None:
 
 
 def check(cfg: dict) -> dict:
-    """Основной цикл: Agent Loop по каждому символу."""
+    """Основной цикл: Agent Loop по каждому символу.
+
+    Ровно один анализ вселенной на цикл: AnalysisContext.build() вызывает
+    thesis.collect() и verdict.market_snapshot() по одному разу, дальше все
+    стратегии получают уже посчитанный analysis из этого контекста.
+    """
+    import analysis_context as ac
+    ctx = ac.AnalysisContext.build(force=True)
     alerts_dir = HERE / cfg.get("alerts_dir", "alerts")
     alerts_dir.mkdir(exist_ok=True)
     state = load_state()
@@ -119,14 +126,9 @@ def check(cfg: dict) -> dict:
         prev = state.get(sym, {})
         s = {"last_check": dt.datetime.now(dt.timezone.utc).isoformat()}
 
-        # Один вызов analyze_all на символ для zone-стратегии и legacy-блоков
-        analysis_cache = None
-        try:
-            analysis_cache, _ = analyze_all(sym)
-        except Exception:
-            analysis_cache = None
-
-        # Пробрасываем кэш в Agent Loop через cfg
+        # analysis_cache берётся из одного контекста цикла — повторного
+        # analyze_all по символу больше нет (было 2–3 прогона на символ).
+        analysis_cache = ctx.analysis_for(sym)
         loop_cfg = {**cfg, "_analysis": analysis_cache}
         loop_result = run_loop(sym, yahoo, loop_cfg, max_steps=6, trace=True)
         s["loop"] = {

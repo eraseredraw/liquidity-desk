@@ -107,6 +107,12 @@ def _page(name: str):
                     headers={"Cache-Control": "no-store"})
 
 
+@app.get("/desk", response_class=HTMLResponse)
+def desk():
+    """Fable-style terminal: simulation/skin, no execution or paid deps."""
+    return _page("desk.html")
+
+
 @app.get("/", response_class=HTMLResponse)
 def index():
     return _page("dashboard.html")

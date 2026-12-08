@@ -150,7 +150,23 @@ def build_forecast(ctx) -> dict:
 def record_for_context(ctx, *, entrypoint: str) -> dict:
     """Записать (или подтвердить) предикт для каждого анализа."""
     forecast = build_forecast(ctx)
-    return verdict_log.record_assistant(
+    record = verdict_log.record_assistant(
         ctx.thesis, forecast, model=ASSISTANT_MODEL,
         horizon_hours=HORIZON_HOURS, entrypoint=entrypoint,
         snapshot_sha256=ctx.snapshot_sha256)
+    # Развёрнутая причина воздержания — только в технический DEBUG-журнал.
+    import decision_debug
+    for sym, item in forecast["symbols"].items():
+        if item.get("verdict") not in ("wait", "skip"):
+            continue
+        thesis_sym = (ctx.thesis.get("symbols") or {}).get(sym) or {}
+        timing = thesis_sym.get("timing") or {}
+        decision_debug.log_abstention(
+            sym, item["verdict"],
+            item.get("reason") or "причина не указана",
+            source=f"assistant-forecast:{entrypoint}",
+            detail={"kill_zone": bool(timing.get("kill_zone")),
+                    "veto": bool(timing.get("veto")),
+                    "veto_reason": timing.get("veto_reason"),
+                    "engine_signal": (ctx.symbols.get(sym) or {}).get("engine_signal")})
+    return record

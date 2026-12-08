@@ -94,6 +94,13 @@ h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: va
 .b.pass { background: rgba(38,166,154,.14); color: var(--long); }
 .b.fail { background: rgba(239,83,80,.14); color: var(--short); }
 .b.sign { background: rgba(232,163,61,.14); color: var(--warn); }
+/* C: wait/skip — маленькая нейтральная пометка, не заголовок и не строка лога */
+.b.action { background: rgba(124,138,156,.10); color: var(--muted); text-transform: none; font-size: 9px; letter-spacing: 0; padding: 2px 6px; }
+.b.entry { background: rgba(38,166,154,.14); color: var(--long); text-transform: none; font-size: 9px; letter-spacing: 0; padding: 2px 6px; }
+.ai-h .cause { font-size: 10px; color: var(--dim); font-weight: 400; margin-left: 6px; }
+.forecast-first { font-size: 12.5px; margin-bottom: 6px; }
+.forecast-first b.hit { color: var(--long); }
+.forecast-first b.miss { color: var(--short); }
 
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .hero .lab { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 3px; }
@@ -834,6 +841,38 @@ const SIDE_RU = { buy: "лонг", sell: "шорт", long: "лонг", short: "�
                   wait: "ждать", skip: "пропустить", neutral: "нет триггера",
                   none: "нет", disabled: "выключен" };
 
+/* Метка действия — вторична. Развёрнутая причина живёт в tooltip и в
+   technical DEBUG-журнале (decision_debug.log), а не в пользовательском логе. */
+function actionBadge(action, reason) {
+  if (!action || action === "neutral" || action === "none") return "";
+  const cls = action === "buy" || action === "sell" ? "entry" : "action";
+  return '<span class="b ' + cls + '" title="' + esc(String(reason || "причина в technical debug-журнале")) +
+    '">' + esc(action) + '</span>';
+}
+function abstentionCause(th) {
+  const tm = (th && th.timing) || {};
+  if (tm.veto) return "календарное вето: " + String(tm.veto_reason || "high-impact");
+  if (tm.kill_zone) return "kill-zone: " + String(tm.kill_zone_name || "сессия");
+  const blocks = (th && th.blocking) || [];
+  if (blocks.length) return blocks[0];
+  const q = (th && th.quality && th.quality.issues) || [];
+  if (q.length) return q[0];
+  return "нет триггера входа · причина в technical debug-журнале";
+}
+function forecastLine(x, horizon) {
+  const p = x.scenario_probabilities || {};
+  const zones = (x.reversal_zones || []).slice(0, 2).map((z) =>
+    (z.direction_after_touch === "up" ? "↑" : "↓") + num(z.level, 5)).join(" · ");
+  const bias = (x.bias || x.system_bias || "none");
+  const g = x.hourly_outcome || {};
+  const gr = g.status === "graded"
+    ? " · исход " + signed(g.return_pct, 2, "%").text
+    : g.status === "not_measurable" ? " · не измеримо" : " · ждём";
+  return '<div class="forecast-first"><b>' + esc(bias) + '</b> · ↑ ' + num(p.up_pct, 0) +
+    '% ↓ ' + num(p.down_pct, 0) + '% ↔ ' + num(p.sideways_pct, 0) + '% · ' +
+    (horizon || 36) + 'ч' + gr + (zones ? '<br>' + esc(zones) : "") + '</div>';
+}
+
 function cardHtml(sym) {
   const ov = state.ov;
   const th = state.th && (state.th.symbols || {})[sym];
@@ -931,7 +970,7 @@ function thesisCard(sym, th, p, v, a, s) {
     ${cell("цель", lv.tp, "tp")}
   </div>`);
   parts.push(`<div class="rows" style="margin-top:9px">
-    ${row("Сигнал движка", `<span class="b ${inZone ? (eng === "buy" ? "on" : "fail") : "no"}">${esc(SIDE_RU[eng] || eng || "нет")}</span>`, "")}
+    ${row("Движок", actionBadge(eng, abstentionCause(th)), "")}
     ${isNum(lv.zone_below_pct) ? row("Зона лонг (пул)", `${lv.zone_below} · ${num(lv.zone_below_pct, 2)}%`, lv.zone_below_pct < 0 ? "neg" : "dim") : ""}
     ${isNum(lv.zone_above_pct) ? row("Зона шорт (пул)", `${lv.zone_above} · ${num(lv.zone_above_pct, 2)}%`, lv.zone_above_pct > 0 ? "neg" : "dim") : ""}
     ${isNum(lv.support) ? row("Поддержка / сопротивление", `${lv.support} / ${lv.resistance || dash}`, "dim") : ""}
@@ -949,26 +988,29 @@ function thesisCard(sym, th, p, v, a, s) {
 
   // вердикт ИИ — отдельное состояние: он догружается и может отсутствовать
   if (ai && (ai.verdict || ai.reason)) {
+    const probs = ai.scenario_probabilities || {};
+    const bias = ai.bias || "none";
+    const zoneList = (ai.reversal_zones || []).map((z) => (z.direction_after_touch === "up" ? "↑" : "↓") +
+      num(z.level, 5) + " (" + esc(z.basis || "уровень") + ")").join(", ");
     parts.push(`<div class="ai">
-      <div class="ai-h">вердикт ИИ · ${esc(SIDE_RU[ai.verdict] || ai.verdict || "—")}
+      <div class="ai-h">прогноз · <b class="forecast-first">${esc(bias)}</b>
+        ${actionBadge(ai.verdict, th.error || abstentionCause(th))}
         ${state.vd && state.vd.ok ? `<span class="conf">${esc(state.vd.provider || "?")} / ${esc(state.vd.model || "модель неизвестна")}</span>` : ""}
         ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}
         ${state.vd && state.vd.ok ? `<span class="conf" style="color:var(--good)">${state.vd.archive_id ? "архивировано" : "архив недоступен"}</span>` : ""}
         ${state.vd && state.vd.stale ? `<span class="conf" style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (state.vd.stale_age_s || 0))} назад</span>` : ""}</div>
+      <p>↑ ${num(probs.up_pct, 0)}% · ↓ ${num(probs.down_pct, 0)}% · ↔ ${num(probs.sideways_pct, 0)}% · горизонт 36 ч</p>
+      ${zoneList ? `<p class="lab">зоны разворота</p><p>${zoneList}</p>` : ""}
       ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
-      ${ai.scenario_probabilities ? `<p class="lab">сценарии на 3 дневных бара источника (UTC-дата) · оценки ИИ, не биржевые сессии и не статистически откалиброваны</p>
-        <p>↑ ${num(ai.scenario_probabilities.up_pct, 0)}% · ↓ ${num(ai.scenario_probabilities.down_pct, 0)}% · ↔ ${num(ai.scenario_probabilities.sideways_pct, 0)}%</p>` : ""}
-      ${(ai.reversal_zones || []).length ? `<p class="lab">возможная реакция после касания уровня · условная оценка</p>
-        <ul class="q">${ai.reversal_zones.map((z) => `<li>${esc(z.direction_after_touch === "up" ? "↑ вверх" : "↓ вниз")} от ${num(z.level, 5)} (${esc(z.basis || "уровень")}) · реакция ${num(z.reaction_probability_pct, 0)}% после касания · ${esc(z.condition || "условие не указано")}</li>`).join("")}</ul>` : ""}
       ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
       ${ai.invalidates ? `<p class="lab">что опровергает</p><p>${esc(ai.invalidates)}</p>` : ""}
       ${ai.data_trust ? `<p class="lab">доверие к данным</p><p>${esc(ai.data_trust)}</p>` : ""}
     </div>`);
   } else if (state.vd && !state.vd.ok) {
-    parts.push(`<div class="ai"><div class="ai-h">вердикт ИИ</div>
+    parts.push(`<div class="ai"><div class="ai-h">прогноз · ждём данных</div>
       <div class="err">${esc(String(state.vd.error || "недоступен")).slice(0, 180)}</div></div>`);
   } else {
-    parts.push(`<div class="ai"><div class="ai-h">вердикт ИИ</div>
+    parts.push(`<div class="ai"><div class="ai-h">прогноз · ждём данных</div>
       <div class="wait">считывается${state.th ? "…" : " (нужен живой анализ)"}</div></div>`);
   }
 
@@ -1728,7 +1770,11 @@ function renderVerdictLog(data) {
           (scenarioText ? '<br>Итог сценария: ' + esc(scenarioText) : "") +
           '<br>Реакции после касания: ' + esc(zonesText) + '<br>План: ' + esc(x.ai_plan || "—") +
           '<br>Отмена: ' + esc(x.ai_invalidates || "—") + '<br>Доверие к данным: ' + esc(x.ai_data_trust || "—") + '</span>';
-        return "<tr><td>" + esc(sym) + "</td><td>" + esc(x.ai_verdict || "—") + "</td><td>" +
+        // Первично — прогноз (bias + сценарий + зоны + горизонт + исход).
+        // Метка действия — только маленькая бейдж-пометка с tooltip-причиной.
+        const primary = forecastLine(x, isAssistant ? (rec.forecast_horizon_hours || 36) : 36) +
+          actionBadge(x.ai_verdict, x.ai_reason || "причина в technical debug-журнале");
+        return "<tr><td>" + esc(sym) + "</td><td>" + primary + "</td><td>" +
           esc(x.ai_conviction == null ? "—" : x.ai_conviction + "/5") + "</td><td class=\"num\">" +
           num(x.price, 5) + "</td>" + h + "<td>" + detail + "</td></tr>";
       }
@@ -1739,9 +1785,9 @@ function renderVerdictLog(data) {
     }).join("");
     const title = isAI ? ((rec.provider || "ИИ") + " / " + (rec.model || "модель")) : (rec.source || "ручной системный снимок");
     const headers = isAssistant
-      ? "<th>символ</th><th>мой прогноз</th><th>уверенность</th><th>цена</th><th>исход 24–36ч</th><th>аргумент · план · отмена</th>"
+      ? "<th>символ</th><th>прогноз · bias / сценарий / зоны</th><th>уверенность</th><th>цена</th><th>исход 24–36ч</th><th>аргумент · план · отмена</th>"
       : isAI
-      ? "<th>символ</th><th>вердикт ИИ</th><th>уверенность</th><th>цена</th><th>+1 daily</th><th>+3 daily</th><th>+5 daily</th><th>аргумент · план · отмена</th>"
+      ? "<th>символ</th><th>прогноз · bias / сценарий / зоны</th><th>уверенность</th><th>цена</th><th>+1 daily</th><th>+3 daily</th><th>+5 daily</th><th>аргумент · план · отмена</th>"
       : "<th>символ</th><th>bias системы</th><th>действие</th><th>тираж</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>основание</th>";
     return '<div class="panel"><h2>' + stamp + ' · ' + esc(title) +
       (isAI ? ' · ' + esc(rec.market_read || "") + '<div class="cap">Общий риск: ' + esc(rec.total_risk_note || "—") + '</div>' : "") +

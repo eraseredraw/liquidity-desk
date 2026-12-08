@@ -49,6 +49,7 @@ def authorized(chat_id: int) -> bool:
 
 
 def run_advice(symbol: str) -> str:
+    """Один symbols-анализ в дочернем advice.py, который сам пишет предикт."""
     p = subprocess.run([sys.executable, str(HERE / "advice.py"), "--symbol", symbol, "--no-mem"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace",
                        timeout=240, cwd=HERE)
@@ -58,6 +59,11 @@ def run_advice(symbol: str) -> str:
 
 
 def cmd_market() -> str:
+    """Один анализ вселенной и обязательный предикт на каждый /market."""
+    import analysis_context as ac
+    import assistant_forecast
+    ctx = ac.AnalysisContext.build(force=True)
+    assistant_forecast.record_for_context(ctx, entrypoint="telegram-market")
     m = HERE / "market_now.md"
     if not m.exists():
         return "market_now.md нет — запусти advice.py"
@@ -66,6 +72,11 @@ def cmd_market() -> str:
 
 
 def cmd_status() -> str:
+    """Один анализ вселенной и предикт на каждый /status."""
+    import analysis_context as ac
+    import assistant_forecast
+    ctx = ac.AnalysisContext.build(force=True)
+    assistant_forecast.record_for_context(ctx, entrypoint="telegram-status")
     lines = ["<b>Система</b>", ""]
     from strategy import SYMBOL_PARAMS
     active = [s for s, p in SYMBOL_PARAMS.items() if p]

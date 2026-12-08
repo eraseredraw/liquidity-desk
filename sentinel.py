@@ -113,6 +113,8 @@ def check(cfg: dict) -> dict:
     """
     import analysis_context as ac
     ctx = ac.AnalysisContext.build(force=True)
+    import assistant_forecast
+    assistant_forecast.record_for_context(ctx, entrypoint="sentinel")
     alerts_dir = HERE / cfg.get("alerts_dir", "alerts")
     alerts_dir.mkdir(exist_ok=True)
     state = load_state()

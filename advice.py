@@ -664,7 +664,17 @@ def main() -> int:
     parser.add_argument("--balance", type=float, default=1000.0, help="account balance for lot sizing")
     args = parser.parse_args()
 
-    analysis, errors = analyze_all(args.symbol)
+    import analysis_context as ac
+    ctx = ac.AnalysisContext.build(force=True)
+    import assistant_forecast
+    assistant_forecast.record_for_context(ctx, entrypoint="advice")
+    analysis, errors = [], []
+    for sym in ([args.symbol] if args.symbol != "ALL" else list(ctx.symbols)):
+        rows = ctx.analysis_for(sym)
+        if rows:
+            analysis.extend(rows)
+        else:
+            errors.append(f"{sym}: нет анализа в общем контексте")
     if not analysis:
         print("No analysis produced:", "; ".join(errors) or "unknown")
         return 1

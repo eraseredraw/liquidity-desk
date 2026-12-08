@@ -314,8 +314,14 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
 
 
 def record_assistant(thesis: dict, forecast: dict, model: str,
-                     horizon_hours: int = 36) -> dict:
-    """Persist assistant-authored forecast separately from external LLM output."""
+                     horizon_hours: int = 36, entrypoint: str = "manual",
+                     snapshot_sha256: str | None = None) -> dict:
+    """Persist assistant-authored forecast separately from external LLM output.
+
+    Дедуп: ключ (market_snapshot_sha256, symbol, horizon_hours). Повторный
+    прогон на том же снимке обновляет last_confirmed_at и НЕ создаёт вторую
+    graded-строку; новый снимок (новый sha) создаёт новую запись.
+    """
     from datetime import timedelta
 
     snapshot = forecast.get("market_snapshot") or {}
@@ -324,6 +330,31 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         raise ValueError("assistant forecast requires packed market_snapshot with symbols")
     snapshot_at = thesis.get("generated")
     created = datetime.now(timezone.utc)
+    sha = snapshot_sha256 or hashlib.sha256(json.dumps(
+        _json_safe(snapshot), ensure_ascii=False, sort_keys=True,
+        separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+
+    # Дедуп по (sha, symbol, horizon). Find existing record with the same snapshot
+    # and horizon; merge only symbols not yet there; refresh last_confirmed_at.
+    with _LOCK:
+        data = _load()
+        existing = next((r for r in data["records"]
+                         if r.get("record_type") == "assistant_forecast"
+                         and r.get("market_snapshot_sha256") == sha
+                         and r.get("forecast_horizon_hours") == horizon_hours), None)
+        if existing is not None:
+            existing["last_confirmed_at"] = created.isoformat()
+            existing.setdefault("confirmed_entrypoints", [])
+            if entrypoint not in existing["confirmed_entrypoints"]:
+                existing["confirmed_entrypoints"].append(entrypoint)
+            missing = [s for s in (forecast.get("symbols") or {})
+                       if s not in (existing.get("symbols") or {})]
+            if not missing:
+                _save(data)
+                return existing
+        else:
+            existing = None
+            missing = []
     symbols = {}
     for sym, item in (forecast.get("symbols") or {}).items():
         market = snapshot_symbols.get(sym) or {}
@@ -429,9 +460,10 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         "total_risk_note": str(forecast.get("total_risk_note") or "")[:2000],
         "analysis_basis": "assistant-authored synthesis of current deterministic market snapshot; no verdict LLM call",
         "market_snapshot": _json_safe(snapshot),
-        "market_snapshot_sha256": hashlib.sha256(json.dumps(
-            _json_safe(snapshot), ensure_ascii=False, sort_keys=True,
-            separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest(),
+        "market_snapshot_sha256": sha,
+        "entrypoint": entrypoint,
+        "last_confirmed_at": response_at,
+        "confirmed_entrypoints": [entrypoint] if entrypoint else [],
         "prompt_exact": False,
         "model_response": _json_safe(response),
         "symbols": symbols,
@@ -439,6 +471,16 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
     record = _json_safe(record)
     with _LOCK:
         data = _load()
+        if existing is not None:
+            # тот же снимок, но новый символ: дополняем ту же запись
+            latest = next((r for r in data["records"] if r.get("id") == existing.get("id")), None)
+            if latest is not None:
+                latest.setdefault("symbols", {}).update(
+                    {s: v for s, v in symbols.items() if s in missing})
+                latest["model_response"] = _json_safe(response)
+                latest["last_confirmed_at"] = created.isoformat()
+                _save(data)
+                return latest
         data["records"].append(record)
         _save(data)
     return record

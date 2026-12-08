@@ -97,8 +97,12 @@ _context_lock = threading.Lock()
 CONTEXT_TTL = 8.0  # сек; короче TTL кэша тезиса, но достаточно для одного цикла UI
 
 
-def request_context(force: bool = False) -> AnalysisContext:
-    """Контекст для одного веб-обращения/цикла. Один collect, один snapshot."""
+def request_context(force: bool = False, *, record: bool = True) -> AnalysisContext:
+    """Контекст для одного веб-обращения/цикла. Один collect, один snapshot.
+
+    Каждое обращение подтверждает обязательный предикт в архиве; дедуп по
+    (sha, symbol, horizon) не даёт дублей на том же снимке.
+    """
     global _request_context
     with _context_lock:
         fresh = (_request_context is not None
@@ -106,6 +110,10 @@ def request_context(force: bool = False) -> AnalysisContext:
                  and time.time() - _request_context.created_at < CONTEXT_TTL)
         if not fresh:
             _request_context = AnalysisContext.build(force=force)
+            if record:
+                import assistant_forecast
+                assistant_forecast.record_for_context(
+                    _request_context, entrypoint="webui")
         return _request_context
 
 

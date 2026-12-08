@@ -1,0 +1,1959 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Liquidity Desk</title>
+<style>
+:root {
+  --bg: #0A0D12; --surface: #10151D; --raised: #161D27; --line: #202936;
+  --ink: #E6EDF6; --muted: #7C8A9C; --dim: #566373;
+  --accent: #4DA6FF; --long: #26A69A; --short: #EF5350; --warn: #E8A33D;
+  --radius: 10px;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink); font-size: 14px;
+  font-family: Inter, -apple-system, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ── header ── */
+header {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--surface);
+}
+.brand { display: flex; align-items: baseline; gap: 8px; font-weight: 650; letter-spacing: .2px; }
+.brand .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); align-self: center; }
+.brand small { color: var(--dim); font-weight: 400; font-size: 12px; }
+.hspace { flex: 1; }
+.hstat { color: var(--muted); font-size: 12px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hstat b { color: var(--ink); font-weight: 550; }
+/* сводка-выпадашка: одна строка на инструмент, читается без карточек */
+details.digest { margin: 2px 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+details.digest > summary { cursor: pointer; padding: 9px 12px; font-size: 12.5px; color: var(--ink); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+details.digest > summary::-webkit-details-marker { display: none; }
+details.digest > summary .hint { color: var(--dim); font-size: 11px; }
+.dg-rows { padding: 2px 12px 10px; display: flex; flex-direction: column; gap: 7px; }
+.dg-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 7px; font-size: 12px; line-height: 1.45; border-top: 1px dashed var(--line); padding-top: 7px; }
+.dg-row:first-child { border-top: none; }
+.dg-sym { font-weight: 650; letter-spacing: .02em; }
+.dg-arrow { font-weight: 700; }
+.dg-arrow.long { color: var(--long); }
+.dg-arrow.short { color: var(--short); }
+.dg-arrow.none { color: var(--dim); }
+.dg-tag { color: var(--muted); }
+.dg-tag.warn { color: var(--warn, #e3b341); }
+.dg-tag.bad { color: var(--short); }
+.dg-tag.good { color: var(--long); }
+button.act {
+  background: var(--raised); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 7px 13px; font-size: 13px; cursor: pointer;
+  font-family: inherit; transition: border-color .15s, background .15s;
+}
+button.act:hover { border-color: var(--accent); }
+button.act:disabled { opacity: .5; cursor: progress; }
+
+/* ── tabs ── */
+nav { display: flex; gap: 4px; padding: 0 18px; border-bottom: 1px solid var(--line); background: var(--surface); overflow-x: auto; }
+.tab {
+  padding: 10px 14px; font-size: 13px; color: var(--muted); cursor: pointer;
+  border-bottom: 2px solid transparent; white-space: nowrap; background: none; border-top: 0; border-left: 0; border-right: 0;
+  font-family: inherit;
+}
+.tab:hover { color: var(--ink); }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--accent); }
+.tab .cnt { color: var(--dim); font-size: 11px; margin-left: 5px; }
+
+main { padding: 18px; max-width: 1600px; margin: 0 auto; }
+section[hidden] { display: none; }
+h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 0 0 12px; font-weight: 600; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; margin-bottom: 16px; }
+
+/* ── banner ── */
+.banner { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 8px; margin-bottom: 14px; font-size: 13px; line-height: 1.5; }
+.banner.err { background: rgba(239,83,80,.09); border: 1px solid rgba(239,83,80,.3); color: #FFB4B2; }
+.banner.note { background: rgba(232,163,61,.08); border: 1px solid rgba(232,163,61,.28); color: #F3CE94; }
+.banner b { color: inherit; }
+
+/* ── cards ── */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 14px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 15px; transition: border-color .15s; }
+.card.sel { border-color: var(--accent); }
+.card.off { opacity: .62; }
+.card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+.sym { font-size: 16px; font-weight: 650; letter-spacing: .3px; }
+.badges { display: flex; gap: 5px; flex-wrap: wrap; }
+.b { font-size: 10px; font-weight: 650; padding: 3px 7px; border-radius: 5px; text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
+.b.on { background: rgba(38,166,154,.14); color: var(--long); }
+.b.no { background: rgba(124,138,156,.14); color: var(--muted); }
+.b.watch { background: rgba(77,166,255,.13); color: var(--accent); }
+.b.pass { background: rgba(38,166,154,.14); color: var(--long); }
+.b.fail { background: rgba(239,83,80,.14); color: var(--short); }
+.b.sign { background: rgba(232,163,61,.14); color: var(--warn); }
+/* C: wait/skip — маленькая нейтральная пометка, не заголовок и не строка лога */
+.b.action { background: rgba(124,138,156,.10); color: var(--muted); text-transform: none; font-size: 9px; letter-spacing: 0; padding: 2px 6px; }
+.b.entry { background: rgba(38,166,154,.14); color: var(--long); text-transform: none; font-size: 9px; letter-spacing: 0; padding: 2px 6px; }
+.ai-h .cause { font-size: 10px; color: var(--dim); font-weight: 400; margin-left: 6px; }
+.forecast-first { font-size: 12.5px; margin-bottom: 6px; }
+.forecast-first b.hit { color: var(--long); }
+.forecast-first b.miss { color: var(--short); }
+
+.hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.hero .lab { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .6px; margin-bottom: 3px; }
+.hero .val { font-size: 26px; font-weight: 700; line-height: 1; }
+.hero .val.pos { color: var(--long); }
+.hero .val.neg { color: var(--short); }
+.hero .val.na { color: var(--dim); font-size: 20px; }
+.hero .sub { font-size: 11px; color: var(--dim); margin-top: 5px; }
+
+.rows { margin-top: 11px; display: grid; gap: 7px; }
+.row { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 12px; }
+.row .k { color: var(--muted); }
+.row .v { color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.row .v.dim { color: var(--dim); }
+.row .v.pos { color: var(--long); }
+.row .v.neg { color: var(--short); }
+
+/* sentiment */
+.sent { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bar { display: flex; height: 15px; border-radius: 4px; overflow: hidden; margin-top: 5px; font-size: 9px; font-weight: 700; }
+.bar .buy { background: var(--long); color: #04211d; display: flex; align-items: center; justify-content: center; min-width: 22px; }
+.bar .sell { background: var(--short); color: #2b0606; display: flex; align-items: center; justify-content: center; min-width: 22px; }
+.sent-cap { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+.sent-note { font-size: 11px; color: var(--dim); margin-top: 6px; line-height: 1.4; }
+.card-foot { margin-top: 13px; padding-top: 11px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.link { font-size: 12px; color: var(--accent); cursor: pointer; background: none; border: 0; padding: 0; font-family: inherit; }
+.link:hover { text-decoration: underline; }
+.stamp { font-size: 10px; color: var(--dim); font-family: var(--mono); }
+
+/* ── chart ── */
+.toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+select, input[type=text] {
+  background: var(--raised); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 7px; padding: 6px 9px; font-size: 13px; font-family: inherit;
+}
+#chartwrap { position: relative; height: 520px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+#chart { position: absolute; inset: 0; }
+.overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--muted); font-size: 13px; padding: 20px; background: var(--surface); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 11px; font-size: 11px; color: var(--muted); }
+.legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: 5px; vertical-align: middle; }
+.forecast-levels { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; margin-top: 12px; }
+.forecast-level { background: var(--raised); border: 1px solid var(--line); border-left: 3px solid var(--level-color, var(--accent)); border-radius: 7px; padding: 9px 11px; font-size: 12px; line-height: 1.45; }
+.forecast-level .fl-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 650; }
+.forecast-level .fl-note { color: var(--muted); margin-top: 4px; }
+.forecast-level .fl-zone { color: var(--accent); margin-top: 4px; }
+.forecast-level .fl-outcome { color: var(--muted); margin-top: 4px; border-top: 1px dashed var(--line); padding-top: 4px; }
+.fl-badge { align-self: center; font: 600 10px/1 var(--mono); letter-spacing: .4px; padding: 3px 6px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); }
+.fl-badge.hit { color: var(--long); border-color: rgba(38,166,154,.45); background: rgba(38,166,154,.1); }
+.fl-badge.miss { color: var(--short); border-color: rgba(239,83,80,.45); background: rgba(239,83,80,.1); }
+.fl-badge.note { color: var(--warn); border-color: rgba(232,163,61,.4); background: rgba(232,163,61,.09); }
+.stat .v.long { color: var(--long); }
+.stat .v.short { color: var(--short); }
+.stat .v.dim { color: var(--dim); }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 12px; }
+.stat { background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+.stat .k { font-size: 10px; color: var(--dim); text-transform: uppercase; letter-spacing: .5px; }
+.stat .v { font-size: 17px; font-weight: 650; margin-top: 4px; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+
+/* ── validation table ── */
+.tblwrap { overflow-x: auto; }
+
+/* Журнал на телефоне: восемь колонок не помещаются в 420px, а «стоп», «цель»
+   и «итог» — ровно те числа, по которым открывается позиция. На узком экране
+   строку таблицы заменяет карточка записи; оба вида рендерятся из одних и тех
+   же данных, выбирает медиазапрос. */
+.recent-cards { display: none; }
+@media (max-width: 720px) {
+  .recent-tblwrap { display: none; }
+  .recent-cards { display: block; }
+}
+.recent-card {
+  border: 1px solid var(--line); border-radius: 8px;
+  padding: 8px 10px; margin: 8px 0; font-size: 12.5px;
+}
+.recent-card .rc-head { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; }
+.recent-card .rc-lv { display: flex; justify-content: space-between; gap: 12px; }
+.recent-card .rc-lv + .rc-lv { margin-top: 2px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: right; padding: 9px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-size: 10px; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); font-weight: 600; }
+th:first-child, td:first-child { text-align: left; }
+tbody tr:hover { background: var(--raised); }
+td.pos { color: var(--long); font-weight: 600; }
+td.neg { color: var(--short); font-weight: 600; }
+td.na { color: var(--dim); }
+td.grp { color: var(--muted); }
+.sep { border-left: 1px solid var(--line); }
+.cap { font-size: 12px; color: var(--dim); line-height: 1.6; margin-top: 12px; }
+.cap b { color: var(--muted); }
+
+/* ── advice ── */
+pre.advice { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: #C9D5E4; margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 15px; max-height: 70vh; overflow: auto; }
+.reasons { display: grid; gap: 7px; margin-top: 12px; }
+.reason { font-size: 12.5px; color: #CBD6E4; line-height: 1.55; padding: 9px 12px; background: var(--raised); border-radius: 7px; border-left: 2px solid var(--accent); }
+.entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-top: 12px; }
+
+footer { padding: 16px 18px 28px; border-top: 1px solid var(--line); margin-top: 8px; color: var(--dim); font-size: 11.5px; line-height: 1.6; max-width: 1600px; }
+footer b { color: var(--muted); }
+.skel { height: 132px; border-radius: var(--radius); background: linear-gradient(90deg, var(--surface) 25%, var(--raised) 50%, var(--surface) 75%); background-size: 200% 100%; animation: sh 1.3s infinite; }
+@keyframes sh { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+@media (max-width: 720px) { main { padding: 12px; } #chartwrap { height: 380px; } .hero .val { font-size: 22px; } }
+*:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* ── тезис: направление важнее всех таблиц ── */
+.dir { display: flex; align-items: center; gap: 12px; padding-bottom: 12px;
+       border-bottom: 1px solid var(--line); }
+.dir .arrow { font-size: 30px; line-height: 1; width: 34px; text-align: center;
+              flex: none; }
+.dir.long .arrow { color: var(--long); }
+.dir.short .arrow { color: var(--short); }
+.dir.none .arrow { color: var(--dim); }
+.dir .what { font-size: 19px; font-weight: 700; line-height: 1.15; }
+.dir.long .what { color: var(--long); }
+.dir.short .what { color: var(--short); }
+.dir.none .what { color: var(--muted); font-weight: 600; font-size: 16px; }
+.dir .why { font-size: 11px; color: var(--dim); margin-top: 3px; line-height: 1.45; }
+.dir .px { margin-left: auto; text-align: right; flex: none; }
+.dir .px .v { font-size: 17px; font-weight: 650; font-family: var(--mono);
+              font-variant-numeric: tabular-nums; }
+.dir .px .l { font-size: 10px; color: var(--dim); text-transform: uppercase;
+              letter-spacing: .5px; }
+
+.tier { font-size: 11px; font-weight: 700; padding: 4px 8px; border-radius: 6px;
+        letter-spacing: .4px; white-space: nowrap; flex: none; }
+.tier.A { background: rgba(38,166,154,.18); color: var(--long); }
+.tier.B { background: rgba(77,166,255,.16); color: var(--accent); }
+.tier.C { background: rgba(232,163,61,.16); color: var(--warn); }
+.tier.D { background: rgba(124,138,156,.14); color: var(--muted); }
+
+/* уровни входа — то, по чему ставишь ордер; цифры крупные и моноширинные */
+.lvl { margin-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr);
+       gap: 8px; }
+.lvl div { background: var(--raised); border: 1px solid var(--line);
+           border-radius: 8px; padding: 8px 10px; }
+.lvl .k { font-size: 10px; color: var(--dim); text-transform: uppercase;
+          letter-spacing: .5px; }
+.lvl .v { font-size: 15px; font-weight: 650; margin-top: 3px; font-family: var(--mono);
+          font-variant-numeric: tabular-nums; }
+.lvl .v.sl { color: var(--short); }
+.lvl .v.tp { color: var(--long); }
+.lvl .v.na { color: var(--dim); font-weight: 500; }
+
+.block { margin-top: 11px; display: grid; gap: 5px; }
+.block .it { font-size: 12px; color: var(--warn); line-height: 1.45;
+             padding-left: 14px; position: relative; }
+.block .it::before { content: "›"; position: absolute; left: 2px; color: var(--warn); }
+.block .it.bad { color: var(--short); }
+
+/* вердикт ИИ: догружается вторым запросом, поэтому имеет своё состояние */
+.ai { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.ai-h { font-size: 10px; color: var(--dim); text-transform: uppercase;
+        letter-spacing: .6px; display: flex; align-items: center; gap: 7px; }
+.ai-h .conf { font-family: var(--mono); color: var(--muted); letter-spacing: 0; }
+.ai p { margin: 6px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--ink); }
+.ai p.lab { color: var(--dim); font-size: 10px; text-transform: uppercase;
+            letter-spacing: .5px; margin-top: 9px; }
+.ai .wait { color: var(--dim); font-size: 12px; margin-top: 6px; }
+.ai .err { color: var(--short); font-size: 12px; margin-top: 6px; line-height: 1.45; }
+
+/* детали по тапу: на телефоне экран не должен превращаться в простыню */
+details.det { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+details.det > summary { font-size: 12px; color: var(--accent); cursor: pointer;
+                        list-style: none; user-select: none; padding: 4px 0;
+                        -webkit-tap-highlight-color: transparent; }
+details.det > summary::-webkit-details-marker { display: none; }
+details.det > summary::before { content: "＋ "; color: var(--dim); }
+details.det[open] > summary::before { content: "− "; }
+details.det > .body { padding-top: 10px; }
+.mtf { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.mtf div { text-align: center; background: var(--raised); border: 1px solid var(--line);
+           border-radius: 7px; padding: 6px 4px; }
+.mtf .t { font-size: 9px; color: var(--dim); text-transform: uppercase; }
+.mtf .d { font-size: 11px; font-weight: 650; margin-top: 2px; }
+.mtf .d.bull { color: var(--long); }
+.mtf .d.bear { color: var(--short); }
+.mtf .d.na { color: var(--dim); }
+.news { font-size: 11.5px; color: var(--muted); line-height: 1.5; margin-top: 9px; }
+.news li { margin-bottom: 3px; }
+.q { font-size: 11.5px; color: var(--dim); line-height: 1.5; margin-top: 9px; }
+.q li { margin-bottom: 3px; }
+
+/* широта рынка: одно движение, а не шесть сетапов */
+.breadth { background: var(--surface); border: 1px solid var(--line);
+           border-left: 3px solid var(--warn); border-radius: 8px;
+           padding: 11px 13px; margin-bottom: 14px; font-size: 12.5px;
+           line-height: 1.5; color: var(--muted); }
+.breadth b { color: var(--ink); }
+.read { background: var(--surface); border: 1px solid var(--line);
+        border-left: 3px solid var(--accent); border-radius: 8px;
+        padding: 11px 13px; margin-bottom: 14px; font-size: 13px; line-height: 1.55; }
+.read .h { font-size: 10px; color: var(--dim); text-transform: uppercase;
+           letter-spacing: .6px; margin-bottom: 5px; }
+
+.rec { display: inline-flex; align-items: center; gap: 6px; background: var(--raised);
+       border: 1px solid var(--line); color: var(--ink); border-radius: 7px;
+       padding: 6px 10px; font-size: 12px; cursor: pointer; font-family: inherit;
+       -webkit-tap-highlight-color: transparent; }
+.rec:active { background: var(--line); }
+.rec[disabled] { opacity: .5; cursor: progress; }
+
+@media (max-width: 720px) {
+  .grid { grid-template-columns: 1fr; gap: 11px; }
+  .card { padding: 14px; }
+  .dir .arrow { font-size: 26px; width: 28px; }
+  .dir .what { font-size: 17px; }
+  .lvl { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lvl .v { font-size: 13.5px; }
+  .mtf { grid-template-columns: repeat(4, 1fr); }
+  button.act, .tab { min-height: 40px; }
+  .tab { padding: 11px 12px; font-size: 12.5px; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+/* ── пирамида · демо ── */
+.pyr-scale { position: relative; height: 104px; margin: 14px 0 6px;
+  background: var(--raised); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+.pyr-axis { position: absolute; left: 5%; right: 5%; top: 52px; height: 2px; background: var(--line); }
+.pyr-mark { position: absolute; top: 36px; width: 2px; height: 34px; transform: translateX(-1px); }
+.pyr-mark.sl { background: var(--short); }
+.pyr-mark.entry { background: var(--accent); }
+.pyr-mark.addon { background: var(--warn); }
+.pyr-mark.tp { background: var(--long); }
+.pyr-lab { position: absolute; font-size: 10px; color: var(--muted); white-space: nowrap;
+  transform: translateX(-50%); text-align: center; line-height: 1.35; }
+.pyr-lab.top { top: 10px; }
+.pyr-lab.bot { top: 74px; }
+.pyr-lab b { color: var(--ink); font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.pyr-unit { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;
+  padding: 9px 12px; border: 1px solid var(--line); border-left: 3px solid var(--warn);
+  border-radius: 8px; background: var(--raised); margin-top: 8px; font-size: 12.5px; }
+.pyr-unit.first { border-left-color: var(--accent); }
+.pyr-unit .u-n { font-weight: 700; font-family: var(--mono); }
+.pyr-unit .u-note { color: var(--dim); font-size: 11.5px; }
+.pyr-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px; margin-top: 12px; }
+.pyr-sum .v.pos { color: var(--long); }
+.pyr-sum .v.neg { color: var(--short); }
+.pyr-bad { border-left: 3px solid var(--short); }
+.pyr-good { border-left: 3px solid var(--long); }
+
+/* ══ design pass 24.11.2026: характер без смены каркаса ═══════════════════════
+   Слой поверх базовых стилей: ни один класс/ID выше не переопределяется по
+   имени, только докрашивается. Проверено render_test: элементы и классы,
+   которые ищет JS, не тронуты. */
+
+:root {
+  --glow-long: rgba(38, 166, 154, .45);
+  --glow-short: rgba(239, 83, 80, .45);
+  --glow-accent: rgba(77, 166, 255, .35);
+}
+
+/* атмосферный фон: два мягких свечения сверху, глубина без шума */
+body {
+  background:
+    radial-gradient(1100px 460px at 8% -8%, rgba(38, 166, 154, .07), transparent 60%),
+    radial-gradient(900px 420px at 92% -10%, rgba(77, 166, 255, .075), transparent 62%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+/* шапка: липкая, с лёгким стеклом */
+header {
+  position: sticky; top: 0; z-index: 20;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.brand .dot { box-shadow: 0 0 0 3px rgba(77, 166, 255, .18); animation: pulse 2.6s ease-in-out infinite; }
+@keyframes pulse {
+  0%, 100% { box-shadow: 0 0 0 3px rgba(77, 166, 255, .18); }
+  50% { box-shadow: 0 0 0 6px rgba(77, 166, 255, .07); }
+}
+
+/* вкладки: активная — пилюля с подсветкой */
+nav { padding: 6px 12px 0; gap: 2px; }
+.tab { border-radius: 8px 8px 0 0; transition: color .15s, background .15s; }
+.tab[aria-selected="true"] { background: rgba(77, 166, 255, .1); }
+
+button.act {
+  border-radius: 9px; font-weight: 550;
+  transition: border-color .15s, background .15s, transform .06s, box-shadow .15s;
+}
+button.act:hover { box-shadow: 0 0 0 3px rgba(77, 166, 255, .12); }
+button.act:active { transform: translateY(1px); }
+
+/* карточки: верхний блик, селект — рамка со свечением */
+.card { position: relative; overflow: hidden; }
+.card::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(77, 166, 255, .35), transparent);
+  opacity: 0; transition: opacity .2s;
+}
+.card:hover::before { opacity: 1; }
+.card:hover { border-color: #2A3547; }
+.card.sel { border-color: var(--accent); box-shadow: 0 0 22px rgba(77, 166, 255, .1); }
+.card.sel::before { opacity: 1; }
+
+/* направление: стрелка светится цветом стороны */
+.dir.long .arrow { filter: drop-shadow(0 0 12px var(--glow-long)); }
+.dir.short .arrow { filter: drop-shadow(0 0 12px var(--glow-short)); }
+
+/* крупные цифры: градиент по стороне */
+.hero .val.pos {
+  background: linear-gradient(135deg, #2FC4B2, #14806F);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.hero .val.neg {
+  background: linear-gradient(135deg, #FF6B67, #B93734);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+
+/* тиражи: чуть плотнее и насыщеннее */
+.tier { border-radius: 7px; }
+.tier.A { background: rgba(38, 166, 154, .22); box-shadow: inset 0 0 0 1px rgba(38, 166, 154, .3); }
+.tier.B { background: rgba(77, 166, 255, .19); box-shadow: inset 0 0 0 1px rgba(77, 166, 255, .28); }
+.tier.C { background: rgba(232, 163, 61, .19); box-shadow: inset 0 0 0 1px rgba(232, 163, 61, .26); }
+
+/* сводка-выпадашка: строка дышит при наведении */
+details.digest > summary { border-radius: var(--radius); transition: background .15s; }
+details.digest > summary:hover { background: rgba(77, 166, 255, .06); }
+
+/* таблицы и панель совета: тонкий скроллбар */
+.tblwrap::-webkit-scrollbar, pre.advice::-webkit-scrollbar { width: 8px; height: 8px; }
+.tblwrap::-webkit-scrollbar-thumb, pre.advice::-webkit-scrollbar-thumb {
+  background: #243040; border-radius: 4px;
+}
+.tblwrap::-webkit-scrollbar-track, pre.advice::-webkit-scrollbar-track { background: transparent; }
+
+tbody tr { transition: background .12s; }
+
+/* телефон: свечения уже, отступы родные */
+@media (max-width: 720px) {
+  body {
+    background:
+      radial-gradient(640px 300px at 12% -6%, rgba(38, 166, 154, .08), transparent 62%),
+      radial-gradient(520px 280px at 88% -8%, rgba(77, 166, 255, .08), transparent 64%),
+      var(--bg);
+  }
+  header { padding: 10px 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand .dot, .skel { animation: none; }
+  button.act, .card, .tab, tbody tr { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand"><span class="dot"></span>Liquidity Desk<small>ручной трейдинг · анализ, не исполнение</small></div>
+  <div class="hspace"></div>
+  <div class="hstat" id="provStat">источник: <b>—</b></div>
+  <div class="hstat" id="thesisStat">живой анализ: <b>—</b></div>
+  <div class="hstat" id="updStat">обновлено: <b>—</b></div>
+  <button class="act" id="btnRefresh">Обновить</button>
+</header>
+
+<nav role="tablist" id="tabs">
+  <button class="tab" role="tab" data-tab="overview" aria-selected="true">Обзор<span class="cnt" id="cntSyms"></span></button>
+  <button class="tab" role="tab" data-tab="chart" aria-selected="false">График</button>
+  <button class="tab" role="tab" data-tab="forecast" aria-selected="false">Прогноз на графике</button>
+  <button class="tab" role="tab" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
+  <button class="tab" role="tab" data-tab="validation" aria-selected="false">Валидация</button>
+  <button class="tab" role="tab" data-tab="advice" aria-selected="false">Совет</button>
+  <button class="tab" role="tab" data-tab="pyramid" aria-selected="false">Пирамида · демо</button>
+  <button class="tab" role="tab" data-tab="verdict-log" aria-selected="false">Мои вердикты</button>
+</nav>
+
+<main>
+  <div id="banner"></div>
+
+  <section id="tab-overview">
+    <div id="readBox"></div>
+    <div id="breadthBox"></div>
+    <details class="digest" id="digest" open>
+      <summary>Сводка по всем инструментам <span class="hint">страница · тираж · зона · новости · вето</span></summary>
+      <div class="dg-rows" id="dgRows"></div>
+    </details>
+    <h2>Куда смотреть · все инструменты</h2>
+    <div class="grid" id="cards"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+  </section>
+
+  <section id="tab-chart" hidden>
+    <div class="toolbar">
+      <select id="cSym" aria-label="Символ"></select>
+      <select id="cInt" aria-label="Интервал">
+        <option value="15m">15 мин</option>
+        <option value="1h" selected>1 час</option>
+        <option value="4h">4 часа</option>
+        <option value="1d">1 день</option>
+      </select>
+      <button class="act" id="cLoad">Загрузить</button>
+      <span class="hstat" id="cStat">живой анализ тянет ~7 запросов к провайдеру — грузится по запросу, не сам</span>
+    </div>
+    <div id="chartwrap"><div class="overlay" id="chartMsg">Выбери символ — свечи и зоны подтянутся.</div></div>
+    <div class="legend">
+      <span><i style="background:#EF5350"></i>пул шорт (liquidity above)</span>
+      <span><i style="background:#26A69A"></i>пул лонг (below)</span>
+      <span><i style="background:#B967FF"></i>H4-R / H4-S</span>
+      <span><i style="background:#4DA6FF"></i>равновесие</span>
+      <span><i style="background:#FFD54F"></i>EMA200 H1</span>
+      <span><i style="background:#FF9800"></i>EMA50 H4</span>
+      <span>2+ источника на одном уровне → линия жирнее</span>
+    </div>
+    <div class="stats" id="cStats"></div>
+  </section>
+
+  <section id="tab-forecast" hidden>
+    <h2>Мой прогноз · свечи, сценарии и аннотации уровней</h2>
+    <div class="toolbar">
+      <select id="fSym" aria-label="Символ прогноза"></select>
+      <select id="fInt" aria-label="Интервал прогноза">
+        <option value="15m">15 мин</option><option value="1h" selected>1 час</option>
+        <option value="4h">4 часа</option><option value="1d">1 день</option>
+      </select>
+      <button class="act" id="fLoad">Обновить прогноз</button>
+      <span class="hstat" id="fStat">прогноз появится после моего рыночного разбора</span>
+    </div>
+    <div id="forecastSummary"></div>
+    <div id="forecastChartWrap" style="position:relative;height:480px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden">
+      <div class="overlay">Загружаю сохранённый прогноз…</div>
+    </div>
+    <div class="legend" id="forecastLegend"></div>
+    <h2 style="margin-top:18px">Что означает каждый уровень</h2>
+    <div id="forecastLevels" class="forecast-levels"></div>
+    <div class="cap" id="forecastCaveat"></div>
+  </section>
+
+  <section id="tab-ledger" hidden>
+    <div class="toolbar">
+      <button class="rec" id="btnRecord">Записать текущие сигналы</button>
+      <button class="rec" id="btnGrade">Разобрать исходы</button>
+      <span class="hstat" id="ledgerStat">журнал — единственное место, где «80% прибыльных» становится фактом: тираж измеряется по закрытым сделкам, а не объявляется</span>
+    </div>
+    <div id="ledgerBody"></div>
+  </section>
+
+  <section id="tab-validation" hidden>
+    <h2>DEV → OOS → HOLDOUT · протокол grid_backtest</h2>
+    <div class="panel">
+      <div class="tblwrap"><table id="vtbl"></table></div>
+      <div class="cap" id="vcap"></div>
+    </div>
+  </section>
+
+  <section id="tab-advice" hidden>
+    <h2>Совет по символу</h2>
+    <div class="toolbar">
+      <select id="aSym" aria-label="Символ"></select>
+    </div>
+    <div id="adviceBody"></div>
+  </section>
+
+  <section id="tab-pyramid" hidden>
+    <h2>Пирамида · демо на текущем срезе</h2>
+    <div class="toolbar">
+      <select id="pSym" aria-label="Символ"></select>
+      <button class="act" id="btnPyramid">Пересчитать</button>
+    </div>
+    <div class="cap" style="margin:0 0 12px">Страница ничего не пишет в журнал и не ставит ордеров. Она показывает
+      разницу между двумя техниками, которые на слух звучат одинаково — «увеличить объём»:
+      <b>пирамида по прибыли</b> и <b>усреднение по убытку</b>. Правила аддонов зафиксированы
+      <b>до</b> первой закрытой выборки — иначе сравнение «с аддонами / без» было бы подгонкой.</div>
+    <div id="pyramidBody"></div>
+  </section>
+
+  <section id="tab-verdict-log" hidden>
+    <h2>Вердикты · снимок и проверка исхода</h2>
+    <div class="panel">
+      <div class="cap" style="margin:0 0 10px"><b>Вердикты ИИ и мои аналитические прогнозы сохраняются раздельно.</b>
+        LLM: 1/3/5 provider daily-баров по UTC-дате. Мой прогноз: 24–36 календарных часов, проверка по ближайшему завершённому hourly-бару. Источник не гарантирует финальность баров или точные биржевые сессии.
+        Результаты — направление/движение, не доходность сделки. Веса модели не меняются.</div>
+      <div class="toolbar">
+        <input id="verdictNote" type="text" placeholder="Заметка к ручному снимку системы (необязательно)" aria-label="Заметка к ручному снимку">
+        <button class="act" id="btnSaveVerdict">Сохранить ручной снимок системы</button>
+        <button class="act" id="btnGradeVerdicts">Проверить исходы</button>
+        <span id="verdictLogStatus" class="hstat"></span>
+      </div>
+    </div>
+    <div id="verdictLogBody"></div>
+  </section>
+</main>
+
+<footer>
+  <b>Как читать.</b> Сигнал и скор — из advice-файла, если он есть; живой анализ — по запросу на вкладке «График».
+  Числа <span class="num">—</span> означают «данных нет», а не ноль: отсутствие сделки в выборке — не нулевая доходность.
+  <br><b>Валидация.</b> Конфиг считается пригодным только при <span class="num">holdout_ok = true</span>.
+  Положительная доходность на DEV-выборке при отрицательном холдауте — признак переобучения, а не сигнал.
+  <br><b>Риск.</b> Исследовательский инструмент. Не инвестиционная рекомендация; исполнений здесь нет и не планируется — торговля ручная.
+</footer>
+
+<script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js" onerror="window.__lchFail=1"></script>
+<script>
+"use strict";
+
+const state = { ov: null, th: null, vd: null, lg: null, tab: "overview",
+                symbol: null, interval: "1h", chart: null, series: null, lines: [],
+                forecast: null, forecastChart: null };
+
+/* ── утилиты: никаких || 0 для отсутствующих чисел ── */
+const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const isNum = (v) => typeof v === "number" && Number.isFinite(v);
+const dash = "—";
+function num(v, d = 2) { return isNum(v) ? v.toFixed(d) : dash; }
+function signed(v, d = 2, suffix = "") {
+  if (!isNum(v)) return { text: dash, cls: "" };
+  const cls = v > 0 ? "pos" : v < 0 ? "neg" : "";
+  return { text: (v > 0 ? "+" : "") + v.toFixed(d) + suffix, cls };
+}
+function ago(ts) {
+  if (!isNum(ts)) return dash;
+  const s = Math.max(0, Math.floor(Date.now() / 1000) - ts);
+  if (s < 60) return s + " с";
+  if (s < 3600) return Math.floor(s / 60) + " мин";
+  if (s < 86400) return Math.floor(s / 3600) + " ч";
+  return Math.floor(s / 86400) + " д";
+}
+const $ = (id) => document.getElementById(id);
+
+function banner(kind, html) { $("banner").innerHTML = `<div class="banner ${kind}">${html}</div>`; }
+function clearBanner() { $("banner").innerHTML = ""; }
+
+/* ── загрузка ──
+   Три ступени, не одна: /api/overview мгновенен (без свечей), /api/thesis
+   холодный ~40 с (Yahoo, 6 символов), /api/verdict идёт через LLM и может
+   ждать минуты. Если бы страница ждала всё разом, на телефоне был бы пустой
+   экран на минуту. Поэтому обзор рисуется сразу, а направление и вердикт
+   дописываются по мере готовности. */
+async function loadOverview(force) {
+  $("btnRefresh").disabled = true;
+  try {
+    const r = await fetch("/api/overview" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.ov = await r.json();
+    clearBanner();
+    renderAll();
+  } catch (e) {
+    banner("err", `<b>Обзор не загрузился:</b> ${esc(e.message)}. Сервер webui.py должен быть запущен.`);
+    $("cards").innerHTML = "";
+  } finally {
+    $("btnRefresh").disabled = false;
+  }
+  if (force) { state.th = null; state.vd = null; state.forecast = null; }
+  loadThesis(force);
+}
+
+async function loadThesis(force) {
+  const el = $("thesisStat");
+  el.innerHTML = "живой анализ: <b>считывается…</b>";
+  try {
+    const r = await fetch("/api/thesis" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.th = await r.json();
+    // Источник обязан быть виден: Yahoo бесплатен, а fallback расходует платный
+    // лимит TwelveData. Показывать «уровни посчитаны» без подписи — значит
+    // прятать, что страница только что потратила бюджет.
+    const syms = state.th.symbols || {};
+    const live = Object.values(syms).filter((t) => t && t.ok).length;
+    const stale = Object.values(syms).filter((t) => t && t.stale).length;
+    el.innerHTML = "живой анализ: <b>" + (state.th.degraded ? "прошлый срез" : live + " из " + Object.keys(syms).length) +
+      "</b>" + (state.th.cached ? " · кэш" : "") + (stale ? " · " + stale + " устарели" : "");
+    // Прокси-инструменты видны отдельным числом: для золота на Kraken цена берётся
+    // из токенизированного аналога, и человек обязан это знать до входа, а не после.
+    const fid = state.th.fidelity || {};
+    const prox = Object.keys(fid).filter((k) => fid[k] === "proxy").length;
+    const nosrc = Object.keys(fid).filter((k) => fid[k] === "none").length;
+    // здоровье новостных фидов: мёртвый фид — состояние, которое обязано
+    // быть видимым, иначе «новостей нет» неотличимо от тишины рынка
+    const feeds = state.th.news_feeds || {};
+    const feedLine = Object.entries(feeds).map(([name, f]) =>
+      "<b>" + esc(name) + "</b> " + esc(String(f.status).slice(0, 28)) +
+      (f.error ? " (" + esc(String(f.error).slice(0, 40)) + ")" : "")).join(" · ");
+    $("provStat").innerHTML = "источник: <b>" + esc(String(state.th.source || "—")).slice(0, 90) + "</b>" +
+      (prox ? " · <b>" + prox + " замещён</b>" : "") + (nosrc ? " · " + nosrc + " без источника" : "") +
+      (feedLine ? "<br>фиды: " + feedLine : "");
+    renderCards();
+    renderRead();
+    renderBreadth();
+    loadVerdict(false);
+  } catch (e) {
+    state.th = null;
+    el.innerHTML = "живой анализ: <b>недоступен</b>";
+    banner("warn", `<b>Живой анализ не пришёл:</b> ${esc(e.message)}. Ниже — то, что есть на диске: валидация, совет и сентимент без расчёта уровней.`);
+    renderCards();
+  }
+}
+
+async function loadVerdict(force) {
+  if (!state.th) return;
+  state.vd = null;
+  renderCards();
+  try {
+    const r = await fetch("/api/verdict" + (force ? "?refresh=1" : ""), { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.vd = await r.json();
+  } catch (e) {
+    state.vd = { ok: false, error: e.message };
+  }
+  renderCards();
+  renderRead();
+}
+
+function renderAll() {
+  const ov = state.ov;
+  $("cntSyms").textContent = "(" + (ov.symbols || []).length + ")";
+  $("updStat").innerHTML = "обновлено: <b>" + ago(ov.generated) + " назад</b>";
+  // Источник цен здесь не заявляется: /api/overview свечей не считает вовсе.
+  // Живой источник приходит вместе с тезисом и подменяет эту строку в loadThesis.
+  $("provStat").innerHTML = "источник: <b>расчёт не запрашивался</b> · " +
+    esc((ov.limits || {}).provider_rate || "—");
+  renderCards();
+  renderRead();
+  renderBreadth();
+  renderValidation();
+  fillSymbolSelects();
+  renderAdvice();
+  // хэш применяется после первого рендера: до fillSymbolSelects в селектах нет
+  // символов, и loadPyramid ушёл бы в 404 с пустым symbol
+  if (!state.hashApplied) {
+    state.hashApplied = true;
+    const h = tabFromHash();
+    if (h && h !== "overview") showTab(h);
+  }
+}
+
+/* ── рыночное чтение и широта ── */
+function renderRead() {
+  const box = $("readBox");
+  if (!box) return;
+  const vd = state.vd;
+  if (!vd) { box.innerHTML = ""; return; }
+  if (!vd.ok) {
+    box.innerHTML = `<div class="read"><div class="h">вердикт ИИ</div>
+      <div style="color:var(--short);font-size:12.5px;line-height:1.5">${esc(vd.error || "недоступен")}</div>
+      ${vd.failures ? `<div class="q" style="margin-top:7px">${vd.failures.slice(-3).map((f) => "<li>" + esc(String(f)).slice(0, 150) + "</li>").join("")}</div>` : ""}
+      </div>`;
+    return;
+  }
+  box.innerHTML = `<div class="read"><div class="h">вердикт модели · ${esc(vd.provider || "провайдер неизвестен")} / ${esc(vd.model || "модель неизвестна")} · ${isNum(vd.cost_rub) ? vd.cost_rub.toFixed(2) + " ₽" : "цена неизвестна"}${vd.stale ? ` · <span style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (vd.stale_age_s || 0))} назад · каскад ИИ недоступен сейчас</span>` : ""}</div>
+    <div>${esc(vd.market_read || "")}</div>
+    <div class="cap">Проценты — оценки ИИ, не калиброваны. Горизонт архива: 3 provider daily-бара по UTC-дате; финальность баров и exchange-календарь источник не подтверждает.</div>
+    ${vd.total_risk_note ? `<p class="lab" style="margin:9px 0 0">суммарный риск</p><div style="margin-top:3px">${esc(vd.total_risk_note)}</div>` : ""}
+    </div>`;
+}
+
+function renderBreadth() {
+  const box = $("breadthBox");
+  if (!box) return;
+  const b = state.th && state.th.breadth;
+  if (!b || !b.total) { box.innerHTML = ""; return; }
+  const n = (a) => (a || []).length;
+  box.innerHTML = `<div class="breadth"><b>${n(b.long)} лонг / ${n(b.short)} шорт / ${n(b.none)} без картины</b> из ${b.total}
+    ${b.note ? " — " + esc(b.note) : ""}</div>`;
+}
+
+/* ── карточки ── */
+function renderCards() {
+  const ov = state.ov;
+  if (!ov) return;
+  const syms = ov.symbols || [];
+  let order;
+  if (state.th && state.th.summary) {
+    // порядок задаёт thesis.summary: живой сигнал движка выше всего, затем
+    // согласие ТФ, затем близость к зоне. Это и есть «куда смотреть первым».
+    const rank = {};
+    (state.th.summary || []).forEach((r, i) => { rank[r.symbol] = i; });
+    order = syms.slice().sort((a, b) => (rank[a] ?? 99) - (rank[b] ?? 99));
+  } else {
+    order = syms.slice().sort((a, b) => {
+      const va = ((ov.validation || {})[a] || {}), vb = ((ov.validation || {})[b] || {});
+      const ra = va.holdout_ok === true ? 0 : va.holdout_ok === false ? 1 : 2;
+      const rb = vb.holdout_ok === true ? 0 : vb.holdout_ok === false ? 1 : 2;
+      return ra - rb || a.localeCompare(b);
+    });
+  }
+  $("cards").innerHTML = order.map(cardHtml).join("") ||
+    '<div class="panel">Универсум пуст: YAHOO_SYMBOLS в strategy.py не заполнен.</div>';
+  renderSummary();
+}
+
+// строка ожидания события: «через N мин · ожидаемый размах ±X%». Множитель,
+// взятый по умолчанию (нет истории), помечается — допущение не выдаётся за мерку
+function eventBits(ev) {
+  if (!ev) return [];
+  const bits = [];
+  if (ev.status === "ok" && ev.event) {
+    const m = ev.event.mins_until;
+    const when = m <= 0 ? "идёт сейчас" : m < 60 ? "через " + m + " мин"
+      : "через " + Math.round(m / 60) + " ч";
+    const range = isNum(ev.expected_pct) ? " · размах ±" + num(ev.expected_pct, 2) + "%" : "";
+    const src = ev.mult_source === "default" ? " ×" + num(ev.mult, 1) + " (допущение)" : " ×" + num(ev.mult, 1);
+    bits.push("событие: " + esc(String(ev.event.title || "").slice(0, 40)) + " " + esc(when) +
+              esc(range) + esc(src));
+  }
+  // фаза «после цифры»: факт, который меняет план сильнее ожидания
+  if (ev.past && ev.past.title) {
+    const mm = ev.past.mins_since;
+    const when = mm < 60 ? mm + " мин назад" : Math.round(mm / 60) + " ч назад";
+    bits.push("вышло: " + esc(String(ev.past.title || "").slice(0, 40)) + " · " + esc(when));
+  }
+  return bits;
+}
+
+// сводка-выпадашка: одна строка на инструмент, порядок — из thesis.summary.
+// Смысл: прочитать «куда смотреть» за 10 секунд, не листая шесть карточек.
+function renderSummary() {
+  const box = $("dgRows");
+  if (!box) return;
+  const rows = state.th && state.th.summary;
+  if (!rows || !rows.length) {
+    box.innerHTML = '<div class="dg-row"><span class="dg-tag">данных нет — нажми «Обновить»</span></div>';
+    return;
+  }
+  box.innerHTML = rows.map((r) => {
+    const t = (state.th.symbols || {})[r.symbol] || {};
+    const tm = t.timing || {};
+    const dir = r.direction || "none";
+    const side = DIR_TEXT[dir] || "—";
+    const conv = dir !== "none" && isNum(r.conviction) ? ` ${r.conviction}/3` : "";
+    const bits = [];
+    if (t.tier) bits.push("тираж <b>" + esc(String(t.tier)) + "</b>");
+    if (r.signal) bits.push("движок <b>" + esc(SIDE_RU[r.signal] || r.signal) + "</b>");
+    if (isNum(r.zone_dist_pct)) bits.push("зона в " + num(r.zone_dist_pct, 1) + "%");
+    if (tm.kill_zone) bits.push(esc(String(tm.kill_zone_name || "kill-zone")));
+    if (tm.veto) bits.push('<span class="dg-tag bad">нов. вето</span>');
+    if (t.news) bits.push(esc(String(t.news)));
+    eventBits(t.event).forEach((b) => bits.push(b));
+    return '<div class="dg-row"><span class="dg-arrow ' + esc(dir) + '">' +
+      (DIR_ARROW[dir] || "•") + "</span>" +
+      '<span class="dg-sym">' + esc(r.symbol) + "</span>" +
+      "<span>" + esc(side) + conv + "</span>" +
+      bits.map((b) => '<span class="dg-tag">· ' + b + "</span>").join("") +
+      "</div>";
+  }).join("");
+}
+
+const DIR_TEXT = { long: "ЛОНГ", short: "ШОРТ", none: "НЕТ НАПРАВЛЕНИЯ" };const DIR_ARROW = { long: "▲", short: "▼", none: "•" };
+const SIDE_RU = { buy: "лонг", sell: "шорт", long: "лонг", short: "шорт",
+                  wait: "ждать", skip: "пропустить", neutral: "нет триггера",
+                  none: "нет", disabled: "выключен" };
+
+/* Метка действия — вторична. Развёрнутая причина живёт в tooltip и в
+   technical DEBUG-журнале (decision_debug.log), а не в пользовательском логе. */
+function actionBadge(action, reason) {
+  if (!action || action === "neutral" || action === "none") return "";
+  const cls = action === "buy" || action === "sell" ? "entry" : "action";
+  return '<span class="b ' + cls + '" title="' + esc(String(reason || "причина в technical debug-журнале")) +
+    '">' + esc(action) + '</span>';
+}
+function abstentionCause(th) {
+  const tm = (th && th.timing) || {};
+  if (tm.veto) return "календарное вето: " + String(tm.veto_reason || "high-impact");
+  if (tm.kill_zone) return "kill-zone: " + String(tm.kill_zone_name || "сессия");
+  const blocks = (th && th.blocking) || [];
+  if (blocks.length) return blocks[0];
+  const q = (th && th.quality && th.quality.issues) || [];
+  if (q.length) return q[0];
+  return "нет триггера входа · причина в technical debug-журнале";
+}
+function forecastLine(x, horizon) {
+  const p = x.scenario_probabilities || {};
+  const zones = (x.reversal_zones || []).slice(0, 2).map((z) =>
+    (z.direction_after_touch === "up" ? "↑" : "↓") + num(z.level, 5)).join(" · ");
+  const bias = (x.bias || x.system_bias || "none");
+  const g = x.hourly_outcome || {};
+  const gr = g.status === "graded"
+    ? " · исход " + signed(g.return_pct, 2, "%").text
+    : g.status === "not_measurable" ? " · не измеримо" : " · ждём";
+  return '<div class="forecast-first"><b>' + esc(bias) + '</b> · ↑ ' + num(p.up_pct, 0) +
+    '% ↓ ' + num(p.down_pct, 0) + '% ↔ ' + num(p.sideways_pct, 0) + '% · ' +
+    (horizon || 36) + 'ч' + gr + (zones ? '<br>' + esc(zones) : "") + '</div>';
+}
+
+function cardHtml(sym) {
+  const ov = state.ov;
+  const th = state.th && (state.th.symbols || {})[sym];
+  const p = (ov.params || {})[sym] || null;
+  const v = (th && th.validation) || (ov.validation || {})[sym] || {};
+  const a = (ov.advice || {})[sym] || {};
+  const s = (th && th.sentiment) || (ov.sentiment || {})[sym] || null;
+
+  /* Тезис-карточка: направление → уровни → что мешает → вердикт ИИ. */
+  if (th) return thesisCard(sym, th, p, v, a, s);
+
+  /* Деградация без живого анализа: показываем то, что есть на диске. */
+  const ho = signed(v.holdout && v.holdout.exp, 2, "R");
+  const dev = signed(v.dev && v.dev.exp, 2, "R");
+  const oos = signed(v.oos && v.oos.exp, 2, "R");
+  const gridAt = isNum(v.generated_s) ? ago(v.generated_s) : (v.generated ? ago(_s(v.generated)) : null);
+  let okBadge = '<span class="b no">нет холдаута</span>';
+  if (v.holdout_ok === true) okBadge = '<span class="b pass">holdout ok</span>';
+  if (v.holdout_ok === false) okBadge = '<span class="b fail">переобучен</span>';
+  const sigMap = { buy: ["on", "лонг"], sell: ["fail", "шорт"], neutral: ["no", "нет триггера"], disabled: ["no", "выключен"] };
+  const sig = sigMap[(a && a.signal) || "neutral"] || ["no", esc(a.signal)];
+  const parts = [];
+  parts.push(`<div class="card-top"><span class="sym">${esc(sym)}</span>
+    <span class="badges">${a.engine_enabled ? '<span class="b on">в движке</span>' : '<span class="b no">вне движка</span>'}
+    ${a.watched ? '<span class="b watch">сентинел</span>' : ""}</span></div>`);
+  parts.push(`<div class="hero"><div>
+      <div class="lab">Holdout expectancy</div>
+      <div class="val ${ho.cls || "na"}">${ho.text === dash ? "нет данных" : ho.text}</div>
+      <div class="sub">${v.holdout && isNum(v.holdout.trades) ? v.holdout.trades + " сделок" : "нет холдаут-выборки"}${gridAt ? " · " + gridAt + " назад" : ""}</div>
+    </div><div style="text-align:right">${okBadge}</div></div>`);
+  const rows = [row("DEV (подбор)", dev.text, dev.cls), row("OOS 6м", oos.text, oos.cls)];
+  if (v.holdout && isNum(v.holdout.winrate)) rows.push(row("Holdout winrate", num(v.holdout.winrate, 1) + "%", ""));
+  if (p) { rows.push(row("Конфиг", `k=${p.k} hold=${p.hold} ${p.filter}`, "dim"));
+            rows.push(row("Зона / SL / TP", `${num(p.zone, 3)} / ${num(p.sl_buf, 3)} / ${num(p.tp_buf, 3)}`, "dim")); }
+  else rows.push(row("Конфиг", "нет в SYMBOL_PARAMS", "dim"));
+  if (a.advice) {
+    if (isNum(a.entry_score)) rows.push(row("Скор входа", a.entry_score + "/100", a.entry_score >= 60 ? "pos" : "neg"));
+    rows.push(row("Сигнал (advice)", `<span class="b ${sig[0]}">${sig[1]}</span>`, ""));
+  }
+  parts.push(`<div class="rows">${rows.join("")}</div>`);
+  parts.push(sentHtml(s));
+  parts.push(`<div class="card-foot">
+    <button class="link" data-sym="${esc(sym)}" data-act="chart">график →</button>
+    ${a.advice ? `<button class="link" data-sym="${esc(sym)}" data-act="advice">совет →</button>` : '<span class="stamp">advice нет</span>'}
+    <span class="stamp">живой анализ не загружен</span></div>`);
+  return `<div class="card ${state.symbol === sym ? "sel" : ""} ${a.engine_enabled ? "" : "off"}">${parts.join("")}</div>`;
+}
+
+function _s(iso) { const d = Date.parse(String(iso)); return Number.isFinite(d) ? d / 1000 : null; }
+
+function thesisCard(sym, th, p, v, a, s) {
+  const d = th.direction || {};
+  const lv = th.levels || {};
+  const tm = th.timing || {};
+  const q = th.quality || {};
+  const dir = d.direction || "none";
+  const tier = th.tier || (dir === "none" ? "D" : "C");
+  // Вердикт ИИ приходит отдельным запросом и лежит в state.vd.symbols, а не в
+  // срезе тезиса: thesis.py всегда кладёт туда null. Карточка читала th.ai, из-за
+  // чего в живом режиме вердикт не доходил до экрана ни разу — а тест на фикстурах
+  // проходил, потому что фикстуру я наполнил сам и она описывала не ответ сервера,
+  // а моё представление о нём.
+  const ai = (state.vd && state.vd.ok && (state.vd.symbols || {})[sym]) || th.ai || null;
+  const parts = [];
+
+  parts.push(`<div class="card-top"><span class="sym">${esc(sym)}</span>
+    <span class="badges">
+      <span class="tier ${esc(tier)}" title="${esc(th.tier_text || "")}">тираж ${esc(tier)}</span>
+      ${v.holdout_ok === true ? '<span class="b pass">holdout ok</span>' :
+        v.holdout_ok === false ? '<span class="b fail">переобучен</span>' : '<span class="b no">нет холдаута</span>'}
+      ${tm.kill_zone ? '<span class="b on">' + esc(tm.kill_zone_name || "kill-zone") + '</span>' : '<span class="b no">не в KZ</span>'}
+      ${tm.veto ? '<span class="b sign">нов. вето</span>' : ""}
+    </span></div>`);
+
+  // направление — крупнейший элемент карточки: это то, что читается первым
+  const why = (d.reasons || [])[0] || (th.error ? esc(String(th.error)).slice(0, 120) : "");
+  parts.push(`<div class="dir ${dir}">
+    <div class="arrow">${DIR_ARROW[dir] || "•"}</div>
+    <div style="min-width:0">
+      <div class="what">${DIR_TEXT[dir] || "—"}</div>
+      <div class="why">${esc(why)}${isNum(d.conviction) ? " · " + d.conviction + "/3 ТФ" : ""}</div>
+    </div>
+    <div class="px"><div class="v">${isNum(lv.price) ? lv.price : dash}</div>
+      <div class="l">${isNum(lv.rsi_h1) ? "RSI " + num(lv.rsi_h1, 0) : ""}</div></div>
+  </div>`);
+
+  // уровни ордера: вход, стоп, цель. Если их нет — так и написано, а не нуль.
+  const cell = (k, val, cls) => `<div><div class="k">${k}</div>
+    <div class="v ${cls || ""}">${isNum(val) ? val : '<span class="na">нет</span>'}</div></div>`;
+  const eng = lv.engine_signal;
+  const inZone = eng === "buy" || eng === "sell";
+  parts.push(`<div class="lvl">
+    ${cell("вход", inZone ? lv.entry : null, inZone ? "" : "na")}
+    ${cell("стоп", lv.sl, "sl")}
+    ${cell("цель", lv.tp, "tp")}
+  </div>`);
+  parts.push(`<div class="rows" style="margin-top:9px">
+    ${row("Движок", actionBadge(eng, abstentionCause(th)), "")}
+    ${isNum(lv.zone_below_pct) ? row("Зона лонг (пул)", `${lv.zone_below} · ${num(lv.zone_below_pct, 2)}%`, lv.zone_below_pct < 0 ? "neg" : "dim") : ""}
+    ${isNum(lv.zone_above_pct) ? row("Зона шорт (пул)", `${lv.zone_above} · ${num(lv.zone_above_pct, 2)}%`, lv.zone_above_pct > 0 ? "neg" : "dim") : ""}
+    ${isNum(lv.support) ? row("Поддержка / сопротивление", `${lv.support} / ${lv.resistance || dash}`, "dim") : ""}
+    ${isNum(lv.atr_h1) ? row("ATR H1", `${lv.atr_h1}${isNum(th.dist_atr) ? " · зона в " + num(th.dist_atr, 1) + " ATR" : ""}`, "dim") : ""}
+  </div>`);
+
+  // что мешает: сначала блокирующие тиража, потом замечания к данным
+  const blocks = (th.blocking || []);
+  if (blocks.length) {
+    parts.push(`<div class="block">${blocks.map((b) =>
+      `<div class="it ${/холдаут|не валидирован|нет данных|свечи/.test(b) ? "bad" : ""}">${esc(b)}</div>`).join("")}</div>`);
+  }
+
+  parts.push(sentHtml(s));
+
+  // вердикт ИИ — отдельное состояние: он догружается и может отсутствовать
+  if (ai && (ai.verdict || ai.reason)) {
+    const probs = ai.scenario_probabilities || {};
+    const bias = ai.bias || "none";
+    const zoneList = (ai.reversal_zones || []).map((z) => (z.direction_after_touch === "up" ? "↑" : "↓") +
+      num(z.level, 5) + " (" + esc(z.basis || "уровень") + ")").join(", ");
+    parts.push(`<div class="ai">
+      <div class="ai-h">прогноз · <b class="forecast-first">${esc(bias)}</b>
+        ${actionBadge(ai.verdict, th.error || abstentionCause(th))}
+        ${state.vd && state.vd.ok ? `<span class="conf">${esc(state.vd.provider || "?")} / ${esc(state.vd.model || "модель неизвестна")}</span>` : ""}
+        ${isNum(ai.conviction) ? `<span class="conf">${ai.conviction}/5</span>` : ""}
+        ${state.vd && state.vd.ok ? `<span class="conf" style="color:var(--good)">${state.vd.archive_id ? "архивировано" : "архив недоступен"}</span>` : ""}
+        ${state.vd && state.vd.stale ? `<span class="conf" style="color:var(--warn)">снимок ${ago(Math.floor(Date.now() / 1000) - (state.vd.stale_age_s || 0))} назад</span>` : ""}</div>
+      <p>↑ ${num(probs.up_pct, 0)}% · ↓ ${num(probs.down_pct, 0)}% · ↔ ${num(probs.sideways_pct, 0)}% · горизонт 36 ч</p>
+      ${zoneList ? `<p class="lab">зоны разворота</p><p>${zoneList}</p>` : ""}
+      ${ai.reason ? `<p>${esc(ai.reason)}</p>` : ""}
+      ${ai.plan ? `<p class="lab">план</p><p>${esc(ai.plan)}</p>` : ""}
+      ${ai.invalidates ? `<p class="lab">что опровергает</p><p>${esc(ai.invalidates)}</p>` : ""}
+      ${ai.data_trust ? `<p class="lab">доверие к данным</p><p>${esc(ai.data_trust)}</p>` : ""}
+    </div>`);
+  } else if (state.vd && !state.vd.ok) {
+    parts.push(`<div class="ai"><div class="ai-h">прогноз · ждём данных</div>
+      <div class="err">${esc(String(state.vd.error || "недоступен")).slice(0, 180)}</div></div>`);
+  } else {
+    parts.push(`<div class="ai"><div class="ai-h">прогноз · ждём данных</div>
+      <div class="wait">считывается${state.th ? "…" : " (нужен живой анализ)"}</div></div>`);
+  }
+
+  // детали — по тапу, чтобы на телефоне не было простыни
+  const tr = d.trends || {};
+  const tfCell = (k, lab) => `<div><div class="t">${lab}</div>
+    <div class="d ${tr[k] === "bullish" ? "bull" : tr[k] === "bearish" ? "bear" : "na"}">${
+      tr[k] === "bullish" ? "бык" : tr[k] === "bearish" ? "медв" : "—"}</div></div>`;
+  const det = [];
+  det.push(`<div class="mtf">${tfCell("trend_w1", "W1")}${tfCell("trend_d1", "D1")}${tfCell("trend_h4", "H4")}${tfCell("trend_h1", "H1")}</div>`);
+  if ((d.risks || []).length) det.push(`<ul class="q">${d.risks.map((r) => "<li>" + esc(r) + "</li>").join("")}</ul>`);
+  if (p) det.push(`<ul class="q"><li>конфиг движка: k=${p.k} hold=${p.hold} фильтр ${p.filter} · зона ${num(p.zone, 3)} / SL ${num(p.sl_buf, 3)} / TP ${num(p.tp_buf, 3)}</li></ul>`);
+  if (v.dev || v.holdout) {
+    const f = (c, lab) => c && c.exp !== undefined ? `${lab}: ${signed(c.exp, 2, "R").text}${isNum(c.trades) ? " (" + c.trades + " сд.)" : ""}` : null;
+    const bt = [f(v.dev, "DEV"), f(v.oos, "OOS 6м"), f(v.holdout, "холдаут")].filter(Boolean);
+    if (bt.length) det.push(`<ul class="q">${bt.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
+  }
+  if ((th.headlines || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">новости · ${esc(th.news || "")}</div>
+    <ul class="news">${th.headlines.map((h) => "<li>" + esc(h) + "</li>").join("")}</ul>`);
+  if (th.event && th.event.status === "ok" && th.event.event) {
+    const e = th.event, ev = e.event;
+    const when = ev.mins_until <= 0 ? "идёт сейчас"
+      : ev.mins_until < 60 ? "через " + ev.mins_until + " мин"
+      : "через " + Math.round(ev.mins_until / 60) + " ч";
+    const cov = e.holdout && e.holdout.coverage !== null && e.holdout.coverage !== undefined
+      ? " · холдаут-покрытие " + Math.round(e.holdout.coverage * 100) + "% (n=" + e.holdout.n + ")"
+      : " · холдаут не измерен (n=" + ((e.holdout || {}).n || 0) + ")";
+    det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">событие</div>
+      <div class="news">${esc(String(ev.title || "").slice(0, 60))} · ${esc(when)} ·
+      ожидаемый размах дня ±${isNum(e.expected_range) ? e.expected_range : "—"}
+      (${num(e.mult, 2)}× ATR${e.mult_source === "default" ? ", допущение — истории мало" : ", измерено"})${esc(cov)}</div>`);
+  }
+  if (th.event && th.event.past && th.event.past.title) {
+    const p = th.event.past;
+    const when = p.mins_since < 60 ? p.mins_since + " мин назад"
+      : Math.round(p.mins_since / 60) + " ч назад";
+    det.push(`<div class="news" style="color:var(--dim)">вышло: ${esc(String(p.title || "").slice(0, 60))} · ${esc(when)}</div>`);
+  }
+  if ((q.issues || []).length) det.push(`<div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-top:10px">гнилые данные (${q.issues.length})</div>
+    <ul class="q">${q.issues.map((x) => "<li>" + esc(x) + "</li>").join("")}</ul>`);
+  if ((q.method || []).length) det.push(`<details class="det" style="border-top:none;padding-top:4px"><summary>известные дефекты метода (${q.method.length})</summary>
+    <div class="body"><ul class="q">${q.method.map((m) => `<li><b>${esc(m.id)}</b> (${esc(m.where)}): ${esc(m.text)}</li>`).join("")}</ul></div></details>`);
+  parts.push(`<details class="det"><summary>детали: тренды, конфиг, валидация, данные</summary>
+    <div class="body">${det.join("")}</div></details>`);
+
+  parts.push(`<div class="card-foot">
+    <button class="link" data-sym="${esc(sym)}" data-act="chart">график →</button>
+    <button class="rec" data-rec="${esc(sym)}" style="font-size:11.5px;padding:5px 9px">записать сигнал</button>
+    ${a.advice ? `<button class="link" data-sym="${esc(sym)}" data-act="advice">совет →</button>` : ""}
+  </div>`);
+
+  return `<div class="card ${state.symbol === sym ? "sel" : ""}">${parts.join("")}</div>`;
+}
+
+function sentHtml(s) {
+  if (!s || !isNum(s.buy_pct)) return "";
+  const b = s.buy_pct, sl = 100 - b;
+  return `<div class="sent">
+      <div class="sent-cap"><span>FXSSI ${esc(s.pair || "")}</span><span class="num">${num(b, 1)}% / ${num(sl, 1)}%</span></div>
+      <div class="bar"><div class="buy" style="width:${b}%">${b > 14 ? num(b, 0) : ""}</div><div class="sell" style="width:${sl}%">${sl > 14 ? num(sl, 0) : ""}</div></div>
+      <div class="sent-note">${esc(s.reason || "")}${isNum(s.spread) ? " · разброс брокеров " + num(s.spread, 1) + "%" : ""}${s.formed_text ? " · снимок " + esc(String(s.formed_text)) : ""}</div>
+    </div>`;
+}
+function row(k, v, cls) { return `<div class="row"><span class="k">${k}</span><span class="v ${cls || ""}">${v}</span></div>`; }
+
+/* ── валидация ── */
+function renderValidation() {
+  const ov = state.ov, val = ov.validation || {};
+  const syms = ov.symbols || [];
+  const head = `<thead><tr>
+    <th>Символ</th>
+    <th class="sep">DEV exp</th><th>n</th>
+    <th class="sep">OOS exp</th><th>n</th>
+    <th class="sep">HOLDOUT exp</th><th>n</th><th>wr</th>
+    <th class="sep">Вердикт</th>
+  </tr></thead>`;
+  const cell = (x, d = 2) => {
+    if (!isNum(x)) return '<td class="na">—</td>';
+    return `<td class="${x > 0 ? "pos" : x < 0 ? "neg" : ""}">${x > 0 ? "+" : ""}${x.toFixed(d)}</td>`;
+  };
+  const ncell = (n) => `<td class="grp">${isNum(n) ? n : "—"}</td>`;
+  const body = syms.map((sym) => {
+    const v = val[sym] || {}, d = v.dev || {}, o = v.oos || {}, h = v.holdout || {};
+    const verdict = v.holdout_ok === true ? '<td class="pos sep">пригоден</td>'
+      : v.holdout_ok === false ? '<td class="neg sep">переобучен</td>'
+      : '<td class="na sep">нет данных</td>';
+    return `<tr>
+      <td>${esc(sym)}</td>
+      ${cell(d.exp)}${ncell(d.trades)}
+      ${cell(o.exp)}${ncell(o.trades)}
+      ${cell(h.exp)}${ncell(h.trades)}${isNum(h.winrate) ? `<td class="grp">${h.winrate.toFixed(1)}%</td>` : '<td class="na">—</td>'}
+      ${verdict}
+    </tr>`;
+  }).join("");
+  $("vtbl").innerHTML = head + "<tbody>" + (body || "") + "</tbody>";
+  const pass = syms.filter((s) => (val[s] || {}).holdout_ok === true);
+  const fail = syms.filter((s) => (val[s] || {}).holdout_ok === false);
+  const gen = val[syms[0]] && val[syms[0]].generated;
+  $("vcap").innerHTML =
+    `<b>Пригодных по холдауту: ${pass.length ? esc(pass.join(", ")) : "ни одного."}</b>` +
+    (fail.length ? ` Переобучено: ${esc(fail.join(", "))}.` : "") +
+    (gen ? ` Снимок грида: <span class="num">${esc(String(gen).slice(0, 19))}</span>.` : " Нет backtest_grid.json — запусти grid_backtest.py.") +
+    `<br>Символ-набор меняется только перекалибровкой (<span class="num">grid_backtest.py</span>), не вручную.`;
+}
+
+/* ── селекты ── */
+function fillSymbolSelects() {
+  const ov = state.ov, syms = ov.symbols || [];
+  if (!state.symbol) {
+    const good = syms.find((s) => (ov.validation || {})[s] && ov.validation[s].holdout_ok === true);
+    state.symbol = good || syms[0];
+  }
+  [$("cSym"), $("aSym"), $("fSym")].forEach((sel) => {
+    sel.innerHTML = syms.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+    sel.value = state.symbol;
+    sel.onchange = () => { state.symbol = sel.value; renderCards(); renderAdvice(); };
+  });
+  // пирамида читает срез через /api/pyramid, поэтому смена символа перегружает её
+  const pSel = $("pSym");
+  pSel.innerHTML = syms.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  pSel.value = state.symbol;
+  pSel.onchange = () => { state.symbol = pSel.value; renderCards(); loadPyramid(); };
+  $("cInt").onchange = () => { state.interval = $("cInt").value; };
+  $("fInt").onchange = () => { if (state.tab === "forecast") loadForecast(); };
+  $("fSym").onchange = () => { state.symbol = $("fSym").value; loadForecast(); };
+}
+
+/* ── совет ── */
+function renderAdvice() {
+  const ov = state.ov;
+  const a = ((ov.advice || {})[state.symbol] || {});
+  const adv = a.advice;
+  const body = $("adviceBody");
+  if (!adv) {
+    body.innerHTML = `<div class="panel"><div class="hstat">По <b>${esc(state.symbol)}</b> нет advice-файла.</div>
+      <div class="cap">Каталог <span class="num">advices/</span> в .gitignore и создаётся при запуске: <span class="num">python advice.py --symbol ${esc(state.symbol)}</span>.
+      Остальные вкладки работают без него — обзор строится на данных валидации и сентимента.</div></div>`;
+    return;
+  }
+  const reasons = (adv.entry_reasons || []).map((r) => `<div class="reason">${r}</div>`).join("");
+  const ep = adv.entry != null || adv.sl != null || adv.tp != null;
+  const egrid = ep ? `<div class="entries">
+    ${estat("Вход", num(adv.entry, 4))}${estat("Stop Loss", num(adv.sl, 4))}
+    ${estat("Take Profit", num(adv.tp, 4))}${estat("Лот", adv.lot != null ? num(adv.lot, 2) : dash)}
+  </div>` : "";
+  body.innerHTML =
+    (adv.veto ? `<div class="banner err"><b>${adv.veto}</b></div>` : "") +
+    `<div class="panel">
+      <div class="hstat">${esc(state.symbol)} · <b>${esc(adv.signal || "neutral").toUpperCase()}</b>
+        ${isNum(adv.entry_score) ? ` · скор <b class="num">${adv.entry_score}/100</b>` : ""}
+        ${adv.advice_file ? ` · <span class="stamp">${esc(adv.advice_file)}</span>` : ""}</div>
+      ${egrid}
+      ${reasons ? `<div class="reasons">${reasons}</div>` : ""}
+    </div>
+    <div class="panel"><h2>Полный текст</h2><pre class="advice">${esc(adv.advice_text || "")}</pre></div>`;
+  if (adv.chart_name) {
+    body.querySelector(".panel").insertAdjacentHTML("beforeend",
+      `<div style="margin-top:12px"><img src="/snapshots/${encodeURIComponent(adv.chart_name)}" alt="Чарт ${esc(state.symbol)}" style="width:100%;border-radius:8px;border:1px solid var(--line)"></div>`);
+  }
+}
+function estat(k, v, cls) { return `<div class="stat"><div class="k">${k}</div><div class="v ${cls || ""}">${v}</div></div>`; }
+
+/* ── график ── */
+const RANGES = { "15m": "5d", "1h": "2mo", "4h": "3mo", "1d": "6mo" };
+async function loadChart() {
+  const msg = $("chartMsg");
+  if (window.__lchFail || typeof LightweightCharts === "undefined") {
+    $("chartwrap").innerHTML = `<div class="overlay">Библиотека свечей не загрузилась (unpkg заблокирован или офлайн).<br>
+      Остальные вкладки работают — зоны и цены смотри в «Обзоре» и «Совете».</div>`;
+    return;
+  }
+  $("chartwrap").innerHTML = '<div class="overlay" id="chartMsg">Загрузка свечей…</div>';
+  const sym = state.symbol, iv = state.interval;
+  let candles, an;
+  try {
+    const [cr, ar] = await Promise.all([
+      fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&range_=${RANGES[iv]}`),
+      fetch(`/api/analysis?symbol=${encodeURIComponent(sym)}`),
+    ]);
+    if (!cr.ok) throw new Error("свечи: HTTP " + cr.status + " " + esc((await cr.json()).detail || ""));
+    if (!ar.ok) throw new Error("анализ: HTTP " + ar.status + " " + esc((await ar.json()).detail || ""));
+    candles = (await cr.json()).candles; an = await ar.json();
+  } catch (e) {
+    $("chartwrap").innerHTML = `<div class="overlay">Не удалось загрузить ${esc(sym)}: ${esc(String(e.message || e))}</div>`;
+    $("cStats").innerHTML = "";
+    return;
+  }
+  if (!Array.isArray(candles) || candles.length < 2) {
+    $("chartwrap").innerHTML = `<div class="overlay">Нет свечей по ${esc(sym)} на ${esc(iv)} — провайдер отдал пусто.</div>`;
+    return;
+  }
+  $("chartwrap").innerHTML = '<div id="chart"></div>';
+  const chart = LightweightCharts.createChart($("chart"), {
+    layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
+    grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
+    rightPriceScale: { borderColor: "#202936" },
+    timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+    crosshair: { mode: 0 }, autoSize: true,
+  });
+  const series = chart.addCandlestickSeries({
+    upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A",
+    borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350",
+  });
+  series.setData(candles);
+  const levels = [
+    [an.liquidity_pool_above, "#EF5350", "SHORT"], [an.liquidity_pool_below, "#26A69A", "LONG"],
+    [an.h4_resistance, "#B967FF", "H4-R"], [an.h4_support, "#B967FF", "H4-S"],
+    [an.equilibrium, "#4DA6FF", "EQ"], [an.h1_ema200, "#FFD54F", "EMA200"], [an.h4_ema50, "#FF9800", "EMA50"],
+  ].filter((l) => isNum(l[0]));
+  const byPrice = new Map();
+  for (const [price, color, title] of levels) {
+    const key = price.toFixed(4);
+    if (!byPrice.has(key)) byPrice.set(key, { price, color, titles: [] });
+    byPrice.get(key).titles.push(title);
+  }
+  for (const { price, color, titles } of byPrice.values()) {
+    series.createPriceLine({ price, color, lineWidth: titles.length >= 2 ? 3 : 1, lineStyle: 2, axisLabelVisible: true, title: titles.join("+") });
+  }
+  chart.timeScale().fitContent();
+  state.chart = chart; state.series = series;
+  $("cStat").textContent = `${sym} ${iv} · ${candles.length} свечей · ${byPrice.size} уровней`;
+  const st = [
+    estat("Цена", num(an.last_price, 3)),
+    estat("Сигнал", esc((an.signal || "—").toUpperCase())),
+    estat("Тренд D1", esc((an.trends || {}).d1 || "—")),
+    estat("Тренд H4", esc((an.trends || {}).h4 || "—")),
+    estat("Тренд W1", esc((an.trends || {}).w1 || "—")),
+    estat("RSI H1", num(an.rsi_h1, 0)),
+    estat("ATR H1", num(an.atr_h1, 2)),
+    estat("Конфлюэнс", an.confluence === true ? "да" : an.confluence === false ? "нет" : dash),
+  ].join("");
+  $("cStats").innerHTML = st;
+}
+
+/* ── отдельный архивный прогноз на графике ── */
+const FORECAST_COLORS = {
+  price: "#E6EDF6", zone_below: "#26A69A", zone_above: "#EF5350",
+  support: "#26A69A", resistance: "#EF5350", equilibrium: "#4DA6FF",
+  entry: "#FFD54F", sl: "#FF7043", tp: "#AB8BFF",
+};
+
+// Исход зоны по зарегистрированному критерию (verdict_log.ZONE_*). Слова
+// совпадают со статусами архива: ничего не домЫсливаем на фронте.
+function assistantZoneText(o) {
+  switch (o.status) {
+    case "touched_reacted":
+      return `✓ коснулась (бар ${o.bars_to_touch}) и отреагировала в ожидаемую сторону: ход ${o.post_touch_mfe_atr}·ATR через ${o.bars_to_reaction} бар(ов)`;
+    case "touched_failed":
+      return `✗ коснулась (бар ${o.bars_to_touch}), затем отмена: закрытие по другую сторону порога через ${o.bars_to_cancellation} бар(ов)`;
+    case "touched_inconclusive":
+      return `коснулась (бар ${o.bars_to_touch}), за ${o.post_touch_bars} бар(ов) после касания ни порог реакции, ни порог отмены; MFE ${o.post_touch_mfe_atr}·ATR / MAE ${o.post_touch_mae_atr}·ATR`;
+    case "touched_no_followup":
+      return "каснулась в последнем баре горизонта — баров после касания нет";
+    case "not_touched":
+      return `не касалась ни в одном из ${o.bars_observed} закрытых H1-баров горизонта`;
+    case "not_measurable":
+      return o.note || "не измеримо";
+    default:
+      return `ждёт закрытия баров горизонта (наблюдено ${o.bars_observed ?? 0})`;
+  }
+}
+function zoneBadge(o) {
+  const map = { touched_reacted: ["hit", "РЕАКЦИЯ ПОДТВЕРЖДЕНА"], touched_failed: ["miss", "ОТМЕНЕНА"],
+    touched_inconclusive: ["note", "НЕЯСНО"], not_touched: ["note", "НЕ КАСАЛАСЬ"],
+    touched_no_followup: ["note", "КАСАНИЕ В ПОСЛЕДНЕМ БАРЕ"], not_measurable: ["note", "НЕ ИЗМЕРИМО"] };
+  const hit = o.status === "touched_reacted" ? "hit" : o.status === "touched_failed" ? "miss"
+    : o.status && o.status !== "pending" ? "note" : "";
+  const label = (map[o.status] || ["", "ЖДЁТ ФАКТА"])[1];
+  return hit || label ? '<span class="fl-badge ' + hit + '">' + esc(label) + "</span>" : "";
+}
+function renderForecastEmpty(message) {
+  $("forecastSummary").innerHTML = '<div class="panel"><div class="banner note">' + esc(message) + '</div>' +
+    '<div class="cap">После каждого моего содержательного разбора сюда попадёт отдельный прогноз ассистента. Ответ внешней LLM показывается только в «Мои вердикты».</div></div>';
+  $("forecastChartWrap").innerHTML = '<div class="overlay">Нет сохранённого прогноза для отображения.</div>';
+  $("forecastLevels").innerHTML = "";
+  $("forecastLegend").innerHTML = "";
+  $("forecastCaveat").textContent = "";
+}
+async function loadForecast() {
+  const sym = $("fSym").value || state.symbol;
+  const interval = $("fInt").value || "1h";
+  $("fStat").textContent = "загружаю архив и свечи…";
+  try {
+    if (!state.forecast) {
+      const r = await fetch("/api/assistant-forecast/latest");
+      if (!r.ok) throw new Error("архив: HTTP " + r.status);
+      state.forecast = await r.json();
+    }
+    const forecast = state.forecast;
+    const record = (forecast.symbols || {})[sym];
+    if (!record) {
+      renderForecastEmpty(forecast.status === "no_forecast"
+        ? "Мой прогноз ещё не сохранён."
+        : "В последнем прогнозе нет данных для " + sym + ". Выбери другой символ.");
+      $("fStat").textContent = "нет прогноза для " + sym;
+      return;
+    }
+    const probabilities = record.scenario_probabilities || {};
+    const hourly = record.hourly_outcome || {};
+    const scen = record.scenario_outcome || {};
+    const created = String(forecast.created_at || "").replace("T", " ").slice(0, 19);
+    const horizon = forecast.horizon_hours || 36;
+    const direction = record.bias === "long" ? "вверх" : record.bias === "short" ? "вниз" : "направление не выбрано";
+    const hitStat = hourly.status === "graded"
+      ? estat("Итог направления", (hourly.direction_hit === 1 ? "попал " : hourly.direction_hit === -1 ? "мимо " : "нейтрально ") +
+          signed(hourly.return_pct, 2, "%").text,
+          hourly.direction_hit === 1 ? "long" : hourly.direction_hit === -1 ? "short" : "")
+      : estat("Итог направления", hourly.status === "not_measurable" ? "не измерим" : "ждёт факта", "dim");
+    const scenStat = scen.status === "graded"
+      ? estat("Реализованный сценарий", (scen.realized_class === "up" ? "↑ вверх" : scen.realized_class === "down" ? "↓ вниз" : "↔ боковик") +
+          " · Brier " + num(scen.brier_score, 3), "")
+      : estat("Реализованный сценарий", scen.status === "not_measurable" ? "не измерим" : "ждёт факта", "dim");
+    $("forecastSummary").innerHTML = '<div class="panel"><div class="dir ' +
+      (record.bias === "long" ? "long" : record.bias === "short" ? "short" : "none") + '"><div class="arrow">' +
+      (record.bias === "long" ? "↑" : record.bias === "short" ? "↓" : "·") + '</div><div><div class="what">' +
+      esc(sym + " · " + direction) + '</div><div class="why">' + esc(record.ai_reason || "") + '</div></div><div class="px">' +
+      '<div class="lab">цена снимка</div><div class="v num">' + num(record.price, 5) + '</div></div></div>' +
+      '<div class="stats">' + estat("Вверх", num(probabilities.up_pct, 0) + "%") +
+      estat("Вниз", num(probabilities.down_pct, 0) + "%") +
+      estat("Боковик", num(probabilities.sideways_pct, 0) + "%") +
+      estat("Горизонт", horizon + " ч") + hitStat + scenStat +
+      (hourly.status === "graded" && hourly.bar_end_overshoot_minutes != null
+        ? estat("Перелёт бар(а)", num(hourly.bar_end_overshoot_minutes, 0) + " мин", "dim") : "") +
+      '</div><div class="cap"><b>План:</b> ' + esc(record.ai_plan || "—") +
+      ' · <b>Отмена тезиса:</b> ' + esc(record.ai_invalidates || "—") +
+      '<br><b>Обзор рынка:</b> ' + esc(forecast.market_read || "—") +
+      '<br>Прогноз ассистента, не ответ LLM; вероятности субъективны и пока не калиброваны. Снимок: ' + esc(created) + ' UTC.</div></div>';
+
+    const levels = (record.chart_levels || []).filter((x) => isNum(x.level));
+    const zones = record.reversal_zones || [];
+    const zoneFor = (level) => zones.find((z) => z.basis === level.basis && Number(z.level) === Number(level.level));
+    const colorFor = (level) => FORECAST_COLORS[level.basis] || "#7C8A9C";
+    $("forecastLevels").innerHTML = levels.length ? levels.map((level) => {
+      const zone = zoneFor(level);
+      const o = (zone && zone.outcome) || null;
+      const zoneNote = zone
+        ? '<div class="fl-zone">Прогноз реакции: ' + (zone.direction_after_touch === "up" ? "↑ вверх" : "↓ вниз") +
+          ' · вероятность ' + esc(zone.reaction_probability_pct) + '% после касания. Условие: ' + esc(zone.condition) + '</div>' +
+          (o && o.status !== "pending"
+            ? '<div class="fl-outcome"><b>Факт по зарегистрированному критерию:</b> ' + esc(assistantZoneText(o)) +
+              (o.criterion ? '<br><span class="cap">Критерий: ' + esc(o.criterion) + '</span>' : "") + '</div>'
+            : "")
+        : '<div class="fl-zone">Не отмечен как зона разворота в этом прогнозе.</div>';
+      return '<div class="forecast-level" style="--level-color:' + colorFor(level) + '"><div class="fl-head"><span>' +
+        esc(level.title || level.basis) + '</span><span class="num">' + num(level.level, 5) + '</span>' +
+        (zone ? zoneBadge(o || {}) : "") + '</div><div class="fl-note">' +
+        esc(level.annotation || "Уровень из снимка рынка.") + '</div>' + zoneNote + '</div>';
+    }).join("") : '<div class="cap">В сохранённом снимке нет числовых уровней.</div>';
+    $("forecastLegend").innerHTML = levels.map((level) => '<span><i style="background:' + colorFor(level) + '"></i>' +
+      esc(level.title || level.basis) + ' · ' + num(level.level, 5) + '</span>').join("");
+    $("forecastCaveat").textContent = "Линии показывают только уровни из зафиксированного снимка; сценарные проценты не задают ценовую траекторию. Исходы зон и сценария считаются по критериям, записанным в архиве до просмотра факта (0.5·ATR(H1) на реакцию, сигма горизонта ATR·√N/2 на класс сценария); пороги не подгонялись под результат. Баровая финальность источником не подтверждена. Уровни движка не являются размещёнными ордерами.";
+
+    if (window.__lchFail || typeof LightweightCharts === "undefined") {
+      $("forecastChartWrap").innerHTML = '<div class="overlay">Библиотека графика недоступна. Все уровни и аннотации показаны ниже.</div>';
+      $("fStat").textContent = sym + " · прогноз загружен, библиотека графика недоступна";
+      return;
+    }
+    const range = RANGES[interval] || "2mo";
+    const cr = await fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(interval)}&range_=${range}`);
+    if (!cr.ok) throw new Error("свечи: HTTP " + cr.status);
+    const candles = (await cr.json()).candles || [];
+    if (candles.length < 2) throw new Error("недостаточно свечей для графика");
+    $("forecastChartWrap").innerHTML = '<div id="forecastChart" style="position:absolute;inset:0"></div>';
+    const chart = LightweightCharts.createChart($("forecastChart"), {
+      layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
+      grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
+      rightPriceScale: { borderColor: "#202936" },
+      timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+      crosshair: { mode: 0 }, autoSize: true,
+    });
+    const series = chart.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350",
+      borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" });
+    series.setData(candles);
+    const seen = new Set();
+    for (const level of levels) {
+      const key = String(level.level);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      series.createPriceLine({ price: level.level, color: colorFor(level), lineWidth: 2,
+        lineStyle: 2, axisLabelVisible: true, title: String(level.title || level.basis).slice(0, 18) });
+    }
+    chart.timeScale().fitContent();
+    state.forecastChart = chart;
+    $("fStat").textContent = sym + " · " + candles.length + " свечей · " + levels.length + " аннотированных уровней";
+  } catch (e) {
+    $("fStat").textContent = "не удалось загрузить: " + e.message;
+    if (!$("forecastLevels").innerHTML) renderForecastEmpty("Ошибка загрузки прогноза: " + e.message);
+  }
+}
+
+/* ── журнал сигналов: тиражи измеряются, а не объявляются ── */
+async function loadLedger() {
+  const body = $("ledgerBody");
+  try {
+    const r = await fetch("/api/ledger", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    state.lg = await r.json();
+    renderLedger();
+  } catch (e) {
+    body.innerHTML = '<div class="panel"><span style="color:var(--short)">Журнал не загрузился:</span> ' +
+      esc(e.message) + '. Запусти webui.py и нажми «Записать текущие сигналы».</div>';
+  }
+}
+
+function renderLedger() {
+  const lg = state.lg;
+  if (!lg) return;
+  const st = lg.stats || {};
+  const meta = st._meta || {};
+  $("cntLedger").textContent = meta.total ? "(" + meta.total + ")" : "";
+
+  // not_measurable считается по тиражам, а не по meta: журнал может содержать
+  // записи, которые grade() ещё не трогал
+  const nmTotal = ["A", "B", "C", "D"].reduce((a, t) => a + ((st[t] || {}).n_not_measurable || 0), 0);
+  const head = '<div class="rows" style="margin-bottom:12px">' +
+    row("записей всего", meta.total || 0, "") +
+    row("открытых", meta.open || 0, "dim") +
+    row("разобрано", (meta.total || 0) - (meta.open || 0) - (meta.invalid || 0) - nmTotal, "") +
+    row("некорректная геометрия", meta.invalid || 0, meta.invalid ? "neg" : "dim") +
+    // «нет точки входа» и «журнал сломался» — разные вещи. Смешать их значит
+    // заставить человека чинить то, что чинить не надо.
+    row("не измеримо (тираж C)", nmTotal, nmTotal ? "dim" : "dim") +
+    '</div>';
+
+  const tiers = ["A", "B", "C", "D"].map((t) => {
+    const x = st[t] || {};
+    const n = x.n_closed || 0;
+    const wr = (x.winrate == null) ? "нет данных" : num(x.winrate, 1) + "%";
+    const ci = n ? num(x.ci_low, 1) + "–" + num(x.ci_high, 1) + "%" : "—";
+    const ex = (x.expectancy_r == null) ? "—" : signed(x.expectancy_r, 2, "R").text;
+    // нижняя граница CI важнее самой ставки: 80% на 10 сделках ничего не значат
+    const real = n > 0 && x.ci_low >= 50;
+    return '<div class="panel" style="margin-bottom:10px;padding:13px">' +
+      '<div class="card-top" style="margin-bottom:8px">' +
+        '<span><span class="tier ' + t + '">тираж ' + t + '</span>' +
+        '<span style="font-size:11.5px;color:var(--muted);margin-left:8px">' + esc(x.text || "") + '</span></span>' +
+        '<span class="badges"><span class="b ' + (real ? "pass" : "no") + '">' +
+          (n ? (real ? "отличимо от монеты" : "не отличимо от 50%") : "нет выборки") +
+        '</span></span></div>' +
+      '<div class="lvl">' +
+        '<div><div class="k">закрыто</div><div class="v">' + n +
+          '<span style="font-size:10px;color:var(--dim)"> / откр ' + (x.n_open || 0) +
+          (x.n_not_measurable ? ' / не изм ' + x.n_not_measurable : '') + '</span></div></div>' +
+        // медиана RR по закрытым: тираж мерится не только ставкой, но и тем,
+        // какую геометрию он реально даёт
+        '<div><div class="k">RR медиана</div><div class="v ' +
+          (x.rr_median == null ? "na" : (x.rr_median >= 1 ? "tp" : "sl")) + '">' +
+          (x.rr_median == null ? "—" : num(x.rr_median, 2)) + '</div></div>' +
+        '<div><div class="k">winrate</div><div class="v ' + (n ? (x.winrate >= 50 ? "tp" : "sl") : "na") + '">' + wr + '</div></div>' +
+        '<div><div class="k">ожидание</div><div class="v ' + (n ? (x.expectancy_r > 0 ? "tp" : "sl") : "na") + '">' + ex + '</div></div>' +
+      '</div>' +
+      '<ul class="q" style="margin-top:9px">' +
+        '<li>доверительный интервал 95%: <b class="num">' + ci + '</b>' +
+          (n ? " — только нижняя граница доказывает край, сама ставка нет" : "") + '</li>' +
+        '<li>просадка <b class="num">' + num(x.maxdd_r, 2) + 'R</b> · выигрышей ' + (x.wins || 0) +
+          ', убытков ' + (x.losses || 0) + '</li>' +
+      '</ul></div>';
+  }).join("");
+
+  const bySym = st._by_symbol || {};
+  const symRows = Object.entries(bySym).map(([sy, x]) =>
+    '<tr><td>' + esc(sy) + '</td><td class="num">' + x.n + '</td><td class="num">' +
+    num(x.winrate, 1) + '%</td><td class="num ' + (x.expectancy_r > 0 ? "pos" : "neg") + '">' +
+    signed(x.expectancy_r, 2, "R").text + '</td></tr>').join("");
+
+  // Срезы контекста: что сопутствует выигрышам. Оси фиксируются в момент
+  // записи, задним числом не меняются. Пока n<10 — это копилка фактов,
+  // а не выводы: Wilson-граница выводится рядом, как у тиражей.
+  const ctx = st._context || {};
+  const ctxKeys = [["event_before", "перед событием (≤4ч)"],
+                   ["event_after", "после события (≤3ч)"],
+                   ["no_event", "без события в окне"],
+                   ["event_calendar_unknown", "календарь неизвестен"],
+                   ["tline_break", "пробой трендовой"],
+                   ["volume_high", "объёмный бар (z≥1.5)"],
+                   ["pyramid_allowed", "пирамида разрешена (геометрия)"],
+                   ["pyramid_none", "пирамида не влезает"]];
+  const ctxRows = ctxKeys.filter(([k]) => (ctx[k] || {}).n_closed).map(([k, label]) => {
+    const b = ctx[k];
+    const wr = (b.winrate == null) ? "—" : num(b.winrate, 1) + "%";
+    const ci = b.n_closed ? num(b.ci_low, 1) + "–" + num(b.ci_high, 1) + "%" : "—";
+    const tag = b.measurable ? "" : ' <span class="b no">мало, копим</span>';
+    return '<tr><td>' + esc(label) + '</td><td class="num">' + b.n_closed + '</td><td class="num">' +
+      wr + '</td><td class="num">' + ci + '</td><td class="num ' + (b.expectancy_r > 0 ? "pos" : "neg") + '">' +
+      (b.expectancy_r == null ? "—" : signed(b.expectancy_r, 2, "R").text) + '</td><td>' + tag + '</td></tr>';
+  }).join("");
+  const ctxPanel = ctxRows
+    ? '<div class="panel"><h2>Контекст сигналов <span style="font-size:11px;color:var(--dim)">' +
+      esc(String(ctx.note || "").slice(0, 120)) + '</span></h2>' +
+      '<div class="tblwrap"><table><thead><tr><th>ось</th><th>закрыто</th><th>WR</th><th>Wilson CI</th><th>ожидание</th><th></th></tr></thead>' +
+      '<tbody>' + ctxRows + '</tbody></table></div></div>'
+    : "";
+
+  // Оба представления строятся из одних и тех же строк: на широком экране
+  // таблица, на узком карточки. Пустые значения показываются как «—», а не
+  // пропадают: отсутствие стопа — информация, а не отсутствие ячейки.
+  const recent = (lg.recent || []).slice(0, 25).map((r) => {
+    const cls = r.status === "win" ? "pos" : r.status === "loss" ? "neg" : "dim";
+    const when = esc(String(r.ts || "").slice(5, 16).replace("T", " "));
+    const sym = esc(r.symbol), side = esc(r.side);
+    const tier = '<span class="tier ' + esc(r.tier || "") + '">' + esc(r.tier || "?") + '</span>';
+    const entry = (r.entry ?? "—"), sl = (r.sl ?? "—"), tp = (r.tp ?? "—");
+    const res = esc(r.status) + (isNum(r.r) ? " " + signed(r.r, 2, "R").text : "");
+    const tr = '<tr><td class="num">' + when + '</td><td>' + sym + '</td><td>' + side +
+      '</td><td>' + tier + '</td><td class="num">' + entry + '</td><td class="num">' + sl +
+      '</td><td class="num">' + tp + '</td><td class="' + cls + '">' + res + '</td></tr>';
+    const card = '<div class="recent-card">' +
+      '<div class="rc-head">' + when + ' · <b>' + sym + '</b> ' + side + ' ' + tier +
+      '<span class="' + cls + '" style="margin-left:auto">' + res + '</span></div>' +
+      '<div class="rc-lv"><span>вход</span><b class="num">' + entry + '</b></div>' +
+      '<div class="rc-lv"><span>стоп</span><b class="num">' + sl + '</b></div>' +
+      '<div class="rc-lv"><span>цель</span><b class="num">' + tp + '</b></div>' +
+      '</div>';
+    return { tr: tr, card: card };
+  });
+  const recentTbody = recent.map((x) => x.tr).join("");
+  const recentCards = recent.map((x) => x.card).join("");
+
+  $("ledgerBody").innerHTML = head + tiers + ctxPanel +
+    (symRows ? '<div class="panel"><h2>По инструментам</h2>' +
+      '<div class="tblwrap"><table><thead><tr><th>символ</th><th>сделок</th><th>WR</th><th>ожидание</th></tr></thead>' +
+      '<tbody>' + symRows + '</tbody></table></div></div>' : "") +
+    (recent.length ? '<div class="panel"><h2>Последние записи</h2>' +
+      '<div class="recent-tblwrap tblwrap"><table><thead><tr><th>когда</th><th>символ</th><th>стор.</th><th>тираж</th>' +
+      '<th>вход</th><th>стоп</th><th>цель</th><th>итог</th></tr></thead>' +
+      '<tbody>' + recentTbody + '</tbody></table></div>' +
+      '<div class="recent-cards">' + recentCards + '</div></div>' :
+      '<div class="panel">Журнал пуст. Нажми «Записать текущие сигналы» — с этого момента система накапливает то, чего у неё никогда не было: собственные измеренные исходы вместо чужого бэктеста.</div>');
+}
+
+async function ledgerAction(kind, btn) {
+  const stat = $("ledgerStat");
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = kind === "record" ? "записываю…" : "разбираю…";
+  try {
+    const r = await fetch("/api/ledger/" + kind, { method: "POST" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    stat.textContent = kind === "record"
+      ? "добавлено " + j.added + " · уже было " + j.already +
+        " · разобрано сейчас " + ((j.grade && j.grade.graded_now) || 0)
+      : "разобрано " + j.graded_now + " · осталось открытых " + j.still_open +
+        " · ошибок " + ((j.errors && j.errors.length) || 0);
+    await loadLedger();
+  } catch (e) {
+    stat.textContent = "ошибка: " + e.message;
+  } finally {
+    btn.disabled = false; btn.textContent = orig;
+  }
+}
+
+$("btnRecord").addEventListener("click", (ev) => ledgerAction("record", ev.currentTarget));
+$("btnGrade").addEventListener("click", (ev) => ledgerAction("grade", ev.currentTarget));
+
+/* ── пирамида · демо ── */
+async function loadPyramid(force) {
+  const body = $("pyramidBody");
+  const sym = $("pSym").value || state.symbol || "";
+  body.innerHTML = '<div class="skel"></div>';
+  try {
+    const r = await fetch("/api/pyramid?symbol=" + encodeURIComponent(sym) + (force ? "&refresh=1" : ""),
+      { headers: { accept: "application/json" } });
+    if (!r.ok) {
+      body.innerHTML = '<div class="banner err">Не посчиталось: ' + esc((await r.text()).slice(0, 220)) + "</div>";
+      return;
+    }
+    renderPyramid(await r.json());
+  } catch (e) {
+    body.innerHTML = '<div class="banner err">Ошибка: ' + esc(String(e)) + "</div>";
+  }
+}
+
+function renderPyramid(d) {
+  const body = $("pyramidBody");
+  const tier = '<span class="tier ' + esc(d.tier || "") + '">' + esc(d.tier || "?") + "</span>";
+  const sideTxt = d.side === "long" ? "ЛОНГ ▲" : d.side === "short" ? "ШОРТ ▼" : "стороны нет";
+  const head = '<div class="panel"><div class="rows">' +
+    row("инструмент", esc(d.symbol) + " · " + sideTxt + " · " + tier, "") +
+    row("сигнал движка", esc(d.engine_signal || "—"), "") +
+    row("вход / стоп / цель", num(d.entry, 4) + " / " + num(d.sl, 4) + " / " + num(d.tp, 4), "") +
+    row("RR цели", isNum(d.rr) ? num(d.rr, 2) + "R" : "—", "") +
+    "</div></div>";
+
+  const plan = d.plan || {};
+  const units = plan.units || [];
+  // пример подставляется сервером, когда живой срез не даёт геометрии: механику
+  // надо видеть, но называть круглые числа сигналом нельзя — поэтому плашка
+  // стоит ПЕРЕД линейкой, а не в подвале
+  const exBanner = d.example
+    ? '<div class="banner note">Сейчас план из реальных чисел не строится: ' +
+      esc(d.no_geometry_reason || "нет геометрии") +
+      '. Ниже — <b>механика на примерных круглых числах</b> (вход 1.1000, стоп 1.0950, цель 1.1150). ' +
+      "Это не сигнал и не рекомендация: настоящие уровни появляются только из карточки с тиражем A или B.</div>"
+    : "";
+  if (!units.length) {
+    // честный ответ вместо картинки: у тиража C точки входа нет по построению,
+    // поэтому и плана аддонов нет — это не поломка страницы
+    body.innerHTML = head + '<div class="banner note">Нет геометрии для плана: у тиража <b>' +
+      esc(d.tier || "?") + "</b> (" + esc(d.side || "нет стороны") + ") точки входа нет по построению — " +
+      "движок не подтвердил сторону. Пирамида строится только от входа, у которого есть стоп: " +
+      "сначала тираж A или B, потом аддоны.</div>";
+    return;
+  }
+
+  // линейка: метки по реальной цене, слева меньшая цена. Для шорта цель лежит
+  // ниже входа — масштаб это показывает сам, без отдельной ветки
+  const pts = [{ p: d.entry, k: "entry", t: "вход" }, { p: d.tp, k: "tp", t: "цель" },
+    { p: units[0].sl_active, k: "sl", t: "стоп 1 сейчас" }];
+  units.slice(1).forEach((u) => {
+    pts.push({ p: u.price, k: "addon", t: "аддон " + u.n });
+    pts.push({ p: u.sl_active, k: "sl", t: "стоп " + u.n + " сейчас" });
+  });
+  const lo = Math.min.apply(null, pts.map((x) => x.p));
+  const hi = Math.max.apply(null, pts.map((x) => x.p));
+  const span = (hi - lo) || 1;
+  const pos = (p) => 5 + (p - lo) / span * 90;
+  const marks = pts.map((x) =>
+    '<div class="pyr-mark ' + x.k + '" style="left:' + pos(x.p).toFixed(2) + '%"></div>' +
+    '<div class="pyr-lab ' + (x.k === "sl" ? "bot" : "top") + '" style="left:' + pos(x.p).toFixed(2) + '%">' +
+    esc(x.t) + "<br><b>" + num(x.p, 4) + "</b></div>").join("");
+  const scale = '<div class="pyr-scale"><div class="pyr-axis"></div>' + marks + "</div>";
+
+  const unitRows = units.map((u) =>
+    '<div class="pyr-unit' + (u.n === 1 ? " first" : "") + '">' +
+    '<span class="u-n">блок ' + u.n + "</span>" +
+    "<span>цена <b class=\"num\">" + num(u.price, 4) + "</b></span>" +
+    "<span>стоп сейчас <b class=\"num\">" + num(u.sl_active, 4) + "</b></span>" +
+    "<span>риск <b class=\"num\">" + num(u.risk_pct, 2) + "%</b></span>" +
+    '<span class="u-note">' + esc(u.note) + "</span></div>").join("");
+
+  // сколько R даёт цель при аддонах: каждый блок идёт к той же цели со своей цены
+  const r0 = plan.r || 1;
+  const gainR = units.reduce((a, u) => a + Math.abs(d.tp - u.price) / r0, 0);
+  const sum = '<div class="pyr-sum">' +
+    estat("риск одного блока по плану*", num(plan.peak_risk_pct, 2) + "%", "pos") +
+    estat("если цель сразу", isNum(d.rr) ? "+" + num(d.rr, 2) + "R" : dash, "") +
+    estat("если цель с аддонами", "+" + num(gainR, 2) + "R", "pos") +
+    estat("gap через все стопы к исходному SL (стресс)", "−" + num(plan.tail_risk_pct, 2) + "% · " + num(plan.tail_risk_r, 1) + "R", "neg") +
+    "</div><div class=\"cap\">*Открытый риск по плановым стопам при обычном исполнении. Gap-хвост — отдельный стресс-сценарий: все блоки исполняются по цене за исходным стопом, без гарантии стоп-цены; проскальзывание может увеличить убыток.</div>";
+
+  const lock = d.event && d.event.locked
+    ? '<div class="banner note">' +
+      (d.event.calendar_unknown
+        ? "Календарь события неизвестен или устарел — новые добавления запрещены. "
+        : d.event.title
+          ? "Рядом событие <b>" + esc(String(d.event.title).slice(0, 60)) + "</b>. Аддоны запрещены. "
+          : d.event.past_title
+            ? "Недавно вышло <b>" + esc(String(d.event.past_title).slice(0, 60)) + "</b>. Аддоны запрещены. "
+            : "Новостное вето активно — аддоны запрещены. ") +
+      "Стресс-gap до исходного стопа может стоить " + num(plan.tail_risk_pct, 2) +
+      "% (" + num(plan.tail_risk_r, 1) + "R); риск одного блока по плану " +
+      num(plan.peak_risk_pct, 2) + "%. Первый блок остаётся.</div>"
+    : "";
+
+  const av = d.averaging || {};
+  const bad = '<div class="panel pyr-bad"><h2>Усреднение против позиции · другой профиль риска</h2>' +
+    '<div class="rows">' +
+    row("2-й равный лот добавлен на −0.5R", num(av.against_price, 4), "neg") +
+    row("общий SL прежний; риск выше", num(av.risk_pct_total, 2) + "% против " +
+        num(plan.peak_risk_pct, 2) + "%", "neg") +
+    row("новая средняя цена", num(av.breakeven_price, 4), "") +
+    row("журнал", "пока хранит одну ногу; multi-leg нужен", "neg") +
+    "</div><div class=\"cap\">" + esc(av.note || "") + "</div></div>";
+
+  body.innerHTML = head + lock + exBanner +
+    '<div class="panel pyr-good"><h2>Пирамида по прибыли' + (d.example ? " · пример" : "") +
+    " · " + esc(plan.size_rule || "") + "</h2>" +
+    scale + unitRows + sum +
+    '<div class="cap">Правила: ' + esc((d.rules || {}).preregistered || "") +
+    " · аддонов максимум " + ((d.rules || {}).addon_max) + ", шаг " +
+    ((d.rules || {}).addon_trigger_r) + "R; перед следующим add стоп предыдущего блока переносится в его BE. " +
+    "Считать будет <span class=\"num\">stats()._context</span> по оси «сколько блоков» — решение не раньше n≥10 закрытых.</div></div>" +
+    bad;
+}
+
+
+/* ── журнал вердиктов: отдельный append-only контур, не журнал сделок ── */
+async function loadVerdictLog() {
+  const body = $("verdictLogBody");
+  body.innerHTML = '<div class="skel"></div>';
+  try {
+    const r = await fetch("/api/verdict-log");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    renderVerdictLog(await r.json());
+  } catch (e) {
+    body.innerHTML = '<div class="banner err">Журнал вердиктов: ' + esc(e.message) + "</div>";
+  }
+}
+
+function renderVerdictLog(data) {
+  const records = data.records || [];
+  const summary = data.ai_summary || data.summary || {};
+  const abstentions = data.abstention_summary || {};
+  const summaryHtml = '<div class="stats">' + [1, 3, 5].map((n) => {
+    const s = summary[String(n)] || {};
+    const w = abstentions[String(n)] || {};
+    return estat("ИИ: направление через " + n + " daily-бар(а)" ,
+      s.n ? num(s.accuracy_pct, 1) + "% · n=" + s.n : "копим снимки") +
+      (s.n ? '<div class="cap">ср. bias-return ' + signed(s.mean_bias_return_pct, 2, "%").text + "</div>" : "") +
+      (w.n ? '<div class="cap">wait/skip: ср. ход цены ' + num(w.mean_absolute_move_pct, 2) + "% · n=" + w.n + "</div>" : "");
+  }).join("") + "</div>";
+  if (!records.length) {
+    $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка ИИ</h2>' + summaryHtml +
+      '<div class="cap">Ответ ИИ появится здесь автоматически после успешного вызова на вкладке «Совет». Сейчас записей нет.</div></div>';
+    return;
+  }
+  $("verdictLogBody").innerHTML = '<div class="panel"><h2>Сводка ИИ · hit rate направлений</h2>' +
+    summaryHtml + '<div class="cap">Accuracy = доля закрытий в сторону bias; bias-return учитывает знак и размер хода. Статистика описательная, не доказательство преимущества.</div></div>' +
+    records.map((rec) => {
+    const snapshotAt = rec.record_type === "ai_verdict" ? (rec.thesis_generated || rec.created_at) : rec.created_at;
+    const stamp = esc(String(snapshotAt || "").replace("T", " ").slice(0, 19));
+    const isAI = rec.record_type === "ai_verdict" || rec.record_type === "assistant_forecast";
+    const isAssistant = rec.record_type === "assistant_forecast";
+    const rows = Object.entries(rec.symbols || {}).map(([sym, x]) => {
+      const h = isAssistant
+        ? (() => {
+            const g = x.hourly_outcome || {};
+            const value = g.status === "graded"
+              ? signed(g.return_pct, 2, "%").text + " · итог-бар " + esc(String(g.actual_bar_end || "").slice(0, 16))
+              : g.status === "not_measurable"
+              ? "не измеримо: " + esc(g.note || "нет закрытого H1-бара на горизонте")
+              : "горизонт " + (g.horizon_hours || 36) + " ч · ждём";
+            return '<td class="num dim">' + value + '</td>';
+          })()
+        : [1, 3, 5].map((n) => {
+        const g = (x.horizons || {})[String(n)] || {};
+        const value = g.status === "graded"
+          ? signed(g.return_pct, 2, "%").text + (g.bias_return_pct == null ? " · move" : " / bias " + signed(g.bias_return_pct, 2, "%").text)
+          : "daily-баров: " + n + " · ждём";
+        const cls = g.status !== "graded" || g.direction_correct == null ? "dim" : (g.direction_correct ? "pos" : "neg");
+        return '<td class="num ' + cls + '">' + esc(value) + "</td>";
+      }).join("");
+      if (isAI) {
+        const prob = x.scenario_probabilities || {};
+        const probabilityText = "Сценарии (" + (isAssistant ? (rec.forecast_horizon_hours || 36) + "ч" : "3 daily-бара UTC") + "): ↑ " + (prob.up_pct ?? "—") + "% / ↓ " +
+          (prob.down_pct ?? "—") + "% / ↔ " + (prob.sideways_pct ?? "—") + "% (оценка ИИ, не калибрована)";
+        const zonesText = (x.reversal_zones || []).map((z) => {
+          const o = z.outcome || {};
+          const observed = isAssistant ? assistantZoneText(o) : (
+            o.status === "touched_observed"
+            ? `касание: бар ${o.bars_to_touch}; MFE ${o.post_touch_mfe_pct_in_expected_direction}% / MAE ${o.post_touch_mae_pct_against_expected_direction}% (реакция не классифицирована)`
+            : o.status === "not_touched" ? "не касалась за 3 бара"
+              : o.status === "touched_no_followup" ? "каснулась на последнем баре, продолжения нет"
+                : "исход касания ожидается");
+          return `${z.direction_after_touch === "up" ? "↑" : "↓"} ${z.level} ${z.basis}: ${z.reaction_probability_pct}% после касания; ${z.condition}; факт: ${observed}`;
+        }).join("; ") || "—";
+        const scenarioText = isAssistant && x.scenario_outcome
+          ? (() => {
+              const s = x.scenario_outcome;
+              if (s.status !== "graded") return s.status === "not_measurable" ? "сценарий не измерим (нет ATR в снимке)" : "сценарий ждёт закрытия бара";
+              const cls = s.realized_class === "up" ? "↑ вверх" : s.realized_class === "down" ? "↓ вниз" : "↔ боковик";
+              return `реализовался ${cls} (Δ ${s.delta_pct}%, полоса боковика ±${s.sideways_band_price}); Brier ${s.brier_score} (меньше — лучше)`;
+            })()
+          : null;
+        const detail = '<b>' + esc(x.ai_reason || "—") + '</b><br><span class="cap">' + esc(probabilityText) +
+          (scenarioText ? '<br>Итог сценария: ' + esc(scenarioText) : "") +
+          '<br>Реакции после касания: ' + esc(zonesText) + '<br>План: ' + esc(x.ai_plan || "—") +
+          '<br>Отмена: ' + esc(x.ai_invalidates || "—") + '<br>Доверие к данным: ' + esc(x.ai_data_trust || "—") + '</span>';
+        // Первично — прогноз (bias + сценарий + зоны + горизонт + исход).
+        // Метка действия — только маленькая бейдж-пометка с tooltip-причиной.
+        const primary = forecastLine(x, isAssistant ? (rec.forecast_horizon_hours || 36) : 36) +
+          actionBadge(x.ai_verdict, x.ai_reason || "причина в technical debug-журнале");
+        return "<tr><td>" + esc(sym) + "</td><td>" + primary + "</td><td>" +
+          esc(x.ai_conviction == null ? "—" : x.ai_conviction + "/5") + "</td><td class=\"num\">" +
+          num(x.price, 5) + "</td>" + h + "<td>" + detail + "</td></tr>";
+      }
+      const reasons = (x.blocking || []).slice(0, 2).join("; ") || (x.reasons || []).slice(0, 1).join("; ") || "—";
+      return "<tr><td>" + esc(sym) + "</td><td>система: " + esc(x.bias || "none") + "</td><td>" +
+        esc(x.action || "wait") + "</td><td>" + esc(x.tier || "—") + "</td><td class=\"num\">" +
+        num(x.price, 5) + "</td>" + h + "<td>" + esc(reasons) + "</td></tr>";
+    }).join("");
+    const title = isAI ? ((rec.provider || "ИИ") + " / " + (rec.model || "модель")) : (rec.source || "ручной системный снимок");
+    const headers = isAssistant
+      ? "<th>символ</th><th>прогноз · bias / сценарий / зоны</th><th>уверенность</th><th>цена</th><th>исход 24–36ч</th><th>аргумент · план · отмена</th>"
+      : isAI
+      ? "<th>символ</th><th>прогноз · bias / сценарий / зоны</th><th>уверенность</th><th>цена</th><th>+1 daily</th><th>+3 daily</th><th>+5 daily</th><th>аргумент · план · отмена</th>"
+      : "<th>символ</th><th>bias системы</th><th>действие</th><th>тираж</th><th>цена</th><th>+1 день</th><th>+3 дня</th><th>+5 дней</th><th>основание</th>";
+    return '<div class="panel"><h2>' + stamp + ' · ' + esc(title) +
+      (isAI ? ' · ' + esc(rec.market_read || "") + '<div class="cap">Общий риск: ' + esc(rec.total_risk_note || "—") + '</div>' : "") +
+      (isAI && rec.created_at !== snapshotAt ? '<div class="cap">' + (isAssistant ? 'Мой прогноз сформирован' : 'AI-ответ сформирован') + ': ' +
+        esc(String(rec.created_at || "").replace("T", " ").slice(0, 19)) + ' UTC</div>' : "") +
+      (isAI && !isAssistant ? '<div class="cap">Предыдущие проверенные прогнозы в prompt: ' + (rec.feedback_forecasts_used || 0) +
+        ' · проверенные решения wait/skip: ' + (rec.feedback_abstentions_used || 0) +
+        (rec.has_snapshot ? ' · точный снимок сохранён' : '') + '</div>' : "") +
+      '</h2>' + (rec.note ? '<div class="cap">' + esc(rec.note) + "</div>" : "") +
+      '<div class="tblwrap"><table><thead><tr>' + headers + '</tr></thead><tbody>' + rows +
+      "</tbody></table></div></div>" +
+      (isAI && rec.has_snapshot ? '<details class="panel ai-audit" data-record-id="' + esc(rec.id) +
+        '" data-record-type="' + esc(rec.record_type) + '"><summary>' +
+        (isAssistant ? "Аудит: точный снимок рынка и исходные данные прогноза" : "Аудит: точный снимок рынка и полный prompt") +
+        '</summary><pre style="max-height:480px;overflow:auto;white-space:pre-wrap">Открой для загрузки архива…</pre></details>' : "");
+  }).join("");
+}
+
+$("verdictLogBody").addEventListener("click", async (ev) => {
+  const details = ev.target && ev.target.closest ? ev.target.closest("details.ai-audit") : null;
+  if (!details || details.dataset.loaded || details.dataset.loading) return;
+  const id = details.dataset.recordId;
+  const pre = details.querySelector("pre");
+  details.dataset.loading = "1";
+  try {
+    const r = await fetch("/api/verdict-log/" + encodeURIComponent(id));
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const rec = await r.json();
+    const assistant = details.dataset.recordType === "assistant_forecast";
+    pre.textContent = JSON.stringify(assistant ? {
+      market_snapshot: rec.market_snapshot,
+      market_snapshot_sha256: rec.market_snapshot_sha256,
+      analysis_basis: rec.analysis_basis,
+      forecast_at: rec.forecast_at,
+      model: rec.model,
+      model_response: rec.model_response,
+    } : {
+      market_snapshot: rec.market_snapshot,
+      feedback_used: rec.feedback_used,
+      prompt_sha256: rec.prompt_sha256,
+      prompt_text: rec.prompt_text,
+    }, null, 2);
+    details.dataset.loaded = "1";
+  } catch (e) {
+    pre.textContent = "Ошибка загрузки аудита: " + e.message;
+    delete details.dataset.loading;
+  }
+  if (details.dataset.loaded) delete details.dataset.loading;
+});
+
+async function captureVerdict() {
+  const btn = $("btnSaveVerdict"), status = $("verdictLogStatus");
+  btn.disabled = true; status.textContent = "фиксирую системный снимок…";
+  try {
+    const note = $("verdictNote").value || "";
+    const r = await fetch("/api/verdict-log", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ note }),
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const rec = await r.json();
+    status.textContent = "сохранено " + Object.keys(rec.symbols || {}).length + " символов · " +
+      String(rec.created_at || "").slice(11, 19) + " UTC";
+    $("verdictNote").value = "";
+    await loadVerdictLog();
+  } catch (e) { status.textContent = "ошибка: " + e.message; }
+  finally { btn.disabled = false; }
+}
+
+async function gradeVerdicts() {
+  const btn = $("btnGradeVerdicts"), status = $("verdictLogStatus");
+  btn.disabled = true; status.textContent = "сверяю с дневными закрытиями…";
+  try {
+    const r = await fetch("/api/verdict-log/grade", { method: "POST" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    status.textContent = "обновлено результатов: " + d.graded + (d.errors && d.errors.length ? " · ошибки " + d.errors.length : "");
+    renderVerdictLog(d.log || { records: [] });
+  } catch (e) { status.textContent = "ошибка: " + e.message; }
+  finally { btn.disabled = false; }
+}
+
+$("btnPyramid").addEventListener("click", () => loadPyramid(true));
+$("btnSaveVerdict").addEventListener("click", captureVerdict);
+$("btnGradeVerdicts").addEventListener("click", gradeVerdicts);
+
+/* ── вкладки ──
+   Deep-link по хэшу (#pyramid, #ledger, …): ссылку можно кинуть в мессенджер и
+   открыться сразу на нужной вкладке, а не на «Обзоре». Доступ к location и
+   history обёрнут в typeof/try: страница исполняется и в песочнице render_test,
+   где этих глобалов нет, — падать там она не имеет права. */
+const TABS = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"];
+
+function tabFromHash() {
+  try {
+    const h = String(location.hash || "").replace(/^#/, "");
+    return TABS.indexOf(h) >= 0 ? h : null;
+  } catch (e) { return null; }
+}
+
+function setTabHash(name) {
+  try {
+    if (String(location.hash || "").replace(/^#/, "") !== name) history.replaceState(null, "", "#" + name);
+  } catch (e) { /* без history вкладка работает так же */ }
+}
+
+function showTab(name) {
+  state.tab = name;
+  document.querySelectorAll(".tab").forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+  TABS.forEach((n) => { $("tab-" + n).hidden = n !== name; });
+  setTabHash(name);
+  if (name === "chart") loadChart();
+  if (name === "forecast") loadForecast();
+  if (name === "ledger") loadLedger();
+  if (name === "pyramid") loadPyramid();
+  if (name === "verdict-log") loadVerdictLog();
+}
+$("tabs").addEventListener("click", (e) => {
+  const t = e.target.closest(".tab");
+  if (t) showTab(t.dataset.tab);
+});
+$("cards").addEventListener("click", (e) => {
+  // запись сигнала в журнал — отдельная ветка: кнопка не меняет вкладку
+  const rec = e.target.closest("[data-rec]");
+  if (rec) { recordOne(rec.dataset.rec, rec); return; }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  state.symbol = b.dataset.sym;
+  renderCards();
+  if (b.dataset.act === "chart") { $("cSym").value = state.symbol; showTab("chart"); }
+  else { $("aSym").value = state.symbol; showTab("advice"); }
+});
+
+/* Записать один сигнал, не дожидаясь кнопки на вкладке «Журнал».
+   Сервер делает record+grade разом, поэтому сразу видно, закрылся ли прошлый. */
+async function recordOne(sym, btn) {
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = "…";
+  try {
+    const r = await fetch("/api/ledger/record", { method: "POST" });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    btn.textContent = "записано";
+    // Кнопка на карточке записывает ВЕСЬ срез, не один символ: перечисляем
+    // фактически добавленные, иначе «GBPJPY: добавлено 1» создаёт ложное
+    // представление о том, какая запись появилась в журнале
+    const ids = (j.added_ids && j.added_ids.length) ? j.added_ids.join(", ") : "новых нет";
+    $("ledgerStat").textContent = "записано: " + ids +
+      " · разобрано сейчас " + ((j.grade && j.grade.graded_now) || 0);
+  } catch (e) {
+    btn.textContent = "ошибка";
+    $("ledgerStat").textContent = sym + ": " + e.message;
+  } finally {
+    setTimeout(() => { btn.textContent = orig; btn.disabled = false; }, 2500);
+  }
+}
+$("cLoad").addEventListener("click", loadChart);
+$("fLoad").addEventListener("click", () => { state.forecast = null; loadForecast(); });
+$("btnRefresh").addEventListener("click", () => loadOverview(true).then(() => {
+  if (state.tab === "chart") loadChart();
+  if (state.tab === "forecast") loadForecast();
+}));
+
+loadOverview(false);
+setInterval(() => { if (document.visibilityState === "visible") loadOverview(false); }, 60000);
+</script>
+</body>
+</html>

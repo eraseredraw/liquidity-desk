@@ -733,7 +733,7 @@ function renderAll() {
   renderBreadth();
   renderValidation();
   fillSymbolSelects();
-  renderAdvice();
+  loadAdvice().then((r) => r.json()).then((d) => { state.ov = d; renderAdvice(); }).catch(() => renderAdvice());
   // хэш применяется после первого рендера: до fillSymbolSelects в селектах нет
   // символов, и loadPyramid ушёл бы в 404 с пустым symbol
   if (!state.hashApplied) {
@@ -1157,13 +1157,33 @@ function fillSymbolSelects() {
 }
 
 /* ── совет ── */
+async function loadAdvice() {
+  try {
+    const r = await fetch("/api/assistant-forecast/latest", { headers: { accept: "application/json" } });
+    if (r.ok) state.forecast = await r.json();
+  } catch (e) {}
+  return fetch("/api/overview", { headers: { accept: "application/json" } });
+}
+
 function renderAdvice() {
   const ov = state.ov;
   const a = ((ov.advice || {})[state.symbol] || {});
   const adv = a.advice;
   const body = $("adviceBody");
+  const fc = (state.forecast && state.forecast.symbols || {})[state.symbol];
+  const forecastBlock = fc ? `<div class="panel"><h2>Мой прогноз · ${esc(state.symbol)}</h2>
+    <div class="stats">${estat("Bias", esc(fc.bias || "none"))}
+      ${estat("Вверх", num((fc.scenario_probabilities||{}).up_pct,0)+"%")}
+      ${estat("Вниз", num((fc.scenario_probabilities||{}).down_pct,0)+"%")}
+      ${estat("Боковик", num((fc.scenario_probabilities||{}).sideways_pct,0)+"%")}
+      ${estat("Горизонт", (state.forecast.horizon_hours||36)+" ч")}</div>
+    <div class="cap">Зоны: ${(fc.reversal_zones||[]).map(z=>
+      (z.direction_after_touch==="up"?"↑ ":"↓ ")+num(z.level,5)+" ("+esc(z.basis)+")").join(" · ")||"—"}</div>
+    <div class="cap">Исход: ${esc(((fc.hourly_outcome||{}).status)||"—")}${fc.hourly_outcome&&fc.hourly_outcome.return_pct!=null?" · "+signed(fc.hourly_outcome.return_pct,2,"%").text:""}
+      · сценарий ${esc(((fc.scenario_outcome||{}).realized_class)||((fc.scenario_outcome||{}).status)||"—")}</div>
+    <div class="cap">Архив: ${esc(state.forecast.id||"")} · снимок ${esc(String(state.forecast.snapshot_at||"").slice(0,19))} UTC</div></div>` : "";
   if (!adv) {
-    body.innerHTML = `<div class="panel"><div class="hstat">По <b>${esc(state.symbol)}</b> нет advice-файла.</div>
+    body.innerHTML = forecastBlock + `<div class="panel"><div class="hstat">По <b>${esc(state.symbol)}</b> нет advice-файла.</div>
       <div class="cap">Каталог <span class="num">advices/</span> в .gitignore и создаётся при запуске: <span class="num">python advice.py --symbol ${esc(state.symbol)}</span>.
       Остальные вкладки работают без него — обзор строится на данных валидации и сентимента.</div></div>`;
     return;
@@ -1174,7 +1194,7 @@ function renderAdvice() {
     ${estat("Вход", num(adv.entry, 4))}${estat("Stop Loss", num(adv.sl, 4))}
     ${estat("Take Profit", num(adv.tp, 4))}${estat("Лот", adv.lot != null ? num(adv.lot, 2) : dash)}
   </div>` : "";
-  body.innerHTML =
+  body.innerHTML = forecastBlock +
     (adv.veto ? `<div class="banner err"><b>${adv.veto}</b></div>` : "") +
     `<div class="panel">
       <div class="hstat">${esc(state.symbol)} · <b>${esc(adv.signal || "neutral").toUpperCase()}</b>

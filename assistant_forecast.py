@@ -147,8 +147,19 @@ def build_forecast(ctx) -> dict:
     }
 
 
-def record_for_context(ctx, *, entrypoint: str) -> dict:
-    """Записать (или подтвердить) предикт для каждого анализа."""
+def record_for_context(ctx, *, entrypoint: str) -> dict | None:
+    """Записать (или подтвердить) предикт для каждого анализа.
+
+    Stale-снимок (деградация до банка прошлых данных) не имеет права
+    порождать прогноз: это была бы симуляция на устаревших ценах.
+    """
+    if ctx.thesis.get("stale") or ctx.thesis.get("degraded"):
+        import decision_debug
+        decision_debug.log_abstention(
+            "ALL", "skip", "снимок stale/degraded — прогноз не записан",
+            source=f"assistant-forecast:{entrypoint}",
+            detail={"generated": ctx.generated})
+        return None
     forecast = build_forecast(ctx)
     record = verdict_log.record_assistant(
         ctx.thesis, forecast, model=ASSISTANT_MODEL,

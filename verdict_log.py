@@ -8,8 +8,10 @@ daily bars. Only verified numeric feedback is summarized into future prompts.
 
 from __future__ import annotations
 
-import json
+import contextlib
+import fcntl
 import hashlib
+import json
 import os
 import tempfile
 import threading
@@ -25,18 +27,33 @@ _FETCH_OVERRIDE = None  # tests only
 _LOCK = threading.RLock()
 
 
+@contextlib.contextmanager
+def _file_lock(exclusive: bool):
+    """Блокировка на уровне файла: webui и sentinel — разные процессы."""
+    path = Path(LOG_FILE).with_suffix(".lock")
+    with open(path, "a+", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        try:
+            yield
+        finally:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
 def _load() -> dict:
-    try:
-        data = json.loads(LOG_FILE.read_text(encoding="utf-8"))
-        if isinstance(data, dict) and isinstance(data.get("records"), list):
-            return data
-    except (OSError, ValueError):
-        pass
+    with _file_lock(False):
+        try:
+            data = json.loads(LOG_FILE.read_text(encoding="utf-8"))
+            if isinstance(data, dict) and isinstance(data.get("records"), list):
+                return data
+        except (OSError, ValueError):
+            pass
     return {"schema": 1, "records": []}
 
 
 def _save(data: dict) -> None:
-    fd, tmp = tempfile.mkstemp(dir=LOG_FILE.parent, prefix=".verdict-", suffix=".tmp")
+    with _file_lock(True):
+        path = Path(LOG_FILE)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".verdict-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2, allow_nan=False)

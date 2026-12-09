@@ -37,6 +37,8 @@ main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:340px mi
 .card .top{display:flex;align-items:center;gap:10px}
 .card .sym{font-weight:700;font-size:15px}.card .px{margin-left:auto;font-size:15px}
 .card .bias{font-size:12px;color:var(--mut);margin-top:8px}
+.bias .lab{color:var(--dim);font-size:10px;text-transform:uppercase}
+.bias b.up{color:var(--good)}.bias b.dn{color:var(--short)}
 .scen{display:flex;height:7px;border-radius:4px;overflow:hidden;margin-top:9px}
 .scen i{display:block;height:100%}.scen .u{background:var(--good)}.scen .d{background:var(--short)}.scen .s{background:var(--dom)}
 canvas.spark{width:100%;height:34px;display:block;margin-top:8px}
@@ -142,7 +144,8 @@ function render(){
     const x=DATA.symbols[s],p=x.scenario_probabilities||{};
     return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}">
       <div class="top"><span class="sym">${esc(s)}</span>${cardPrice(s,x)}</div>
-      <div class="bias">${esc((x.bias||"none").toUpperCase())} · ${esc(x.ai_verdict||"—")}</div>
+      <div class="bias"><span class="lab">тренд:</span> ${esc((x.bias||"none").toUpperCase())} ·
+        <span class="lab">сигнал:</span> <b class="${(x.engine_signal||x.ai_verdict)==="sell"?"dn":"up"}">${esc((x.engine_signal||x.ai_verdict||"—").toUpperCase())}</b></div>
       <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
       ${sparkline(s)}</div>`;
   }).join("");
@@ -150,6 +153,7 @@ function render(){
   renderEntry(DATA.symbols[SELECTED]||{});
   renderPred(DATA.symbols[SELECTED]||{});
   renderArchive();
+  drawChart();
 }
 /* Явно: куда открываться. Решение строго из снимка: сигнал + валидация + вето. */
 function renderEntry(x){
@@ -188,7 +192,8 @@ function renderPred(x){
   $("#pred").innerHTML=`
     <div class="kv"><span class="m">цена (живой бар)</span><b>${num(live,5)}</b></div>
     <div class="kv"><span class="m">цена снимка прогноза</span><b>${num(x.price,5)}</b></div>
-    <div class="kv"><span class="m">bias / вердикт</span><b>${esc(x.bias||"none")} / ${esc(x.ai_verdict||"—")}</b></div>
+    <div class="kv"><span class="m">тренд (bias)</span><b>${esc(x.bias||"none")}</b></div>
+    <div class="kv"><span class="m">сигнал / вердикт</span><b class="${(x.engine_signal||x.ai_verdict)==="sell"?"dn":"up"}">${esc((x.engine_signal||x.ai_verdict||"—").toUpperCase())}</b></div>
     <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</b></div>
     <div class="kv"><span class="m">исход направления</span><b>${g.status==="graded"?num(g.return_pct,2)+"% · hit="+g.direction_hit:esc(g.status||"pending")}</b></div>
     <div class="kv"><span class="m">сценарий фактом</span><b>${esc(sc.realized_class||sc.status||"—")}${sc.brier_score!=null?" · Brier "+num(sc.brier_score,3):""}</b></div>
@@ -197,10 +202,15 @@ function renderPred(x){
 }
 function drawChart(){
   const x=DATA.symbols[SELECTED]||{},cs=CHARTS[SELECTED]||[];
-  const c=$("#chart"),ctx=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
-  c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
+  const c=$("#chart");
+  const w=Math.max(320,c.clientWidth||c.parentElement?.clientWidth||900);
+  const h=Math.max(360,c.clientHeight||540);
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
+  const ctx=c.getContext("2d");
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.clearRect(0,0,w,h);
   $("#chartSym").textContent=`· ${SELECTED} · ${cs.length} свечей H1`;
-  if(cs.length<2)return;
+  if(cs.length<2){ctx.fillStyle="#ffb703";ctx.font="14px monospace";ctx.fillText("свечи не загружены",20,30);return}
   const levels=(x.chart_levels||[]).filter(l=>typeof l.level==="number");
   const marks=[
     [x.entry, x.engine_signal==="buy"?"▲ ВХОД В ЛОНГ":x.engine_signal==="sell"?"▼ ВХОД В ШОРТ":"▲ ВХОД","#3ddc84"],

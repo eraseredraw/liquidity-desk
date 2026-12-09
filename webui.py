@@ -109,7 +109,7 @@ def _page(name: str):
 
 @app.get("/desk", response_class=HTMLResponse)
 def desk():
-    """Fable-style terminal: simulation/skin, no execution or paid deps."""
+    """Оксид: реальный рынок, без симуляции."""
     return _page("desk.html")
 
 

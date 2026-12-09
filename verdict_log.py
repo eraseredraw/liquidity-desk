@@ -54,7 +54,7 @@ def _rotate_if_needed() -> None:
     """Архивировать журнал, когда он вырос лимита. Вызывается перед записью."""
     try:
         path = Path(LOG_FILE)
-        limit = int(os.environ.get("LD_JOURNAL_MAX_BYTES", str(8 * 1024 * 1024)))
+        limit = int(os.environ.get("LD_JOURNAL_MAX_BYTES", str(2 * 1024 * 1024)))
         if not path.exists() or path.stat().st_size <= limit:
             return
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
@@ -387,14 +387,34 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
     return record
 
 
+def _fingerprint(snapshot: dict) -> str:
+    """Отпечаток торгового снимка: цены, bias, зоны, сценарий.
+
+    Отличается от sha тем, что игнорирует служебные поля (generated, ts,
+    метаданные провайдера). Нужен, чтобы не плодить копии прогноза каждые
+    15 минут, когда рынок по сути не изменился.
+    """
+    parts = []
+    for sym, x in sorted((snapshot.get("symbols") or {}).items()):
+        p = x.get("scenario_probabilities") or {}
+        parts.append("|".join([
+            sym, str(x.get("price")), str(x.get("direction")),
+            str(x.get("engine_signal")), str(p.get("up_pct")),
+            str(p.get("down_pct")), str(p.get("sideways_pct")),
+            ",".join(f"{z.get('basis')}:{z.get('level')}"
+                     for z in x.get("candidate_reversal_levels") or []),
+        ]))
+    return hashlib.sha256(";".join(parts).encode("utf-8")).hexdigest()
+
+
 def record_assistant(thesis: dict, forecast: dict, model: str,
                      horizon_hours: int = 36, entrypoint: str = "manual",
                      snapshot_sha256: str | None = None) -> dict:
     """Persist assistant-authored forecast separately from external LLM output.
 
-    Дедуп: ключ (market_snapshot_sha256, symbol, horizon_hours). Повторный
-    прогон на том же снимке обновляет last_confirmed_at и НЕ создаёт вторую
-    graded-строку; новый снимок (новый sha) создаёт новую запись.
+    Дедуп: ключ (trade_fingerprint, symbol, horizon_hours). Повторный
+    прогон на том же торговом снимке обновляет last_confirmed_at и НЕ создаёт
+    новую graded-строку; изменились цены/уровни — новая запись.
     """
     from datetime import timedelta
 
@@ -407,6 +427,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
     sha = snapshot_sha256 or hashlib.sha256(json.dumps(
         _json_safe(snapshot), ensure_ascii=False, sort_keys=True,
         separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest()
+    fingerprint = _fingerprint(snapshot)
 
     # Дедуп по (sha, symbol, horizon). Find existing record with the same snapshot
     # and horizon; merge only symbols not yet there; refresh last_confirmed_at.
@@ -414,7 +435,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         data = _load()
         existing = next((r for r in data["records"]
                          if r.get("record_type") == "assistant_forecast"
-                         and r.get("market_snapshot_sha256") == sha
+                         and (r.get("trade_fingerprint") or r.get("market_snapshot_sha256")) == fingerprint
                          and r.get("forecast_horizon_hours") == horizon_hours), None)
         if existing is not None:
             existing["last_confirmed_at"] = created.isoformat()
@@ -535,6 +556,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         "analysis_basis": "deterministic snapshot annotation derived from the packed market snapshot; no verdict LLM call; NOT a calibrated prediction",
         "market_snapshot": _json_safe(snapshot),
         "market_snapshot_sha256": sha,
+        "trade_fingerprint": fingerprint,
         "entrypoint": entrypoint,
         "last_confirmed_at": response_at,
         "confirmed_entrypoints": [entrypoint] if entrypoint else [],

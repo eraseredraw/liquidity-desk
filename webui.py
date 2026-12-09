@@ -23,7 +23,7 @@ import providers
 from contextlib import asynccontextmanager
 
 HERE = Path(__file__).parent
-GRADE_INTERVAL_S = int(os.environ.get("LD_GRADE_INTERVAL_S", "3600"))
+GRADE_INTERVAL_S = int(os.environ.get("LD_GRADE_INTERVAL_S", "300"))
 _last_auto_grade = {"at": 0.0, "graded": 0}
 
 

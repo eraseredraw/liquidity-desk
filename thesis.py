@@ -112,8 +112,18 @@ def _kraken_fetch(yahoo_symbol: str, interval: str, range_: str):
 
 
 def pick_source():
-    """(fetcher, подпись, workers, функция-точность). Yahoo первый: он даёт все
-    шесть инструментов и по споту, а не по замещению."""
+    """(fetcher, подпись, workers, функция-точность).
+
+    Приоритет: TwelveData (если ключ настоящий) → Yahoo → Kraken. Ключ
+    TwelveData может быть заглушкой — проверяем до первого сетевого запроса.
+    """
+    import providers
+    cfg = providers.load_config()
+    td_key = str(cfg.get("twelvedata_key") or "").strip()
+    if td_key and not td_key.upper().startswith("YOUR"):
+        return (fetch_candles_td,
+                "TwelveData (ключ из data_source.json; failover на Yahoo)",
+                2, lambda y: "exact")
     if yahoo_alive():
         return (fetch_candles_yahoo,
                 "Yahoo Finance (бесплатно, все шесть инструментов, спот-цены)",

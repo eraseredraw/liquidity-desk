@@ -94,7 +94,7 @@ class AnalysisContext:
 # пока не пройдёт TTL кэша тезиса. Это убирает 2–3 прогона analyze_all на цикл.
 _request_context: AnalysisContext | None = None
 _context_lock = threading.Lock()
-CONTEXT_TTL = 8.0  # сек; короче TTL кэша тезиса, но достаточно для одного цикла UI
+CONTEXT_TTL = 300.0  # 5 минут: за один цикл UI не делаем повторный collect
 
 
 def request_context(force: bool = False, *, record: bool = True) -> AnalysisContext:

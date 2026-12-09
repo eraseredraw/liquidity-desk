@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <!-- LIQUIDITY DESK // ОКСИД — реальный рынок, без симуляции.
-     Все цены и прогнозы приходят из /api/assistant-forecast/latest. -->
+     Цены, свечи, прогноз и точки входа приходят из API. Анимация — только отрисовка реальных данных. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -22,48 +22,52 @@ header{position:sticky;top:0;z-index:50;display:flex;gap:14px;align-items:center
 .sub{color:var(--mut);font-size:11px}
 .badge{font-size:10px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:2px 9px}
 .badge.real{border-color:var(--good);color:var(--good)}
+.badge.live{border-color:var(--dom);color:var(--dom)}
 button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;
   padding:6px 11px;cursor:pointer;font:inherit;font-size:12px}
-button:hover{border-color:var(--dom)}
-button.on{border-color:var(--dom);color:var(--dom)}
+button:hover{border-color:var(--dom)} button.on{border-color:var(--dom);color:var(--dom)}
 nav{display:flex;gap:6px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
-main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:320px minmax(0,1fr);
-  grid-template-areas:"book chart" "detail chart"}
+main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:340px minmax(0,1fr);
+  grid-template-areas:"book chart" "entry chart" "detail detail"}
 .panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:16px;padding:16px}
 .panel h3{font-size:11px;letter-spacing:.12em;color:var(--dom2);margin-bottom:10px;text-transform:uppercase}
-#book{grid-area:book}#detail{grid-area:detail}#chartP{grid-area:chart}
+#book{grid-area:book}#entryP{grid-area:entry}#detail{grid-area:detail}#chartP{grid-area:chart}
 .card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--surface);cursor:pointer}
-.card:hover{border-color:var(--dom)}
-.card.sel{border-color:var(--dom);box-shadow:0 0 12px rgba(76,201,240,.2)}
+.card:hover{border-color:var(--dom)}.card.sel{border-color:var(--dom);box-shadow:0 0 12px rgba(76,201,240,.2)}
 .card .top{display:flex;align-items:center;gap:10px}
-.card .sym{font-weight:700;font-size:15px}
-.card .px{margin-left:auto;font-size:15px}
+.card .sym{font-weight:700;font-size:15px}.card .px{margin-left:auto;font-size:15px}
 .card .bias{font-size:12px;color:var(--mut);margin-top:8px}
 .scen{display:flex;height:7px;border-radius:4px;overflow:hidden;margin-top:9px}
-.scen i{display:block;height:100%}
-.scen .u{background:var(--good)}.scen .d{background:var(--short)}.scen .s{background:var(--dom)}
+.scen i{display:block;height:100%}.scen .u{background:var(--good)}.scen .d{background:var(--short)}.scen .s{background:var(--dom)}
+canvas.spark{width:100%;height:34px;display:block;margin-top:8px}
 .kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:12px}
 .kv:last-child{border:0}.kv .m{color:var(--mut)}.kv b{color:var(--text)}
 .zone{display:flex;justify-content:space-between;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}
 .zone .up{color:var(--good)}.zone .down{color:var(--short)}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .dot.hit{background:var(--good)}.dot.miss{background:var(--short)}.dot.pending{background:var(--acc)}
-#chart{width:100%;height:520px;display:block}
+#chart{width:100%;height:540px;display:block}
+.entrybox{border:1px solid var(--good);border-radius:12px;padding:14px;background:rgba(61,220,132,.06)}
+.entrybox.no{border-color:var(--acc);background:rgba(255,183,3,.06)}
+.entrybox .big{font-size:20px;font-weight:700;color:var(--good)}
+.entrybox.no .big{color:var(--acc)}
+.entrybox table{width:100%;margin-top:10px;border-collapse:collapse;font-size:12px}
+.entrybox td{padding:5px 0;border-bottom:1px dashed var(--line)}
+.entrybox td:last-child{text-align:right;font-weight:700}
 .warn{color:var(--warn);font-size:11px;border:1px solid var(--warn);border-radius:8px;padding:8px;margin-top:10px}
-#status{color:var(--mut);font-size:11px}
-table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
-th{color:var(--dom2)}
-@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"book" "detail" "chart"}}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}th{color:var(--dom2)}
+#drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,92vw);background:var(--surface2);border-left:1px solid var(--dom);
+  z-index:80;transform:translateX(105%);transition:transform .25s;padding:16px;overflow:auto}
+#drawer.open{transform:none}#scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:79;opacity:0;pointer-events:none}
+#scrim.on{opacity:1;pointer-events:auto}
+@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"book" "entry" "chart" "detail"}}
 </style>
 </head>
 <body>
 <header>
-  <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div>
-    <div class="sub" id="status">загрузка реального снимка…</div></div>
-  <span class="badge real">● РЕАЛЬНЫЙ РЫНОК · без симуляции</span>
-  <button id="btnRefresh">Обновить снимок</button>
-  <button class="on" id="btnClassic">Классика</button>
+  <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div><div class="sub" id="status">загрузка…</div></div>
+  <span class="badge real">● РЕАЛЬНЫЙ РЫНОК</span><span class="badge live" id="liveBadge">○ live</span>
+  <button id="btnRefresh">Обновить</button><button class="on" id="btnClassic">Классика</button>
 </header>
 <nav>
   <button class="on" data-view="desk">ДЕСК</button>
@@ -73,37 +77,54 @@ th{color:var(--dom2)}
 
 <main id="viewDesk">
   <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span></h3><div id="cards"></div></section>
-  <section class="panel" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
-  <section class="panel" id="chartP"><h3>Свечи и уровни <span id="chartSym"></span></h3>
+  <section class="panel" id="entryP"><h3>Куда открываться</h3><div id="entry"></div></section>
+  <section class="panel" id="chartP"><h3>Свечи H1 · входы и зоны <span id="chartSym"></span></h3>
     <canvas id="chart"></canvas>
-    <div class="sub" style="margin-top:8px">▲ вход движка · ✕ отмена · зелёная линия = поддержка · красная = сопротивление. Точки входа — только из снимка, не симуляция.</div>
+    <div class="sub" style="margin-top:8px">▲ вход · ✕ отмена · ● цель — из снимка движка. Жёлтая пунктирная линия — зона разворота из прогноза. Бегущая точка — последняя реальная цена.</div>
   </section>
+  <section class="panel" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
 </main>
 
-<main id="viewArchive" class="hidden" style="display:none">
-  <section class="panel"><h3>Архив предиктов</h3><table id="archTable"><thead><tr>
-    <th>время</th><th>символ</th><th>u/d/s</th><th>зоны</th><th>исход</th><th>Brier</th></tr></thead><tbody></tbody></table></section>
+<main id="viewArchive" style="display:none">
+  <section class="panel"><h3>Архив предиктов <span>реальные исходы</span></h3>
+    <input id="archSearch" placeholder="поиск…" style="width:100%;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px;margin-bottom:10px">
+    <table id="archTable"><thead><tr><th>время</th><th>символ</th><th>u/d/s</th><th>зона</th><th>исход</th><th>Brier</th></tr></thead><tbody></tbody></table></section>
 </main>
-<main id="viewLegacy" class="hidden" style="display:none">
-  <section class="panel"><h3>Классический дашборд</h3><iframe id="legacyFrame" src="legacy/dashboard.html" style="width:100%;height:75vh;border:0"></iframe></section>
+<main id="viewLegacy" style="display:none">
+  <section class="panel"><iframe src="legacy/dashboard.html" style="width:100%;height:75vh;border:0"></iframe></section>
 </main>
+<div id="scrim"></div><aside id="drawer"><button id="dClose">✕</button><div id="dBody"></div></aside>
 
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
-let DATA=null, SELECTED="GBPJPY";
+let DATA=null,SELECTED="GBPJPY",CHARTS={},TIMER=null,FRAME=0;
 const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=(v,d=2)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
 
 async function load(){
   const r=await fetch("/api/assistant-forecast/latest",{cache:"no-store"});
-  if(!r.ok) throw new Error("API "+r.status);
+  if(!r.ok)throw new Error("API "+r.status);
   DATA=await r.json();
   const syms=Object.keys(DATA.symbols||{});
-  if(!syms.includes(SELECTED)) SELECTED=syms[0]||"";
+  if(!syms.includes(SELECTED))SELECTED=syms[0]||"";
   $("#status").textContent="снимок "+String(DATA.snapshot_at||"").replace("T"," ").slice(0,19)+
-    " UTC · "+syms.length+" инструментов · горизонт "+(DATA.horizon_hours||36)+" ч · источник: "+esc(DATA.source||"—");
+    " UTC · "+syms.length+" инструментов · горизонт "+(DATA.horizon_hours||36)+" ч";
+  await Promise.all(syms.map(loadCandles));
   render();
+}
+async function loadCandles(sym){
+  try{
+    const r=await fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=1h&range_=2mo`,{cache:"no-store"});
+    if(r.ok)CHARTS[sym]=(await r.json()).candles||[];
+  }catch(e){}
+}
+function sparkline(sym){
+  const cs=(CHARTS[sym]||[]).slice(-60).map(k=>k.close);
+  if(cs.length<2)return "";
+  const lo=Math.min(...cs),hi=Math.max(...cs),w=300,h=34;
+  const pts=cs.map((v,i)=>`${i/(cs.length-1)*w},${h-2-(v-lo)/(hi-lo||1)*(h-4)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--dom)" stroke-width="1.5"/></svg>`;
 }
 function render(){
   const syms=Object.keys(DATA.symbols||{});
@@ -114,95 +135,123 @@ function render(){
       <div class="top"><span class="sym">${esc(s)}</span><span class="px">${num(x.price,5)}</span></div>
       <div class="bias">${esc((x.bias||"none").toUpperCase())} · ${esc(x.ai_verdict||"—")}</div>
       <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
-      <div class="sub">↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</div></div>`;
+      ${sparkline(s)}</div>`;
   }).join("");
   document.querySelectorAll("#cards .card").forEach(c=>c.onclick=()=>{SELECTED=c.dataset.s;render()});
-  const x=DATA.symbols[SELECTED]||{};
-  $("#symName").textContent=SELECTED;
+  renderEntry(DATA.symbols[SELECTED]||{});
+  renderPred(DATA.symbols[SELECTED]||{});
+  renderArchive();
+}
+/* Явно: куда открываться. Решение строго из снимка: сигнал + валидация + вето. */
+function renderEntry(x){
+  const cs=CHARTS[SELECTED]||[],last=cs.length?cs[cs.length-1].close:null;
+  const sig=x.engine_signal,verdict=x.ai_verdict;
+  const can=((sig==="buy"||sig==="sell") && x.holdout_ok===true && x.veto!==true && !x.kill_zone);
+  const dir=sig==="buy"?"ЛОНГ":sig==="sell"?"ШОРТ":(verdict==="buy"?"ЛОНГ":verdict==="sell"?"ШОРТ":"—");
+  const why=[];
+  if(sig!=="buy"&&sig!=="sell")why.push("движок не дал сигнала");
+  if(x.holdout_ok!==true)why.push("холдаут не пройден");
+  if(x.veto===true)why.push("новостное вето");
+  if(x.kill_zone)why.push("kill-zone");
+  const d=typeof x.entry==="number"&&last?((x.entry-last)/last*100):null;
+  $("#entry").innerHTML=`<div class="entrybox ${can?"":"no"}">
+    <div class="big">${can?" ОТКРЫВАТЬ "+dir:" НЕ ОТКРЫВАТЬСЯ"}</div>
+    <table>
+      <tr><td>сигнал движка</td><td>${esc(sig||"neutral")}</td></tr>
+      <tr><td>цена последнего бара</td><td>${num(last,5)}</td></tr>
+      <tr><td>вход из снимка</td><td>${num(x.entry,5)}</td></tr>
+      <tr><td>расстояние до входа</td><td>${d==null?"—":num(d,2)+"%"}</td></tr>
+      <tr><td>отмена / цель</td><td>${num(x.sl,5)} / ${num(x.tp,5)}</td></tr>
+    </table>
+    ${can?'<div class="sub" style="margin-top:10px">Условия выполнены: сигнал есть, холдаут валиден, вето нет.</div>'
+         :`<div class="warn">Причины: ${esc(why.join(" · ")||"нет данных")}. Прогноз остаётся в силе, вход не рекомендован.</div>`}
+  </div>`;
+}
+function renderPred(x){
   const p=x.scenario_probabilities||{},g=x.hourly_outcome||{},sc=x.scenario_outcome||{};
-  const zoneHtml=(x.reversal_zones||[]).map(z=>{
-    const o=z.outcome||{},cls=(o.reaction_hit===true?"hit":o.reaction_hit===false?"miss":"pending");
+  $("#symName").textContent=SELECTED;
+  const zones=(x.reversal_zones||[]).map(z=>{
+    const o=z.outcome||{},cls=o.reaction_hit===true?"hit":o.reaction_hit===false?"miss":"pending";
     return `<div class="zone"><span>${esc(z.basis||"—")} · ${num(z.level,5)}</span>
-      <span class="${z.direction_after_touch==="up"?"up":"down"}">${z.direction_after_touch==="up"?"↑ вверх":"↓ вниз"} · ${z.reaction_probability_pct||0}%</span>
+      <span class="${z.direction_after_touch==="up"?"up":"down"}">${z.direction_after_touch==="up"?"↑":"↓"} ${z.reaction_probability_pct||0}%</span>
       <span><span class="dot ${cls}"></span>${esc(o.status||"pending")}</span></div>`;
   }).join("");
   $("#pred").innerHTML=`
     <div class="kv"><span class="m">цена снимка</span><b>${num(x.price,5)}</b></div>
-    <div class="kv"><span class="m">bias</span><b>${esc(x.bias||"none")}</b></div>
-    <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% / ↓${p.down_pct||0}% / ↔${p.sideways_pct||0}%</b></div>
-    <div class="kv"><span class="m">горизонт</span><b>${DATA.horizon_hours||36} ч</b></div>
-    <div class="kv"><span class="m">исход направления</span><b>${g.status==="graded"?num(g.return_pct,2)+"% — hit="+g.direction_hit:esc(g.status||"pending")}</b></div>
+    <div class="kv"><span class="m"> bias / вердикт</span><b>${esc(x.bias||"none")} / ${esc(x.ai_verdict||"—")}</b></div>
+    <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</b></div>
+    <div class="kv"><span class="m">исход направления</span><b>${g.status==="graded"?num(g.return_pct,2)+"% · hit="+g.direction_hit:esc(g.status||"pending")}</b></div>
     <div class="kv"><span class="m">сценарий фактом</span><b>${esc(sc.realized_class||sc.status||"—")}${sc.brier_score!=null?" · Brier "+num(sc.brier_score,3):""}</b></div>
-    <h3 style="margin-top:14px">зоны разворота</h3>${zoneHtml||'<div class="sub">нет зон</div>'}
-    <p class="sub" style="margin-top:12px">${esc(x.ai_reason||"")}</p>
-    ${x.holdout_ok===false?'<div class="warn">Холдаут не пройден — конфиг переобучен, сигнал не валидирован.</div>':""}`;
-  drawChart(x);
-  renderArchive();
+    <h3 style="margin-top:14px">зоны разворота</h3>${zones||'<div class="sub">нет зон</div>'}
+    <p class="sub" style="margin-top:12px">${esc(x.ai_reason||"")}</p>`;
 }
-/* График: реальные свечи из /api/chart + уровни и точки входа из снимка. */
-async function drawChart(x){
-  const cr=await fetch(`/api/chart?symbol=${encodeURIComponent(SELECTED)}&interval=1h&range_=2mo`,{cache:"no-store"});
-  if(!cr.ok){$("#chartSym").textContent="— свечи недоступны";return}
-  const candles=(await cr.json()).candles||[];
-  $("#chartSym").textContent=`· ${SELECTED} · ${candles.length} свечей H1`;
+function drawChart(){
+  const x=DATA.symbols[SELECTED]||{},cs=CHARTS[SELECTED]||[];
   const c=$("#chart"),ctx=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
   c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
-  if(candles.length<2)return;
+  $("#chartSym").textContent=`· ${SELECTED} · ${cs.length} свечей H1`;
+  if(cs.length<2)return;
   const levels=(x.chart_levels||[]).filter(l=>typeof l.level==="number");
-  const vals=candles.map(k=>k.close).concat(levels.map(l=>l.level));
+  const marks=[[x.entry,"▲ ВХОД","#3ddc84"],[x.sl,"✕ ОТМЕНА","#ff3b30"],[x.tp,"● ЦЕЛЬ","#4cc9f0"]].filter(m=>typeof m[0]==="number");
+  const vals=cs.map(k=>k.close).concat(levels.map(l=>l.level),marks.map(m=>m[0]));
   const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.08||1;
   const lo2=lo-pad,hi2=hi+pad;
-  const Y=v=>h-10-(v-lo2)/(hi2-lo2)*(h-20),X=i=>i/(candles.length-1)*w;
+  const Y=v=>h-12-(v-lo2)/(hi2-lo2)*(h-24),X=i=>i/(cs.length-1)*w;
   ctx.strokeStyle="#1d3038";ctx.lineWidth=1;
   for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(0,h*i/5);ctx.lineTo(w,h*i/5);ctx.stroke()}
-  const bw=Math.max(1,w/candles.length*.6);
-  candles.forEach((k,i)=>{
-    const up=k.close>=k.open;
-    ctx.strokeStyle=up?"#3ddc84":"#ff3b30";ctx.fillStyle=ctx.strokeStyle;
+  const bw=Math.max(1,w/cs.length*.6);
+  cs.forEach((k,i)=>{
+    const up=k.close>=k.open;ctx.strokeStyle=up?"#3ddc84":"#ff3b30";ctx.fillStyle=ctx.strokeStyle;
     ctx.beginPath();ctx.moveTo(X(i),Y(k.high));ctx.lineTo(X(i),Y(k.low));ctx.stroke();
-    const a=Y(Math.max(k.open,k.close)),b=Y(Math.min(k.open,k.close));
-    ctx.fillRect(X(i)-bw/2,a,bw,Math.max(1,b-a));
+    ctx.fillRect(X(i)-bw/2,Y(Math.max(k.open,k.close)),bw,Math.max(1,Y(Math.min(k.open,k.close))-Y(Math.max(k.open,k.close))));
   });
   const seen=new Set();
   levels.forEach(l=>{
     const key=l.basis+"|"+l.level;if(seen.has(key))return;seen.add(key);
-    const isZone=(x.reversal_zones||[]).some(z=>z.basis===l.basis&&z.level===l.level);
-    ctx.strokeStyle=isZone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30");
-    ctx.setLineDash([6,4]);ctx.lineWidth=isZone?2:1;
+    const zone=(x.reversal_zones||[]).some(z=>z.basis===l.basis&&z.level===l.level);
+    ctx.strokeStyle=zone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30");
+    ctx.setLineDash([6,4]);ctx.lineWidth=zone?2:1;
     ctx.beginPath();ctx.moveTo(0,Y(l.level));ctx.lineTo(w,Y(l.level));ctx.stroke();ctx.setLineDash([]);
-    ctx.fillStyle=ctx.strokeStyle;ctx.font="10px monospace";
-    ctx.fillText(String(l.title||l.basis).slice(0,22),6,Y(l.level)-4);
   });
-  /* Точки входа/отмены из снимка движка — не симуляция */
-  const entry=x.entry,sl=x.sl,tp=x.tp;
-  [[entry,"▲ вход","#3ddc84"],[sl,"✕ отмена","#ff3b30"],[tp,"● цель","#4cc9f0"]].forEach(([v,lab,col])=>{
-    if(typeof v!=="number")return;
-    ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(w-92,Y(v));ctx.lineTo(w,Y(v));ctx.stroke();
-    ctx.fillText(lab+" "+num(v,5),w-90,Y(v)-5);
+  /* Явные метки входа/отмены/цели */
+  ctx.font="bold 12px monospace";
+  marks.forEach(([v,lab,col])=>{
+    const y=Y(v);ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
+    ctx.fillRect(0,y-11,190,22);
+    ctx.fillStyle="#070b0d";ctx.fillText(lab+" "+num(v,4),6,y+4);
   });
+  /* Бегущая точка — последняя реальная цена */
+  const last=cs[cs.length-1],px=X(cs.length-1),py=Y(last.close);
+  const pulse=4+2*Math.sin(FRAME/12);
+  ctx.fillStyle="#4cc9f0";ctx.beginPath();ctx.arc(px,py,pulse,0,6.29);ctx.fill();
+  ctx.strokeStyle="rgba(76,201,240,.5)";ctx.beginPath();ctx.arc(px,py,pulse+5,0,6.29);ctx.stroke();
 }
 function renderArchive(){
-  const rows=[];
-  Object.entries(DATA.symbols||{}).forEach(([s,x])=>{
-    (x.reversal_zones||[]).forEach(z=>rows.push([s,x,z]));
-  });
-  $("#archTable tbody").innerHTML=rows.slice(0,30).map(([s,x,z])=>{
+  const q=($("#archSearch").value||"").toLowerCase(),rows=[];
+  Object.entries(DATA.symbols||{}).forEach(([s,x])=>(x.reversal_zones||[]).forEach(z=>rows.push([s,x,z])));
+  $("#archTable tbody").innerHTML=rows.filter(r=>!q||(r[0]+r[2].basis).toLowerCase().includes(q)).slice(0,40).map(([s,x,z])=>{
     const o=z.outcome||{},p=x.scenario_probabilities||{},sc=x.scenario_outcome||{};
     return `<tr><td>${esc(String(DATA.created_at||"").slice(0,16))}</td><td>${esc(s)}</td>
       <td>${p.up_pct||0}/${p.down_pct||0}/${p.sideways_pct||0}</td><td>${esc(z.basis||"—")} ${num(z.level,5)}</td>
       <td>${esc(o.status||"—")}</td><td>${sc.brier_score!=null?num(sc.brier_score,3):"—"}</td></tr>`;
   }).join("");
 }
+function animate(){FRAME++;if(DATA)drawChart();requestAnimationFrame(animate)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
-  const v=b.dataset.view;
-  ["desk","archive","legacy"].forEach(n=>$("#view"+n[0].toUpperCase()+n.slice(1)).style.display=v===n?"block":"none");
+  const v=b.dataset.view;["desk","archive","legacy"].forEach(n=>{
+    const id="#view"+n[0].toUpperCase()+n.slice(1);if($(id))$(id).style.display=v===n?"block":"none";
+  });
 });
-$("#btnRefresh").onclick=()=>load().catch(e=>{$("#status").textContent="ошибка: "+e.message});
+$("#archSearch").oninput=renderArchive;
+$("#btnRefresh").onclick=()=>load().catch(e=>$("#status").textContent="ошибка: "+e.message);
 $("#btnClassic").onclick=()=>location.href="/";
-window.addEventListener("resize",()=>{if(DATA)drawChart(DATA.symbols[SELECTED]||{})});
-load().catch(e=>{$("#status").textContent="ошибка загрузки: "+e.message});
+$("#dClose").onclick=()=>{$("#drawer").classList.remove("open");$("#scrim").classList.remove("on")};
+$("#scrim").onclick=()=>$("#dClose").onclick();
+load().catch(e=>$("#status").textContent="ошибка загрузки: "+e.message);
+setInterval(()=>load().catch(()=>{}),60000);
+requestAnimationFrame(animate);
 </script>
 </body>
 </html>

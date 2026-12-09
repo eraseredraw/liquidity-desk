@@ -192,7 +192,11 @@ function drawChart(){
   $("#chartSym").textContent=`· ${SELECTED} · ${cs.length} свечей H1`;
   if(cs.length<2)return;
   const levels=(x.chart_levels||[]).filter(l=>typeof l.level==="number");
-  const marks=[[x.entry,"▲ ВХОД","#3ddc84"],[x.sl,"✕ ОТМЕНА","#ff3b30"],[x.tp,"● ЦЕЛЬ","#4cc9f0"]].filter(m=>typeof m[0]==="number");
+  const marks=[
+    [x.entry, x.engine_signal==="buy"?"▲ ВХОД В ЛОНГ":x.engine_signal==="sell"?"▼ ВХОД В ШОРТ":"▲ ВХОД","#3ddc84"],
+    [x.sl,"✕ ОТМЕНА","#ff3b30"],
+    [x.tp,"● ЦЕЛЬ","#4cc9f0"]
+  ].filter(m=>typeof m[0]==="number");
   const vals=cs.map(k=>k.close).concat(levels.map(l=>l.level),marks.map(m=>m[0]));
   const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.08||1;
   const lo2=lo-pad,hi2=hi+pad;
@@ -213,14 +217,23 @@ function drawChart(){
     ctx.setLineDash([6,4]);ctx.lineWidth=zone?2:1;
     ctx.beginPath();ctx.moveTo(0,Y(l.level));ctx.lineTo(w,Y(l.level));ctx.stroke();ctx.setLineDash([]);
   });
-  /* Явные метки входа/отмены/цели */
+  /* Явные стрелки: вход / отмена / цель. Рисуем треуголками, а не текстом. */
   ctx.font="bold 12px monospace";
   marks.forEach(([v,lab,col])=>{
-    const y=Y(v);ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();
-    ctx.fillRect(0,y-11,190,22);
+    const y=Y(v);ctx.strokeStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-70,y);ctx.stroke();
+    /* стрелка справа, указывает на уровень */
+    ctx.fillStyle=col;
+    ctx.beginPath();ctx.moveTo(w-70,y);ctx.lineTo(w-82,y-7);ctx.lineTo(w-82,y+7);ctx.closePath();ctx.fill();
+    /* подпись в левом блоке */
+    ctx.fillRect(0,y-12,168,24);
     ctx.fillStyle="#070b0d";ctx.fillText(lab+" "+num(v,4),6,y+4);
   });
+  if(!marks.length){
+    /* когда сигнала нет — явно пишем на графике, что входить некуда */
+    ctx.fillStyle="#ffb703";ctx.font="bold 13px monospace";
+    ctx.fillText("НЕТ ТОЧКИ ВХОДА · ждём сигнал движка",16,26);
+  }
   /* Бегущая точка — последняя реальная цена */
   const last=cs[cs.length-1],px=X(cs.length-1),py=Y(last.close);
   const pulse=4+2*Math.sin(FRAME/12);

@@ -157,7 +157,8 @@ function render(){
 }
 /* Явно: куда открываться. Решение строго из снимка: сигнал + валидация + вето. */
 function renderEntry(x){
-  const live=priceOf(SELECTED,x),last=cs.length?cs[cs.length-1].close:live;
+  const bars=CHARTS[SELECTED]||[];
+  const live=priceOf(SELECTED,x),last=bars.length?bars[bars.length-1].close:live;
   const sig=x.engine_signal,verdict=x.ai_verdict;
   const can=((sig==="buy"||sig==="sell") && x.holdout_ok===true && x.veto!==true && !x.kill_zone);
   const dir=sig==="buy"?"ЛОНГ":sig==="sell"?"ШОРТ":(verdict==="buy"?"ЛОНГ":verdict==="sell"?"ШОРТ":"—");

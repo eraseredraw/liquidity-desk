@@ -475,14 +475,14 @@ tbody tr { transition: background .12s; }
 </header>
 
 <nav role="tablist" id="tabs">
-  <button class="tab" role="tab" data-tab="overview" aria-selected="true">Обзор<span class="cnt" id="cntSyms"></span></button>
-  <button class="tab" role="tab" data-tab="chart" aria-selected="false">График</button>
-  <button class="tab" role="tab" data-tab="forecast" aria-selected="false">Прогноз на графике</button>
-  <button class="tab" role="tab" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
-  <button class="tab" role="tab" data-tab="validation" aria-selected="false">Валидация</button>
-  <button class="tab" role="tab" data-tab="advice" aria-selected="false">Совет</button>
-  <button class="tab" role="tab" data-tab="pyramid" aria-selected="false">Пирамида · демо</button>
-  <button class="tab" role="tab" data-tab="verdict-log" aria-selected="false">Мои вердикты</button>
+  <button class="tab" role="tab" data-group="analysis" data-tab="overview" aria-selected="true">Обзор<span class="cnt" id="cntSyms"></span></button>
+  <button class="tab" role="tab" data-group="analysis" data-tab="chart" aria-selected="false">График</button>
+  <button class="tab" role="tab" data-group="forecasts" data-tab="forecast" aria-selected="false">Прогноз на графике</button>
+  <button class="tab" role="tab" data-group="forecasts" data-tab="verdict-log" aria-selected="false">Мои вердикты</button>
+  <button class="tab" role="tab" data-group="analysis" data-tab="validation" aria-selected="false">Валидация</button>
+  <button class="tab" role="tab" data-group="analysis" data-tab="advice" aria-selected="false">Совет</button>
+  <button class="tab" role="tab" data-group="journal" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
+  <button class="tab" role="tab" data-group="journal" data-tab="pyramid" aria-selected="false">Пирамида · демо</button>
 </nav>
 
 <main>
@@ -1177,6 +1177,7 @@ function renderAdvice() {
       ${estat("Вниз", num((fc.scenario_probabilities||{}).down_pct,0)+"%")}
       ${estat("Боковик", num((fc.scenario_probabilities||{}).sideways_pct,0)+"%")}
       ${estat("Горизонт", (state.forecast.horizon_hours||36)+" ч")}</div>
+    <div class="cap">Детерминированная аннотация снимка: bias/зоны/проценты выведены из зафиксированных полей рынка. Это НЕ калиброванный прогноз модели.</div>
     <div class="cap">Зоны: ${(fc.reversal_zones||[]).map(z=>
       (z.direction_after_touch==="up"?"↑ ":"↓ ")+num(z.level,5)+" ("+esc(z.basis)+")").join(" · ")||"—"}</div>
     <div class="cap">Исход: ${esc(((fc.hourly_outcome||{}).status)||"—")}${fc.hourly_outcome&&fc.hourly_outcome.return_pct!=null?" · "+signed(fc.hourly_outcome.return_pct,2,"%").text:""}

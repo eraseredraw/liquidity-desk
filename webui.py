@@ -13,15 +13,55 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Body, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).parent))
 from strategy import SYMBOL_PARAMS, YAHOO_SYMBOLS, analyze_symbol
 import providers
 
+from contextlib import asynccontextmanager
+
 HERE = Path(__file__).parent
-app = FastAPI(title="Trading Dashboard")
+GRADE_INTERVAL_S = int(os.environ.get("LD_GRADE_INTERVAL_S", "3600"))
+_last_auto_grade = {"at": 0.0, "graded": 0}
+
+
+@asynccontextmanager
+async def lifespan(app):
+    import threading
+
+    def loop():
+        while True:
+            time.sleep(GRADE_INTERVAL_S)
+            try:
+                import verdict_log
+                r = verdict_log.grade_assistant(force=True)
+                _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0))
+            except Exception:
+                pass
+
+    threading.Thread(target=loop, daemon=True, name="auto-grade").start()
+    yield
+
+
+app = FastAPI(title="Trading Dashboard", lifespan=lifespan)
+
+
+@app.middleware("http")
+async def guard_writes(request, call_next):
+    """POST меняют данные. Через туннель разрешаем только с токеном.
+
+    Без LD_API_TOKEN доступ остаётся локальным (127.0.0.1) — как и было.
+    """
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        token = os.environ.get("LD_API_TOKEN", "")
+        if token:
+            if request.headers.get("x-ld-token") != token:
+                return JSONResponse({"detail": "invalid token"}, status_code=401)
+        elif request.client and request.client.host not in ("127.0.0.1", "::1", "localhost"):
+            return JSONResponse({"detail": "write disabled beyond localhost"}, status_code=403)
+    return await call_next(request)
 
 CACHE_TTL = 120  # сек
 _analysis_cache = {}
@@ -644,6 +684,75 @@ def pyramid_api(symbol: str, refresh: bool = False):
             "preregistered": "правила зафиксированы 24.11.2026, до первой закрытой выборки",
         },
     }
+
+
+@app.get("/api/crypto/context")
+def crypto_context():
+    """Контекст ликвидных криптопар: цена, объём, funding, OI, базис. Без сигналов."""
+    import crypto_context
+    return crypto_context.fetch_all()
+
+
+@app.get("/api/health")
+def health():
+    """Диагностика: провайдер, кэш, журнал, последний градинг."""
+    import verdict_log
+    import thesis as thesis_mod
+    now = time.time()
+    th_cache = thesis_mod.read_cache()
+    log = verdict_log._load()
+    recs = log.get("records") or []
+    last = max((r.get("created_at", "") for r in recs), default="")
+    graded = sum(1 for r in recs for x in (r.get("symbols") or {}).values()
+                 if (x.get("hourly_outcome") or {}).get("status") == "graded")
+    pending = sum(1 for r in recs for x in (r.get("symbols") or {}).values()
+                  if (x.get("hourly_outcome") or {}).get("status") == "pending")
+    journal = Path(verdict_log.LOG_FILE)
+    return {
+        "ok": True,
+        "provider": thesis_mod.pick_source()[1],
+        "yahoo_alive": thesis_mod.yahoo_alive(),
+        "thesis_cache_age_s": (None if not th_cache else round(now - float(th_cache.get("generated_ms", now * 1000) or now * 1000) / 1000)),
+        "assistant_records": sum(1 for r in recs if r.get("record_type") == "assistant_forecast"),
+        "total_records": len(recs),
+        "graded_symbol_outcomes": graded,
+        "pending_symbol_outcomes": pending,
+        "last_record_at": last,
+        "journal_bytes": journal.stat().st_size if journal.exists() else 0,
+        "context_ttl_s": 300,
+        "auto_grade_interval_s": GRADE_INTERVAL_S,
+        "last_auto_grade_at": _last_auto_grade["at"] or None,
+        "last_auto_grade_count": _last_auto_grade["graded"],
+    }
+
+
+@app.get("/api/report/html")
+def report_html():
+    """Экспорт текущего снимка: прогнозы, цены, зоны, исходы — один HTML."""
+    import verdict_log
+    import html as html_mod
+    rec = verdict_log.latest_assistant_forecast() or {}
+    rows = []
+    for sym, x in sorted((rec.get("symbols") or {}).items()):
+        p = x.get("scenario_probabilities") or {}
+        g = x.get("hourly_outcome") or {}
+        s = x.get("scenario_outcome") or {}
+        zones = " · ".join(
+            f"{z.get('basis')}={z.get('level')} ({(z.get('outcome') or {}).get('status', 'pending')})"
+            for z in x.get("reversal_zones") or [])
+        rows.append(f"<tr><td>{html_mod.escape(sym)}</td><td>{html_mod.escape(str(x.get('price')))}</td>"
+                    f"<td>{html_mod.escape(str(x.get('bias')))}</td>"
+                    f"<td>{p.get('up_pct')}/{p.get('down_pct')}/{p.get('sideways_pct')}</td>"
+                    f"<td>{html_mod.escape(str(g.get('status')))} {g.get('return_pct','')}</td>"
+                    f"<td>{html_mod.escape(str(s.get('realized_class') or s.get('status') or '-'))}</td>"
+                    f"<td>{html_mod.escape(zones)}</td></tr>")
+    return HTMLResponse("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Liquidity Desk report</title></head>"
+                        "<body><h1>Liquidity Desk — snapshots report</h1><p>НЕ инвестиционная рекомендация. "
+                        "Детерминированная аннотация снимка, не калиброванный прогноз.</p>"
+                        f"<p>ID: {html_mod.escape(str(rec.get('id') or '-'))} · снимок: {html_mod.escape(str(rec.get('snapshot_at') or '-'))}</p>"
+                        "<table border='1' cellpadding='4'><tr><th>символ</th><th>цена</th><th>bias</th>"
+                        "<th>u/d/s</th><th>исход</th><th>сценарий</th><th>зоны</th></tr>"
+                        + "".join(rows) + "</table></body></html>")
 
 
 @app.get("/api/market/quotes")

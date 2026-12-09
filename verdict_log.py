@@ -47,10 +47,49 @@ def _load() -> dict:
                 return data
         except (OSError, ValueError):
             pass
-    return {"schema": 1, "records": []}
+    return {"schema": 1, "schema_version": 1, "records": []}
+
+
+def _rotate_if_needed() -> None:
+    """Архивировать журнал, когда он вырос лимита. Вызывается перед записью."""
+    try:
+        path = Path(LOG_FILE)
+        limit = int(os.environ.get("LD_JOURNAL_MAX_BYTES", str(8 * 1024 * 1024)))
+        if not path.exists() or path.stat().st_size <= limit:
+            return
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
+        archive = path.with_name(f"verdict_journal.{stamp}.json")
+        n = 1
+        while archive.exists():
+            archive = path.with_name(f"verdict_journal.{stamp}.{n}.json")
+            n += 1
+        # архивная копия перед заменой основного файла
+        import shutil
+        backup_dir = path.parent / "backups"
+        try:
+            backup_dir.mkdir(exist_ok=True)
+            shutil.copy2(path, backup_dir / f"verdict_journal.latest.json")
+        except OSError:
+            pass
+        os.replace(path, archive)
+    except OSError:
+        pass
+
+
+def _json_safe(value):
+    """Рекурсивно заменить NaN/Infinity на None до сериализации."""
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, dict):
+        return {str(k): _json_safe(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(v) for v in value]
+    return value
 
 
 def _save(data: dict) -> None:
+    data = _json_safe(data)
+    _rotate_if_needed()
     with _file_lock(True):
         path = Path(LOG_FILE)
     fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".verdict-", suffix=".tmp")
@@ -124,6 +163,24 @@ def list_records(limit: int = 100) -> dict:
             "mean_absolute_move_pct": round(sum(abstention_moves) / len(abstention_moves), 3)
                                       if abstention_moves else None,
         }
+    now = datetime.now(timezone.utc)
+    maturity = {"graded": 0, "pending_within_horizon": 0, "stale_pending": 0}
+    for r in records:
+        if r.get("record_type") != "assistant_forecast":
+            continue
+        try:
+            t0 = datetime.fromisoformat(str(r.get("forecast_at") or r.get("created_at")).replace("Z", "+00:00"))
+        except (ValueError, TypeError):
+            continue
+        due = t0 + timedelta(hours=int(r.get("forecast_horizon_hours") or 36) + 6)
+        for x in (r.get("symbols") or {}).values():
+            status = (x.get("hourly_outcome") or {}).get("status")
+            if status in ("graded", "not_measurable"):
+                maturity["graded"] += 1
+            elif now >= due:
+                maturity["stale_pending"] += 1
+            else:
+                maturity["pending_within_horizon"] += 1
     compact = []
     for record in records[:max(0, min(limit, 500))]:
         row = dict(record)
@@ -136,7 +193,7 @@ def list_records(limit: int = 100) -> dict:
         row.pop("raw_model_text", None)
         compact.append(row)
     return {"count": len(records), "assistant_count": sum(r.get("record_type") == "assistant_forecast" for r in records),
-            "records": compact,
+            "records": compact, "forecast_maturity": maturity,
             "horizons": list(HORIZONS), "summary": summary,
             "ai_summary": ai_summary, "abstention_summary": abstention_summary}
 
@@ -475,7 +532,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         "model": model,
         "market_read": str(forecast.get("market_read") or "")[:3000],
         "total_risk_note": str(forecast.get("total_risk_note") or "")[:2000],
-        "analysis_basis": "assistant-authored synthesis of current deterministic market snapshot; no verdict LLM call",
+        "analysis_basis": "deterministic snapshot annotation derived from the packed market snapshot; no verdict LLM call; NOT a calibrated prediction",
         "market_snapshot": _json_safe(snapshot),
         "market_snapshot_sha256": sha,
         "entrypoint": entrypoint,

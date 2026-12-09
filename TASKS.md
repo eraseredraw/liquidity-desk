@@ -113,9 +113,7 @@
   verdict=wait, BTCUSD skip, GBPJPY единственный с живым engine_signal=sell.
   Проверка исхода поставлена на 10.12 16:10 UTC.
 
-- **Отзыв скомпрометированного токена ghp_5VEM…** (пользователь попал им в
-  чат): GitHub → Settings → Developer settings → PAT → revoke. Перевыпуск со
-  скоупом `repo` только на liquidity-desk. Пушит пользователь сам.
+- **Отзыв скомпрометированного токена** (был опубликован в чате): GitHub → Settings → Developer settings → PAT → revoke. Перевыпуск со скоупом `repo` только на liquidity-desk. Push только через SSH-ключ.
 - **NeuroAPI: gemini-3.7-flash и 3.8-flash заблокированы по тарифу**
   (503 model_tariff_unavailable, измерено 27.11.2026). Каскад оставлен с Gemini
   первым по прямому указанию пользователя — модели нельзя менять без спроса.

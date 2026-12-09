@@ -646,6 +646,34 @@ def pyramid_api(symbol: str, refresh: bool = False):
     }
 
 
+@app.get("/api/market/quotes")
+def market_quotes():
+    """Живые цены из последнего ЗАКРЫТОГО H1-бара провайдера.
+
+    Не использует архивный снимок: в Оксиде цена должна быть текущей, а не
+    замороженной на момент записи предикта. Источник тот же, что и /api/chart.
+    """
+    out = {}
+    for sym in YAHOO_SYMBOLS:
+        try:
+            cached = _cache_get(_chart_cache, (sym, "1h", "2mo"))
+            if not cached:
+                df = providers.fetch(YAHOO_SYMBOLS[sym], "1h", "2mo")
+                cached = [{
+                    "time": int(ts.timestamp()), "open": float(r["open"]),
+                    "high": float(r["high"]), "low": float(r["low"]),
+                    "close": float(r["close"]),
+                } for ts, r in df.iterrows()]
+                _cache_put(_chart_cache, (sym, "1h", "2mo"), cached)
+            if cached:
+                last = cached[-1]
+                out[sym] = {"price": last["close"], "bar_time": last["time"],
+                            "source": "provider H1 bar (live)"}
+        except Exception as exc:
+            out[sym] = {"error": str(exc)[:120]}
+    return {"quotes": out, "note": "последний закрытый H1-бар; провайдер не подтверждает финальность"}
+
+
 @app.get("/api/verdict-log")
 def verdict_log_api(limit: int = 100):
     import verdict_log

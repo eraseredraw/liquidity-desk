@@ -98,7 +98,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
-let DATA=null,SELECTED="GBPJPY",CHARTS={},TIMER=null,FRAME=0;
+let DATA=null,QUOTES={},SELECTED="GBPJPY",CHARTS={},TIMER=null,FRAME=0;
 const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=(v,d=2)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
 
@@ -106,6 +106,10 @@ async function load(){
   const r=await fetch("/api/assistant-forecast/latest",{cache:"no-store"});
   if(!r.ok)throw new Error("API "+r.status);
   DATA=await r.json();
+  try{
+    const q=await fetch("/api/market/quotes",{cache:"no-store"});
+    if(q.ok)QUOTES=(await q.json()).quotes||{};
+  }catch(e){}
   const syms=Object.keys(DATA.symbols||{});
   if(!syms.includes(SELECTED))SELECTED=syms[0]||"";
   $("#status").textContent="снимок "+String(DATA.snapshot_at||"").replace("T"," ").slice(0,19)+
@@ -126,13 +130,18 @@ function sparkline(sym){
   const pts=cs.map((v,i)=>`${i/(cs.length-1)*w},${h-2-(v-lo)/(hi-lo||1)*(h-4)}`).join(" ");
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--dom)" stroke-width="1.5"/></svg>`;
 }
+function priceOf(sym,x){return QUOTES[sym]&&typeof QUOTES[sym].price==="number"?QUOTES[sym].price:x.price}
+function cardPrice(sym,x){
+  const p=priceOf(sym,x);
+  return `<span class="px">${num(p,5)}</span>`;
+}
 function render(){
   const syms=Object.keys(DATA.symbols||{});
   $("#cnt").textContent=syms.length;
   $("#cards").innerHTML=syms.map(s=>{
     const x=DATA.symbols[s],p=x.scenario_probabilities||{};
     return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}">
-      <div class="top"><span class="sym">${esc(s)}</span><span class="px">${num(x.price,5)}</span></div>
+      <div class="top"><span class="sym">${esc(s)}</span>${cardPrice(s,x)}</div>
       <div class="bias">${esc((x.bias||"none").toUpperCase())} · ${esc(x.ai_verdict||"—")}</div>
       <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
       ${sparkline(s)}</div>`;
@@ -144,7 +153,7 @@ function render(){
 }
 /* Явно: куда открываться. Решение строго из снимка: сигнал + валидация + вето. */
 function renderEntry(x){
-  const cs=CHARTS[SELECTED]||[],last=cs.length?cs[cs.length-1].close:null;
+  const live=priceOf(SELECTED,x),last=cs.length?cs[cs.length-1].close:live;
   const sig=x.engine_signal,verdict=x.ai_verdict;
   const can=((sig==="buy"||sig==="sell") && x.holdout_ok===true && x.veto!==true && !x.kill_zone);
   const dir=sig==="buy"?"ЛОНГ":sig==="sell"?"ШОРТ":(verdict==="buy"?"ЛОНГ":verdict==="sell"?"ШОРТ":"—");
@@ -177,8 +186,9 @@ function renderPred(x){
       <span><span class="dot ${cls}"></span>${esc(o.status||"pending")}</span></div>`;
   }).join("");
   $("#pred").innerHTML=`
-    <div class="kv"><span class="m">цена снимка</span><b>${num(x.price,5)}</b></div>
-    <div class="kv"><span class="m"> bias / вердикт</span><b>${esc(x.bias||"none")} / ${esc(x.ai_verdict||"—")}</b></div>
+    <div class="kv"><span class="m">цена (живой бар)</span><b>${num(live,5)}</b></div>
+    <div class="kv"><span class="m">цена снимка прогноза</span><b>${num(x.price,5)}</b></div>
+    <div class="kv"><span class="m">bias / вердикт</span><b>${esc(x.bias||"none")} / ${esc(x.ai_verdict||"—")}</b></div>
     <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</b></div>
     <div class="kv"><span class="m">исход направления</span><b>${g.status==="graded"?num(g.return_pct,2)+"% · hit="+g.direction_hit:esc(g.status||"pending")}</b></div>
     <div class="kv"><span class="m">сценарий фактом</span><b>${esc(sc.realized_class||sc.status||"—")}${sc.brier_score!=null?" · Brier "+num(sc.brier_score,3):""}</b></div>

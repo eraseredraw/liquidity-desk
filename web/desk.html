@@ -1,615 +1,208 @@
 <!DOCTYPE html>
-<!--
-  LIQUIDITY DESK // FABLE-STYLE TERMINAL  ·  self-contained artifact
-  INTEGRATION INTO REPO (liquidity-desk):
-    1) mv web/dashboard.html web/legacy/dashboard.html      (old UI preserved, not deleted)
-    2) save this file as web/desk.html
-    3) webui.py: add route GET /desk -> web/desk.html ; keep GET / -> web/legacy/dashboard.html
-       and add a header link between the two. The "Классика (Legacy)" tab below iframes
-       legacy/dashboard.html when served from the repo; standalone it shows the seeded legacy view.
-    4) No execution, no paid deps. All numbers are paper/simulation with modeled costs.
--->
+<!-- LIQUIDITY DESK // ОКСИД — реальный рынок, без симуляции.
+     Все цены и прогнозы приходят из /api/assistant-forecast/latest. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIQUIDITY DESK // TERMINAL</title>
+<title>LIQUIDITY DESK // ОКСИД</title>
 <style>
 :root{
-  --bg:#0d0507; --surface:#1a0b0e; --surface2:#241014; --line:#3a1518;
-  --dom:#ff3b30; --dom2:#ff6b35; --acc:#ffb703; --good:#3ddc84; --info:#4cc9f0; --warn:#ff2e88;
-  --text:#f5e9e2; --mut:#b9a8a3; --scrim:rgba(13,5,7,.78);
-  --mono:"JetBrains Mono",ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;
+  --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
+  --dom:#4cc9f0; --dom2:#7bdff2; --acc:#ffb703; --good:#3ddc84; --short:#ff3b30; --warn:#ff2e88;
+  --text:#e8f1f2; --mut:#9fb3b8; --dim:#6b8087;
 }
 *{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{background:var(--bg);color:var(--text);font-family:var(--mono);font-size:13px;line-height:1.45;
-  background-image:radial-gradient(1200px 500px at 70% -10%,rgba(255,59,48,.10),transparent 60%),
-                   radial-gradient(900px 420px at 10% 110%,rgba(255,107,53,.07),transparent 60%);
-  min-height:100vh}
-body::after{content:"";position:fixed;inset:0;pointer-events:none;opacity:.05;mix-blend-mode:overlay;
-  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E")}
-::-webkit-scrollbar{width:10px;height:10px}
-::-webkit-scrollbar-track{background:var(--surface)}
-::-webkit-scrollbar-thumb{background:linear-gradient(var(--dom),var(--dom2));border:2px solid var(--surface);border-radius:6px}
-::-webkit-scrollbar-thumb:hover{background:var(--acc)}
-*{scrollbar-width:thin;scrollbar-color:var(--dom) var(--surface)}
-header{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:14px;padding:10px 16px;
-  background:linear-gradient(180deg,var(--surface2),var(--surface));border-bottom:1px solid var(--line);flex-wrap:wrap}
-.mascot{width:38px;height:38px;flex:0 0 auto;image-rendering:pixelated;filter:drop-shadow(0 0 8px rgba(255,59,48,.6))}
+body{background:var(--bg);color:var(--text);font:13px/1.45 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh;
+  background-image:radial-gradient(1000px 460px at 75% -10%,rgba(76,201,240,.08),transparent 60%)}
+header{position:sticky;top:0;z-index:50;display:flex;gap:14px;align-items:center;padding:10px 16px;
+  background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .title{font-size:17px;font-weight:700;letter-spacing:.06em}
 .title em{color:var(--dom);font-style:normal}
 .sub{color:var(--mut);font-size:11px}
-.day{border:1px solid var(--dom);color:var(--dom2);border-radius:999px;padding:2px 10px;font-size:11px}
-.balance{margin-left:auto;text-align:right}
-.balance b{font-size:26px;letter-spacing:.02em;color:var(--text);text-shadow:0 0 14px rgba(255,183,3,.35)}
-.balance .sub{display:block}
-.iconbtn{background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:8px;
-  padding:6px 10px;cursor:pointer;font-family:var(--mono);font-size:12px}
-.iconbtn:hover{border-color:var(--dom);color:var(--dom2)}
-nav.tabs{display:flex;gap:6px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);
-  position:sticky;top:59px;z-index:49;flex-wrap:wrap}
-nav.tabs button{background:none;border:1px solid transparent;color:var(--mut);padding:6px 14px;border-radius:8px;
-  cursor:pointer;font-family:var(--mono);font-size:12px;letter-spacing:.05em}
-nav.tabs button.on{color:var(--text);border-color:var(--dom);background:var(--surface2);box-shadow:0 0 12px rgba(255,59,48,.25) inset}
-#rail{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--surface);
-  border-bottom:1px solid var(--line)}
-#rail label{display:flex;align-items:center;gap:6px;color:var(--mut);font-size:11px}
-#rail input[type=range]{width:90px;accent-color:var(--dom)}
-#rail select,#rail input[type=number]{background:var(--surface2);color:var(--text);border:1px solid var(--line);
-  border-radius:6px;padding:3px 6px;font-family:var(--mono);font-size:11px}
-#rail .tgl{cursor:pointer;user-select:none;border:1px solid var(--line);border-radius:999px;padding:3px 10px}
-#rail .tgl.on{border-color:var(--good);color:var(--good)}
-main{padding:14px 16px 60px;display:grid;gap:14px;grid-template-columns:290px minmax(0,1fr) 320px;
-  grid-template-areas:"book center ctx" "chart chart chart" "log log equity"}
-.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:12px;
-  padding:12px;position:relative;overflow:hidden}
-.panel h3{font-size:11px;letter-spacing:.12em;color:var(--dom2);margin-bottom:8px;text-transform:uppercase}
-.panel h3 span{color:var(--mut);letter-spacing:.02em;text-transform:none}
-#book{grid-area:book}#center{grid-area:center}#ctx{grid-area:ctx}#chartP{grid-area:chart}#logP{grid-area:log}#eqP{grid-area:equity}
-.card{border:1px solid var(--line);border-radius:10px;padding:8px;margin-bottom:8px;cursor:grab;background:var(--surface);
-  transition:border-color .15s,transform .15s}
-.card:hover{border-color:var(--dom2)}
-.card.sel{border-color:var(--dom);box-shadow:0 0 10px rgba(255,59,48,.25)}
-.card .row{display:flex;align-items:center;gap:8px}
-.card .sym{font-weight:700}
-.card .px{margin-left:auto;color:var(--mut)}
-.card .bias{font-size:11px}
-.badge{font-size:10px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--mut)}
-.badge.wait{border-color:var(--acc);color:var(--acc)}
-.badge.skip{border-color:var(--warn);color:var(--warn)}
-.badge.entry{border-color:var(--good);color:var(--good)}
-.scen{display:flex;height:5px;border-radius:3px;overflow:hidden;margin:6px 0}
+.badge{font-size:10px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:2px 9px}
+.badge.real{border-color:var(--good);color:var(--good)}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;
+  padding:6px 11px;cursor:pointer;font:inherit;font-size:12px}
+button:hover{border-color:var(--dom)}
+button.on{border-color:var(--dom);color:var(--dom)}
+nav{display:flex;gap:6px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
+main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:320px minmax(0,1fr);
+  grid-template-areas:"book chart" "detail chart"}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:16px;padding:16px}
+.panel h3{font-size:11px;letter-spacing:.12em;color:var(--dom2);margin-bottom:10px;text-transform:uppercase}
+#book{grid-area:book}#detail{grid-area:detail}#chartP{grid-area:chart}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--surface);cursor:pointer}
+.card:hover{border-color:var(--dom)}
+.card.sel{border-color:var(--dom);box-shadow:0 0 12px rgba(76,201,240,.2)}
+.card .top{display:flex;align-items:center;gap:10px}
+.card .sym{font-weight:700;font-size:15px}
+.card .px{margin-left:auto;font-size:15px}
+.card .bias{font-size:12px;color:var(--mut);margin-top:8px}
+.scen{display:flex;height:7px;border-radius:4px;overflow:hidden;margin-top:9px}
 .scen i{display:block;height:100%}
-.scen .u{background:var(--good)}.scen .d{background:var(--dom)}.scen .s{background:var(--info)}
-canvas{display:block;width:100%}
-#ring{height:210px}#chart{height:260px}#eq{height:180px}
-.spark{height:26px}
-.kv{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px dashed var(--line);font-size:12px}
-.kv:last-child{border-bottom:0}
-.kv b{color:var(--text)} .kv .m{color:var(--mut)}
-.pill{display:inline-block;border-radius:999px;padding:2px 12px;font-size:11px;border:1px solid var(--dom);color:var(--dom2)}
-#log{max-height:220px;overflow:auto}
-.le{display:flex;gap:8px;align-items:baseline;padding:4px 2px;border-bottom:1px dashed var(--line);font-size:12px}
-.le .t{color:var(--mut);flex:0 0 44px}
-.le .k{flex:0 0 64px;font-size:10px;border-radius:4px;padding:0 6px;text-align:center}
-.k.PREDICT{background:rgba(76,201,240,.15);color:var(--info)}
-.k.ENTRY{background:rgba(255,107,53,.18);color:var(--dom2)}
-.k.COVER{background:rgba(61,220,132,.15);color:var(--good)}
-.k.REGIME{background:rgba(255,183,3,.15);color:var(--acc)}
-.le .x{color:var(--mut)}
-.le .pnl{margin-left:auto}
-.pnl.up{color:var(--good)}.pnl.dn{color:var(--dom)}
+.scen .u{background:var(--good)}.scen .d{background:var(--short)}.scen .s{background:var(--dom)}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px dashed var(--line);font-size:12px}
+.kv:last-child{border:0}.kv .m{color:var(--mut)}.kv b{color:var(--text)}
+.zone{display:flex;justify-content:space-between;border:1px dashed var(--line);border-radius:8px;padding:8px 10px;margin:6px 0}
+.zone .up{color:var(--good)}.zone .down{color:var(--short)}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
+.dot.hit{background:var(--good)}.dot.miss{background:var(--short)}.dot.pending{background:var(--acc)}
+#chart{width:100%;height:520px;display:block}
+.warn{color:var(--warn);font-size:11px;border:1px solid var(--warn);border-radius:8px;padding:8px;margin-top:10px}
+#status{color:var(--mut);font-size:11px}
 table{width:100%;border-collapse:collapse;font-size:12px}
-th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--dom2);cursor:pointer;user-select:none;font-size:11px;letter-spacing:.06em}
-tr:hover td{background:var(--surface2)}
-.out{font-size:10px;border-radius:4px;padding:1px 6px}
-.out.hit{background:rgba(61,220,132,.15);color:var(--good)}
-.out.miss{background:rgba(255,59,48,.15);color:var(--dom)}
-.out.pending{background:rgba(255,183,3,.15);color:var(--acc)}
-.out.not_measurable{background:rgba(185,168,163,.15);color:var(--mut)}
-#drawer{position:fixed;top:0;right:0;height:100%;width:min(420px,92vw);background:var(--surface2);border-left:1px solid var(--dom);
-  z-index:80;transform:translateX(105%);transition:transform .25s ease;padding:16px;overflow:auto}
-#drawer.open{transform:none}
-#scrim{position:fixed;inset:0;background:var(--scrim);z-index:79;opacity:0;pointer-events:none;transition:opacity .2s}
-#scrim.on{opacity:1;pointer-events:auto}
-#toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%) translateY(80px);background:var(--surface2);
-  border:1px solid var(--dom);border-radius:10px;padding:8px 14px;z-index:90;display:flex;gap:12px;align-items:center;
-  transition:transform .25s;box-shadow:0 6px 24px rgba(0,0,0,.5)}
-#toast.on{transform:translateX(-50%) translateY(0)}
-#toast button{background:none;border:1px solid var(--good);color:var(--good);border-radius:6px;padding:2px 10px;cursor:pointer;font-family:var(--mono)}
-footer{position:fixed;bottom:0;left:0;right:0;z-index:40;background:var(--surface);border-top:1px solid var(--line);
-  color:var(--mut);font-size:10px;padding:4px 16px;display:flex;gap:14px;letter-spacing:.08em}
-footer b{color:var(--warn)}
-.hidden{display:none!important}
-.legacyTabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.legacyTabs button{background:var(--surface);border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:4px 10px;cursor:pointer;font-family:var(--mono);font-size:11px}
-.legacyTabs button.on{color:var(--acc);border-color:var(--acc)}
-#legacyFrame{width:100%;height:70vh;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
-.zone{display:flex;justify-content:space-between;border:1px dashed var(--line);border-radius:8px;padding:5px 8px;margin:4px 0;font-size:12px}
-.zone .sell{color:var(--dom)}.zone .buy{color:var(--good)}
-.warnbox{border:1px solid var(--warn);color:var(--warn);border-radius:8px;padding:6px 8px;font-size:11px;margin-top:8px}
-@media(max-width:1100px){main{grid-template-columns:1fr 1fr;grid-template-areas:"book ctx" "center center" "chart chart" "log equity"}}
-@media(max-width:760px){main{grid-template-columns:1fr;grid-template-areas:"book" "center" "ctx" "chart" "log" "equity"}
-  .balance b{font-size:20px}nav.tabs{top:96px}}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--dom2)}
+@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"book" "detail" "chart"}}
 </style>
 </head>
 <body>
 <header>
-  <svg class="mascot" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-label="desk mascot">
-    <rect width="16" height="16" fill="#241014"/>
-    <g fill="#ff6b35"><rect x="3" y="4" width="10" height="8"/><rect x="2" y="6" width="1" height="4"/><rect x="13" y="6" width="1" height="4"/><rect x="4" y="2" width="2" height="2"/><rect x="10" y="2" width="2" height="2"/><rect x="5" y="12" width="2" height="2"/><rect x="9" y="12" width="2" height="2"/></g>
-    <g fill="#0d0507"><rect x="5" y="6" width="2" height="2"/><rect x="9" y="6" width="2" height="2"/><rect x="6" y="9" width="4" height="2"/></g>
-    <g fill="#ffb703"><rect x="6" y="9" width="1" height="1"/><rect x="9" y="9" width="1" height="1"/></g>
-  </svg>
-  <div>
-    <div class="title">LIQUIDITY DESK <em>// TERMINAL</em> <span class="day" id="dayBadge">DAY 5</span></div>
-    <div class="sub" id="headSub">analysis only · perps / fx / metals · single-pass snapshot</div>
-  </div>
-  <div class="balance">
-    <b id="balance">$200.00</b>
-    <span class="sub" id="balSub">1.0x from $200 · 0 trades · 0W/0L</span>
-  </div>
-  <button class="iconbtn" id="themeBtn" title="classic dashboard">⌂ classic</button>
-  <button class="iconbtn" id="muteBtn" title="mute all sound">🔊 sound on</button>
+  <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div>
+    <div class="sub" id="status">загрузка реального снимка…</div></div>
+  <span class="badge real">● РЕАЛЬНЫЙ РЫНОК · без симуляции</span>
+  <button id="btnRefresh">Обновить снимок</button>
+  <button class="on" id="btnClassic">Классика</button>
 </header>
-
-<nav class="tabs">
-  <button data-view="desk" class="on">ДЕСК</button>
-  <button data-view="archive">АРХИВ ПРОГНОЗОВ</button>
-  <button data-view="legacy">КЛАССИКА (LEGACY)</button>
+<nav>
+  <button class="on" data-view="desk">ДЕСК</button>
+  <button data-view="archive">АРХИВ ПРОГНОВОВ</button>
+  <button data-view="legacy">КЛАССИКА</button>
 </nav>
 
-<div id="rail">
-  <label>палитра <select id="cPalette"><option value="ember">Ember</option><option value="oxide">Oxide</option><option value="acid">Acid</option></select></label>
-  <label>сессия <select id="cSession"><option>London</option><option>New York</option><option>Asia</option></select></label>
-  <label>риск % <input type="range" id="cRisk" min="0.25" max="2" step="0.25" value="1"><span id="riskVal">1.0</span></label>
-  <label>горизонт ч <input type="number" id="cHorizon" min="24" max="36" step="6" value="36" style="width:56px"></label>
-  <label>темп <input type="range" id="cSpeed" min="0.5" max="3" step="0.25" value="1"></label>
-  <label>свечение <input type="range" id="cGlow" min="0" max="24" step="2" value="12"></label>
-  <label>частицы <input type="range" id="cDensity" min="40" max="240" step="20" value="140"></label>
-  <span class="tgl on" id="tNet">net-of-costs</span>
-  <span class="tgl on" id="tGrid">сетка</span>
-  <button class="iconbtn" id="bReset">reset</button>
-  <button class="iconbtn" id="bRand">randomize</button>
-  <button class="iconbtn" id="bJson">export json</button>
-  <button class="iconbtn" id="bPng">export png</button>
-</div>
-
 <main id="viewDesk">
-  <aside class="panel" id="book">
-    <h3>Книга инструментов <span id="bookCount"></span></h3>
-    <input id="bookSearch" placeholder="поиск…" style="width:100%;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 8px;font-family:var(--mono);margin-bottom:8px">
-    <div style="display:flex;gap:6px;margin-bottom:8px">
-      <select id="savedViews" style="flex:1;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:3px;font-family:var(--mono);font-size:11px"></select>
-      <button class="iconbtn" id="saveView">save</button>
-      <button class="iconbtn" id="delView">del</button>
-    </div>
-    <div id="cards"></div>
-  </aside>
-
-  <section class="panel" id="center">
-    <h3>Режим рынка <span id="regimeLabel"></span></h3>
-    <canvas id="ring"></canvas>
-    <div style="text-align:center;margin-top:6px"><span class="pill" id="modePill">MODE · HUNT</span></div>
-  </section>
-
-  <aside class="panel" id="ctx">
-    <h3>Контекст <span>честные источники</span></h3>
-    <div id="ctxKV"></div>
-    <h3 style="margin-top:12px">Предикт · <span id="predSym"></span></h3>
-    <div id="predBody"></div>
-  </aside>
-
-  <section class="panel" id="chartP">
-    <h3>Живой график <span id="chartSym"></span>
-      <select id="tf" style="margin-left:8px;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;font-family:var(--mono);font-size:11px"><option>3m</option><option>5m</option><option>1h</option></select>
-    </h3>
+  <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span></h3><div id="cards"></div></section>
+  <section class="panel" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
+  <section class="panel" id="chartP"><h3>Свечи и уровни <span id="chartSym"></span></h3>
     <canvas id="chart"></canvas>
-    <div class="sub" style="margin-top:6px">▲ ENTRY · ▲ COVER · мелкая точка = wait-бейдж (не запись лога) · маркеры из журнала решений</div>
-  </section>
-
-  <section class="panel" id="logP">
-    <h3>Журнал решений <span>пропуски — только бейджи</span>
-      <select id="logFilter" style="margin-left:8px;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;font-family:var(--mono);font-size:11px"><option value="">все</option><option>PREDICT</option><option>ENTRY</option><option>COVER</option><option>REGIME</option></select>
-      <button class="iconbtn" id="clearLog" style="margin-left:6px">clear</button>
-    </h3>
-    <div id="log"></div>
-  </section>
-
-  <section class="panel" id="eqP">
-    <h3>Equity · gross vs net</h3>
-    <canvas id="eq"></canvas>
-    <div id="eqStats" style="margin-top:8px"></div>
+    <div class="sub" style="margin-top:8px">▲ вход движка · ✕ отмена · зелёная линия = поддержка · красная = сопротивление. Точки входа — только из снимка, не симуляция.</div>
   </section>
 </main>
 
-<main id="viewArchive" class="hidden" style="display:block">
-  <section class="panel">
-    <h3>Архив предиктов <span>дедуп по snapshot sha · грейд по закрытым H1</span></h3>
-    <div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap">
-      <input id="archSearch" placeholder="поиск по символу/исходу…" style="flex:1;min-width:180px;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:4px 8px;font-family:var(--mono)">
-      <select id="archSort" style="background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:6px;font-family:var(--mono);font-size:11px"><option value="at">по времени</option><option value="brier">по Brier</option><option value="wilson">по Wilson LB</option></select>
-    </div>
-    <div style="overflow:auto"><table id="archTable">
-      <thead><tr><th>время</th><th>символ</th><th>сценарий u/d/s</th><th>зоны</th><th>исход</th><th>Brier</th><th>n</th><th>Wilson LB</th></tr></thead>
-      <tbody></tbody>
-    </table></div>
-  </section>
+<main id="viewArchive" class="hidden" style="display:none">
+  <section class="panel"><h3>Архив предиктов</h3><table id="archTable"><thead><tr>
+    <th>время</th><th>символ</th><th>u/d/s</th><th>зоны</th><th>исход</th><th>Brier</th></tr></thead><tbody></tbody></table></section>
 </main>
-
-<main id="viewLegacy" class="hidden" style="display:block">
-  <section class="panel">
-    <h3>Классический дашборд <span>сохранён целиком · web/legacy/dashboard.html</span>
-      <button class="iconbtn" id="openLegacy" style="margin-left:8px">открыть оригинал в iframe</button></h3>
-    <iframe id="legacyFrame" class="hidden" title="legacy dashboard"></iframe>
-    <div class="legacyTabs" id="legacyTabs"></div>
-    <div id="legacyBody"></div>
-  </section>
+<main id="viewLegacy" class="hidden" style="display:none">
+  <section class="panel"><h3>Классический дашборд</h3><iframe id="legacyFrame" src="legacy/dashboard.html" style="width:100%;height:75vh;border:0"></iframe></section>
 </main>
-
-<div id="scrim"></div>
-<aside id="drawer"><button class="iconbtn" id="drawerClose" style="float:right">✕</button><div id="drawerBody"></div></aside>
-<div id="toast"><span id="toastMsg"></span><button id="toastUndo" class="hidden">undo</button></div>
-<footer><span><b>SIMULATION</b> · COSTS MODELED</span><span>ANALYSIS ONLY — NO EXECUTION</span><span id="footSha"></span><span style="margin-left:auto">liquidity-desk · fable-style terminal</span></footer>
 
 <script>
 "use strict";
-/* ---------- utils ---------- */
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-let rng=mulberry32(20261209);
-const hash=s=>{let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)}return(h>>>0).toString(16).padStart(8,"0")};
-const wilsonLB=(w,n)=>{if(!n)return 0;const z=1.96,p=w/n;return (p+z*z/(2*n)-z*Math.sqrt((p*(1-p)+z*z/(4*n))/n))/(1+z*z/n)};
-const fmt$=v=>"$"+v.toFixed(2);
-const now=()=>new Date();
-const hhmm=d=>d.toISOString().slice(11,16);
-const PALETTES={
- ember:{bg:"#0d0507",surface:"#1a0b0e",surface2:"#241014",line:"#3a1518",dom:"#ff3b30",dom2:"#ff6b35",acc:"#ffb703",good:"#3ddc84",info:"#4cc9f0",warn:"#ff2e88",text:"#f5e9e2",mut:"#b9a8a3"},
- oxide:{bg:"#070b0d",surface:"#0e161a",surface2:"#132026",line:"#1d3038",dom:"#4cc9f0",dom2:"#7bdff2",acc:"#ffb703",good:"#3ddc84",info:"#ff6b35",warn:"#ff2e88",text:"#e8f1f2",mut:"#9fb3b8"},
- acid:{bg:"#0a0d05",surface:"#141a0b",surface2:"#1b2410",line:"#2c3a15",dom:"#7cff6b",dom2:"#b8ff5c",acc:"#ffb703",good:"#3ddc84",info:"#4cc9f0",warn:"#ff2e88",text:"#f2f7e8",mut:"#b0b89a"}
-};
-let P=PALETTES.ember;
-function applyPalette(k){P=PALETTES[k];const r=document.documentElement.style;
- r.setProperty("--bg",P.bg);r.setProperty("--surface",P.surface);r.setProperty("--surface2",P.surface2);r.setProperty("--line",P.line);
- r.setProperty("--dom",P.dom);r.setProperty("--dom2",P.dom2);r.setProperty("--acc",P.acc);r.setProperty("--good",P.good);
- r.setProperty("--info",P.info);r.setProperty("--warn",P.warn);r.setProperty("--text",P.text);r.setProperty("--mut",P.mut);
- r.setProperty("--scrim",P.bg+"c8");redrawAll();}
-/* ---------- state ---------- */
-const S={
- selected:"GBPJPY",tf:"3m",session:"London",risk:1,horizon:36,speed:1,glow:12,density:140,
- net:true,grid:true,sound:true,palette:"ember",
- regime:"crash",breadth:5,atrExp:1.8,
- trades:0,wins:0,losses:0,
- equity:{gross:[200],net:[200]},
- log:[],archive:[],views:[],undo:null,
- snapshotSha:"",instruments:[],ringPulse:0,markers:[]
-};
-function seedInstruments(rand){
- const mk=(sym,px,bias,scen,zones,action,reason,n,w,meas)=>({sym,px,base:px,bias,scen,zones,action,reason,n,w,meas,
-   series:Array.from({length:90},(_,i)=>px*(1+Math.sin(i/9+rand()*6)*0.006+(rand()-0.5)*0.004)),spark:[]});
- return [
-  mk("EURUSD",1.0842,"short",{u:22,d:53,s:25},[{basis:"H4 supply",level:1.0901,side:"sell"},{basis:"D1 liquidity",level:1.0760,side:"buy"}],"wait","вне kill-zone",8,4,true),
-  mk("GBPUSD",1.2715,"short",{u:20,d:57,s:23},[{basis:"H4 supply",level:1.2790,side:"sell"},{basis:"D1 liquidity",level:1.2620,side:"buy"}],"wait","нет триггера M5",7,3,true),
-  mk("GBPJPY",195.42,"short",{u:18,d:62,s:20},[{basis:"H4 supply",level:196.80,side:"sell"},{basis:"D1 liquidity",level:193.10,side:"buy"}],"entry","M5 BOS + sweep ликвидности",21,19,true),
-  mk("XAUUSD",3571.9,"none",{u:30,d:35,s:35},[{basis:"proxy XAUT basis",level:3559.8,side:"buy"}],"skip","разнобой ТФ · proxy-база −0.34%",0,0,false),
-  mk("DAX",21340,"long",{u:48,d:27,s:25},[{basis:"H4 demand",level:21180,side:"buy"},{basis:"D1 liquidity",level:21520,side:"sell"}],"wait","календарное вето CPI 15:30",6,3,true),
-  mk("BTCUSD",43760,"none",{u:33,d:34,s:33},[{basis:"D1 liquidity",level:41750,side:"buy"}],"skip","нет грида/календаря",0,0,false)
- ];
+const $=s=>document.querySelector(s);
+let DATA=null, SELECTED="GBPJPY";
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=(v,d=2)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
+
+async function load(){
+  const r=await fetch("/api/assistant-forecast/latest",{cache:"no-store"});
+  if(!r.ok) throw new Error("API "+r.status);
+  DATA=await r.json();
+  const syms=Object.keys(DATA.symbols||{});
+  if(!syms.includes(SELECTED)) SELECTED=syms[0]||"";
+  $("#status").textContent="снимок "+String(DATA.snapshot_at||"").replace("T"," ").slice(0,19)+
+    " UTC · "+syms.length+" инструментов · горизонт "+(DATA.horizon_hours||36)+" ч · источник: "+esc(DATA.source||"—");
+  render();
 }
-function seedArchive(rand){
- const rows=[];const syms=["EURUSD","GBPUSD","GBPJPY","DAX","XAUUSD","BTCUSD"];
- const outs=["hit","hit","miss","hit","pending","not_measurable","hit","miss","hit","pending","hit","miss"];
- for(let i=0;i<12;i++){const sym=syms[i%6];const u=15+Math.floor(rand()*30),d=15+Math.floor(rand()*40);
-  rows.push({sha:hash("seed"+i),sym,at:new Date(Date.now()-(12-i)*3600e3).toISOString(),horizon:36,
-   scen:{u,d,s:100-u-d},zones:2,bias:rand()>0.5?"short":"long",outcome:outs[i],
-   brier:+(0.15+rand()*0.15).toFixed(3),n:5+Math.floor(rand()*18),w:0});
-  rows[i].w=Math.round(rows[i].n*(0.4+rand()*0.5));}
- return rows;
+function render(){
+  const syms=Object.keys(DATA.symbols||{});
+  $("#cnt").textContent=syms.length;
+  $("#cards").innerHTML=syms.map(s=>{
+    const x=DATA.symbols[s],p=x.scenario_probabilities||{};
+    return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}">
+      <div class="top"><span class="sym">${esc(s)}</span><span class="px">${num(x.price,5)}</span></div>
+      <div class="bias">${esc((x.bias||"none").toUpperCase())} · ${esc(x.ai_verdict||"—")}</div>
+      <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
+      <div class="sub">↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</div></div>`;
+  }).join("");
+  document.querySelectorAll("#cards .card").forEach(c=>c.onclick=()=>{SELECTED=c.dataset.s;render()});
+  const x=DATA.symbols[SELECTED]||{};
+  $("#symName").textContent=SELECTED;
+  const p=x.scenario_probabilities||{},g=x.hourly_outcome||{},sc=x.scenario_outcome||{};
+  const zoneHtml=(x.reversal_zones||[]).map(z=>{
+    const o=z.outcome||{},cls=(o.reaction_hit===true?"hit":o.reaction_hit===false?"miss":"pending");
+    return `<div class="zone"><span>${esc(z.basis||"—")} · ${num(z.level,5)}</span>
+      <span class="${z.direction_after_touch==="up"?"up":"down"}">${z.direction_after_touch==="up"?"↑ вверх":"↓ вниз"} · ${z.reaction_probability_pct||0}%</span>
+      <span><span class="dot ${cls}"></span>${esc(o.status||"pending")}</span></div>`;
+  }).join("");
+  $("#pred").innerHTML=`
+    <div class="kv"><span class="m">цена снимка</span><b>${num(x.price,5)}</b></div>
+    <div class="kv"><span class="m">bias</span><b>${esc(x.bias||"none")}</b></div>
+    <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% / ↓${p.down_pct||0}% / ↔${p.sideways_pct||0}%</b></div>
+    <div class="kv"><span class="m">горизонт</span><b>${DATA.horizon_hours||36} ч</b></div>
+    <div class="kv"><span class="m">исход направления</span><b>${g.status==="graded"?num(g.return_pct,2)+"% — hit="+g.direction_hit:esc(g.status||"pending")}</b></div>
+    <div class="kv"><span class="m">сценарий фактом</span><b>${esc(sc.realized_class||sc.status||"—")}${sc.brier_score!=null?" · Brier "+num(sc.brier_score,3):""}</b></div>
+    <h3 style="margin-top:14px">зоны разворота</h3>${zoneHtml||'<div class="sub">нет зон</div>'}
+    <p class="sub" style="margin-top:12px">${esc(x.ai_reason||"")}</p>
+    ${x.holdout_ok===false?'<div class="warn">Холдаут не пройден — конфиг переобучен, сигнал не валидирован.</div>':""}`;
+  drawChart(x);
+  renderArchive();
 }
-function reseed(random){
- rng=mulberry32(random?Math.floor(Math.random()*1e9):20261209);
- S.instruments=seedInstruments(rng);S.archive=seedArchive(rng);
- S.trades=34;S.wins=23;S.losses=11;S.equity={gross:[200],net:[200]};
- let g=200,n=200;for(let i=0;i<60;i++){const step=(rng()-0.42)*1.6;g+=step;n+=step-0.045;S.equity.gross.push(g);S.equity.net.push(n);}
- S.log=[];S.markers=[];S.regime="crash";S.breadth=5;S.atrExp=1.8;
- analysisOnce(true);
+/* График: реальные свечи из /api/chart + уровни и точки входа из снимка. */
+async function drawChart(x){
+  const cr=await fetch(`/api/chart?symbol=${encodeURIComponent(SELECTED)}&interval=1h&range_=2mo`,{cache:"no-store"});
+  if(!cr.ok){$("#chartSym").textContent="— свечи недоступны";return}
+  const candles=(await cr.json()).candles||[];
+  $("#chartSym").textContent=`· ${SELECTED} · ${candles.length} свечей H1`;
+  const c=$("#chart"),ctx=c.getContext("2d"),w=c.clientWidth,h=c.clientHeight;
+  c.width=w;c.height=h;ctx.clearRect(0,0,w,h);
+  if(candles.length<2)return;
+  const levels=(x.chart_levels||[]).filter(l=>typeof l.level==="number");
+  const vals=candles.map(k=>k.close).concat(levels.map(l=>l.level));
+  const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.08||1;
+  const lo2=lo-pad,hi2=hi+pad;
+  const Y=v=>h-10-(v-lo2)/(hi2-lo2)*(h-20),X=i=>i/(candles.length-1)*w;
+  ctx.strokeStyle="#1d3038";ctx.lineWidth=1;
+  for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(0,h*i/5);ctx.lineTo(w,h*i/5);ctx.stroke()}
+  const bw=Math.max(1,w/candles.length*.6);
+  candles.forEach((k,i)=>{
+    const up=k.close>=k.open;
+    ctx.strokeStyle=up?"#3ddc84":"#ff3b30";ctx.fillStyle=ctx.strokeStyle;
+    ctx.beginPath();ctx.moveTo(X(i),Y(k.high));ctx.lineTo(X(i),Y(k.low));ctx.stroke();
+    const a=Y(Math.max(k.open,k.close)),b=Y(Math.min(k.open,k.close));
+    ctx.fillRect(X(i)-bw/2,a,bw,Math.max(1,b-a));
+  });
+  const seen=new Set();
+  levels.forEach(l=>{
+    const key=l.basis+"|"+l.level;if(seen.has(key))return;seen.add(key);
+    const isZone=(x.reversal_zones||[]).some(z=>z.basis===l.basis&&z.level===l.level);
+    ctx.strokeStyle=isZone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30");
+    ctx.setLineDash([6,4]);ctx.lineWidth=isZone?2:1;
+    ctx.beginPath();ctx.moveTo(0,Y(l.level));ctx.lineTo(w,Y(l.level));ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=ctx.strokeStyle;ctx.font="10px monospace";
+    ctx.fillText(String(l.title||l.basis).slice(0,22),6,Y(l.level)-4);
+  });
+  /* Точки входа/отмены из снимка движка — не симуляция */
+  const entry=x.entry,sl=x.sl,tp=x.tp;
+  [[entry,"▲ вход","#3ddc84"],[sl,"✕ отмена","#ff3b30"],[tp,"● цель","#4cc9f0"]].forEach(([v,lab,col])=>{
+    if(typeof v!=="number")return;
+    ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(w-92,Y(v));ctx.lineTo(w,Y(v));ctx.stroke();
+    ctx.fillText(lab+" "+num(v,5),w-90,Y(v)-5);
+  });
 }
-/* ---------- single analysis + mandatory predict ---------- */
-function analysisOnce(silent){
- const sha=hash(S.instruments.map(i=>i.sym+i.px.toFixed(4)).join("|")+S.session);
- S.snapshotSha=sha;$("#footSha").textContent="snapshot "+sha;
- let added=0;
- for(const ins of S.instruments){
-  if(!ins.meas)continue;
-  const key=sha+ins.sym+S.horizon;
-  if(S.archive.some(a=>a.sha===sha&&a.sym===ins.sym&&a.horizon===S.horizon))continue;
-  S.archive.unshift({sha,sym:ins.sym,at:now().toISOString(),horizon:S.horizon,scen:{...ins.scen},
-   zones:ins.zones.length,bias:ins.bias,outcome:"pending",brier:null,n:ins.n,w:ins.w});
-  added++;
-  pushLog("PREDICT",ins.sym,`${ins.bias} · u${ins.scen.u}/d${ins.scen.d}/s${ins.scen.s} · ${ins.zones.length} зоны · ${S.horizon}ч`,null);
- }
- $("#headSub").textContent=`analysis only · single-pass · ${added} предиктов записано · sha ${sha}`;
- if(!silent)toast(`Анализ выполнен · ${added} предиктов в архиве`);
- renderAll();
-}
-/* ---------- log ---------- */
-function pushLog(kind,sym,text,pnl){
- S.log.unshift({t:hhmm(now()),kind,sym,text,pnl});
- if(S.log.length>200)S.log.pop();
- renderLog();
- if(S.sound)blip(kind);
-}
-function renderLog(){
- const f=$("#logFilter").value;
- $("#log").innerHTML=S.log.filter(e=>!f||e.kind===f).map(e=>
-  `<div class="le"><span class="t">${e.t}</span><span class="k ${e.kind}">${e.kind}</span><b>${e.sym}</b><span class="x">${e.text}</span>${e.pnl!=null?`<span class="pnl ${e.pnl>=0?"up":"dn"}">${e.pnl>=0?"+":""}${e.pnl.toFixed(2)}</span>`:""}</div>`).join("")||`<div class="sub">пусто</div>`;
-}
-/* ---------- book ---------- */
-function renderBook(){
- const q=$("#bookSearch").value.toLowerCase();
- const list=S.instruments.filter(i=>i.sym.toLowerCase().includes(q));
- $("#bookCount").textContent=`${list.length}/${S.instruments.length}`;
- $("#cards").innerHTML=list.map(i=>{
-  const ch=(i.px/i.base-1)*100;
-  return `<div class="card ${i.sym===S.selected?"sel":""}" draggable="true" data-sym="${i.sym}">
-   <div class="row"><span class="sym">${i.sym}</span><span class="badge ${i.action}" title="${i.reason}">${i.action}</span>
-   <span class="px">${i.px<10?i.px.toFixed(4):i.px.toFixed(2)}</span></div>
-   <div class="row"><span class="bias" style="color:${i.bias==="short"?P.dom:i.bias==="long"?P.good:P.mut}">${i.bias==="none"?"—":i.bias}</span>
-   <span class="sub" style="color:${ch>=0?P.good:P.dom}">${ch>=0?"+":""}${ch.toFixed(2)}%</span>
-   <button class="iconbtn" data-drawer="${i.sym}" style="margin-left:auto;padding:1px 7px">⋯</button></div>
-   <div class="scen"><i class="u" style="width:${i.scen.u}%"></i><i class="d" style="width:${i.scen.d}%"></i><i class="s" style="width:${i.scen.s}%"></i></div>
-   <canvas class="spark" data-spark="${i.sym}"></canvas></div>`;
- }).join("");
- $$("#cards .card").forEach(c=>{
-  c.addEventListener("click",e=>{if(e.target.dataset.drawer)return;S.selected=c.dataset.sym;renderAll();});
-  c.addEventListener("dragstart",e=>e.dataTransfer.setData("text",c.dataset.sym));
-  c.addEventListener("dragover",e=>e.preventDefault());
-  c.addEventListener("drop",e=>{e.preventDefault();const from=e.dataTransfer.getData("text"),to=c.dataset.sym;
-   const a=S.instruments.findIndex(i=>i.sym===from),b=S.instruments.findIndex(i=>i.sym===to);
-   const [m]=S.instruments.splice(a,1);S.instruments.splice(b,0,m);renderBook();drawSparks();});
- });
- $$("#cards [data-drawer]").forEach(b=>b.addEventListener("click",()=>openDrawer(b.dataset.drawer)));
- drawSparks();
-}
-/* ---------- context + predict ---------- */
-function renderCtx(){
- const nextCpi=(()=>{const d=now();const t=new Date(d);t.setUTCHours(15,30,0,0);if(t<d)t.setUTCDate(t.getUTCDate()+1);return Math.round((t-d)/60000)})();
- $("#ctxKV").innerHTML=[
-  ["режим",`<b style="color:${P.dom}">${S.regime}</b>`],
-  ["ширина падения",`<b>${S.breadth}/6</b> инструментов вниз`],
-  ["расширение ATR",`<b>×${S.atrExp.toFixed(1)}</b> к медиане`],
-  ["календарь",`US CPI через <b>${nextCpi} мин</b> · вето fail-closed`],
-  ["источники",`Kraken <b style="color:${P.good}">live 4/6</b> · Yahoo <b style="color:${P.dom}">ban</b> · TD/Finnhub <b style="color:${P.acc}">placeholder</b>`],
-  ["издержки",`комиссия+спред+слип учтены · <b>${S.net?"net":"gross"}</b>`]
- ].map(([k,v])=>`<div class="kv"><span class="m">${k}</span><span>${v}</span></div>`).join("");
- const i=S.instruments.find(x=>x.sym===S.selected);
- $("#predSym").textContent=i.sym;
- const riskUsd=(S.equity.net.at(-1)*S.risk/100);
- const stopDist=Math.abs(i.zones[0].level-i.px);
- const tooSmall=stopDist<i.px*0.0004;
- $("#predBody").innerHTML=`
-  <div class="kv"><span class="m">bias</span><b style="color:${i.bias==="short"?P.dom:i.bias==="long"?P.good:P.mut}">${i.bias}</b></div>
-  <div class="scen" style="height:9px"><i class="u" style="width:${i.scen.u}%"></i><i class="d" style="width:${i.scen.d}%"></i><i class="s" style="width:${i.scen.s}%"></i></div>
-  <div class="sub">up ${i.scen.u}% · down ${i.scen.d}% · sideways ${i.scen.s}% (сумма 100, субъективно)</div>
-  ${i.zones.map(z=>`<div class="zone"><span>${z.basis}</span><span class="${z.side}">${z.level} ${z.side}</span></div>`).join("")}
-  <div class="kv"><span class="m">горизонт</span><b>${S.horizon} ч</b></div>
-  <div class="kv"><span class="m">действие</span><span class="badge ${i.action}" title="${i.reason}">${i.action}</span></div>
-  <div class="kv"><span class="m">риск ${S.risk}%</span><b>${fmt$(riskUsd)}</b></div>
-  ${tooSmall?`<div class="warnbox">счёт мал для этого стопа: дистанция &lt; 2×spread-proxy · cent-счёт рекомендован</div>`:""}
-  ${!i.meas?`<div class="warnbox">инструмент без покрытия: skip остаётся skip, прогноз не выдумывается</div>`:""}`;
- $("#regimeLabel").textContent=`· ${S.regime} · breadth ${S.breadth}/6`;
- $("#modePill").textContent=S.regime==="crash"?"MODE · HUNT":S.regime==="rally"?"MODE · DEFENSE":"MODE · CHECKPOINT";
- $("#modePill").style.borderColor=S.regime==="crash"?P.dom:S.regime==="rally"?P.good:P.acc;
- $("#modePill").style.color=S.regime==="crash"?P.dom2:S.regime==="rally"?P.good:P.acc;
-}
-/* ---------- canvases ---------- */
-const DPR=Math.min(2,window.devicePixelRatio||1);
-function fit(c){const w=c.clientWidth,h=c.clientHeight;if(!w||!h)return null;
- if(c.width!==w*DPR||c.height!==h*DPR){c.width=w*DPR;c.height=h*DPR;}
- const x=c.getContext("2d");x.setTransform(DPR,0,0,DPR,0,0);return x;}
-function drawSparks(){
- $$("#cards [data-spark]").forEach(c=>{const i=S.instruments.find(x=>x.sym===c.dataset.spark);if(!i)return;
-  const x=fit(c);if(!x)return;const w=c.clientWidth,h=c.clientHeight;const s=i.series.slice(-40);
-  const mn=Math.min(...s),mx=Math.max(...s);x.clearRect(0,0,w,h);x.beginPath();
-  s.forEach((v,k)=>{const px=k/(s.length-1)*w,py=h-2-((v-mn)/(mx-mn||1))*(h-4);k?x.lineTo(px,py):x.moveTo(px,py)});
-  x.strokeStyle=i.bias==="short"?P.dom:i.bias==="long"?P.good:P.mut;x.lineWidth=1.2;x.stroke();});
-}
-let ringAng=0,ringPts=[];
-function buildRing(){ringPts=Array.from({length:S.density},(_,k)=>({a:k/S.density*Math.PI*2,r:0.72+rng()*0.3,j:rng()*6.28,s:0.4+rng()*0.8}));}
-function drawRing(){
- const c=$("#ring"),x=fit(c);if(!x)return;const w=c.clientWidth,h=c.clientHeight;
- x.clearRect(0,0,w,h);const cx=w/2,cy=h/2,rx=Math.min(w,h)*0.42,ry=rx*0.55;
- const col=S.regime==="crash"?P.dom:S.regime==="rally"?P.good:P.acc;
- x.save();x.translate(cx,cy);x.rotate(Math.sin(ringAng*0.3)*0.12);
- x.shadowColor=col;x.shadowBlur=S.glow+S.ringPulse;
- for(const p of ringPts){const a=p.a+ringAng*p.s*0.15;const rr=rx*p.r+Math.sin(ringAng+p.j)*3;
-  const px=Math.cos(a)*rr,py=Math.sin(a)*ry*p.r;
-  x.fillStyle=col;x.globalAlpha=0.25+0.5*Math.abs(Math.sin(a+ringAng));x.fillRect(px,py,1.6,1.6);}
- x.globalAlpha=1;x.shadowBlur=0;x.strokeStyle=P.line;x.lineWidth=1;
- x.beginPath();x.ellipse(0,0,rx*0.55,ry*0.55,0,0,6.29);x.stroke();
- x.fillStyle=P.surface2;x.fillRect(-14,-14,28,28);x.strokeStyle=col;x.strokeRect(-14,-14,28,28);
- x.fillStyle=col;x.fillRect(-8,-6,16,12);x.fillStyle=P.bg;x.fillRect(-5,-3,3,3);x.fillRect(2,-3,3,3);
- x.restore();S.ringPulse*=0.92;
-}
-function drawChart(){
- const c=$("#chart"),x=fit(c);if(!x)return;const w=c.clientWidth,h=c.clientHeight;
- const i=S.instruments.find(v=>v.sym===S.selected);const s=i.series;
- const mn=Math.min(...s),mx=Math.max(...s);
- x.clearRect(0,0,w,h);
- if(S.grid){x.strokeStyle=P.line;x.lineWidth=0.5;for(let g=1;g<5;g++){x.beginPath();x.moveTo(0,h*g/5);x.lineTo(w,h*g/5);x.stroke();}}
- const grad=x.createLinearGradient(0,0,0,h);grad.addColorStop(0,P.dom+"55");grad.addColorStop(1,P.dom+"00");
- x.beginPath();s.forEach((v,k)=>{const px=k/(s.length-1)*w,py=h-8-((v-mn)/(mx-mn||1))*(h-20);k?x.lineTo(px,py):x.moveTo(px,py)});
- x.strokeStyle=P.text;x.lineWidth=1.4;x.stroke();
- x.lineTo(w,h);x.lineTo(0,h);x.closePath();x.fillStyle=grad;x.fill();
- for(const m of S.markers.filter(m=>m.sym===i.sym)){const px=m.k/(s.length-1)*w,py=h-8-((m.v-mn)/(mx-mn||1))*(h-20);
-  x.fillStyle=m.kind==="ENTRY"?P.dom2:m.kind==="COVER"?P.good:P.mut;
-  x.beginPath();if(m.kind==="WAIT"){x.arc(px,py,2,0,6.29);}else{x.moveTo(px,py-5);x.lineTo(px-4,py+3);x.lineTo(px+4,py+3);}x.fill();
-  if(m.kind!=="WAIT"){x.fillStyle=P.mut;x.font="9px monospace";x.fillText(m.kind,px+5,py-4);}}
- x.fillStyle=P.mut;x.font="10px monospace";x.fillText(mx.toFixed(i.px<10?4:2),4,12);x.fillText(mn.toFixed(i.px<10?4:2),4,h-4);
- $("#chartSym").textContent=`· ${i.sym} · ${S.tf}`;
-}
-function drawEq(){
- const c=$("#eq"),x=fit(c);if(!x)return;const w=c.clientWidth,h=c.clientHeight;
- const g=S.equity.gross,n=S.equity.net;const all=[...g,...n];const mn=Math.min(...all),mx=Math.max(...all);
- x.clearRect(0,0,w,h);
- const line=(arr,col,dash)=>{x.beginPath();x.setLineDash(dash);arr.forEach((v,k)=>{const px=k/(arr.length-1)*w,py=h-6-((v-mn)/(mx-mn||1))*(h-16);k?x.lineTo(px,py):x.moveTo(px,py)});x.strokeStyle=col;x.lineWidth=1.5;x.stroke();x.setLineDash([]);
-  x.fillStyle=col;x.font="9px monospace";x.fillText((dash?"net ":"gross ")+arr.at(-1).toFixed(1),w-70,h-6-((arr.at(-1)-mn)/(mx-mn||1))*(h-16)-4);};
- line(g,P.good,[]);line(n,P.acc,[4,3]);
- const wr=S.trades?S.wins/S.trades:0;
- $("#eqStats").innerHTML=`<div class="kv"><span class="m">сделки</span><b>${S.trades} · ${S.wins}W/${S.losses}L</b></div>
- <div class="kv"><span class="m">WR</span><b>${(wr*100).toFixed(1)}%</b></div>
- <div class="kv"><span class="m">Wilson LB</span><b>${(wilsonLB(S.wins,S.trades)*100).toFixed(1)}%</b></div>
- <div class="kv"><span class="m">gross / net</span><b>${fmt$(g.at(-1))} / ${fmt$(n.at(-1))}</b></div>`;
- $("#balance").textContent=fmt$(S.net?n.at(-1):g.at(-1));
- $("#balSub").textContent=`${((S.net?n.at(-1):g.at(-1))/200).toFixed(1)}x from $200 · ${S.trades} trades · ${S.wins}W/${S.losses}L`;
-}
-function redrawAll(){renderBook();renderCtx();renderLog();drawChart();drawEq();drawRing();renderArchive();}
-function renderAll(){renderBook();renderCtx();renderLog();drawChart();drawEq();renderArchive();}
-/* ---------- archive ---------- */
 function renderArchive(){
- const q=$("#archSearch").value.toLowerCase(),sort=$("#archSort").value;
- let rows=S.archive.filter(a=>(a.sym+a.outcome).toLowerCase().includes(q));
- rows.sort((a,b)=>sort==="brier"?(a.brier??9)-(b.brier??9):sort==="wilson"?wilsonLB(b.w,b.n)-wilsonLB(a.w,a.n):b.at.localeCompare(a.at));
- $("#archTable tbody").innerHTML=rows.map(a=>`<tr data-sha="${a.sha}" data-sym="${a.sym}">
-  <td>${a.at.slice(5,16).replace("T"," ")}</td><td><b>${a.sym}</b></td>
-  <td>${a.scen.u}/${a.scen.d}/${a.scen.s}</td><td>${a.zones}</td>
-  <td><span class="out ${a.outcome}">${a.outcome}</span></td>
-  <td>${a.brier==null?"—":a.brier.toFixed(3)}</td><td>${a.n}</td>
-  <td>${(wilsonLB(a.w,a.n)*100).toFixed(0)}%</td></tr>`).join("");
- $$("#archTable tbody tr").forEach(tr=>tr.addEventListener("click",()=>openDrawer(tr.dataset.sym,tr.dataset.sha)));
+  const rows=[];
+  Object.entries(DATA.symbols||{}).forEach(([s,x])=>{
+    (x.reversal_zones||[]).forEach(z=>rows.push([s,x,z]));
+  });
+  $("#archTable tbody").innerHTML=rows.slice(0,30).map(([s,x,z])=>{
+    const o=z.outcome||{},p=x.scenario_probabilities||{},sc=x.scenario_outcome||{};
+    return `<tr><td>${esc(String(DATA.created_at||"").slice(0,16))}</td><td>${esc(s)}</td>
+      <td>${p.up_pct||0}/${p.down_pct||0}/${p.sideways_pct||0}</td><td>${esc(z.basis||"—")} ${num(z.level,5)}</td>
+      <td>${esc(o.status||"—")}</td><td>${sc.brier_score!=null?num(sc.brier_score,3):"—"}</td></tr>`;
+  }).join("");
 }
-/* ---------- drawer ---------- */
-function openDrawer(sym,sha){
- const i=S.instruments.find(v=>v.sym===sym);const recs=S.archive.filter(a=>a.sym===sym&&(sha?a.sha===sha:true));
- $("#drawerBody").innerHTML=`<h3 style="color:${P.dom2};margin:8px 0">${sym} · детали</h3>
-  <div class="kv"><span class="m">цена</span><b>${i.px}</b></div>
-  <div class="kv"><span class="m">bias / действие</span><b>${i.bias}</b> <span class="badge ${i.action}">${i.action}</span></div>
-  <div class="kv"><span class="m">причина действия</span><span>${i.reason}</span></div>
-  <div class="kv"><span class="m">n / WR / Wilson</span><b>${i.n} / ${i.n?Math.round(i.w/i.n*100):0}% / ${(wilsonLB(i.w,i.n)*100).toFixed(0)}%</b></div>
-  <h3 style="color:${P.dom2};margin:12px 0 6px">зоны разворота</h3>
-  ${i.zones.map(z=>`<div class="zone"><span>${z.basis}</span><span class="${z.side}">${z.level} ${z.side}</span></div>`).join("")}
-  <h3 style="color:${P.dom2};margin:12px 0 6px">архив предиктов (${recs.length})</h3>
-  ${recs.slice(0,8).map(a=>`<div class="kv"><span class="m">${a.at.slice(5,16).replace("T"," ")}</span><span class="out ${a.outcome}">${a.outcome}</span><b>${a.brier==null?"—":a.brier.toFixed(3)}</b></div>`).join("")||"<div class='sub'>нет записей</div>"}`;
- $("#drawer").classList.add("open");$("#scrim").classList.add("on");
-}
-$("#drawerClose").onclick=()=>{$("#drawer").classList.remove("open");$("#scrim").classList.remove("on")};
-$("#scrim").onclick=()=>$("#drawerClose").onclick();
-/* ---------- toast / undo ---------- */
-let toastTimer;
-function toast(msg,undo){$("#toastMsg").textContent=msg;$("#toastUndo").classList.toggle("hidden",!undo);
- S.undo=undo||null;$("#toast").classList.add("on");clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").classList.remove("on"),4200);}
-$("#toastUndo").onclick=()=>{if(S.undo){S.undo();S.undo=null;$("#toast").classList.remove("on");renderAll();}};
-/* ---------- sound ---------- */
-let AC=null;
-function blip(kind){if(!S.sound)return;try{AC=AC||new (window.AudioContext||window.webkitAudioContext)();
- if(AC.state==="suspended")AC.resume();const o=AC.createOscillator(),g=AC.createGain();
- o.type="sine";o.frequency.value=kind==="COVER"?880:kind==="ENTRY"?520:kind==="PREDICT"?660:300;
- g.gain.setValueAtTime(0.0001,AC.currentTime);g.gain.exponentialRampToValueAtTime(0.05,AC.currentTime+0.01);
- g.gain.exponentialRampToValueAtTime(0.0001,AC.currentTime+0.18);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+0.2);}catch(e){}}
-$("#muteBtn").onclick=()=>{S.sound=!S.sound;$("#muteBtn").textContent=S.sound?"🔊 sound on":"🔇 muted";};
-$("#themeBtn").onclick=()=>{location.href="/";};
-document.addEventListener("pointerdown",()=>{if(AC&&AC.state==="suspended")AC.resume()},{once:false});
-/* ---------- live loop ---------- */
-let lastTick=0;
-function tick(){
- const drift=S.regime==="crash"?-0.0006:S.regime==="rally"?0.0006:0;
- const sess=S.session==="Asia"?0.4:S.session==="New York"?1.2:1;
- for(const i of S.instruments){const vol=i.px<10?0.0006:0.0012;
-  i.px=Math.max(i.px*0.5,i.px*(1+drift*sess+(rng()-0.5)*vol*2));
-  i.series.push(i.px);if(i.series.length>120)i.series.shift();}
- if(rng()<0.30){const i=S.instruments[Math.floor(rng()*S.instruments.length)];
-  if(i.meas&&i.action==="entry"&&rng()<0.6){const pnl=(rng()-0.35)*4*S.risk;
-   S.trades++;pnl>=0?S.wins++:S.losses++;
-   S.equity.gross.push(S.equity.gross.at(-1)+pnl);S.equity.net.push(S.equity.net.at(-1)+pnl-0.05*S.risk);
-   S.markers.push({sym:i.sym,k:i.series.length-1,v:i.px,kind:"COVER"});
-   pushLog("COVER",i.sym,`TP/стоп отработан · costs −${(0.05*S.risk).toFixed(2)}`,pnl);S.ringPulse=14;}
-  else if(i.meas&&rng()<0.4){S.markers.push({sym:i.sym,k:i.series.length-1,v:i.px,kind:"ENTRY"});
-   pushLog("ENTRY",i.sym,`триггер ${i.reason} · риск ${S.risk}%`,null);S.ringPulse=10;}
-  else if(!i.meas){i.action="skip";} /* skip stays a badge only, never a log row */
- }
- if(rng()<0.06){S.regime=["crash","chop","rally"][Math.floor(rng()*3)];S.breadth=1+Math.floor(rng()*6);
-  S.atrExp=0.8+rng()*1.6;pushLog("REGIME","ALL",`режим → ${S.regime} · breadth ${S.breadth}/6`,null);}
- if(S.markers.length>60)S.markers.shift();
- renderBook();renderCtx();drawChart();drawEq();
-}
-function loop(ts){requestAnimationFrame(loop);ringAng+=0.016*S.speed;drawRing();
- if(ts-lastTick>1200/S.speed){lastTick=ts;tick();}}
-/* ---------- controls ---------- */
-$("#cPalette").onchange=e=>{S.palette=e.target.value;applyPalette(S.palette)};
-$("#cSession").onchange=e=>{S.session=e.target.value;analysisOnce()};
-$("#cRisk").oninput=e=>{S.risk=+e.target.value;$("#riskVal").textContent=S.risk.toFixed(2);renderCtx()};
-$("#cHorizon").onchange=e=>{S.horizon=Math.min(36,Math.max(24,+e.target.value||36));e.target.value=S.horizon;analysisOnce()};
-$("#cSpeed").oninput=e=>S.speed=+e.target.value;
-$("#cGlow").oninput=e=>S.glow=+e.target.value;
-$("#cDensity").oninput=e=>{S.density=+e.target.value;buildRing()};
-$("#tNet").onclick=e=>{S.net=!S.net;e.target.classList.toggle("on",S.net);drawEq()};
-$("#tGrid").onclick=e=>{S.grid=!S.grid;e.target.classList.toggle("on",S.grid);drawChart()};
-$("#tf").onchange=e=>{S.tf=e.target.value;drawChart()};
-$("#bReset").onclick=()=>{reseed(false);toast("Состояние сброшено к seed")};
-$("#bRand").onclick=()=>{reseed(true);toast("Новый случайный seed")};
-$("#bJson").onclick=()=>{const blob=new Blob([JSON.stringify({snapshot:S.snapshotSha,regime:S.regime,instruments:S.instruments.map(i=>({sym:i.sym,px:i.px,bias:i.bias,scen:i.scen,action:i.action})),equity:S.equity,archive:S.archive},null,1)],{type:"application/json"});
- const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="liquidity-desk-state.json";a.click();URL.revokeObjectURL(a.href);toast("Экспорт JSON (текущее состояние)")};
-$("#bPng").onclick=()=>{const a=document.createElement("a");a.href=$("#chart").toDataURL("image/png");a.download="liquidity-desk-chart.png";a.click();toast("Экспорт PNG графика")};
-$("#bookSearch").oninput=renderBook;
-$("#logFilter").onchange=renderLog;
-$("#clearLog").onclick=()=>{const old=S.log;S.log=[];renderLog();toast("Журнал очищен",()=>{S.log=old})};
-$("#archSearch").oninput=renderArchive;$("#archSort").onchange=renderArchive;
-/* saved views */
-function loadViews(){try{S.views=JSON.parse(localStorage.getItem("ld_views")||"[]")}catch(e){S.views=[]}
- $("#savedViews").innerHTML=`<option value="">— saved views —</option>`+S.views.map((v,k)=>`<option value="${k}">${v.name}</option>`).join("");}
-$("#saveView").onclick=()=>{const name=prompt("Имя вида:",S.session+" · "+S.palette);if(!name)return;
- S.views.push({name,session:S.session,palette:S.palette,risk:S.risk,selected:S.selected});
- localStorage.setItem("ld_views",JSON.stringify(S.views));loadViews();toast("Вид сохранён")};
-$("#delView").onclick=()=>{const k=+$("#savedViews").value;if(isNaN(k))return;const [v]=S.views.splice(k,1);
- localStorage.setItem("ld_views",JSON.stringify(S.views));loadViews();toast("Вид удалён",()=>{S.views.splice(k,0,v);localStorage.setItem("ld_views",JSON.stringify(S.views));loadViews()})};
-$("#savedViews").onchange=e=>{const v=S.views[+e.target.value];if(!v)return;S.session=v.session;S.risk=v.risk;S.selected=v.selected;
- $("#cSession").value=v.session;$("#cRisk").value=v.risk;$("#riskVal").textContent=v.risk.toFixed(2);$("#cPalette").value=v.palette;applyPalette(v.palette);analysisOnce()};
-/* tabs */
-$$("nav.tabs button").forEach(b=>b.onclick=()=>{$$("nav.tabs button").forEach(x=>x.classList.toggle("on",x===b));
- const v=b.dataset.view;$("#viewDesk").classList.toggle("hidden",v!=="desk");
- $("#viewArchive").classList.toggle("hidden",v!=="archive");$("#viewLegacy").classList.toggle("hidden",v!=="legacy");
- if(v==="desk")redrawAll();});
-/* legacy preserved */
-const LEG=["Обзор","График","Прогноз","Журнал","Валидация","Совет","Пирамида","Мои вердикты"];
-let legTab="Валидация";
-function renderLegacy(){
- $("#legacyTabs").innerHTML=LEG.map(t=>`<button class="${t===legTab?"on":""}" data-t="${t}">${t}</button>`).join("");
- $$("#legacyTabs button").forEach(b=>b.onclick=()=>{legTab=b.dataset.t;renderLegacy()});
- const bodies={
-  "Валидация":`<table><thead><tr><th>символ</th><th>DEV</th><th>OOS 6м</th><th>HOLDOUT 6м</th><th>holdout_ok</th></tr></thead><tbody>
-   <tr><td>GBPJPY</td><td>+0.9R</td><td>+0.4R</td><td>+1.63R · WR 90.5% · n21</td><td><span class="out hit">true</span></td></tr>
-   <tr><td>EURUSD</td><td>+0.6R</td><td>−0.28R</td><td>−0.4R</td><td><span class="out miss">false</span></td></tr>
-   <tr><td>GBPUSD</td><td>+0.5R</td><td>+0.1R</td><td>−0.2R</td><td><span class="out miss">false</span></td></tr>
-   <tr><td>XAUUSD</td><td>+0.7R</td><td>−0.1R</td><td>−0.5R</td><td><span class="out miss">false</span></td></tr>
-   <tr><td>DAX</td><td>+0.4R</td><td>0.0R</td><td>−0.3R</td><td><span class="out miss">false</span></td></tr>
-   <tr><td>BTCUSD</td><td>—</td><td>—</td><td>нет грида</td><td><span class="out not_measurable">n/a</span></td></tr></tbody></table>
-   <div class="sub" style="margin-top:8px">Положительная expectancy на DEV при отрицательном холдауте — переобучение, не сигнал.</div>`,
-  "Журнал":`<table><thead><tr><th>время</th><th>символ</th><th>R</th><th>статус</th></tr></thead><tbody>
-   <tr><td>07.12 17:25</td><td>GBPJPY</td><td>+1.9R</td><td>closed</td></tr><tr><td>06.12 09:10</td><td>GBPJPY</td><td>−1.0R</td><td>closed</td></tr>
-   <tr><td>05.12 14:02</td><td>EURUSD</td><td>−1.0R</td><td>closed</td></tr></tbody></table>`,
-  "Пирамида":`<div class="kv"><span class="m">шаг аддона</span><b>1R</b></div><div class="kv"><span class="m">потолок</span><b>2 аддона</b></div>
-   <div class="kv"><span class="m">запас до цели</span><b>0.5R</b></div><div class="kv"><span class="m">стоп блока</span><b>вход предыдущего</b></div>
-   <div class="kv"><span class="m">усреднение по убытку</span><b>общий стоп · риск 1R→1.5R</b></div>`,
-  "Мои вердикты":`<div class="sub">append-only · bias отдельно от действия wait/buy/sell · автосверка 1/3/5 daily close</div>
-   <table><thead><tr><th>снимок</th><th>bias</th><th>действие</th><th>исход</th></tr></thead><tbody>
-   <tr><td>e5ad2e20 · 01.12</td><td>bearish</td><td><span class="badge wait">wait</span></td><td>−1.8%</td></tr>
-   <tr><td>587090a3 · 07.12</td><td>short</td><td><span class="badge wait">wait</span></td><td>pending</td></tr></tbody></table>`,
-  "Обзор":`<div class="kv"><span class="m">источник</span><b>Kraken keyless</b></div><div class="kv"><span class="m">замещено</span><b>XAUT proxy −0.34%</b></div>
-   <div class="kv"><span class="m">без источника</span><b>GBPJPY现货 / DAX → none</b></div>`,
-  "График":`<div class="sub">legacy-рендер зон H4/D1 + POI · сохранён в web/legacy/dashboard.html</div>`,
-  "Прогноз":`<div class="sub">assistant_forecast · зоны/сценарий по закрытым H1 · Brier · not_measurable терминален</div>`,
-  "Совет":`<div class="sub">advice.py · скор, уровни риска, рендер графика · markdown-отчёты</div>`};
- $("#legacyBody").innerHTML=bodies[legTab]||"";
-}
-$("#openLegacy").onclick=()=>{const f=$("#legacyFrame");f.classList.remove("hidden");f.src="legacy/dashboard.html";
- f.onerror=()=>{f.classList.add("hidden");toast("Оригинал недоступен standalone — показана сохранённая копия")};
- setTimeout(()=>{try{if(!f.contentDocument||!f.contentDocument.body||!f.contentDocument.body.innerHTML){f.classList.add("hidden");toast("Оригинал недоступен standalone — показана сохранённая копия")}}catch(e){f.classList.add("hidden");toast("Оригинал недоступен standalone — показана сохранённая копия")}},1500);};
-/* resize + boot */
-window.addEventListener("resize",()=>{redrawAll()});
-buildRing();loadViews();reseed(false);renderLegacy();applyPalette("ember");
-requestAnimationFrame(loop);
+document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
+  const v=b.dataset.view;
+  ["desk","archive","legacy"].forEach(n=>$("#view"+n[0].toUpperCase()+n.slice(1)).style.display=v===n?"block":"none");
+});
+$("#btnRefresh").onclick=()=>load().catch(e=>{$("#status").textContent="ошибка: "+e.message});
+$("#btnClassic").onclick=()=>location.href="/";
+window.addEventListener("resize",()=>{if(DATA)drawChart(DATA.symbols[SELECTED]||{})});
+load().catch(e=>{$("#status").textContent="ошибка загрузки: "+e.message});
 </script>
 </body>
 </html>

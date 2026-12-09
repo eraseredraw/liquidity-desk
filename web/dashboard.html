@@ -5,15 +5,14 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Liquidity Desk</title>
 <style>
-/* themes: classic / fable. Переключение кнопкой в шапке, состояние в localStorage. */
-:root[data-theme="fable"] {
-  --bg: #0d0507; --surface: #1a0b0e; --raised: #241014; --line: #3a1518;
-  --ink: #f5e9e2; --muted: #b9a8a3; --dim: #8a7671;
-  --accent: #ffb703; --long: #3ddc84; --short: #ff3b30; --warn: #ff2e88;
+/* темы: классическая / оксид. Оксид — дефолт для полноэкранного терминала /desk. */
+:root[data-theme="oxide"] {
+  --bg: #070b0d; --surface: #0e161a; --raised: #132026; --line: #1d3038;
+  --ink: #e8f1f2; --muted: #9fb3b8; --dim: #6b8087;
+  --accent: #4cc9f0; --long: #3ddc84; --short: #ff3b30; --warn: #ff2e88;
 }
-:root[data-theme="fable"] body {
-  background-image: radial-gradient(1200px 500px at 70% -10%, rgba(255,59,48,.10), transparent 60%),
-                    radial-gradient(900px 420px at 10% 110%, rgba(255,107,53,.07), transparent 60%);
+:root[data-theme="oxide"] body {
+  background-image: radial-gradient(1000px 460px at 75% -10%, rgba(76,201,240,.08), transparent 60%);
 }
 .theme-toggle {
   background: transparent; border: 1px solid var(--line); color: var(--muted);
@@ -470,8 +469,8 @@ tbody tr { transition: background .12s; }
   <div class="hstat" id="provStat">источник: <b>—</b></div>
   <div class="hstat" id="thesisStat">живой анализ: <b>—</b></div>
   <div class="hstat" id="updStat">обновлено: <b>—</b></div>
-  <button class="theme-toggle" id="btnTheme" title="Fable-style terminal на отдельной странице">fable ↗</button>
-  <button class="theme-toggle" id="btnPalette" title="классическая / fable палитра">палитра: classic</button>
+  <button class="theme-toggle" id="btnTheme" title="Открыть терминал Оксид">оксид ↗</button>
+  <button class="theme-toggle" id="btnPalette" title="классическая / оксид">палитра: классика</button>
   <button class="act" id="btnRefresh">Обновить</button>
 </header>
 
@@ -1978,14 +1977,14 @@ function applyTheme(theme) {
   if (root && typeof root.setAttribute === "function") root.setAttribute("data-theme", theme);
   try { localStorage.setItem("ld_theme", theme); } catch (e) {}
   const btn = document.getElementById("btnPalette");
-  if (btn) btn.textContent = "палитра: " + (theme === "fable" ? "fable" : "classic");
+  if (btn) btn.textContent = "палитра: " + (theme === "oxide" ? "оксид" : "классика");
 }
 applyTheme((() => { try { return localStorage.getItem("ld_theme") || "classic"; } catch (e) { return "classic"; } })());
 const paletteBtn = document.getElementById("btnPalette");
 const rootEl = document.documentElement;
 if (paletteBtn) paletteBtn.addEventListener("click", () =>
-  applyTheme(rootEl && typeof rootEl.getAttribute === "function" && rootEl.getAttribute("data-theme") === "fable"
-    ? "classic" : "fable"));
+  applyTheme(rootEl && typeof rootEl.getAttribute === "function" && rootEl.getAttribute("data-theme") === "oxide"
+    ? "classic" : "oxide"));
 const themeBtn = document.getElementById("btnTheme");
 if (themeBtn) themeBtn.addEventListener("click", () => { window.location.href = "/desk"; });
 

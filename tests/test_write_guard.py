@@ -1,6 +1,7 @@
-"""Защита write-эндпоинтов: CSRF по Origin и сравнение токена без 500."""
+"""Защита write-эндпоинтов: CSRF, токен и Basic-auth для публичного туннеля."""
 
 import asyncio
+import base64
 import sys
 import types
 from pathlib import Path
@@ -12,10 +13,12 @@ import webui  # noqa: E402
 
 
 class _Request:
-    def __init__(self, headers: dict, client_host: str = "127.0.0.1"):
+    def __init__(self, headers: dict, client_host: str = "127.0.0.1",
+                 path: str = "/desk"):
         self.method = "POST"
         self.headers = headers
         self.client = types.SimpleNamespace(host=client_host)
+        self.url = types.SimpleNamespace(path=path)
 
 
 async def _next(_request):
@@ -24,6 +27,14 @@ async def _next(_request):
 
 def _guard(request):
     return asyncio.run(webui.guard_writes(request, _next))
+
+
+def _guard_basic(request):
+    return asyncio.run(webui.guard_basic_auth(request, _next))
+
+
+def _basic(user: str, password: str) -> str:
+    return "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
 
 
 def test_same_origin_tunnel_post_allowed():
@@ -51,3 +62,28 @@ def test_token_compare_accepts_non_ascii_header(monkeypatch):
     monkeypatch.setenv("LD_API_TOKEN", "секрет")
     assert _guard(_Request({"x-ld-token": "é"})).status_code == 401
     assert _guard(_Request({"x-ld-token": "секрет"})) == "OK"
+
+
+def test_basic_auth_off_by_default(monkeypatch):
+    monkeypatch.delenv("LD_UI_USER", raising=False)
+    monkeypatch.delenv("LD_UI_PASS", raising=False)
+    assert _guard_basic(_Request({})) == "OK"
+
+
+def test_basic_auth_blocks_anonymous_and_wrong_credentials(monkeypatch):
+    monkeypatch.setenv("LD_UI_USER", "ld")
+    monkeypatch.setenv("LD_UI_PASS", "сложный-пароль")
+    result = _guard_basic(_Request({}))
+    assert result.status_code == 401
+    assert result.headers["www-authenticate"].startswith("Basic ")
+    assert _guard_basic(_Request({"authorization": _basic("ld", "нет")})).status_code == 401
+    assert _guard_basic(_Request({"authorization": "Basic !!!"})).status_code == 401
+
+
+def test_basic_auth_accepts_credentials_and_covers_health(monkeypatch):
+    monkeypatch.setenv("LD_UI_USER", "ld")
+    monkeypatch.setenv("LD_UI_PASS", "сложный-пароль")
+    req = _Request({"authorization": _basic("ld", "сложный-пароль")})
+    assert _guard_basic(req) == "OK"
+    health = _Request({}, path="/api/health")
+    assert _guard_basic(health).status_code == 401

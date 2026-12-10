@@ -49,3 +49,6 @@ verdict_journal.json
 # локальные бэкапы и ротации журнала
 backups/
 verdict_journal.*.json
+
+# локальные креды Basic-auth (не коммитить)
+.auth.env

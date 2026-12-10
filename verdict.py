@@ -47,7 +47,7 @@ CACHE_TTL = 900  # совпадает с thesis: вердикт живёт, по
 # места, отведённого нами же.
 MAX_TOKENS = int(os.environ.get("VERDICT_MAX_TOKENS", "12000"))
 TIMEOUT = int(os.environ.get("VERDICT_TIMEOUT", "180"))
-RULES_VERSION = "scenario-probabilities-v1"
+RULES_VERSION = "scenario-probabilities-v2-patterns-assistant-feedback-v1"
 
 # Провайдеры и каскад. Платный NeuroAPI — план A: он предсказуем по деньгам
 # (см. ~/.mempalace/notes/neuroapi-prices.md) и не отдаёт 429 волнами, как
@@ -241,6 +241,13 @@ PROMPT_HEAD = """Ты — аналитик торговой системы дл�
 - Выборки 4-45 сделок при 972 перебранных комбинациях на символ. Лучшая ячейка DEV
   обязана деградировать на холдауте от одного отбора.
 - Конфигурация, не прошедшая holdout_ok, переобучена: её DEV-ожидание не аргумент.
+- Фигуры (flag/triangle/head_and_shoulders) найдены только по закрытым H1-барам;
+  их уровни — реальные цены баров. Это данные, а неsignal: прорыв должен
+  подтверждаться закрытием, не касанием.
+- Обратная связь содержит исходы наших собственных заранее зарегистрированных
+  прогнозов. Для длинных сделок важно не только угадать знак, но и поймать
+  основное движение: смотри move_capture_pct, favorable/adverse excursion и
+  bars_to_favorable. Малые n — не преимущество.
 
 Требования к ответу:
 1. Верни СТРОГО JSON без пояснений вне него, без markdown-ограждения.
@@ -310,6 +317,16 @@ def market_snapshot(thesis: dict) -> dict:
         "session_definition": "provider daily bars indexed by UTC date; exchange session boundaries unverified",
     }
     snapshot = {"market_meta": meta, "symbols": packed}
+
+    # Figurt ': closed H1 patterns become ordinary candidate levels, so the
+    # same validator checks them as engine levels.
+    if os.environ.get("LD_PATTERNS", "1") != "0":
+        try:
+            import patterns
+            import providers
+            patterns.attach_patterns(snapshot, thesis, fetcher=providers.fetch)
+        except Exception:  # a chart feed must never break the market snapshot
+            pass
 
     def clean(value):
         if isinstance(value, dict):
@@ -403,7 +420,8 @@ def build_prompt(thesis: dict, feedback: dict | None = None) -> str:
     if len(body) > 60000:
         body = body[:60000] + "\n…(срез усечён)"
     prompt = PROMPT_HEAD
-    if feedback and (feedback.get("verified_ai_forecasts") or feedback.get("graded_abstentions")):
+    if feedback and (feedback.get("verified_ai_forecasts") or feedback.get("graded_abstentions")
+                     or feedback.get("assistant", {}).get("assistant_graded")):
         # This section contains measured aggregate outcomes only, not old model
         # prose. It is context, not a rule to force the same direction.
         learned = json.dumps(feedback, ensure_ascii=False, separators=(",", ":"))

@@ -16,7 +16,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Body, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -238,10 +238,26 @@ def _page(name: str):
                     headers={"Cache-Control": "no-store"})
 
 
+@app.get("/vendor/lightweight-charts.js", include_in_schema=False)
+def lightweight_charts_js():
+    """Локальная копия TradingView Lightweight Charts (Apache-2.0) без CDN."""
+    path = HERE / "web" / "vendor_lwc.js"
+    if not path.is_file():
+        raise HTTPException(404, "missing vendor/lightweight-charts.js")
+    return Response(content=path.read_bytes(), media_type="application/javascript",
+                    headers={"Cache-Control": "public, max-age=86400"})
+
+
 @app.get("/desk", response_class=HTMLResponse)
 def desk():
     """Оксид: реальный рынок, без симуляции."""
     return _page("desk.html")
+
+
+@app.get("/faq", response_class=HTMLResponse)
+def faq():
+    """Отдельная страница-справка: что где значит и как читать деск."""
+    return _page("faq.html")
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -905,6 +921,33 @@ def assistant_forecast_latest():
     import verdict_log
     record = verdict_log.latest_assistant_forecast()
     return record or {"symbols": {}, "status": "no_forecast"}
+
+
+@app.get("/api/entry-markers")
+def entry_markers_api(symbol: str | None = None, limit: int = 120):
+    """All preregistered entry arrows from the archive, placed on real H1 bars."""
+    import verdict_log
+
+    def lookup(sym):
+        if sym not in YAHOO_SYMBOLS:
+            return []
+        key = (sym, "1h", "2mo")
+        cached = _cache_get(_chart_cache, key)
+        if isinstance(cached, list):
+            cached = {"candles": cached}
+        if cached and cached.get("candles"):
+            return cached["candles"]
+        try:
+            df = providers.fetch(YAHOO_SYMBOLS[sym], "1h", "2mo")
+            candles = [{"time": int(ts.timestamp()), "close": float(r["close"])}
+                       for ts, r in df.iterrows()]
+            _cache_put(_chart_cache, key, {"symbol": sym, "interval": "1h", "candles": candles})
+            return candles
+        except Exception:
+            return []
+
+    return {"markers": verdict_log.entry_markers(
+        symbol=symbol, candle_lookup=lookup, limit=limit)}
 
 
 @app.post("/api/verdict-log")

@@ -548,6 +548,18 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
             "holdout_ok": (market.get("backtest") or {}).get("holdout_ok"),
             "veto": market.get("news_veto"),
             "entry": market.get("entry"), "sl": market.get("sl"), "tp": market.get("tp"),
+            # Rule fixed before the fact: first H1 close through entry after forecast_at.
+            # It is not an executed order.
+            "entry_rule": {
+                "level": market.get("entry"),
+                "direction": bias if bias in ("long", "short") else None,
+                "trigger": ("first closed H1 bar after forecast_at with close >= level (long) "
+                            "or close <= level (short), inside forecast_horizon_hours"),
+                "horizon_hours": horizon_hours,
+                "conviction": item.get("conviction"),
+                "size_pct": {1: 25, 2: 40, 3: 60, 4: 80, 5: 100}.get(item.get("conviction"), 50),
+                "note": "conditional rule fixed before outcome; not an executed order",
+            },
             "zones": {"below": market.get("zone_below"), "above": market.get("zone_above")},
             "horizons": {str(h): {"status": "not_applicable"} for h in HORIZONS},
             "hourly_outcome": {"status": "pending", "horizon_hours": horizon_hours},
@@ -622,9 +634,180 @@ def latest_assistant_forecast() -> dict | None:
     }
 
 
+def _assistant_feedback(records: list[dict]) -> dict:
+    """Measured outcomes of our own preregistered forecasts.
+
+    Only facts already graded against closed H1 bars. No prose from old
+    forecasts is replayed into a prompt: a past opinion is not evidence.
+    """
+    rows = []
+    for rec in records:
+        if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
+            continue
+        for sym, item in (rec.get("symbols") or {}).items():
+            hourly = item.get("hourly_outcome") or {}
+            if hourly.get("status") != "graded":
+                continue
+            bias = item.get("bias")
+            if bias not in ("long", "short"):
+                continue
+            hit = hourly.get("direction_hit")
+            capture = hourly.get("move_capture_pct")
+            favorable = hourly.get("favorable_excursion_pct")
+            adverse = hourly.get("adverse_excursion_pct")
+            bars_to = hourly.get("bars_to_favorable")
+            scenario = item.get("scenario_outcome") or {}
+            zones = [z.get("outcome") or {} for z in item.get("reversal_zones") or []]
+            rows.append({
+                "symbol": sym, "bias": bias, "conviction": item.get("conviction"),
+                "hit": (1 if hit == 1 else 0 if hit in (0, -1) else None),
+                "bias_return_pct": hourly.get("bias_return_pct"),
+                "capture_pct": capture if isinstance(capture, (int, float)) else None,
+                "favorable_pct": favorable if isinstance(favorable, (int, float)) else None,
+                "adverse_pct": adverse if isinstance(adverse, (int, float)) else None,
+                "bars_to_favorable": bars_to if isinstance(bars_to, int) else None,
+                "zone_reacted": sum(1 for z in zones if z.get("reaction_hit") is True),
+                "zone_failed": sum(1 for z in zones if z.get("reaction_hit") is False),
+                "brier": scenario.get("brier_score") if isinstance(
+                    scenario.get("brier_score"), (int, float)) else None,
+                "date": str(rec.get("created_at", ""))[:10],
+            })
+
+    def agg(subset):
+        n = len(subset)
+        if not n:
+            return {"n": 0}
+        hits = [r["hit"] for r in subset if r["hit"] is not None]
+        captures = [r["capture_pct"] for r in subset if r["capture_pct"] is not None]
+        favs = [r["favorable_pct"] for r in subset if r["favorable_pct"] is not None]
+        advs = [r["adverse_pct"] for r in subset if r["adverse_pct"] is not None]
+        bars = [r["bars_to_favorable"] for r in subset if r["bars_to_favorable"] is not None]
+        briers = [r["brier"] for r in subset if r["brier"] is not None]
+        mean = lambda xs: round(sum(xs) / len(xs), 3) if xs else None
+        return {
+            "n": n,
+            "direction_hit_pct": round(sum(hits) / len(hits) * 100, 1) if hits else None,
+            "mean_bias_return_pct": mean([r["bias_return_pct"] for r in subset
+                                          if isinstance(r["bias_return_pct"], (int, float))]),
+            "mean_move_capture_pct": mean(captures),
+            "captured_at_least_half_pct": round(
+                sum(1 for c in captures if c >= 50) / len(captures) * 100, 1) if captures else None,
+            "mean_favorable_excursion_pct": mean(favs),
+            "mean_adverse_excursion_pct": mean(advs),
+            "median_bars_to_favorable": sorted(bars)[len(bars) // 2] if bars else None,
+            "mean_brier": mean(briers),
+            "zones_reacted": sum(r["zone_reacted"] for r in subset),
+            "zones_failed": sum(r["zone_failed"] for r in subset),
+        }
+
+    long_rows = [r for r in rows if r["bias"] == "long"]
+    short_rows = [r for r in rows if r["bias"] == "short"]
+    by_symbol = {}
+    for r in rows:
+        by_symbol.setdefault(r["symbol"], []).append(r)
+    by_conviction = {}
+    for r in rows:
+        by_conviction.setdefault(str(r["conviction"]), []).append(r)
+    lessons = []
+    for label, subset in (("long", long_rows), ("short", short_rows)):
+        a = agg(subset)
+        if a["n"]:
+            lessons.append(
+                f"{label}: n={a['n']} hit={a['direction_hit_pct']}% "
+                f"capture={a['mean_move_capture_pct']}% "
+                f"≥50% capture={a['captured_at_least_half_pct']}% "
+                f"ADV={a['mean_adverse_excursion_pct']}% "
+                f"bars_to_favorable={a['median_bars_to_favorable']}")
+    return {
+        "assistant_graded": len(rows),
+        "all": agg(rows),
+        "long": agg(long_rows),
+        "short": agg(short_rows),
+        "by_symbol": {sym: agg(rs) for sym, rs in sorted(by_symbol.items())},
+        "by_conviction": {c: agg(rs) for c, rs in sorted(by_conviction.items())},
+        "lessons": lessons,
+        "recent": rows[-6:],
+        "capture_semantics": ("favorable excursion from snapshot price as a share of the full "
+                              "closed H1 window range; not a fill, not PnL, not guaranteed"),
+    }
+
+
+def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 120) -> list[dict]:
+    """Archive-derived entry arrows: when a rule actually fired and how it ended.
+
+    ``candle_lookup`` supplies the same H1 candles the chart uses, so the marker
+    sits on the real bar where the preregistered entry rule was first met.
+    """
+    from datetime import timedelta
+
+    out = []
+    for rec in _load()["records"]:
+        if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
+            continue
+        try:
+            start = datetime.fromisoformat(str(rec.get("forecast_at") or rec.get("snapshot_at") or "").replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        start = start.astimezone(timezone.utc)
+        end = start + timedelta(hours=int(rec.get("forecast_horizon_hours") or 36))
+        for sym, item in (rec.get("symbols") or {}).items():
+            if symbol and sym != symbol:
+                continue
+            rule = item.get("entry_rule") or {}
+            level = rule.get("level")
+            direction = rule.get("direction") or item.get("bias")
+            if direction not in ("long", "short") or not isinstance(level, (int, float)) or not isfinite(float(level)):
+                continue
+            fired_at, fired_price = None, None
+            if candle_lookup:
+                try:
+                    candles = candle_lookup(sym) or []
+                except Exception:
+                    candles = []
+                for candle in candles:
+                    ts = candle.get("time")
+                    close = candle.get("close")
+                    if not isinstance(ts, (int, float)) or not isinstance(close, (int, float)):
+                        continue
+                    if ts < start.timestamp() or ts > end.timestamp():
+                        continue
+                    if (direction == "long" and float(close) >= float(level)) or \
+                       (direction == "short" and float(close) <= float(level)):
+                        fired_at, fired_price = int(ts), round(float(close), 8)
+                        break
+            hourly = item.get("hourly_outcome") or {}
+            hit = hourly.get("direction_hit")
+            capture = hourly.get("move_capture_pct")
+            status = ("hit" if hit == 1 else "miss" if hit == -1 else
+                      "graded" if hourly.get("status") == "graded" else "pending")
+            zones = [z for z in (item.get("reversal_zones") or [])
+                     if isinstance(z.get("level"), (int, float)) and abs(float(z["level"]) - float(level)) < 1e-9]
+            out.append({
+                "record_id": rec.get("id"), "symbol": sym,
+                "time": fired_at or int(start.timestamp()), "fired": fired_at is not None,
+                "price": fired_price if fired_at is not None else float(level),
+                "level": float(level), "direction": direction,
+                "size_pct": rule.get("size_pct") or 50,
+                "conviction": rule.get("conviction") or item.get("conviction"),
+                "basis": (zones[0].get("basis") if zones else "engine"),
+                "status": status,
+                "capture_pct": capture if isinstance(capture, (int, float)) else None,
+                "forecast_at": start.isoformat(),
+                "note": entry_rule_note(rule, direction, float(level)),
+            })
+    out.sort(key=lambda m: (m["time"], m["record_id"]), reverse=True)
+    return out[:limit]
+
+
+def entry_rule_note(rule: dict, direction: str, level: float) -> str:
+    side = "выше" if direction == "long" else "ниже"
+    return f"вход по закрытию H1 {side} {level} внутри горизонта; not an executed order"
+
+
 def feedback_context() -> dict:
     """Compact, verified numeric feedback for the next model prompt."""
-    records = [r for r in _load()["records"] if r.get("record_type") == "ai_verdict"]
+    all_records = _load()["records"]
+    records = [r for r in all_records if r.get("record_type") == "ai_verdict"]
     records = [r for r in records if r.get("timestamp_order_valid") is True]
     records.sort(key=lambda r: r.get("created_at", ""))
     by_horizon = {}
@@ -710,6 +893,7 @@ def feedback_context() -> dict:
             "by_direction": by_direction, "by_confidence": by_confidence,
             "abstention_by_horizon": abstention_by_horizon,
             "recent_verified": recent[:8],
+            "assistant": _assistant_feedback(all_records),
             "outcome_semantics": "provider daily bars selected by UTC date; exchange session and source finality are unverified"}
 
 
@@ -978,6 +1162,45 @@ def _window_bars(frame, snapshot_at, target_at):
     return frame.loc[(frame.index >= snapshot_at) & (ends <= target_at)]
 
 
+def _capture_metrics(price: float, bias: str, window) -> dict:
+    """Сколько движения в окне горизонта реально ловил бы выбранный bias.
+
+    Это исход, а не обещание: favorable/excursion хранятся вместе с полным
+    размахом окна, чтобы «угадал направление» и «поймал движение» не смешивать.
+    """
+    if bias not in ("long", "short") or not isfinite(float(price)) or float(price) <= 0:
+        return {}
+    bars = []
+    for _ts, bar in window.iterrows():
+        high, low = float(bar.get("high", float("nan"))), float(bar.get("low", float("nan")))
+        if isfinite(high) and isfinite(low) and high > 0 and low > 0 and high >= low:
+            bars.append((high, low))
+    if not bars:
+        return {}
+    high = max(x[0] for x in bars)
+    low = min(x[1] for x in bars)
+    span = (high / low - 1) * 100
+    if bias == "long":
+        favorable = (high / float(price) - 1) * 100
+        adverse = (1 - low / float(price)) * 100
+        bar_to_favorable = max(range(len(bars)), key=lambda i: bars[i][0])
+    else:
+        favorable = (1 - low / float(price)) * 100
+        adverse = (high / float(price) - 1) * 100
+        bar_to_favorable = min(range(len(bars)), key=lambda i: bars[i][1])
+    return {
+        "window_high": round(high, 8), "window_low": round(low, 8),
+        "window_range_pct": round(span, 4),
+        "favorable_excursion_pct": round(favorable, 4),
+        "adverse_excursion_pct": round(adverse, 4),
+        "move_capture_pct": (round(min(100.0, max(0.0, favorable / span * 100)), 1)
+                             if span > 0 else None),
+        "bars_to_favorable": bar_to_favorable + 1,
+        "bars_observed": len(bars),
+        "capture_semantics": "favorable excursion from snapshot price as share of full H1 window range; not a guaranteed fill or PnL",
+    }
+
+
 def _zone_criterion(band: float, horizon_hours: int) -> str:
     return (f"касание = уровень внутри low/high закрытого H1-бара источника внутри горизонта "
             f"[{horizon_hours} ч]; реакция = ход {ZONE_BAND_ATR}·ATR(H1) = {band:.6g} в ожидаемую "
@@ -1212,6 +1435,8 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
                 "net_return_status": "unavailable_no_execution_or_cost_model" if bias in ("long", "short") else "not_a_trade",
                 "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
             }
+            if has_price:
+                hourly.update(_capture_metrics(float(price), bias, window))
 
         # Зоны и сценарий смотрят только на закрытые бары целиком внутри горизонта.
         zone_updates = []

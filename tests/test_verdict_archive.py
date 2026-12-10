@@ -397,6 +397,44 @@ def hourly_frame(rows):
 FLAT = (1.09, 1.075, 1.085)
 
 
+def test_assistant_entry_rule_is_fixed_before_outcome(monkeypatch):
+    thesis = market()
+    thesis["symbols"]["EURUSD"]["levels"]["entry"] = 1.081
+    thesis["symbols"]["EURUSD"]["direction"]["direction"] = "long"
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"] = {"EURUSD": snapshot["symbols"]["EURUSD"]}
+    forecast = {"market_snapshot": snapshot, "market_read": "test", "total_risk_note": "test",
+                "symbols": {"EURUSD": {
+                    "bias": "long", "verdict": "wait", "conviction": 3,
+                    "scenario_probabilities": {"up_pct": 40, "down_pct": 25, "sideways_pct": 35},
+                    "reversal_zones": [{"basis": "entry", "level": 1.081,
+                                        "direction_after_touch": "up",
+                                        "reaction_probability_pct": 55,
+                                        "condition": "H1 close above entry"}],
+                    "reason": "test", "plan": "enter on H1 close above entry"}}}
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    rule = rec["symbols"]["EURUSD"]["entry_rule"]
+    assert rule["level"] == 1.081 and rule["direction"] == "long"
+    assert "close >= level" in rule["trigger"] and rule["horizon_hours"] == 36
+    assert rule["size_pct"] == 60 and rule["conviction"] == 3
+    assert "not an executed order" in rule["note"]
+
+
+def test_assistant_grade_records_move_capture_not_only_direction(monkeypatch):
+    archive_assistant()
+    # short от 1.08: минимум 1.06 дал favorable 1.85%, полный размах 1.09/1.06.
+    rows = [FLAT] * 5 + [(1.075, 1.06, 1.065)] + [FLAT] * 30
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    hourly = vl.get_record(vl.list_records()["records"][0]["id"])["symbols"]["EURUSD"]["hourly_outcome"]
+    assert hourly["status"] == "graded" and hourly["direction_hit"] == -1
+    assert hourly["window_low"] == 1.06 and hourly["window_high"] == 1.09
+    assert hourly["favorable_excursion_pct"] > 0
+    assert hourly["adverse_excursion_pct"] > 0
+    assert 0 <= hourly["move_capture_pct"] <= 100
+    assert hourly["bars_to_favorable"] == 6
+
+
 def test_assistant_zone_reaction_is_graded_by_preregistered_band(monkeypatch):
     archive_assistant()
     # касание на 6-м баре, на 7-м уровень - low = 0.011 ≥ 0.5·ATR (0.005) → реакция
@@ -514,3 +552,60 @@ def test_assistant_grading_is_idempotent(monkeypatch):
     second = vl.grade_assistant(now=now, force=True)
     assert first["graded"] == 1
     assert second["graded"] == 0 and second["pending_until_horizon"] == 0
+
+
+def test_feedback_context_carries_assistant_capture_into_prompt(monkeypatch):
+    archive_assistant()
+    rows = [FLAT] * 5 + [(1.075, 1.06, 1.065)] + [FLAT] * 30
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: hourly_frame(rows))
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    feedback = vl.feedback_context()
+    assistant = feedback["assistant"]
+    assert assistant["assistant_graded"] == 1
+    assert assistant["short"]["n"] == 1
+    assert assistant["short"]["mean_move_capture_pct"] is not None
+    assert any("capture=" in lesson for lesson in assistant["lessons"])
+    assert "not a fill, not PnL" in assistant["capture_semantics"]
+    prompt = verdict.build_prompt(market(), feedback)
+    assert "ПРОВЕРЕННАЯ ИСТОРИЯ" in prompt
+    assert "capture=" in prompt
+
+
+def test_pattern_levels_are_allowed_as_reversal_zones():
+    thesis = market()
+    thesis["symbols"]["EURUSD"]["levels"]["price"] = 1.08
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"]["EURUSD"]["candidate_reversal_levels"].append(
+        {"basis": "pattern.triangle.symmetric.breakout", "level": 1.085,
+         "time": "2026-12-01T10:00:00+00:00", "direction": "long"})
+    forecast = {"market_snapshot": snapshot, "market_read": "test", "total_risk_note": "test",
+                "symbols": {"EURUSD": {
+                    "bias": "long", "verdict": "wait", "conviction": 3,
+                    "scenario_probabilities": {"up_pct": 40, "down_pct": 25, "sideways_pct": 35},
+                    "reversal_zones": [{"basis": "pattern.triangle.symmetric.breakout",
+                                        "level": 1.085, "direction_after_touch": "up",
+                                        "reaction_probability_pct": 55, "condition": "H1 close above level"}],
+                    "reason": "test", "plan": "enter on pattern breakout"}}}
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    assert rec["symbols"]["EURUSD"]["reversal_zones"][0]["basis"].startswith("pattern.")
+
+
+def test_entry_markers_place_archive_arrows_on_real_closed_bars(monkeypatch):
+    th = market()
+    th["generated"] = SNAPSHOT_AT
+    th["symbols"]["EURUSD"]["levels"]["entry"] = 1.075
+    th["symbols"]["EURUSD"]["direction"]["direction"] = "short"
+    archive_assistant(th)
+    rows = [FLAT] * 3 + [(1.09, 1.07, 1.074)] + [FLAT] * 32
+    frame = hourly_frame(rows)
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: frame)
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    lookup = lambda sym: [{"time": int(ts.timestamp()), "close": float(r.close)}
+                          for ts, r in frame.iterrows()]
+    markers = vl.entry_markers(symbol="EURUSD", candle_lookup=lookup)
+    assert len(markers) == 1
+    m = markers[0]
+    assert m["fired"] and m["time"] == int(frame.index[3].timestamp())
+    assert m["price"] == 1.074 and m["direction"] == "short"
+    assert m["status"] == "miss" and m["size_pct"] == 40  # вход сработал, но исход к цели — убыточный
+    assert "not an executed order" in m["note"]

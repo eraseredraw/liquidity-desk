@@ -75,14 +75,16 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
   <button class="on" data-view="desk">ДЕСК</button>
   <button data-view="archive">АРХИВ ПРОГНОВОВ</button>
   <button data-view="legacy">КЛАССИКА</button>
+  <button onclick="location.href='/faq'">СПРАВКА</button>
 </nav>
 
 <main id="viewDesk">
   <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span></h3><div id="cards"></div></section>
   <section class="panel" id="entryP"><h3>Куда открываться</h3><div id="entry"></div></section>
-  <section class="panel" id="chartP"><h3>Свечи H1 · входы и зоны <span id="chartSym"></span></h3>
-    <canvas id="chart"></canvas>
-    <div class="sub" style="margin-top:8px">▲ вход · ✕ отмена · ● цель — из снимка движка. Жёлтая пунктирная линия — зона разворота из прогноза. Бегущая точка — последняя реальная цена.</div>
+  <section class="panel" id="chartP"><h3>Свечи H1 <button id="btnDetail" style="float:right;font-size:10px;padding:2px 8px">Все уровни</button> <span id="chartSym"></span></h3>
+    <div id="chart"></div>
+    <div id="why" class="sub" style="margin-top:8px"></div>
+    <div class="sub" style="margin-top:6px">Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.</div>
   </section>
   <section class="panel" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
 </main>
@@ -97,10 +99,11 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
 </main>
 <div id="scrim"></div><aside id="drawer"><button id="dClose">✕</button><div id="dBody"></div></aside>
 
+<script src="/vendor/lightweight-charts.js"></script>
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
-let DATA=null,QUOTES={},SELECTED="GBPJPY",CHARTS={},TIMER=null,FRAME=0;
+let DATA=null,QUOTES={},SELECTED="GBPJPY",CHARTS={},TIMER=null,TV=null,TVS=null,TVLINES=[],CHART_SYMBOL=null,SHOW_ALL=false,ARCH_MARKERS=[];
 const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=(v,d=2)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
 
@@ -111,6 +114,10 @@ async function load(){
   try{
     const q=await fetch("/api/market/quotes",{cache:"no-store"});
     if(q.ok)QUOTES=(await q.json()).quotes||{};
+  }catch(e){}
+  try{
+    const m=await fetch("/api/entry-markers",{cache:"no-store"});
+    if(m.ok)ARCH_MARKERS=(await m.json()).markers||[];
   }catch(e){}
   const syms=Object.keys(DATA.symbols||{});
   if(!syms.includes(SELECTED))SELECTED=syms[0]||"";
@@ -133,6 +140,29 @@ function sparkline(sym){
   return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="var(--dom)" stroke-width="1.5"/></svg>`;
 }
 function priceOf(sym,x){return QUOTES[sym]&&typeof QUOTES[sym].price==="number"?QUOTES[sym].price:x.price}
+function fmtBarTime(t){return t?new Date(t*1000).toISOString().slice(0,16).replace("T"," ")+" UTC":"—"}
+function entryColor(size){
+  const s=Math.max(0,Math.min(100,size)),stops=s<=50?[[0,[255,59,48]],[50,[255,183,3]]]:[[50,[255,183,3]],[100,[61,220,132]]];
+  const [a,b]=stops,t=(s-a[0])/(b[0]-a[0]);
+  const c=a[1].map((v,i)=>Math.round(v+(b[1][i]-v)*t));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
+function entryMoment(x,cs){
+  const rule=x.entry_rule||{},dir=x.engine_signal||x.bias||rule.direction;
+  const up=dir==="buy"||dir==="long",down=dir==="sell"||dir==="short";
+  if(!up&&!down)return null;
+  const lv=typeof x.entry==="number"?x.entry:rule.level;
+  if(typeof lv!=="number"||!isFinite(lv))return null;
+  const sizes={1:25,2:40,3:60,4:80,5:100};
+  const size=typeof rule.size_pct==="number"?rule.size_pct:(sizes[x.ai_conviction]||50);
+  const t0=Math.floor(Date.parse(DATA.forecast_at||DATA.created_at||DATA.snapshot_at||0)/1000);
+  for(let i=0;i<cs.length;i++){
+    const k=cs[i];
+    if(!k.time||k.time<t0)continue;
+    if(up?k.close>=lv:k.close<=lv)return {i,time:k.time,price:k.close,level:lv,up,size};
+  }
+  return {i:null,time:null,price:null,level:lv,up,size,missed:true};
+}
 function cardPrice(sym,x){
   const p=priceOf(sym,x);
   return `<span class="px">${num(p,5)}</span>`;
@@ -152,6 +182,7 @@ function render(){
   document.querySelectorAll("#cards .card").forEach(c=>c.onclick=()=>{SELECTED=c.dataset.s;render()});
   renderEntry(DATA.symbols[SELECTED]||{});
   renderPred(DATA.symbols[SELECTED]||{});
+  renderWhy(DATA.symbols[SELECTED]||{});
   renderArchive();
   drawChart();
 }
@@ -183,7 +214,7 @@ function renderEntry(x){
 }
 function renderPred(x){
   const p=x.scenario_probabilities||{},g=x.hourly_outcome||{},sc=x.scenario_outcome||{};
-  const live=priceOf(SELECTED,x);
+  const live=priceOf(SELECTED,x),em=entryMoment(x,CHARTS[SELECTED]||[]);
   $("#symName").textContent=SELECTED;
   const zones=(x.reversal_zones||[]).map(z=>{
     const o=z.outcome||{},cls=o.reaction_hit===true?"hit":o.reaction_hit===false?"miss":"pending";
@@ -194,6 +225,7 @@ function renderPred(x){
   $("#pred").innerHTML=`
     <div class="kv"><span class="m">цена (живой бар)</span><b>${num(live,5)}</b></div>
     <div class="kv"><span class="m">цена снимка прогноза</span><b>${num(x.price,5)}</b></div>
+    <div class="kv"><span class="m">вход по правилу</span><b>${em&&em.i!=null?`H1 ${fmtBarTime(em.time)} @ ${num(em.price,5)} · ${em.size}% позиции`:em?"не наступал · ждём close "+(em.up?">=":"<=")+" "+num(em.level,5):"нет правила"}</b></div>
     <div class="kv"><span class="m">тренд (bias)</span><b>${esc(x.bias||"none")}</b></div>
     <div class="kv"><span class="m">сигнал / вердикт</span><b class="${(x.engine_signal||x.ai_verdict)==="sell"?"dn":"up"}">${esc((x.engine_signal||x.ai_verdict||"—").toUpperCase())}</b></div>
     <div class="kv"><span class="m">сценарий</span><b>↑${p.up_pct||0}% ↓${p.down_pct||0}% ↔${p.sideways_pct||0}%</b></div>
@@ -202,65 +234,99 @@ function renderPred(x){
     <h3 style="margin-top:14px">зоны разворота</h3>${zones||'<div class="sub">нет зон</div>'}
     <p class="sub" style="margin-top:12px">${esc(x.ai_reason||"")}</p>`;
 }
+function ensureChart(){
+  if(TV)return;
+  TV=LightweightCharts.createChart($("#chart"),{
+    layout:{background:{type:LightweightCharts.ColorType.Solid,color:"#0e161a"},textColor:"#9fb3b8",fontSize:11},
+    grid:{vertLines:{color:"#16242a"},horzLines:{color:"#16242a"}},
+    rightPriceScale:{borderColor:"#1d3038",scaleMargins:{top:.08,bottom:.12}},
+    timeScale:{borderColor:"#1d3038",timeVisible:true,secondsVisible:false,rightOffset:4},
+    crosshair:{mode:0},
+    localization:{locale:"ru-RU",priceFormatter:p=>Number(p).toFixed(5)}
+  });
+  TVS=TV.addCandlestickSeries({
+    upColor:"#3ddc84",downColor:"#ff3b30",borderUpColor:"#3ddc84",borderDownColor:"#ff3b30",
+    wickUpColor:"#3ddc84",wickDownColor:"#ff3b30",
+    priceFormat:{type:"price",precision:5,minMove:0.00001}
+  });
+  const ro=new ResizeObserver(()=>TV.applyOptions({width:$("#chart").clientWidth,height:540}));
+  ro.observe($("#chart"));
+}
+function priceLine(price,title,color,dashed){
+  if(typeof price!=="number"||!isFinite(price))return;
+  TVLINES.push(TVS.createPriceLine({price,color,lineWidth:dashed?2:1,
+    lineStyle:dashed?LightweightCharts.LineStyle.Dashed:LightweightCharts.LineStyle.Solid,
+    axisLabelVisible:true,title}));
+}
+/* Под графиком — plain words: что за «движок» и почему именно эта свеча. */
+function renderWhy(x){
+  const em=entryMoment(x,CHARTS[SELECTED]||[]);
+  const sig=x.engine_signal||"—";
+  const trigger=em&&em.i!=null
+    ? `первая закрытая H1-свеча ${fmtBarTime(em.time)} закрылась ${em.up?"выше":"ниже"} ${num(em.level,5)} — здесь ${em.size}% позиции`
+    : em ? `пока нет закрытой H1-свечи ${em.up?"выше":"ниже"} ${num(em.level,5)} — вход не наступал`
+         : `у правила входа нет цены — ждём сигнал`;
+  const reason=String(x.ai_plan||x.reason||"").replace(/\s+/g," ").slice(0,220);
+  const pat=(x.patterns||[]).slice(0,2).map(p=>`${p.name} ${p.variant} (${p.direction})`).join(", ");
+  const past=(ARCH_MARKERS||[]).filter(m=>m.symbol===SELECTED&&m.fired);
+  const hits=past.filter(m=>m.status==="hit").length,misses=past.filter(m=>m.status==="miss").length;
+  const caps=past.map(m=>m.capture_pct).filter(v=>typeof v==="number");
+  const avgCap=caps.length?Math.round(caps.reduce((a,b)=>a+b,0)/caps.length):null;
+  $("#why").innerHTML=`<div style="display:grid;gap:4px;line-height:1.5">
+    <div><b>Движок</b> — набор правил: по цене и ATR он считает сигнал <b>${esc(String(sig).toUpperCase())}</b> и уровни входа/стопа/цели. Это не человек и не обещание.</div>
+    <div><b>Мой вход</b> — ${esc(trigger)}. ${pat?"Фигура: "+esc(pat)+".":""}</div>
+    <div><b>Почему здесь</b> — ${reason?esc(reason):"обоснование в прогнозе отсутствует"}</div>
+    <div><b>По архиву</b> — ${past.length} отмеченных входов: ${hits} попали, ${misses} не попали${avgCap!=null?", средний capture "+avgCap+"%":""}. Это статистика правил, не гарантия сделки.</div>
+    <div><b>Цель ${num(x.tp,5)}</b> — расчётная цель движка, а не гарантия: цена может развернуться раньше. Отмена — закрытие H1 ${em&&!em.up?"выше":"ниже"} ${num(x.sl,5)}.</div>
+  </div>`;
+}
 function drawChart(){
   const x=DATA.symbols[SELECTED]||{},cs=CHARTS[SELECTED]||[];
-  const c=$("#chart");
-  const w=Math.max(320,c.clientWidth||c.parentElement?.clientWidth||900);
-  const h=Math.max(360,c.clientHeight||540);
-  if(c.width!==w||c.height!==h){c.width=w;c.height=h}
-  const ctx=c.getContext("2d");
-  ctx.setTransform(1,0,0,1,0,0);
-  ctx.clearRect(0,0,w,h);
   $("#chartSym").textContent=`· ${SELECTED} · ${cs.length} свечей H1`;
-  if(cs.length<2){ctx.fillStyle="#ffb703";ctx.font="14px monospace";ctx.fillText("свечи не загружены",20,30);return}
-  const levels=(x.chart_levels||[]).filter(l=>typeof l.level==="number");
-  const marks=[
-    [x.entry, x.engine_signal==="buy"?"▲ ВХОД В ЛОНГ":x.engine_signal==="sell"?"▼ ВХОД В ШОРТ":"▲ ВХОД","#3ddc84"],
-    [x.sl,"✕ ОТМЕНА","#ff3b30"],
-    [x.tp,"● ЦЕЛЬ","#4cc9f0"]
-  ].filter(m=>typeof m[0]==="number");
-  const vals=cs.map(k=>k.close).concat(levels.map(l=>l.level),marks.map(m=>m[0]));
-  const lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo)*.08||1;
-  const lo2=lo-pad,hi2=hi+pad;
-  const Y=v=>h-12-(v-lo2)/(hi2-lo2)*(h-24),X=i=>i/(cs.length-1)*w;
-  ctx.strokeStyle="#1d3038";ctx.lineWidth=1;
-  for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(0,h*i/5);ctx.lineTo(w,h*i/5);ctx.stroke()}
-  const bw=Math.max(1,w/cs.length*.6);
-  cs.forEach((k,i)=>{
-    const up=k.close>=k.open;ctx.strokeStyle=up?"#3ddc84":"#ff3b30";ctx.fillStyle=ctx.strokeStyle;
-    ctx.beginPath();ctx.moveTo(X(i),Y(k.high));ctx.lineTo(X(i),Y(k.low));ctx.stroke();
-    ctx.fillRect(X(i)-bw/2,Y(Math.max(k.open,k.close)),bw,Math.max(1,Y(Math.min(k.open,k.close))-Y(Math.max(k.open,k.close))));
+  if(cs.length<2){$("#chart").textContent="свечи не загружены";return}
+  ensureChart();
+  const seenTime=new Set(),bars=[];
+  cs.forEach(k=>{
+    if(!k.time||seenTime.has(k.time))return;
+    seenTime.add(k.time);
+    const v=[k.open,k.high,k.low,k.close].map(Number);
+    if(v.some(n=>!isFinite(n)))return;
+    bars.push({time:k.time,open:v[0],high:v[1],low:v[2],close:v[3]});
   });
-  const seen=new Set();
-  levels.forEach(l=>{
-    const key=l.basis+"|"+l.level;if(seen.has(key))return;seen.add(key);
-    const zone=(x.reversal_zones||[]).some(z=>z.basis===l.basis&&z.level===l.level);
-    ctx.strokeStyle=zone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30");
-    ctx.setLineDash([6,4]);ctx.lineWidth=zone?2:1;
-    ctx.beginPath();ctx.moveTo(0,Y(l.level));ctx.lineTo(w,Y(l.level));ctx.stroke();ctx.setLineDash([]);
+  TVS.setData(bars);
+  TVLINES.forEach(l=>TVS.removePriceLine(l));TVLINES=[];
+  /* Уровни из снимка: зоны разворота — жёлтым пунктиром, остальное — по стороне. */
+  const zones=new Set((x.reversal_zones||[]).map(z=>z.basis+"|"+z.level));
+  const levels=new Set();
+  (x.chart_levels||[]).forEach(l=>{
+    if(typeof l.level!=="number"||!isFinite(l.level))return;
+    const key=l.basis+"|"+l.level;if(levels.has(key))return;levels.add(key);
+    const zone=zones.has(key);
+    if(!SHOW_ALL&&!zone)return;
+    priceLine(l.level,(zone?"ЗОНА ":"")+(l.title||l.basis||"уровень"),
+      zone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30"),zone);
   });
-  /* Явные стрелки: вход / отмена / цель. Рисуем треуголками, а не текстом. */
-  ctx.font="bold 12px monospace";
-  marks.forEach(([v,lab,col])=>{
-    const y=Y(v);ctx.strokeStyle=col;ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w-70,y);ctx.stroke();
-    /* стрелка справа, указывает на уровень */
-    ctx.fillStyle=col;
-    ctx.beginPath();ctx.moveTo(w-70,y);ctx.lineTo(w-82,y-7);ctx.lineTo(w-82,y+7);ctx.closePath();ctx.fill();
-    /* подпись в левом блоке */
-    ctx.fillRect(0,y-12,168,24);
-    ctx.fillStyle="#070b0d";ctx.fillText(lab+" "+num(v,4),6,y+4);
-  });
-  if(!marks.length){
-    /* когда сигнала нет — явно пишем на графике, что входить некуда */
-    ctx.fillStyle="#ffb703";ctx.font="bold 13px monospace";
-    ctx.fillText("НЕТ ТОЧКИ ВХОДА · ждём сигнал движка",16,26);
+  [["вход",x.entry,"#3ddc84"],["отмена",x.sl,"#ff3b30"],["цель",x.tp,"#4cc9f0"]].forEach(([t,v,c])=>priceLine(v,t,c,false));
+  const live=priceOf(SELECTED,x);priceLine(live,"live","#4cc9f0",false);
+  /* Точка входа привязана к времени: первая закрытая H1-свеча после снимка,
+     закрывшаяся через уровень входа. Цвет = размер позиции из конвикшена. */
+  const entry=entryMoment(x,bars),markers=[],seenM=new Set();
+  const add=m=>{const k=m.time+"|"+m.shape+"|"+m.text;if(seenM.has(k))return;seenM.add(k);markers.push(m)};
+  if(entry&&entry.i!=null){
+    add({time:bars[entry.i].time,
+      position:entry.up?"belowBar":"aboveBar",shape:entry.up?"arrowUp":"arrowDown",
+      color:entryColor(entry.size),
+      text:`МОЙ ВХОД ${fmtBarTime(entry.time)} @ ${num(entry.price,5)} · ${entry.size}% позиции`});
   }
-  /* Бегущая точка — последняя реальная цена */
-  const last=cs[cs.length-1],px=X(cs.length-1),py=Y(last.close);
-  const pulse=4+2*Math.sin(FRAME/12);
-  ctx.fillStyle="#4cc9f0";ctx.beginPath();ctx.arc(px,py,pulse,0,6.29);ctx.fill();
-  ctx.strokeStyle="rgba(76,201,240,.5)";ctx.beginPath();ctx.arc(px,py,pulse+5,0,6.29);ctx.stroke();
+  (ARCH_MARKERS||[]).filter(m=>m.symbol===SELECTED&&m.time&&m.fired).slice(0,12).forEach(m=>{
+    const col=m.status==="hit"?"#3ddc84":m.status==="miss"?"#ff3b30":m.status==="graded"?"#ffb703":"#9fb3b8";
+    add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",
+      shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,
+      text:`АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct}% ${m.status}`+
+        (m.capture_pct!=null?" · Capture "+num(m.capture_pct,0)+"%":"")});
+  });
+  TVS.setMarkers(markers.sort((a,b)=>a.time-b.time));
+  if(CHART_SYMBOL!==SELECTED){TV.timeScale().fitContent();CHART_SYMBOL=SELECTED}
 }
 function renderArchive(){
   const q=($("#archSearch").value||"").toLowerCase(),rows=[];
@@ -272,7 +338,6 @@ function renderArchive(){
       <td>${esc(o.status||"—")}</td><td>${sc.brier_score!=null?num(sc.brier_score,3):"—"}</td></tr>`;
   }).join("");
 }
-function animate(){FRAME++;if(DATA)drawChart();requestAnimationFrame(animate)}
 document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   document.querySelectorAll("nav button").forEach(x=>x.classList.toggle("on",x===b));
   const v=b.dataset.view;["desk","archive","legacy"].forEach(n=>{
@@ -280,6 +345,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   });
 });
 $("#archSearch").oninput=renderArchive;
+$("#btnDetail").onclick=()=>{SHOW_ALL=!SHOW_ALL;$("#btnDetail").textContent=SHOW_ALL?"Только вход":"Все уровни";if(DATA)drawChart()};
 $("#btnRefresh").onclick=()=>load().catch(e=>$("#status").textContent="ошибка: "+e.message);
 $("#btnReport").onclick=()=>window.open("/api/report/html","_blank");
 $("#btnClassic").onclick=()=>location.href="/";
@@ -287,7 +353,6 @@ $("#dClose").onclick=()=>{$("#drawer").classList.remove("open");$("#scrim").clas
 $("#scrim").onclick=()=>$("#dClose").onclick();
 load().catch(e=>$("#status").textContent="ошибка загрузки: "+e.message);
 setInterval(()=>load().catch(()=>{}),60000);
-requestAnimationFrame(animate);
 </script>
 </body>
 </html>

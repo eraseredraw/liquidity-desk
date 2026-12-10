@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<!-- LIQUIDITY DESK // СПРАВКА — объяснения терминов и того, как читать деск. Без обещаний доходности. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIQUIDITY DESK // СПРАВКА</title>
+<style>
+:root{
+  --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
+  --dom:#4cc9f0; --dom2:#7bdff2; --acc:#ffb703; --good:#3ddc84; --short:#ff3b30; --warn:#ff2e88;
+  --text:#e8f1f2; --mut:#9fb3b8; --dim:#6b8087;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13px/1.6 ui-monospace,"JetBrains Mono",Consolas,monospace;
+  min-height:100vh;background-image:radial-gradient(1000px 460px at 75% -10%,rgba(76,201,240,.08),transparent 60%)}
+header{position:sticky;top:0;z-index:10;display:flex;gap:12px;align-items:center;padding:12px 18px;
+  background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:11px}
+.badge{font-size:10px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:3px 10px}
+.badge.ok{border-color:var(--good);color:var(--good)}
+a{color:var(--dom);text-decoration:none;border:1px solid var(--line);border-radius:8px;padding:6px 11px;font-size:12px}
+a:hover{border-color:var(--dom)}
+main{padding:18px 18px 48px;max-width:1120px;margin:0 auto;display:grid;gap:14px}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:16px;padding:18px}
+h1{font-size:22px;line-height:1.3}h2{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--dom2);margin-bottom:12px}
+h3{font-size:13px;color:var(--text);margin:14px 0 6px}
+p{margin:7px 0;color:#cfdbde}
+ul,ol{margin:7px 0 7px 20px}li{margin:4px 0;color:#cfdbde}
+b,strong{color:var(--text)}
+code{background:var(--surface);border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:var(--dom2);font-size:11px}
+.hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+.lead{border-left:3px solid var(--dom)}
+.lead p{font-size:13px;color:var(--text)}
+.legend{font-size:12px}
+.legend div{display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed var(--line)}
+.legend div:last-child{border:0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;flex:0 0 9px;margin-top:5px}
+.g{background:var(--good)}.r{background:var(--short)}.y{background:var(--acc)}.b{background:var(--dom)}.m{background:var(--dim)}
+table{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom2);white-space:nowrap}td{color:#cfdbde}
+details{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:0 18px}
+details[open]{border-color:#2a4650}
+summary{cursor:pointer;list-style:none;padding:14px 0;font-weight:700;color:var(--text);font-size:13px}
+summary::-webkit-details-marker{display:none}
+summary::before{content:"+";display:inline-block;width:18px;color:var(--dom);font-weight:700}
+details[open] summary::before{content:"−"}
+details>div{padding:0 0 14px 18px;border-left:1px dashed var(--line)}
+.note{border:1px solid var(--warn);color:#ffd1e4;border-radius:9px;padding:9px 11px;margin:9px 0;font-size:12px}
+.tip{border:1px solid var(--good);color:#c9f7dc;border-radius:9px;padding:9px 11px;margin:9px 0;font-size:12px}
+.steps{counter-reset:s;list-style:none;margin-left:0}
+.steps li{counter-increment:s;position:relative;padding-left:34px;margin:8px 0}
+.steps li::before{content:counter(s);position:absolute;left:0;top:1px;width:22px;height:22px;border-radius:50%;
+  border:1px solid var(--dom);color:var(--dom);text-align:center;line-height:20px;font-size:11px}
+footer{color:var(--dim);font-size:11px;padding:0 2px;text-align:center}
+@media(max-width:860px){.hero{grid-template-columns:1fr}main{padding:14px 12px 40px}header{padding:10px 12px}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="title">LIQUIDITY DESK <em>// СПРАВКА</em></div><div class="sub">что где значит и как это читать</div></div>
+  <span class="badge ok">● ПО ОФАКТИЧЕСКИМ ДАННЫМ</span>
+  <a href="/desk">← в деск</a><a href="/">классика</a>
+</header>
+
+<main>
+<section class="hero">
+  <article class="panel lead">
+    <h1>Коротко: что происходит на экране</h1>
+    <p>Система смотрит на реальные свечи, считает уровни и сценарии, показывает, где правило входа
+    <b>сработало бы</b>, и затем проверяет, что было дальше. Никакого исполнения ордеров и обещаний прибыли нет.</p>
+    <p>Главное отличие от «просто индикатора»: каждое заявление фиксируется до факта — цена, время,
+    размер позиции, условия входа. Потом его можно проверить по закрытым барам. Это и есть архив.</p>
+  </article>
+  <aside class="panel legend">
+    <h2>Цвета стрелок</h2>
+    <div><i class="dot g"></i><span><b>Зелёная</b> — архивный вход попал (hit).</span></div>
+    <div><i class="dot r"></i><span><b>Красная</b> — не попал (miss).</span></div>
+    <div><i class="dot y"></i><span><b>Жёлтая</b> — оценена, знак не определён (graded).</span></div>
+    <div><i class="dot m"></i><span><b>Серая</b> — горизонт ещё не прошёл (pending).</span></div>
+    <div><i class="dot b"></i><span><b>Текущий вход</b> — цвет по размеру позиции: красный 25% → жёлтый 60% → зелёный 100%.</span></div>
+  </aside>
+</section>
+
+<section class="panel">
+  <h2>Быстрый старт: читаем экран за минуту</h2>
+  <ol class="steps">
+    <li>Выбери инструмент карточкой слева. Справа сразу перерисуются свечи и прогноз.</li>
+    <li>Посмотри <b>байас</b>: <code>long</code> / <code>short</code> / <code>none</code>. Полоска <code>u/d/s</code> — субъективные вероятности вверх / вниз / боковик, сумма 100.</li>
+    <li>Под графиком прочитай четыре строки: что такое движок, почему именно эта свеча, почему здесь цель и отмена, что показывает архив.</li>
+    <li>Стрелка <b>«МОЙ ВХОД»</b> — время и цена первой закрытой H1-свечи, где сработало правило. Это не исполненный ордер.</li>
+    <li>Стрелки <b>«АРХИВ»</b> — такие же правила в прошлом и их реальный исход. Кнопка «Все уровни» показывает остальные кандидаты, по умолчанию видны только зоны.</li>
+    <li>Вкладка «АРХИВ ПРОГНОВОВ» — обо всех прогнозах, а не только об этом инструменте.</li>
+  </ol>
+  <div class="tip">Правило простое: сначала прочитай объяснение под графиком, потом смотри стрелку. Без объяснения стрелка — просто значок.</div>
+</section>
+
+<section class="faq">
+
+<details open>
+  <summary>1. Что такое «движок» и чем он отличается от ИИ-вердикта</summary>
+  <div>
+    <p><b>Движок</b> — набор детерминированных правил. По цене, ATR и структуре он считает сигнал,
+    уровень входа, стоп и цель. У него нет мнения и нет права «передумать»: те же входные данные дают тот же результат.</p>
+    <p><b>Вердикт ИИ</b> надстраивается над этим срезом. Он видит все инструменты сразу, объясняет противоречия
+    и может отказаться от сделки. Он не заменяет числа движка и не является источником сигнала.</p>
+    <p><b>Ассистент</b> — отдельный автор прогноза. Его запись <code>assistant_forecast</code> фиксируется
+    до исхода и оценивается так же строго, как и ИИ. Смешивать эти три роли нельзя: у каждой свой тип записи.</p>
+    <div class="note">Сигнал — это условие, а не приказ. Решение о входе принимаешь ты.</div>
+  </div>
+</details>
+
+<details>
+  <summary>2. Таймфреймы: D1, H4, H1, M5 — кто за что отвечает</summary>
+  <div>
+    <table>
+      <tr><th>Таймфрейм</th><th>Роль</th></tr>
+      <tr><td><code>D1</code></td><td>Общий тренд и крупные зоны. Самый медленный фильтр.</td></tr>
+      <tr><td><code>H4</code></td><td>Средняя структура, трейлинг-стоп, ближайшая поддержка/сопротивление.</td></tr>
+      <tr><td><code>H1</code></td><td>Подтверждение входа, фигуры и оценка архива. Все проверки делаются по закрытым H1-барам.</td></tr>
+      <tr><td><code>M5</code></td><td>Тонкая настройка входа: Break of Structure после охоты за стопами. Не меняет направление старшего таймфрейма.</td></tr>
+    </table>
+    <p>Формирующаяся свеча исключается из расчётов: паттерн или сигнал не могут подтвердиться незакрытым баром.
+    Это защита от подмены истории — на графике всегда то, что уже произошло.</p>
+  </div>
+</details>
+
+<details>
+  <summary>3. KZ — что это и почему вне него вход хуже</summary>
+  <div>
+    <p><b>KZ (Kill Zone)</b> — торговое окно, когда рынок обычно активен. Вне этих часов цена чаще флетит,
+    а пробои чаще ложные.</p>
+    <table>
+      <tr><th>Окно</th><th>UTC</th><th>Смысл</th></tr>
+      <tr><td><code>london_setup</code></td><td>02–05</td><td>Сбор ликвидности перед Лондоном.</td></tr>
+      <tr><td><code>london</code></td><td>07–10</td><td>Лондон, основные движения.</td></tr>
+      <tr><td><code>ny_overlap</code></td><td>12–15</td><td>Перекрытие Лондона и Нью-Йорка, пик ликвидности.</td></tr>
+      <tr><td><code>ny</code></td><td>15–17</td><td>Продолжение американской сессии.</td></tr>
+    </table>
+    <p>Вне KZ вход <b>не запрещён</b>, но скор снижается на 20 и появляется предупреждение.
+    Для крипты KZ не применяется: рынок работает 24/7, в карточке стоит <code>n/a</code>.</p>
+  </div>
+</details>
+
+<details>
+  <summary>4. Уровни и зоны: basis, zone_above, support, fib, pattern</summary>
+  <div>
+    <p><b>Кандидат на разворот</b> — цена, взятая из реального бара. Это место, где можно посмотреть реакцию,
+    а не гарантия разворота. В прогноз можно взять только пару из снимка: <code>(basis, level)</code>.
+    Свои «примерно тут» валидатор отвергает.</p>
+    <table>
+      <tr><th>basis</th><th>Откуда уровень</th></tr>
+      <tr><td><code>zone_above</code> / <code>zone_below</code></td><td>Зона выше/ниже цены из структуры.</td></tr>
+      <tr><td><code>support</code> / <code>resistance</code></td><td>Поддержка/сопротивление по предыдущим барам.</td></tr>
+      <tr><td><code>price</code> / <code>entry</code></td><td>Текущая цена или расчётный вход движка.</td></tr>
+      <tr><td><code>fib.*</code></td><td>Уровень коррекции Фибоначчи от пройденного движения.</td></tr>
+      <tr><td><code>pattern.*</code></td><td>Уровень прорыва или отмены фигуры, найденной по закрытым H1-барам.</td></tr>
+      <tr><td><code>range.*</code></td><td>Граница диапазона.</td></tr>
+    </table>
+    <p>Каждая зона в архиве получает исход: затронута ли цена, была ли реакция, не отменился ли liênет.
+    Порог реакции зафиксирован заранее: <code>0.5 × ATR(H1)</code>. Менять его после того, как увидели результат, нельзя.</p>
+  </div>
+</details>
+
+<details>
+  <summary>5. Фибоначчи — что это на самом деле</summary>
+  <div>
+    <p>Фибоначчи — уровни коррекции по соотношениям золотого сечения: <b>23.6%</b>, <b>38.2%</b>, <b>61.8%</b>, <b>78.6%</b>
+    от пройденного движения. Часто используют и 50%, но это не число Фибоначчи, а просто середина.</p>
+    <p>Это не магические цены. Идея в том, что вокруг этих процентов часто стоят ордера, поэтому там чаще бывает откат
+    или разворот. Уровень сам по себе <b>не сигнал</b>: нужно совпадение со структурой и подтверждение закрытием свечи.</p>
+    <p>У нас такие уровни приходят как <code>candidate_reversal_levels</code> с <code>basis=fib.*</code> и проходят
+    тот же валидатор, что и уровни движка.</p>
+  </div>
+</details>
+
+<details>
+  <summary>6. Фигуры: flag, triangle, head and shoulders</summary>
+  <div>
+    <p>Три детерминированных детектора ищут фигуры только по закрытым H1-барам:</p>
+    <ul>
+      <li><b>Flag</b> — импульс и узкая консолидация против него. Вход по закрытию выше/ниже границы консолидации.</li>
+      <li><b>Triangle</b> — сходящиеся экстремумы: симметричный, восходящий, нисходящий. Вход за границей фигуры.</li>
+      <li><b>Head and shoulders</b> — три экстремума с «головой» и линией шеи; обычный даёт корот, обратный — лонг.</li>
+    </ul>
+    <p>У каждой фигуры есть <code>breakout_level</code> и <code>invalidation_level</code>. Оба берутся из реальных цен баров,
+    без округлений. Прорыв должен подтверждаться <b>закрытием</b>, простого касания недостаточно.</p>
+    <p>Детекторы консервативны: если данных мало или форма нечёткая, фигуры нет. Новая свеча не переписывает найденную ранее —
+    это проверено отдельным тестом на отсутствие заглядывания вперёд.</p>
+  </div>
+</details>
+
+<details>
+  <summary>7. ATR — зачем он везде</summary>
+  <div>
+    <p><b>ATR (Average True Range)</b> — средний размах бара, мера волатильности, а не направление.
+    Чем выше ATR, тем шире шум.</p>
+    <p>У нас он задаёт ширину зон, расстояние до стопа, порог реакции зоны и границу сценария.
+    С высоким ATR — не «цена пойдёт вверх», а «свечи стали больше». Один и тот же пробой в 10 пунктов
+    при ATR 5 и ATR 50 — разные события.</p>
+  </div>
+</details>
+
+<details>
+  <summary>8. Стрелки на графике: как их читать</summary>
+  <div>
+    <h3>МОЙ ВХОД</h3>
+    <p>Текущее заранее зарегистрированное правило. Текст содержит точное время закрытой H1-свечи, цену и процент позиции.
+    Цвет показывает размер: красный 25% → жёлтый 60% → зелёный 100%. Если свеча ещё не закрылась выше/ниже уровня,
+    стрелки нет — значит правило не наступало.</p>
+    <h3>АРХИВ</h3>
+    <p>Те же правила из прошлых прогнозов, поставленные на первую закрытую H1-свечу, где они сработали.
+    Цвет = исход: зелёный попал, красный не попал, жёлтый оценён без определённого знака, серый ещё ждёт горизонт.
+    В тексте — направление, размер и <code>capture</code>.</p>
+    <div class="note">Стрелка показывает, где правило сработало бы, а не где ты реально открыл позицию. Исполнения система не знает.</div>
+    <p>Пунктирные линии — вход, стоп и цель. Жёлтые зоны — кандидаты на разворот. Кнопка «Все уровни» добавляет
+    остальные кандидаты, которые по умолчанию спрятаны, чтобы график не превращался в кашу.</p>
+  </div>
+</details>
+
+<details>
+  <summary>9. Сценарий, вероятности и Brier</summary>
+  <div>
+    <p>На каждом инструменте фиксируются три целых процента: <code>up_pct</code>, <code>down_pct</code>,
+    <code>sideways_pct</code>. Сумма обязательно 100. Это <b>субъективная оценка</b> автора прогноза,
+    а не откалиброванная статистика — в интерфейсе это указано явно.</p>
+    <p>Граница «боковика» считается из ATR за горизонт: <code>ATR × √N / 2 × 0.5</code>. Порог зафиксирован до факта.</p>
+    <p><b>Brier score</b> — мера калиброванности: насколько заявленные проценты совпали с тем, что произошло.
+    Меньше — лучше. При малом <code>n</code> любая оценка почти ничего не говорит: немногочисленные попадания
+    легко объяснить случайностью.</p>
+  </div>
+</details>
+
+<details>
+  <summary>10. Метрики архива: hit, capture, excursion</summary>
+  <div>
+    <table>
+      <tr><th>Метрика</th><th>Что значит</th></tr>
+      <tr><td><code>direction_hit</code></td><td>Угадан ли знак хода за горизонт.</td></tr>
+      <tr><td><code>move_capture_pct</code></td><td>Какая доля полного размаха закрытого окна была поймана движением в сторону прогноза.</td></tr>
+      <tr><td><code>favorable_excursion_pct</code></td><td>Максимальный ход в сторону прогноза от цены снимка.</td></tr>
+      <tr><td><code>adverse_excursion_pct</code></td><td>Максимальный ход против прогноза — насколько плохо было бы до прибыли.</td></tr>
+      <tr><td><code>bars_to_favorable</code></td><td>Сколько часовых баров пришлось ждать до лучшего хода.</td></tr>
+      <tr><td><code>zone outcome</code></td><td>Зона: не затронута / затронута и отреагировала / затронута и не отреагировала / реакция отменена.</td></tr>
+      <tr><td><code>not_measurable</code></td><td>Честный вердикт, когда закрытых баров внутри горизонта слишком мало.</td></tr>
+    </table>
+    <div class="note"><code>capture</code> — не PnL, не исполненная сделка и не гарантия. Это доля движения от цены снимка
+    по закрытым барам. Для лонга важен не только знак, но и то, удалось ли поймать основное движение.</div>
+    <p>Выводы делает только при достаточном числе закрытых наблюдений. Маленькая выборка — копилка фактов,
+    а не доказательство правила.</p>
+  </div>
+</details>
+
+<details>
+  <summary>11. Почему меняется prompt_version и зачем это нужно</summary>
+  <div>
+    <p>Каждый прогноз хранит хэш промпта и версию правил. Если мы меняем инструкцию или добавляем новый блок обратной связи,
+    хэш меняется. Старые записи сохраняют прежний хэш.</p>
+    <p>Это не каприз: сравнивать попадания разных версий инструкций всё равно, что сравнивать результаты двух разных стратегий.
+    Сравнение корректно только внутри одной версии.</p>
+  </div>
+</details>
+
+<details>
+  <summary>12. Чего система НЕ делает</summary>
+  <div>
+    <ul>
+      <li>Не исполняет сделки. Торговля ручная; робот и брокерский модуль удалены намеренно.</li>
+      <li>Не обещает, что цена дойдёт до цели. Цель — расчётная, отмена — закрытие H1 напротив стопа.</li>
+      <li>Не знает, исполним ли ордер по факту: спред, проскальзывание и твоё исполнение ей неизвестны.</li>
+      <li>Не гарантирует финальность бара: источник её не подтверждает, поэтому в записи стоит <code>unknown_from_source</code>.</li>
+      <li>Не хранит секреты в репозитории: ключи и журнал в <code>.gitignore</code>.</li>
+    </ul>
+    <div class="tip">Если система говорит «неизмеримо» — это честный ответ, а не ошибка. Сессионные рынки и разрывы ленты
+    дают слишком мало закрытых часовых баров.</div>
+  </div>
+</details>
+</section>
+
+<section class="panel">
+  <h2>Словарь одним взглядом</h2>
+  <table>
+    <tr><th>Термин</th><th>Простыми словами</th></tr>
+    <tr><td>KZ</td><td>Часы, когда рынок обычно двигается; вне их вероятность фейка выше.</td></tr>
+    <tr><td>Байас</td><td>Направление, которое система считает вероятным: long / short / none.</td></tr>
+    <tr><td>Зона</td><td>Цена из реального бара, где стоит посмотреть реакцию. Не сигнал.</td></tr>
+    <tr><td>Прорыв</td><td>Закрытие свечи за границей фигуры или зоны. Касания мало.</td></tr>
+    <tr><td>Отмена</td><td>Закрытие свечи на противоположной границе — идея больше не действует.</td></tr>
+    <tr><td>ATR</td><td>Насколько большие сейчас свечи. Мера шума, не направление.</td></tr>
+    <tr><td>Фибоначчи</td><td>Проценты коррекции 23.6 / 38.2 / 61.8 / 78.6 от движения.</td></tr>
+    <tr><td>Brier</td><td>Насколько точно были заявлены вероятности. Меньше — лучше.</td></tr>
+    <tr><td>Capture</td><td>Доля пойманного движения от цены снимка. Не PnL.</td></tr>
+    <tr><td>Архив</td><td>Заранее записанные прогнозы с проверенными исходами.</td></tr>
+  </table>
+</section>
+
+<footer>Документ описывает текущую систему. Отсутствие обещаний доходности — часть дизайна, а не недочёт.</footer>
+</main>
+</body>
+</html>

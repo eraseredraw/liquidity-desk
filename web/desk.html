@@ -11,6 +11,9 @@
   --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
   --dom:#4cc9f0; --dom2:#7bdff2; --acc:#ffb703; --good:#3ddc84; --short:#ff3b30; --warn:#ff2e88;
   --text:#e8f1f2; --mut:#9fb3b8; --dim:#6b8087;
+  /* Единая палитра графика (совпадает с index.html и dashboard.html). */
+  --chart-bg:#0e161a; --chart-text:#9fb3b8;
+  --chart-grid:#16242a; --chart-border:#1d3038;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--bg);color:var(--text);font:13px/1.45 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh;
@@ -106,6 +109,16 @@ const $=s=>document.querySelector(s);
 let DATA=null,QUOTES={},SELECTED="GBPJPY",CHARTS={},TIMER=null,TV=null,TVS=null,TVLINES=[],CHART_SYMBOL=null,SHOW_ALL=false,ARCH_MARKERS=[];
 const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=(v,d=2)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
+function cssVar(name,fallback){
+  try{const v=getComputedStyle(document.documentElement).getPropertyValue(name).trim();return v||fallback}
+  catch(e){return fallback}
+}
+const CHART_COLORS={
+  bg:cssVar("--chart-bg","#0e161a"), text:cssVar("--chart-text","#9fb3b8"),
+  grid:cssVar("--chart-grid","#16242a"), border:cssVar("--chart-border","#1d3038"),
+  up:cssVar("--good","#3ddc84"), down:cssVar("--short","#ff3b30"),
+  eq:cssVar("--dom","#4cc9f0"), warn:cssVar("--acc","#ffb703"),
+};
 
 async function load(){
   const r=await fetch("/api/assistant-forecast/latest",{cache:"no-store"});
@@ -237,16 +250,16 @@ function renderPred(x){
 function ensureChart(){
   if(TV)return;
   TV=LightweightCharts.createChart($("#chart"),{
-    layout:{background:{type:LightweightCharts.ColorType.Solid,color:"#0e161a"},textColor:"#9fb3b8",fontSize:11},
-    grid:{vertLines:{color:"#16242a"},horzLines:{color:"#16242a"}},
-    rightPriceScale:{borderColor:"#1d3038",scaleMargins:{top:.08,bottom:.12}},
-    timeScale:{borderColor:"#1d3038",timeVisible:true,secondsVisible:false,rightOffset:4},
+    layout:{background:{type:LightweightCharts.ColorType.Solid,color:CHART_COLORS.bg},textColor:CHART_COLORS.text,fontFamily:"Inter, sans-serif",fontSize:11},
+    grid:{vertLines:{color:CHART_COLORS.grid},horzLines:{color:CHART_COLORS.grid}},
+    rightPriceScale:{borderColor:CHART_COLORS.border,scaleMargins:{top:.08,bottom:.12}},
+    timeScale:{borderColor:CHART_COLORS.border,timeVisible:true,secondsVisible:false,rightOffset:4},
     crosshair:{mode:0},
     localization:{locale:"ru-RU",priceFormatter:p=>Number(p).toFixed(5)}
   });
   TVS=TV.addCandlestickSeries({
-    upColor:"#3ddc84",downColor:"#ff3b30",borderUpColor:"#3ddc84",borderDownColor:"#ff3b30",
-    wickUpColor:"#3ddc84",wickDownColor:"#ff3b30",
+    upColor:CHART_COLORS.up,downColor:CHART_COLORS.down,borderUpColor:CHART_COLORS.up,borderDownColor:CHART_COLORS.down,
+    wickUpColor:CHART_COLORS.up,wickDownColor:CHART_COLORS.down,
     priceFormat:{type:"price",precision:5,minMove:0.00001}
   });
   const ro=new ResizeObserver(()=>TV.applyOptions({width:$("#chart").clientWidth,height:540}));
@@ -304,10 +317,10 @@ function drawChart(){
     const zone=zones.has(key);
     if(!SHOW_ALL&&!zone)return;
     priceLine(l.level,(zone?"ЗОНА ":"")+(l.title||l.basis||"уровень"),
-      zone?"#ffb703":(l.basis==="support"||l.basis==="zone_below"?"#3ddc84":"#ff3b30"),zone);
+      zone?CHART_COLORS.warn:(l.basis==="support"||l.basis==="zone_below"?CHART_COLORS.up:CHART_COLORS.down),zone);
   });
-  [["вход",x.entry,"#3ddc84"],["отмена",x.sl,"#ff3b30"],["цель",x.tp,"#4cc9f0"]].forEach(([t,v,c])=>priceLine(v,t,c,false));
-  const live=priceOf(SELECTED,x);priceLine(live,"live","#4cc9f0",false);
+  [["вход",x.entry,CHART_COLORS.up],["отмена",x.sl,CHART_COLORS.down],["цель",x.tp,CHART_COLORS.eq]].forEach(([t,v,c])=>priceLine(v,t,c,false));
+  const live=priceOf(SELECTED,x);priceLine(live,"live",CHART_COLORS.eq,false);
   /* Точка входа привязана к времени: первая закрытая H1-свеча после снимка,
      закрывшаяся через уровень входа. Цвет = размер позиции из конвикшена. */
   const entry=entryMoment(x,bars),markers=[],seenM=new Set();
@@ -319,7 +332,7 @@ function drawChart(){
       text:`МОЙ ВХОД ${fmtBarTime(entry.time)} @ ${num(entry.price,5)} · ${entry.size}% позиции`});
   }
   (ARCH_MARKERS||[]).filter(m=>m.symbol===SELECTED&&m.time&&m.fired).slice(0,12).forEach(m=>{
-    const col=m.status==="hit"?"#3ddc84":m.status==="miss"?"#ff3b30":m.status==="graded"?"#ffb703":"#9fb3b8";
+    const col=m.status==="hit"?CHART_COLORS.up:m.status==="miss"?CHART_COLORS.down:m.status==="graded"?CHART_COLORS.warn:CHART_COLORS.text;
     add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",
       shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,
       text:`АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct}% ${m.status}`+

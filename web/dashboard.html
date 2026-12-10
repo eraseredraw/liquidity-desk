@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="oxide">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,6 +10,8 @@
   --bg: #070b0d; --surface: #0e161a; --raised: #132026; --line: #1d3038;
   --ink: #e8f1f2; --muted: #9fb3b8; --dim: #6b8087;
   --accent: #4cc9f0; --long: #3ddc84; --short: #ff3b30; --warn: #ff2e88;
+  --chart-bg: #0e161a; --chart-text: #9fb3b8;
+  --chart-grid: #16242a; --chart-border: #1d3038;
 }
 :root[data-theme="oxide"] body {
   background-image: radial-gradient(1000px 460px at 75% -10%, rgba(76,201,240,.08), transparent 60%);
@@ -25,6 +27,9 @@
   --bg: #0A0D12; --surface: #10151D; --raised: #161D27; --line: #202936;
   --ink: #E6EDF6; --muted: #7C8A9C; --dim: #566373;
   --accent: #4DA6FF; --long: #26A69A; --short: #EF5350; --warn: #E8A33D;
+  /* График: классическая палитра. Оксид переопределяет её ниже. */
+  --chart-bg: #10151D; --chart-text: #C9D5E4;
+  --chart-grid: #1A2230; --chart-border: #202936;
   --radius: 10px;
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
 }
@@ -208,7 +213,7 @@ td.grp { color: var(--muted); }
 .cap b { color: var(--muted); }
 
 /* ── advice ── */
-pre.advice { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: #C9D5E4; margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 15px; max-height: 70vh; overflow: auto; }
+pre.advice { white-space: pre-wrap; word-break: break-word; font-family: var(--mono); font-size: 12.5px; line-height: 1.75; color: var(--ink); margin: 0; background: var(--raised); border: 1px solid var(--line); border-radius: 8px; padding: 15px; max-height: 70vh; overflow: auto; }
 .reasons { display: grid; gap: 7px; margin-top: 12px; }
 .reason { font-size: 12.5px; color: #CBD6E4; line-height: 1.55; padding: 9px 12px; background: var(--raised); border-radius: 7px; border-left: 2px solid var(--accent); }
 .entries { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px; margin-top: 12px; }
@@ -514,10 +519,10 @@ tbody tr { transition: background .12s; }
     </div>
     <div id="chartwrap"><div class="overlay" id="chartMsg">Выбери символ — свечи и зоны подтянутся.</div></div>
     <div class="legend">
-      <span><i style="background:#EF5350"></i>пул шорт (liquidity above)</span>
-      <span><i style="background:#26A69A"></i>пул лонг (below)</span>
+      <span><i style="background:var(--short)"></i>пул шорт (liquidity above)</span>
+      <span><i style="background:var(--long)"></i>пул лонг (below)</span>
       <span><i style="background:#B967FF"></i>H4-R / H4-S</span>
-      <span><i style="background:#4DA6FF"></i>равновесие</span>
+      <span><i style="background:var(--accent)"></i>равновесие</span>
       <span><i style="background:#FFD54F"></i>EMA200 H1</span>
       <span><i style="background:#FF9800"></i>EMA50 H4</span>
       <span>2+ источника на одном уровне → линия жирнее</span>
@@ -615,7 +620,45 @@ tbody tr { transition: background .12s; }
 
 const state = { ov: null, th: null, vd: null, lg: null, tab: "overview",
                 symbol: null, interval: "1h", chart: null, series: null, lines: [],
-                forecast: null, forecastChart: null };
+                forecast: null, forecastChart: null, forecastSeries: null };
+
+/* Одна палитра графика для index / dashboard / desk: цвета читаются из CSS,
+   поэтому переключатель тем перекрашивает и свечи, и оси, и сетку. */
+function cssVar(name, fallback) {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  } catch (e) { return fallback; }
+}
+function chartPalette() {
+  return {
+    bg: cssVar("--chart-bg", "#0e161a"), text: cssVar("--chart-text", "#9fb3b8"),
+    grid: cssVar("--chart-grid", "#16242a"), border: cssVar("--chart-border", "#1d3038"),
+    up: cssVar("--long", "#3ddc84"), down: cssVar("--short", "#ff3b30"),
+    eq: cssVar("--accent", "#4cc9f0"), font: "Inter, sans-serif",
+  };
+}
+function chartLayout(p) {
+  return { background: { color: p.bg }, textColor: p.text, fontFamily: p.font };
+}
+function chartGrid(p) {
+  return { vertLines: { color: p.grid }, horzLines: { color: p.grid } };
+}
+function chartCandles(p) {
+  return { upColor: p.up, downColor: p.down, borderUpColor: p.up,
+           borderDownColor: p.down, wickUpColor: p.up, wickDownColor: p.down };
+}
+function applyChartTheme() {
+  const p = chartPalette();
+  const opts = { layout: chartLayout(p), grid: chartGrid(p),
+                 rightPriceScale: { borderColor: p.border },
+                 timeScale: { borderColor: p.border } };
+  const candles = chartCandles(p);
+  if (state.chart && typeof state.chart.applyOptions === "function") state.chart.applyOptions(opts);
+  if (state.series && typeof state.series.applyOptions === "function") state.series.applyOptions(candles);
+  if (state.forecastChart && typeof state.forecastChart.applyOptions === "function") state.forecastChart.applyOptions(opts);
+  if (state.forecastSeries && typeof state.forecastSeries.applyOptions === "function") state.forecastSeries.applyOptions(candles);
+}
 
 /* ── утилиты: никаких || 0 для отсутствующих чисел ── */
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) =>
@@ -1243,22 +1286,19 @@ async function loadChart() {
     return;
   }
   $("chartwrap").innerHTML = '<div id="chart"></div>';
+  const p = chartPalette();
   const chart = LightweightCharts.createChart($("chart"), {
-    layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
-    grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
-    rightPriceScale: { borderColor: "#202936" },
-    timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+    layout: chartLayout(p), grid: chartGrid(p),
+    rightPriceScale: { borderColor: p.border },
+    timeScale: { borderColor: p.border, timeVisible: true, secondsVisible: false },
     crosshair: { mode: 0 }, autoSize: true,
   });
-  const series = chart.addCandlestickSeries({
-    upColor: "#26A69A", downColor: "#EF5350", borderUpColor: "#26A69A",
-    borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350",
-  });
+  const series = chart.addCandlestickSeries(chartCandles(p));
   series.setData(candles);
   const levels = [
-    [an.liquidity_pool_above, "#EF5350", "SHORT"], [an.liquidity_pool_below, "#26A69A", "LONG"],
+    [an.liquidity_pool_above, p.down, "SHORT"], [an.liquidity_pool_below, p.up, "LONG"],
     [an.h4_resistance, "#B967FF", "H4-R"], [an.h4_support, "#B967FF", "H4-S"],
-    [an.equilibrium, "#4DA6FF", "EQ"], [an.h1_ema200, "#FFD54F", "EMA200"], [an.h4_ema50, "#FF9800", "EMA50"],
+    [an.equilibrium, p.eq, "EQ"], [an.h1_ema200, "#FFD54F", "EMA200"], [an.h4_ema50, "#FF9800", "EMA50"],
   ].filter((l) => isNum(l[0]));
   const byPrice = new Map();
   for (const [price, color, title] of levels) {
@@ -1286,11 +1326,14 @@ async function loadChart() {
 }
 
 /* ── отдельный архивный прогноз на графике ── */
-const FORECAST_COLORS = {
-  price: "#E6EDF6", zone_below: "#26A69A", zone_above: "#EF5350",
-  support: "#26A69A", resistance: "#EF5350", equilibrium: "#4DA6FF",
-  entry: "#FFD54F", sl: "#FF7043", tp: "#AB8BFF",
-};
+function forecastColors() {
+  const p = chartPalette();
+  return {
+    price: p.text, zone_below: p.up, zone_above: p.down,
+    support: p.up, resistance: p.down, equilibrium: p.eq,
+    entry: "#FFD54F", sl: "#FF7043", tp: "#AB8BFF",
+  };
+}
 
 // Исход зоны по зарегистрированному критерию (verdict_log.ZONE_*). Слова
 // совпадают со статусами архива: ничего не домЫсливаем на фронте.
@@ -1382,7 +1425,8 @@ async function loadForecast() {
     const levels = (record.chart_levels || []).filter((x) => isNum(x.level));
     const zones = record.reversal_zones || [];
     const zoneFor = (level) => zones.find((z) => z.basis === level.basis && Number(z.level) === Number(level.level));
-    const colorFor = (level) => FORECAST_COLORS[level.basis] || "#7C8A9C";
+    const forecastColorsMap = forecastColors();
+    const colorFor = (level) => forecastColorsMap[level.basis] || "#7C8A9C";
     $("forecastLevels").innerHTML = levels.length ? levels.map((level) => {
       const zone = zoneFor(level);
       const o = (zone && zone.outcome) || null;
@@ -1414,15 +1458,14 @@ async function loadForecast() {
     const candles = (await cr.json()).candles || [];
     if (candles.length < 2) throw new Error("недостаточно свечей для графика");
     $("forecastChartWrap").innerHTML = '<div id="forecastChart" style="position:absolute;inset:0"></div>';
+    const p = chartPalette();
     const chart = LightweightCharts.createChart($("forecastChart"), {
-      layout: { background: { color: "#10151D" }, textColor: "#C9D5E4", fontFamily: "Inter, sans-serif" },
-      grid: { vertLines: { color: "#1A2230" }, horzLines: { color: "#1A2230" } },
-      rightPriceScale: { borderColor: "#202936" },
-      timeScale: { borderColor: "#202936", timeVisible: true, secondsVisible: false },
+      layout: chartLayout(p), grid: chartGrid(p),
+      rightPriceScale: { borderColor: p.border },
+      timeScale: { borderColor: p.border, timeVisible: true, secondsVisible: false },
       crosshair: { mode: 0 }, autoSize: true,
     });
-    const series = chart.addCandlestickSeries({ upColor: "#26A69A", downColor: "#EF5350",
-      borderUpColor: "#26A69A", borderDownColor: "#EF5350", wickUpColor: "#26A69A", wickDownColor: "#EF5350" });
+    const series = chart.addCandlestickSeries(chartCandles(p));
     series.setData(candles);
     const seen = new Set();
     for (const level of levels) {
@@ -1434,6 +1477,7 @@ async function loadForecast() {
     }
     chart.timeScale().fitContent();
     state.forecastChart = chart;
+    state.forecastSeries = series;
     $("fStat").textContent = sym + " · " + candles.length + " свечей · " + levels.length + " аннотированных уровней";
   } catch (e) {
     $("fStat").textContent = "не удалось загрузить: " + e.message;
@@ -2000,8 +2044,9 @@ function applyTheme(theme) {
   try { localStorage.setItem("ld_theme", theme); } catch (e) {}
   const btn = document.getElementById("btnPalette");
   if (btn) btn.textContent = "палитра: " + (theme === "oxide" ? "оксид" : "классика");
+  applyChartTheme();
 }
-applyTheme((() => { try { return localStorage.getItem("ld_theme") || "classic"; } catch (e) { return "classic"; } })());
+applyTheme((() => { try { return localStorage.getItem("ld_theme") || "oxide"; } catch (e) { return "oxide"; } })());
 const paletteBtn = document.getElementById("btnPalette");
 const rootEl = document.documentElement;
 if (paletteBtn) paletteBtn.addEventListener("click", () =>

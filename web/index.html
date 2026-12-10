@@ -5,22 +5,31 @@
 <title>Trading Dashboard</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-  body { margin: 0; font-family: 'Segoe UI', sans-serif; background: #131722; color: #d1d4dc; }
-  .top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #2a2e39; flex-wrap: wrap; }
+  :root {
+    --bg: #070b0d; --surface: #0e161a; --raised: #132026; --line: #1d3038;
+    --ink: #e8f1f2; --mut: #9fb3b8; --accent: #4cc9f0;
+    --long: #3ddc84; --short: #ff3b30; --warn: #ffb703;
+    /* Единая палитра графика для всех страниц (index / dashboard / desk). */
+    --chart-bg: #0e161a; --chart-text: #9fb3b8;
+    --chart-grid: #16242a; --chart-border: #1d3038;
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); }
+  .top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .tabs { display: flex; gap: 6px; }
-  .tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: #1e222d; border: 1px solid #2a2e39; color: #d1d4dc; font-size: 13px; }
-  .tab.active { background: #2962ff; border-color: #2962ff; color: #fff; }
+  .tab { padding: 6px 14px; border-radius: 6px; cursor: pointer; background: var(--raised); border: 1px solid var(--line); color: var(--mut); font-size: 13px; }
+  .tab.active { background: var(--accent); border-color: var(--accent); color: #071114; }
   .tab.off { opacity: 0.45; }
-  .sel { background: #1e222d; color: #d1d4dc; border: 1px solid #2a2e39; border-radius: 6px; padding: 5px 8px; }
+  .sel { background: var(--raised); color: var(--mut); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; }
   .badge { padding: 4px 10px; border-radius: 6px; font-size: 12px; font-weight: 600; }
-  .badge.buy { background: #089981; color: #fff; }
-  .badge.sell { background: #f23645; color: #fff; }
-  .badge.neutral { background: #2a2e39; color: #d1d4dc; }
-  .badge.disabled { background: #4a3a00; color: #ffb020; }
-  .info { font-size: 12px; color: #9aa0ab; display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
+  .badge.buy { background: var(--long); color: #04211d; }
+  .badge.sell { background: var(--short); color: #2b0606; }
+  .badge.neutral { background: var(--line); color: var(--mut); }
+  .badge.disabled { background: rgba(255,183,3,.16); color: var(--warn); }
+  .info { font-size: 12px; color: var(--mut); display: flex; gap: 14px; flex-wrap: wrap; align-items: center; }
   .chart { width: 100%; height: calc(100vh - 96px); }
-  .legend { font-size: 12px; color: #9aa0ab; padding: 6px 16px; border-top: 1px solid #2a2e39; display: flex; gap: 18px; flex-wrap: wrap; }
-  .legend span b { color: #d1d4dc; }
+  .legend { font-size: 12px; color: var(--mut); padding: 6px 16px; border-top: 1px solid var(--line); display: flex; gap: 18px; flex-wrap: wrap; }
+  .legend span b { color: var(--ink); }
 </style>
 </head>
 <body>
@@ -39,11 +48,27 @@
 <div class="legend" id="legend"></div>
 
 <script>
-const SYMBOLS = ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX"];
+const SYMBOLS = ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX", "BTCUSD",
+                 "USDJPY", "AUDUSD", "EURJPY", "USDCHF"];
 let chart, series, current = { symbol: "XAUUSD", interval: "1h" };
 let status = {};
 
 const INTERVALS = { "15m": ["15m", "5d"], "1h": ["1h", "2mo"], "4h": ["4h", "3mo"], "1d": ["1d", "6mo"] };
+
+/* Палитра графика берётся из CSS-переменных — тот же набор, что на /dashboard и /desk. */
+function cssVar(name, fallback) {
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  } catch (e) { return fallback; }
+}
+const C = {
+  bg: cssVar("--chart-bg", "#0e161a"), text: cssVar("--chart-text", "#9fb3b8"),
+  grid: cssVar("--chart-grid", "#16242a"), border: cssVar("--chart-border", "#1d3038"),
+  up: cssVar("--long", "#3ddc84"), down: cssVar("--short", "#ff3b30"),
+  eq: cssVar("--accent", "#4cc9f0"), warn: cssVar("--warn", "#ffb703"),
+  h4: "#b967ff", ema200: "#ffd54f", ema50: "#ff9800",
+};
 
 function fmt(v, digits) { return v == null ? "—" : v.toFixed(digits == null ? 4 : digits); }
 
@@ -68,7 +93,7 @@ async function refresh() {
     return;
   }
   if (an.detail || ch.detail) {
-    document.getElementById("legend").innerHTML = `<span style="color:#f23645">ошибка данных: ${an.detail || ch.detail}</span>`;
+    document.getElementById("legend").innerHTML = `<span style="color:${C.down}">ошибка данных: ${an.detail || ch.detail}</span>`;
     return;
   }
 
@@ -87,13 +112,13 @@ async function refresh() {
   series.setData(ch.candles);
   series.setMarkers([]);
   const levels = [
-    [an.liquidity_pool_above, "#f23645", "SHORT"],
-    [an.liquidity_pool_below, "#089981", "LONG"],
-    [an.h4_resistance, "#b967ff", "H4-R"],
-    [an.h4_support, "#b967ff", "H4-S"],
-    [an.equilibrium, "#2962ff", "EQ"],
-    [an.h1_ema200, "#ffeb3b", "EMA200"],
-    [an.h4_ema50, "#ff9800", "EMA50"],
+    [an.liquidity_pool_above, C.down, "SHORT"],
+    [an.liquidity_pool_below, C.up, "LONG"],
+    [an.h4_resistance, C.h4, "H4-R"],
+    [an.h4_support, C.h4, "H4-S"],
+    [an.equilibrium, C.eq, "EQ"],
+    [an.h1_ema200, C.ema200, "EMA200"],
+    [an.h4_ema50, C.ema50, "EMA50"],
   ].filter(l => l[0] != null);
   const byPrice = new Map();
   for (const [price, color, title] of levels) {
@@ -128,22 +153,22 @@ async function init() {
   };
 
   chart = LightweightCharts.createChart(document.getElementById("chart"), {
-    layout: { background: { color: "#131722" }, textColor: "#d1d4dc" },
-    grid: { vertLines: { color: "#1e222d" }, horzLines: { color: "#1e222d" } },
-    rightPriceScale: { borderColor: "#2a2e39" },
-    timeScale: { borderColor: "#2a2e39", timeVisible: true },
+    layout: { background: { color: C.bg }, textColor: C.text, fontFamily: "Inter, sans-serif" },
+    grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
+    rightPriceScale: { borderColor: C.border },
+    timeScale: { borderColor: C.border, timeVisible: true, secondsVisible: false },
     crosshair: { mode: 0 },
     autoSize: true,
   });
   series = chart.addCandlestickSeries({
-    upColor: "#089981", downColor: "#f23645", borderUpColor: "#089981",
-    borderDownColor: "#f23645", wickUpColor: "#089981", wickDownColor: "#f23645",
+    upColor: C.up, downColor: C.down, borderUpColor: C.up,
+    borderDownColor: C.down, wickUpColor: C.up, wickDownColor: C.down,
   });
   refresh();
   setInterval(refresh, 60000);
 }
 
-init().catch(e => { console.error(e); document.body.innerHTML = "<pre style='color:#f23645'>Ошибка: " + e + "</pre>"; });
+init().catch(e => { console.error(e); document.body.innerHTML = "<pre style='color:" + C.down + "'>Ошибка: " + e + "</pre>"; });
 </script>
 </body>
 </html>

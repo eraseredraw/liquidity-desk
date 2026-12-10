@@ -19,6 +19,12 @@ SYMBOL_MAP = {
     "GBPJPY=X": ("GBP/JPY", "OANDA:GBP_JPY"),
     "^GDAXI": ("GDAXI", "OANDA:GER30"),
     "BTC-USD": ("BTC/USD", "OANDA:BTC_USD"),
+    "USDJPY=X": ("USD/JPY", "OANDA:USD_JPY"),
+    "AUDUSD=X": ("AUD/USD", "OANDA:AUD_USD"),
+    "EURJPY=X": ("EUR/JPY", "OANDA:EUR_JPY"),
+    "USDCHF=X": ("USD/CHF", "OANDA:USD_CHF"),
+    "ETH-USD": ("ETH/USD", None),   # форекс-endpoint Finnhub крипту не отдаёт
+    "XRP-USD": ("XRP/USD", None),
 }
 
 TD_INTERVAL = {"15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1wk": "1week", "5m": "5min"}
@@ -130,9 +136,17 @@ KRACKEN_MAP = {
     "GBPJPY=X": (None, "none"),
     "^GDAXI": (None, "none"),          # индекса на Kraken нет
     "BTC-USD": ("XBTUSD", "exact"),
+    # Добавлено 10.12.2026: пары сверены с Kraken AssetPairs прямым запросом.
+    # Все шесть — 'exact', т.е. реальный инструмент, а не токенизированный заменитель.
+    "USDJPY=X": ("ZUSDZJPY", "exact"),
+    "AUDUSD=X": ("AUDUSD", "exact"),
+    "EURJPY=X": ("EURJPY", "exact"),
+    "USDCHF=X": ("USDCHF", "exact"),
+    "ETH-USD": ("XETHZUSD", "exact"),
+    "XRP-USD": ("XXRPZUSD", "exact"),
 }
 KRACKEN_INTERVAL = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1wk": 10080}
-KRACKEN_RANGE_DAYS = {"1mo": 31, "2mo": 62, "3mo": 93, "6mo": 186, "1y": 366}
+KRACKEN_RANGE_DAYS = {"1mo": 31, "2mo": 62, "3mo": 93, "6mo": 186, "1y": 366, "2y": 735}
 # Kraken public REST: ~1 запрос/секунду. Пауза обязательна, иначе 429 и
 # молчаливая деградация того же рода, от которого мы убегаем.
 KRACKEN_GAP = 1.2

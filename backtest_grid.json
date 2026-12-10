@@ -585,6 +585,486 @@
           "maxdd": 4.14
         }
       ]
+    },
+    "USDJPY": {
+      "yahoo": "USDJPY=X",
+      "bars": 721,
+      "default": {
+        "zone": 1.01,
+        "sl_buf": 0.995,
+        "tp_buf": 1.005,
+        "hold": 10,
+        "k": 2,
+        "filter_": "h4",
+        "trades": 1,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best": {
+        "zone": 1.005,
+        "sl_buf": 0.993,
+        "tp_buf": 1.005,
+        "hold": 20,
+        "k": 1,
+        "filter_": "w1",
+        "trades": 52,
+        "exp": 0.4873576016801383,
+        "winrate": 48.1,
+        "total": 25.34,
+        "maxdd": 12.0
+      },
+      "best_oos_6m": {
+        "trades": 14,
+        "exp": 0.3868299568451527,
+        "winrate": 50.0,
+        "total": 5.42,
+        "maxdd": 3.0
+      },
+      "default_oos_6m": {
+        "trades": 0,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best_holdout_6m": {
+        "trades": 9,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "holdout_ok": false,
+      "top5": [
+        {
+          "zone": 1.005,
+          "sl_buf": 0.993,
+          "tp_buf": 1.005,
+          "hold": 20,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 52,
+          "exp": 0.4873576016801383,
+          "winrate": 48.1,
+          "total": 25.34,
+          "maxdd": 12.0
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.993,
+          "tp_buf": 1.003,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 37,
+          "exp": 0.44564814139620973,
+          "winrate": 37.8,
+          "total": 16.49,
+          "maxdd": 14.0
+        },
+        {
+          "zone": 1.01,
+          "sl_buf": 0.993,
+          "tp_buf": 1.005,
+          "hold": 20,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 69,
+          "exp": 0.398692653179509,
+          "winrate": 47.8,
+          "total": 27.51,
+          "maxdd": 14.0
+        },
+        {
+          "zone": 1.015,
+          "sl_buf": 0.993,
+          "tp_buf": 1.003,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 76,
+          "exp": 0.3892449254292611,
+          "winrate": 52.6,
+          "total": 29.58,
+          "maxdd": 19.0
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.993,
+          "tp_buf": 1.003,
+          "hold": 20,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 52,
+          "exp": 0.38618804641908244,
+          "winrate": 48.1,
+          "total": 20.08,
+          "maxdd": 12.0
+        }
+      ],
+      "source": "grid_backtest.py / Kraken OHLC D1 2y (721 bars), researched 2026-12-10"
+    },
+    "AUDUSD": {
+      "yahoo": "AUDUSD=X",
+      "bars": 721,
+      "default": {
+        "zone": 1.01,
+        "sl_buf": 0.995,
+        "tp_buf": 1.005,
+        "hold": 10,
+        "k": 2,
+        "filter_": "h4",
+        "trades": 3,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best": {
+        "zone": 1.005,
+        "sl_buf": 0.995,
+        "tp_buf": 1.008,
+        "hold": 20,
+        "k": 2,
+        "filter_": "w1",
+        "trades": 46,
+        "exp": 0.8406557262271349,
+        "winrate": 56.5,
+        "total": 38.67,
+        "maxdd": 7.09
+      },
+      "best_oos_6m": {
+        "trades": 10,
+        "exp": 0.7688809372561349,
+        "winrate": 50.0,
+        "total": 7.69,
+        "maxdd": 3.0
+      },
+      "default_oos_6m": {
+        "trades": 0,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best_holdout_6m": {
+        "trades": 19,
+        "exp": 0.14481557686534713,
+        "winrate": 42.1,
+        "total": 2.75,
+        "maxdd": 5.09
+      },
+      "holdout_ok": false,
+      "top5": [
+        {
+          "zone": 1.005,
+          "sl_buf": 0.995,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 46,
+          "exp": 0.8406557262271349,
+          "winrate": 56.5,
+          "total": 38.67,
+          "maxdd": 7.09
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 47,
+          "exp": 0.8404811202886877,
+          "winrate": 40.4,
+          "total": 39.5,
+          "maxdd": 7.0
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.993,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 46,
+          "exp": 0.8256939873345172,
+          "winrate": 67.4,
+          "total": 37.98,
+          "maxdd": 6.0
+        },
+        {
+          "zone": 1.01,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 87,
+          "exp": 0.752768194189854,
+          "winrate": 52.9,
+          "total": 65.49,
+          "maxdd": 9.0
+        },
+        {
+          "zone": 1.01,
+          "sl_buf": 0.995,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "w1",
+          "trades": 84,
+          "exp": 0.7207926920258519,
+          "winrate": 65.5,
+          "total": 60.55,
+          "maxdd": 9.0
+        }
+      ],
+      "source": "grid_backtest.py / Kraken OHLC D1 2y (721 bars), researched 2026-12-10"
+    },
+    "EURJPY": {
+      "yahoo": "EURJPY=X",
+      "bars": 721,
+      "default": {
+        "zone": 1.01,
+        "sl_buf": 0.995,
+        "tp_buf": 1.005,
+        "hold": 10,
+        "k": 2,
+        "filter_": "h4",
+        "trades": 1,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best": {
+        "zone": 1.005,
+        "sl_buf": 0.998,
+        "tp_buf": 1.005,
+        "hold": 20,
+        "k": 1,
+        "filter_": "w1",
+        "trades": 49,
+        "exp": 2.5240668644071738,
+        "winrate": 61.2,
+        "total": 123.68,
+        "maxdd": 7.05
+      },
+      "best_oos_6m": {
+        "trades": 21,
+        "exp": -0.1081632857398503,
+        "winrate": 28.6,
+        "total": -2.27,
+        "maxdd": 6.0
+      },
+      "default_oos_6m": {
+        "trades": 0,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best_holdout_6m": {
+        "trades": 21,
+        "exp": 1.848884839371236,
+        "winrate": 33.3,
+        "total": 38.83,
+        "maxdd": 8.0
+      },
+      "holdout_ok": true,
+      "top5": [
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.005,
+          "hold": 20,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 49,
+          "exp": 2.5240668644071738,
+          "winrate": 61.2,
+          "total": 123.68,
+          "maxdd": 7.05
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 5,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 37,
+          "exp": 2.5037284586326467,
+          "winrate": 40.5,
+          "total": 92.64,
+          "maxdd": 9.85
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.005,
+          "hold": 10,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 46,
+          "exp": 2.448652789614528,
+          "winrate": 58.7,
+          "total": 112.64,
+          "maxdd": 7.05
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.005,
+          "hold": 5,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 42,
+          "exp": 2.4427135967836486,
+          "winrate": 54.8,
+          "total": 102.59,
+          "maxdd": 7.05
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.003,
+          "hold": 5,
+          "k": 1,
+          "filter_": "w1",
+          "trades": 42,
+          "exp": 2.4126284077596942,
+          "winrate": 59.5,
+          "total": 101.33,
+          "maxdd": 3.0
+        }
+      ],
+      "source": "grid_backtest.py / Kraken OHLC D1 2y (721 bars), researched 2026-12-10"
+    },
+    "USDCHF": {
+      "yahoo": "USDCHF=X",
+      "bars": 721,
+      "default": {
+        "zone": 1.01,
+        "sl_buf": 0.995,
+        "tp_buf": 1.005,
+        "hold": 10,
+        "k": 2,
+        "filter_": "h4",
+        "trades": 11,
+        "exp": 0.5398779484175942,
+        "winrate": 54.5,
+        "total": 5.94,
+        "maxdd": 5.0
+      },
+      "best": {
+        "zone": 1.005,
+        "sl_buf": 0.998,
+        "tp_buf": 1.008,
+        "hold": 10,
+        "k": 2,
+        "filter_": "h4",
+        "trades": 11,
+        "exp": 1.2182537721422655,
+        "winrate": 45.5,
+        "total": 13.4,
+        "maxdd": 5.0
+      },
+      "best_oos_6m": {
+        "trades": 0,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "default_oos_6m": {
+        "trades": 0,
+        "exp": null,
+        "winrate": null,
+        "total": null,
+        "maxdd": null
+      },
+      "best_holdout_6m": {
+        "trades": 11,
+        "exp": 1.2182537721422655,
+        "winrate": 45.5,
+        "total": 13.4,
+        "maxdd": 5.0
+      },
+      "holdout_ok": true,
+      "top5": [
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 10,
+          "k": 2,
+          "filter_": "h4",
+          "trades": 11,
+          "exp": 1.2182537721422655,
+          "winrate": 45.5,
+          "total": 13.4,
+          "maxdd": 5.0
+        },
+        {
+          "zone": 1.005,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "h4",
+          "trades": 11,
+          "exp": 1.2182537721422655,
+          "winrate": 45.5,
+          "total": 13.4,
+          "maxdd": 5.0
+        },
+        {
+          "zone": 1.01,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 10,
+          "k": 2,
+          "filter_": "h4",
+          "trades": 11,
+          "exp": 1.2182537721422655,
+          "winrate": 45.5,
+          "total": 13.4,
+          "maxdd": 5.0
+        },
+        {
+          "zone": 1.01,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 20,
+          "k": 2,
+          "filter_": "h4",
+          "trades": 11,
+          "exp": 1.2182537721422655,
+          "winrate": 45.5,
+          "total": 13.4,
+          "maxdd": 5.0
+        },
+        {
+          "zone": 1.015,
+          "sl_buf": 0.998,
+          "tp_buf": 1.008,
+          "hold": 10,
+          "k": 2,
+          "filter_": "h4",
+          "trades": 11,
+          "exp": 1.2182537721422655,
+          "winrate": 45.5,
+          "total": 13.4,
+          "maxdd": 5.0
+        }
+      ],
+      "source": "grid_backtest.py / Kraken OHLC D1 2y (721 bars), researched 2026-12-10"
     }
   }
 }

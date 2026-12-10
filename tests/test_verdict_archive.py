@@ -420,6 +420,27 @@ def test_assistant_entry_rule_is_fixed_before_outcome(monkeypatch):
     assert "not an executed order" in rule["note"]
 
 
+def test_entry_markers_include_preregistered_zone_arrows_for_older_records(monkeypatch):
+    # Старые записи не имеют entry_rule, но их зоны уже зарегистрировали
+    # условие касания — стрелка обязана появиться из этого условия, а не из
+    # нового правила, придуманного после факта.
+    archive_assistant()
+    rows = [FLAT] * 3 + [(1.101, 1.095, 1.099)] + [FLAT] * 32
+    frame = hourly_frame(rows)
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda *_a: frame)
+    vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    lookup = lambda sym: [{"time": int(ts.timestamp()), "close": float(r.close)}
+                          for ts, r in frame.iterrows()]
+    markers = vl.entry_markers(symbol="EURUSD", candle_lookup=lookup)
+    zone_markers = [m for m in markers if m["marker_type"] == "zone"]
+    assert len(zone_markers) == 1
+    m = zone_markers[0]
+    assert m["fired"] and m["time"] == int(frame.index[3].timestamp())
+    assert m["direction"] == "short" and m["basis"] == "zone_above"
+    assert m["probability_pct"] == 55 and m["status"] in ("hit", "graded")
+    assert "not an executed order" in m["note"]
+
+
 def test_assistant_grade_records_move_capture_not_only_direction(monkeypatch):
     archive_assistant()
     # short от 1.08: минимум 1.06 дал favorable 1.85%, полный размах 1.09/1.06.

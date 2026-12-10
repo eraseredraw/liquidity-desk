@@ -333,10 +333,14 @@ function drawChart(){
   }
   (ARCH_MARKERS||[]).filter(m=>m.symbol===SELECTED&&m.time&&m.fired).slice(0,12).forEach(m=>{
     const col=m.status==="hit"?CHART_COLORS.up:m.status==="miss"?CHART_COLORS.down:m.status==="graded"?CHART_COLORS.warn:CHART_COLORS.text;
+    const zone=m.marker_type==="zone";
+    const label=zone
+      ? `АРХИВ ${m.basis||"ЗОНА"} ${m.direction==="long"?"↑":"↓"} ${m.status}`+
+        (m.probability_pct!=null?` ${m.probability_pct}%`:"")
+      : `АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`+
+        (m.capture_pct!=null?` · Capture ${num(m.capture_pct,0)}%`:"");
     add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",
-      shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,
-      text:`АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct}% ${m.status}`+
-        (m.capture_pct!=null?" · Capture "+num(m.capture_pct,0)+"%":"")});
+      shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label});
   });
   TVS.setMarkers(markers.sort((a,b)=>a.time-b.time));
   if(CHART_SYMBOL!==SELECTED){TV.timeScale().fitContent();CHART_SYMBOL=SELECTED}

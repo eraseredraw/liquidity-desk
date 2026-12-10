@@ -526,6 +526,10 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
                 "forecast_zone": _json_safe(matching_zone) if matching_zone else None,
             })
         bias = item.get("bias") if item.get("bias") in ("long", "short") else "none"
+        # Явный сигнал движка buy/sell задаёт направление правила даже там, где
+        # сценарный bias снимка ещё нейтрален (например, ожидание отката перед sell).
+        rule_direction = bias if bias in ("long", "short") else {
+            "buy": "long", "sell": "short"}.get(item.get("verdict"))
         symbols[sym] = {
             "price": market.get("price"), "bias": bias,
             "candidate_levels": _json_safe(market.get("candidate_reversal_levels") or []),
@@ -552,7 +556,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
             # It is not an executed order.
             "entry_rule": {
                 "level": market.get("entry"),
-                "direction": bias if bias in ("long", "short") else None,
+                "direction": rule_direction,
                 "trigger": ("first closed H1 bar after forecast_at with close >= level (long) "
                             "or close <= level (short), inside forecast_horizon_hours"),
                 "horizon_hours": horizon_hours,
@@ -733,14 +737,19 @@ def _assistant_feedback(records: list[dict]) -> dict:
 
 
 def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 120) -> list[dict]:
-    """Archive-derived entry arrows: when a rule actually fired and how it ended.
+    """Archive-derived entry arrows: when a preregistered rule actually fired.
 
-    ``candle_lookup`` supplies the same H1 candles the chart uses, so the marker
-    sits on the real bar where the preregistered entry rule was first met.
+    ``candle_lookup`` supplies the same H1 candles the chart uses, so an arrow
+    sits on the real bar where the rule was first met. Older forecasts have no
+    ``entry_rule`` field but do have reversal zones with a preregistered
+    ``condition`` (касание + закрытие H1 на ожидаемой стороне) and, once graded,
+    a recorded ``touch_at``/``reaction_hit``. Those are used as-is — no criteria
+    are changed after the fact. Unfired rules are omitted: an arrow is an event,
+    not a wish.
     """
     from datetime import timedelta
 
-    out = []
+    out, lookups = [], {}
     for rec in _load()["records"]:
         if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
             continue
@@ -753,20 +762,21 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
         for sym, item in (rec.get("symbols") or {}).items():
             if symbol and sym != symbol:
                 continue
+            if sym not in lookups:
+                try:
+                    lookups[sym] = (candle_lookup(sym) or []) if candle_lookup else []
+                except Exception:
+                    lookups[sym] = []
+            candles = lookups[sym]
+
             rule = item.get("entry_rule") or {}
             level = rule.get("level")
-            direction = rule.get("direction") or item.get("bias")
-            if direction not in ("long", "short") or not isinstance(level, (int, float)) or not isfinite(float(level)):
-                continue
-            fired_at, fired_price = None, None
-            if candle_lookup:
-                try:
-                    candles = candle_lookup(sym) or []
-                except Exception:
-                    candles = []
+            direction = rule.get("direction")
+            if direction in ("long", "short") and isinstance(level, (int, float)) \
+                    and not isinstance(level, bool) and isfinite(float(level)):
+                fired_at, fired_price = None, None
                 for candle in candles:
-                    ts = candle.get("time")
-                    close = candle.get("close")
+                    ts, close = candle.get("time"), candle.get("close")
                     if not isinstance(ts, (int, float)) or not isinstance(close, (int, float)):
                         continue
                     if ts < start.timestamp() or ts > end.timestamp():
@@ -775,26 +785,81 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
                        (direction == "short" and float(close) <= float(level)):
                         fired_at, fired_price = int(ts), round(float(close), 8)
                         break
-            hourly = item.get("hourly_outcome") or {}
-            hit = hourly.get("direction_hit")
-            capture = hourly.get("move_capture_pct")
-            status = ("hit" if hit == 1 else "miss" if hit == -1 else
-                      "graded" if hourly.get("status") == "graded" else "pending")
-            zones = [z for z in (item.get("reversal_zones") or [])
-                     if isinstance(z.get("level"), (int, float)) and abs(float(z["level"]) - float(level)) < 1e-9]
-            out.append({
-                "record_id": rec.get("id"), "symbol": sym,
-                "time": fired_at or int(start.timestamp()), "fired": fired_at is not None,
-                "price": fired_price if fired_at is not None else float(level),
-                "level": float(level), "direction": direction,
-                "size_pct": rule.get("size_pct") or 50,
-                "conviction": rule.get("conviction") or item.get("conviction"),
-                "basis": (zones[0].get("basis") if zones else "engine"),
-                "status": status,
-                "capture_pct": capture if isinstance(capture, (int, float)) else None,
-                "forecast_at": start.isoformat(),
-                "note": entry_rule_note(rule, direction, float(level)),
-            })
+                if fired_at is not None:
+                    hourly = item.get("hourly_outcome") or {}
+                    hit = hourly.get("direction_hit")
+                    capture = hourly.get("move_capture_pct")
+                    out.append({
+                        "record_id": rec.get("id"), "symbol": sym,
+                        "time": fired_at, "fired": True,
+                        "price": fired_price, "level": float(level), "direction": direction,
+                        "marker_type": "rule",
+                        "size_pct": rule.get("size_pct") or 50,
+                        "conviction": rule.get("conviction") or item.get("conviction"),
+                        "basis": "engine", "status": (
+                            "hit" if hit == 1 else "miss" if hit == -1 else
+                            "graded" if hourly.get("status") == "graded" else "pending"),
+                        "capture_pct": capture if isinstance(capture, (int, float)) else None,
+                        "forecast_at": start.isoformat(),
+                        "note": entry_rule_note(rule, direction, float(level)),
+                    })
+
+            # reversal_zones already carry their own before-the-fact condition.
+            for zone in item.get("reversal_zones") or []:
+                zlevel, expected = zone.get("level"), zone.get("direction_after_touch")
+                if expected not in ("up", "down") or not isinstance(zlevel, (int, float)) \
+                        or isinstance(zlevel, bool) or not isfinite(float(zlevel)):
+                    continue
+                zdir = "long" if expected == "up" else "short"
+                outcome = zone.get("outcome") or {}
+                fired_at, fired_price = None, None
+                touch_at = outcome.get("touch_at")
+                if isinstance(touch_at, str):
+                    try:
+                        touched = datetime.fromisoformat(touch_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+                        if start <= touched <= end:
+                            fired_at, fired_price = int(touched.timestamp()), float(zlevel)
+                    except ValueError:
+                        pass
+                if fired_at is None:
+                    touched = False
+                    for candle in candles:
+                        ts, close = candle.get("time"), candle.get("close")
+                        if not isinstance(ts, (int, float)) or not isinstance(close, (int, float)):
+                            continue
+                        if ts < start.timestamp() or ts > end.timestamp():
+                            continue
+                        below = float(close) <= float(zlevel)
+                        if not touched:
+                            if (expected == "up" and below) or (expected == "down" and not below):
+                                touched = True
+                            continue
+                        if (expected == "up" and not below) or (expected == "down" and below):
+                            fired_at, fired_price = int(ts), round(float(close), 8)
+                            break
+                if fired_at is None:
+                    continue
+                if any(m["symbol"] == sym and m["direction"] == zdir
+                       and abs(float(m["level"]) - float(zlevel)) < 1e-9
+                       and abs(m["time"] - fired_at) <= 3600 for m in out):
+                    continue
+                hit = outcome.get("reaction_hit")
+                out.append({
+                    "record_id": rec.get("id"), "symbol": sym,
+                    "time": fired_at, "fired": True,
+                    "price": fired_price, "level": float(zlevel), "direction": zdir,
+                    "marker_type": "zone",
+                    "size_pct": None,
+                    "conviction": item.get("conviction"),
+                    "basis": zone.get("basis") or "reversal_zone",
+                    "status": ("hit" if hit is True else "miss" if hit is False else
+                               "graded" if outcome.get("status") in
+                               ("touched_reacted", "touched_failed", "graded") else "pending"),
+                    "capture_pct": None,
+                    "probability_pct": zone.get("reaction_probability_pct"),
+                    "forecast_at": start.isoformat(),
+                    "note": f"{zone.get('condition') or 'зона из снимка'} — предзарегистрированное условие; not an executed order",
+                })
     out.sort(key=lambda m: (m["time"], m["record_id"]), reverse=True)
     return out[:limit]
 

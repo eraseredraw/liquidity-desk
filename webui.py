@@ -2,6 +2,9 @@
 Запуск: python webui.py  ->  http://localhost:8000
 Роуты: / (интерфейс), /api/status, /api/chart, /api/analysis
 """
+import base64
+import binascii
+import hmac
 import html
 import json
 import os
@@ -65,7 +68,6 @@ async def guard_writes(request, call_next):
     Без LD_API_TOKEN доступ остаётся локальным (127.0.0.1) — как и было.
     """
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
-        import hmac
         token = os.environ.get("LD_API_TOKEN", "")
         origin = (request.headers.get("origin") or "").strip()
         if origin and not _origin_allowed(origin, request.headers.get("host", "")):
@@ -103,6 +105,42 @@ def _origin_allowed(origin: str, host: str = "") -> bool:
     extra = os.environ.get("LD_ALLOWED_ORIGINS", "")
     allowed = {h.strip().lower() for h in extra.split(",") if h.strip()}
     return origin_host in allowed
+
+
+def _basic_ok(header: str, user: str, password: str) -> bool:
+    """Сравнение Basic-кредов в константное время."""
+    scheme, sep, value = header.partition(" ")
+    if scheme.lower() != "basic" or not sep or not value.strip():
+        return False
+    try:
+        raw = base64.b64decode(value.strip(), validate=True).decode("utf-8")
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return False
+    given_user, sep, given_password = raw.partition(":")
+    if not sep:
+        return False
+    return (hmac.compare_digest(given_user.encode("utf-8"), user.encode("utf-8"))
+            and hmac.compare_digest(given_password.encode("utf-8"), password.encode("utf-8")))
+
+
+@app.middleware("http")
+async def guard_basic_auth(request, call_next):
+    """Публичный туннель без пароля — читает и пишет кто угодно.
+
+    Если заданы LD_UI_USER/LD_UI_PASS, закрываем весь UI и API, включая
+    /api/health (он читает журнал). Браузер запрашивает креды один раз и дальше шлёт их сам,
+    поэтому Token в JS не нужен — его всё равно можно было бы прочитать из
+    публично доступного HTML.
+    """
+    user = os.environ.get("LD_UI_USER", "")
+    password = os.environ.get("LD_UI_PASS", "")
+    if not user or not password:
+        return await call_next(request)
+    if not _basic_ok(request.headers.get("authorization", ""), user, password):
+        return JSONResponse(
+            {"detail": "authentication required"}, status_code=401,
+            headers={"WWW-Authenticate": 'Basic realm="Liquidity Desk"'})
+    return await call_next(request)
 
 CACHE_TTL = 120  # сек
 _analysis_cache = {}

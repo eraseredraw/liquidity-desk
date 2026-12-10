@@ -67,13 +67,38 @@ def test_parallel_writers_do_not_corrupt(tmp_path, monkeypatch):
     log = tmp_path / "verdict_journal.json"
     monkeypatch.setattr(vl, "LOG_FILE", log)
     script = f'''
-import sys
+import pathlib, sys
 sys.path.insert(0, {str(ROOT)!r})
 import verdict_log as vl
-vl.LOG_FILE = {str(log)!r}
+vl.LOG_FILE = pathlib.Path({str(log)!r})
 for i in range(8):
     vl._save({{"schema": 1, "records": [{{"worker": i}}]}})
 '''
     procs = [subprocess.Popen([sys.executable, "-c", script]) for _ in range(4)]
     assert all(p.wait(timeout=40) == 0 for p in procs)
     assert isinstance(json.loads(log.read_text()).get("records"), list)
+
+
+def test_parallel_append_under_lock_loses_no_records(tmp_path, monkeypatch):
+    """Регресс: read-modify-write без файлового лока терял записи соседа.
+
+    Раньше _save() брал EX-лок только на получение Path, а сама запись шла уже
+    без него, поэтому 4 процесса, дописывающие по 8 записей, давали меньше 32.
+    """
+    log = tmp_path / "verdict_journal.json"
+    monkeypatch.setattr(vl, "LOG_FILE", log)
+    script = f'''
+import pathlib, sys
+sys.path.insert(0, {str(ROOT)!r})
+import verdict_log as vl
+vl.LOG_FILE = pathlib.Path({str(log)!r})
+for i in range(8):
+    with vl._locked():
+        data = vl._load()
+        data.setdefault("records", []).append({{"worker": i}})
+        vl._save(data)
+'''
+    procs = [subprocess.Popen([sys.executable, "-c", script]) for _ in range(4)]
+    assert all(p.wait(timeout=60) == 0 for p in procs)
+    records = json.loads(log.read_text(encoding="utf-8"))["records"]
+    assert len(records) == 32, f"потеряно {32 - len(records)} записей из 32"

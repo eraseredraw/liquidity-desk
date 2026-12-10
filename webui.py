@@ -29,20 +29,30 @@ _last_auto_grade = {"at": 0.0, "graded": 0}
 
 @asynccontextmanager
 async def lifespan(app):
+    import logging
     import threading
 
+    stop = threading.Event()
+
     def loop():
-        while True:
-            time.sleep(GRADE_INTERVAL_S)
+        # Event.wait вместо sleep: shutdown не ждёт конца интервала, а
+        # повторный вход в lifespan не оставляет за собой живой поток.
+        while not stop.wait(GRADE_INTERVAL_S):
             try:
                 import verdict_log
                 r = verdict_log.grade_assistant(force=True)
                 _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0))
-            except Exception:
-                pass
+            except Exception as exc:  # noqa: BLE001 — петля не должна умирать
+                logging.getLogger("webui.autograde").warning(
+                    "auto-grade failed: %s: %s", type(exc).__name__, exc)
 
-    threading.Thread(target=loop, daemon=True, name="auto-grade").start()
-    yield
+    thread = threading.Thread(target=loop, daemon=True, name="auto-grade")
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=5)
 
 
 app = FastAPI(title="Trading Dashboard", lifespan=lifespan)
@@ -55,13 +65,44 @@ async def guard_writes(request, call_next):
     Без LD_API_TOKEN доступ остаётся локальным (127.0.0.1) — как и было.
     """
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        import hmac
         token = os.environ.get("LD_API_TOKEN", "")
+        origin = (request.headers.get("origin") or "").strip()
+        if origin and not _origin_allowed(origin, request.headers.get("host", "")):
+            # CSRF: браузер с чужого сайта может послать простой POST на
+            # 127.0.0.1 без префлайта. Origin отсекает это до валидации тела.
+            return JSONResponse({"detail": "origin not allowed"}, status_code=403)
         if token:
-            if request.headers.get("x-ld-token") != token:
+            given = request.headers.get("x-ld-token") or ""
+            # compare_digest на str не принимает не-ASCII (заголовок может
+            # содержать что угодно) — сравниваем байты.
+            if not hmac.compare_digest(given.encode("utf-8"), token.encode("utf-8")):
                 return JSONResponse({"detail": "invalid token"}, status_code=401)
         elif request.client and request.client.host not in ("127.0.0.1", "::1", "localhost"):
             return JSONResponse({"detail": "write disabled beyond localhost"}, status_code=403)
     return await call_next(request)
+
+
+def _origin_allowed(origin: str, host: str = "") -> bool:
+    """Только same-origin + явный allowlist.
+
+    Сравнение с Host, а не жёсткий localhost: UI открывается и через
+    trycloudflare-туннель, где Host — его домен. Браузер не может подделать
+    Origin, поэтому совпадение с Host отсекает CSRF и не ломает туннель.
+    """
+    from urllib.parse import urlparse
+    origin_host = (urlparse(origin).hostname or "").lower()
+    request_host = (urlparse("//" + host).hostname or "").lower() if host else ""
+    if not origin_host:
+        return False
+    if request_host and origin_host == request_host:
+        return True
+    loopback = {"127.0.0.1", "localhost", "::1"}
+    if origin_host in loopback and request_host in loopback:
+        return True
+    extra = os.environ.get("LD_ALLOWED_ORIGINS", "")
+    allowed = {h.strip().lower() for h in extra.split(",") if h.strip()}
+    return origin_host in allowed
 
 CACHE_TTL = 120  # сек
 _analysis_cache = {}
@@ -126,15 +167,27 @@ def _backtest_table() -> dict:
     return {s.get("symbol"): s for s in (data.get("symbols") or []) if s.get("symbol")}
 
 
+CACHE_MAX_ENTRIES = int(os.environ.get("LD_CACHE_MAX_ENTRIES", "256"))
+
+
 def _cache_get(cache: dict, key: str):
     hit = cache.get(key)
     if hit and time.time() - hit[0] < CACHE_TTL:
         return hit[1]
+    if hit:
+        cache.pop(key, None)  # просроченная запись не должна занимать память
     return None
 
 
 def _cache_put(cache: dict, key: str, value):
     cache[key] = (time.time(), value)
+    if len(cache) <= CACHE_MAX_ENTRIES:
+        return
+    now = time.time()
+    for stale in [k for k, v in cache.items() if now - v[0] >= CACHE_TTL]:
+        cache.pop(stale, None)
+    while len(cache) > CACHE_MAX_ENTRIES:  # дольше всех не использованные — первыми
+        cache.pop(min(cache, key=lambda k: cache[k][0]), None)
 
 
 def _page(name: str):
@@ -173,11 +226,20 @@ def status():
     }
 
 
+CHART_INTERVALS = ("15m", "30m", "1h", "4h", "1d")
+CHART_RANGES = ("5d", "1mo", "2mo", "3mo", "6mo", "1y")
+
+
 @app.get("/api/chart")
 def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
     yahoo = YAHOO_SYMBOLS.get(symbol)
     if not yahoo:
         raise HTTPException(404, f"no such symbol: {symbol}")
+    # Произвольные строки из query дали бы бесконечный рост кэша.
+    if interval not in CHART_INTERVALS:
+        raise HTTPException(400, f"interval must be one of {CHART_INTERVALS}")
+    if range_ not in CHART_RANGES:
+        raise HTTPException(400, f"range_ must be one of {CHART_RANGES}")
     key = (symbol, interval, range_)
     cached = _cache_get(_chart_cache, key)
     if cached:
@@ -193,8 +255,12 @@ def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
         "open": float(r["open"]), "high": float(r["high"]),
         "low": float(r["low"]), "close": float(r["close"]),
     } for ts, r in df.iterrows()]
-    _cache_put(_chart_cache, key, out)
-    return {"symbol": symbol, "interval": interval, "candles": out}
+    payload = {"symbol": symbol, "interval": interval, "candles": out}
+    # Кэшируем полный ответ: раньше в кэш попадал только список свечей, и
+    # повторный запрос отдавал массив вместо {candles}, из-за чего график
+    # исчезал при втором открытии.
+    _cache_put(_chart_cache, key, payload)
+    return payload
 
 
 @app.get("/api/analysis")
@@ -742,8 +808,10 @@ def report_html():
             for z in x.get("reversal_zones") or [])
         rows.append(f"<tr><td>{html_mod.escape(sym)}</td><td>{html_mod.escape(str(x.get('price')))}</td>"
                     f"<td>{html_mod.escape(str(x.get('bias')))}</td>"
-                    f"<td>{p.get('up_pct')}/{p.get('down_pct')}/{p.get('sideways_pct')}</td>"
-                    f"<td>{html_mod.escape(str(g.get('status')))} {g.get('return_pct','')}</td>"
+                    f"<td>{html_mod.escape(str(p.get('up_pct')))}/{html_mod.escape(str(p.get('down_pct')))}"
+                    f"/{html_mod.escape(str(p.get('sideways_pct')))}</td>"
+                    f"<td>{html_mod.escape(str(g.get('status')))} "
+                    f"{html_mod.escape(str(g.get('return_pct','')))}</td>"
                     f"<td>{html_mod.escape(str(s.get('realized_class') or s.get('status') or '-'))}</td>"
                     f"<td>{html_mod.escape(zones)}</td></tr>")
     return HTMLResponse("<!DOCTYPE html><html><head><meta charset='utf-8'><title>Liquidity Desk report</title></head>"
@@ -765,17 +833,21 @@ def market_quotes():
     out = {}
     for sym in YAHOO_SYMBOLS:
         try:
-            cached = _cache_get(_chart_cache, (sym, "1h", "2mo"))
+            key = (sym, "1h", "2mo")
+            cached = _cache_get(_chart_cache, key)
+            if isinstance(cached, list):  # запись старого формата
+                cached = {"symbol": sym, "interval": "1h", "candles": cached}
             if not cached:
                 df = providers.fetch(YAHOO_SYMBOLS[sym], "1h", "2mo")
-                cached = [{
+                cached = {"symbol": sym, "interval": "1h", "candles": [{
                     "time": int(ts.timestamp()), "open": float(r["open"]),
                     "high": float(r["high"]), "low": float(r["low"]),
                     "close": float(r["close"]),
-                } for ts, r in df.iterrows()]
-                _cache_put(_chart_cache, (sym, "1h", "2mo"), cached)
-            if cached:
-                last = cached[-1]
+                } for ts, r in df.iterrows()]}
+                _cache_put(_chart_cache, key, cached)
+            candles = cached.get("candles") or []
+            if candles:
+                last = candles[-1]
                 out[sym] = {"price": last["close"], "bar_time": last["time"],
                             "source": "provider H1 bar (live)"}
         except Exception as exc:
@@ -800,10 +872,15 @@ def assistant_forecast_latest():
 @app.post("/api/verdict-log")
 def verdict_log_capture(payload: dict = Body(default=None)):
     """Manually capture current prices, bias, wait/buy/sell action and reasons."""
-    import thesis as thesis_mod
+    import analysis_context as ac
     import verdict_log
+    # Через контекст, а не thesis.collect(force=True): иначе один запрос
+    # собирает два независимых снимка и пишет запись не о том рынке, который
+    # уже разошёлся по остальным эндпоинтам.
     with _thesis_lock:
-        th = thesis_mod.collect(force=True)
+        # record=False: эндпоинт пишет свой manual_system_snapshot, а не
+        # второй assistant_forecast за один и тот же запрос.
+        th = ac.request_context(force=True, record=False).thesis
     payload = payload if isinstance(payload, dict) else {}
     return verdict_log.capture(th, str(payload.get("note") or ""))
 

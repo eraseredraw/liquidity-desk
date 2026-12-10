@@ -5,6 +5,33 @@
 
 ## СДЕЛАНО
 
+- **Единая палитра графика на трёх страницах (10.12.2026).** `web/index.html`,
+  `web/dashboard.html`, `web/desk.html` читают цвета свечей, фона, сетки, осей
+  и текста из `--chart-*`, `--long`, `--short`, `--accent`. Канон — Оксид:
+  фон `#0e161a`, текст `#9fb3b8`, сетка `#16242a`, оси `#1d3038`,
+  up `#3ddc84`, down `#ff3b30`. `/dashboard` по умолчанию открывается в оксиде;
+  переключатель «палитра» перекрашивает уже нарисованные графики через
+  `applyOptions`. Проверено: 165 pytest + render_test + `node --check` всех трёх
+  инлайн-скриптов.
+
+- **Расширение вселенной до 10 инструментов (10.12.2026).** Добавлены
+  USDJPY, AUDUSD, EURJPY, USDCHF (`strategy.YAHOO_SYMBOLS`, `SYMBOL_PARAMS`,
+  `trade_signal`, `econ_calendar`, `providers.KRACKEN_MAP`). Пары сверены с
+  Kraken AssetPairs, все `exact`. Конфиги — лучшая клетка `grid_backtest.py`
+  на D1 2y (721 бар), не «на глаз». Честность валидации: EURJPY/USDCHF прошли
+  холдаут, USDJPY/AUDUSD — нет; EURJPY провалил OOS, USDCHF не набрал сделок
+  в OOS. ETHUSD/XRPUSD исследованы, но в активный снимок не включены: у ETH
+  лучшая клетка −0.284R, у XRP нет валидации. Добавлен диапазон Kraken `2y`.
+
+- **Обязательный прогноз ассистента (10.12.2026).** Запись
+  `abeee69ae3f2470e896f7bc0e9ab3078`, снимок `2026-12-10T02:44:53+00:00`,
+  горизонт 36 ч, модель `Hy4 Flash (OpenCode assistant)`. Вердикты:
+  `sell` — GBPJPY, EURJPY; `wait` — XAUUSD, GBPUSD, EURUSD, DAX, USDJPY,
+  AUDUSD, USDCHF; `skip` — BTCUSD (вето + нет бэктеста). Зоны только из
+  `candidate_reversal_levels` снимка. Проверка исхода запланирована на
+  `2026-12-11T15:47:35Z` (automation `aut_25dd95b66001R7cLxo2qkPzsKL`,
+  `grade_assistant(force=True)`).
+
 - **Отдельная страница-справка `/faq` (10.12.2026).** `web/faq.html` — грамотный
   словарь и инструкция: как читать деск за минуту, что такое движок/вердикт/ассистент,
   таймфреймы, KZ с точными окнами UTC, зоны и `basis`, Фибоначчи, фигуры, ATR,

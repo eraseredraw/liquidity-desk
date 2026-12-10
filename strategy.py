@@ -17,6 +17,10 @@ YAHOO_SYMBOLS = {
     "GBPJPY": "GBPJPY=X",
     "DAX": "^GDAXI",
     "BTCUSD": "BTC-USD",
+    "USDJPY": "USDJPY=X",
+    "AUDUSD": "AUDUSD=X",
+    "EURJPY": "EURJPY=X",
+    "USDCHF": "USDCHF=X",
 }
 
 SYMBOL_PARAMS = {
@@ -26,6 +30,15 @@ SYMBOL_PARAMS = {
     "GBPJPY": {"zone": 1.005, "sl_buf": 0.995, "tp_buf": 1.008, "hold": 20, "k": 1, "filter": "w1"},
     "DAX":    {"zone": 1.01, "sl_buf": 0.99, "tp_buf": 1.015, "hold": 10, "k": 2, "filter": "d1"},
     "BTCUSD": {"zone": 1.01, "sl_buf": 0.995, "tp_buf": 1.005, "hold": 5, "k": 2, "filter": "d1", "crypto": True},
+    # Четыре инструмента добавлены 10.12.2026. Конфиг — лучшая клетка сетки
+    # grid_backtest.py на D1 2y (Kraken, 721 бар), не «на глаз». Оговорки
+    # честно видны в валидации: у USDJPY и AUDUSD нет холдаута ≥0.3R,
+    # EURJPY провалил OOS, USDCHF не набрал сделок в OOS. Уровни и сигналы
+    # есть, доказанного тиража нет — в карточке это видно без домыслов.
+    "USDJPY": {"zone": 1.005, "sl_buf": 0.993, "tp_buf": 1.005, "hold": 20, "k": 1, "filter": "w1"},
+    "AUDUSD": {"zone": 1.005, "sl_buf": 0.995, "tp_buf": 1.008, "hold": 20, "k": 2, "filter": "w1"},
+    "EURJPY": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.005, "hold": 20, "k": 1, "filter": "w1"},
+    "USDCHF": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.008, "hold": 10, "k": 2, "filter": "h4"},
 }
 
 MTF_GROUPS = [

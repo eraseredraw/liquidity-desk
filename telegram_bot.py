@@ -30,7 +30,7 @@ AUTHORIZED = {int(CHAT_ID)} if CHAT_ID is not None else None
 COMMANDS = (
     "/start - приветствие\n"
     "/market - сводка по рынку (последний общий совет)\n"
-    "/advice SYM - совет по символу (XAUUSD GBPUSD EURUSD GBPJPY DAX BTCUSD)\n"
+    "/advice SYM - совет по символу (см. /status: все инструменты снимка)\n"
     "/btc - статус битка\n"
     "/status - система: активные инструменты, процессы\n"
     "/help - это сообщение"
@@ -107,8 +107,9 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, run_advice("BTCUSD"))
     elif cmd == "/advice":
         sym = (parts[1] if len(parts) > 1 else "").upper()
-        if sym not in ("XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX", "BTCUSD"):
-            send(chat_id, "Символ? /advice GBPJPY | BTCUSD | XAUUSD | EURUSD | GBPUSD | DAX")
+        from strategy import YAHOO_SYMBOLS
+        if sym not in YAHOO_SYMBOLS:
+            send(chat_id, "Неизвестный символ. Доступные: " + ", ".join(YAHOO_SYMBOLS))
             return
         send(chat_id, f"Считаю {sym}... (до 4 минут)")
         try:

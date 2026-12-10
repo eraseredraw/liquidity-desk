@@ -22,9 +22,14 @@ SYMBOL_CURRENCIES = {
     "GBPJPY": ["GBP", "JPY"],
     "XAUUSD": ["USD", "XAU"],
     "DAX":    ["EUR"],
+    "USDJPY": ["USD", "JPY"],
+    "AUDUSD": ["AUD", "USD"],
+    "EURJPY": ["EUR", "JPY"],
+    "USDCHF": ["USD", "CHF"],
 }
 
-RELEVANT_COUNTRIES = {"EUR": "EU", "USD": "US", "GBP": "UK", "JPY": "JP"}
+RELEVANT_COUNTRIES = {"EUR": "EU", "USD": "US", "GBP": "UK", "JPY": "JP",
+                      "AUD": "AU", "CHF": "CH"}
 
 HIGH_IMPACT_KEYWORDS = [
     "nfp", "non-farm", "payroll",
@@ -34,6 +39,7 @@ HIGH_IMPACT_KEYWORDS = [
     "unemployment",
     "pmi manufacturing",
     "ecb rate", "boe rate", "boj rate",
+    "rba rate", "snb rate",
 ]
 
 

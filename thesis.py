@@ -126,7 +126,7 @@ def pick_source():
                 2, lambda y: "exact")
     if yahoo_alive():
         return (fetch_candles_yahoo,
-                "Yahoo Finance (бесплатно, все шесть инструментов, спот-цены)",
+                "Yahoo Finance (бесплатно, все инструменты снимка, спот-цены)",
                 2, lambda y: "exact")
     # Kraken: бесплатно, без ключа, но золото — замещение, и двух инструментов нет
     return (_kraken_fetch,

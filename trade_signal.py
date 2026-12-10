@@ -6,7 +6,7 @@ liquidity pools, H1 EMA200 trend and H4 confluence. Pulls macro news from RSS
 feeds for context. Emits JSON + markdown report.
 
 Usage:
-  python trade_signal.py [--symbol XAUUSD|GBPUSD|EURUSD|ALL] [--out DIR]
+  python trade_signal.py [--symbol ALL|<имя из strategy.YAHOO_SYMBOLS>] [--out DIR]
 
 Strategy source: mempalace.yaml (Institutional Level + Liquidity Pool Strategy).
 """
@@ -32,6 +32,10 @@ YAHOO_SYMBOLS = {
     "GBPUSD": "GBPUSD=X",
     "EURUSD": "EURUSD=X",
     "GBPJPY": "GBPJPY=X",
+    "USDJPY": "USDJPY=X",
+    "AUDUSD": "AUDUSD=X",
+    "EURJPY": "EURJPY=X",
+    "USDCHF": "USDCHF=X",
 }
 
 RSS_FEEDS = [
@@ -171,6 +175,10 @@ ASSET_KEYWORDS = {
     "GBPJPY": ["pound", "sterling", "gbp", "yen", "jpy", "japan", "boj", "uk"],
     "DAX": ["dax", "xetra", "german", "germany", "dax40", "frankfurt", "euro stoxx", "ifo", "zew"],
     "BTCUSD": ["bitcoin", "btc", "crypto", "cryptocurrency", "satoshi", "blockchain", "etf"],
+    "USDJPY": ["dollar", "usd", "yen", "jpy", "japan", "boj", "fed", "fomc", "treasury"],
+    "AUDUSD": ["aussie", "australian dollar", "aud", "rba", "australia", "dollar", "usd", "fed", "fomc"],
+    "EURJPY": ["euro", "eur", "ecb", "yen", "jpy", "japan", "boj"],
+    "USDCHF": ["swiss", "franc", "chf", "snb", "switzerland", "dollar", "usd", "fed", "fomc"],
 }
 MACRO_KEYWORDS = ["fed", "fomc", "nfp", "cpi", "ppi", "rate", "dollar", "inflation", "yield", "tariff", "powell"]
 
@@ -208,12 +216,15 @@ _CB_ACTORS = {
 _INSTRUMENT_LEGS = {
     "EURUSD": ("EUR", "USD"), "GBPUSD": ("GBP", "USD"), "GBPJPY": ("GBP", "JPY"),
     "XAUUSD": ("XAU", "USD"), "BTCUSD": ("BTC", "USD"), "DAX": ("EUR", None),
+    "USDJPY": ("USD", "JPY"), "AUDUSD": ("AUD", "USD"),
+    "EURJPY": ("EUR", "JPY"), "USDCHF": ("USD", "CHF"),
 }
 # Реакция на risk-on для заголовков без центробанка. Золото — хедж,
 # risk-on его сливает; фиат против доллара и рисковые активы — наоборот.
 REACTION_TO_RISK_ON = {
     "XAUUSD": -1, "GBPUSD": 1, "EURUSD": 1, "GBPJPY": 1,
     "DAX": 1, "BTCUSD": 1,
+    "USDJPY": 1, "AUDUSD": 1, "EURJPY": 1, "USDCHF": 1,
 }
 
 
@@ -497,7 +508,7 @@ def render_report(analysis: list, news: list, timestamp: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Institutional liquidity strategy scanner")
-    parser.add_argument("--symbol", default="ALL", choices=["XAUUSD", "GBPUSD", "EURUSD", "ALL"])
+    parser.add_argument("--symbol", default="ALL", choices=["ALL"] + sorted(YAHOO_SYMBOLS))
     parser.add_argument("--out", default=str(Path(__file__).parent))
     args = parser.parse_args()
 

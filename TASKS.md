@@ -33,6 +33,13 @@
   в OOS. ETHUSD/XRPUSD исследованы, но в активный снимок не включены: у ETH
   лучшая клетка −0.284R, у XRP нет валидации. Добавлен диапазон Kraken `2y`.
 
+- **Живой снимок после рестарта (10.12.2026).** `webui.py` перезапущен, вызвано
+  `/api/thesis?refresh=true`: запись `74c02d55c6844705ab325f721775e261`, снимок
+  `2026-12-10T03:25:36+00:00`, горизонт 36 ч, все 10 инструментов. Вердикты:
+  `sell` — GBPJPY, EURJPY; `wait` — XAUUSD, GBPUSD, EURUSD, DAX, USDJPY, AUDUSD,
+  USDCHF; `skip` — BTCUSD. Проверка исхода запланирована на `2026-12-11T16:25:36Z`
+  (automation `aut_25dfcc87e0016a1XVJtHul5VYp`, `grade_assistant(force=True)`).
+
 - **Обязательный прогноз ассистента (10.12.2026).** Запись
   `abeee69ae3f2470e896f7bc0e9ab3078`, снимок `2026-12-10T02:44:53+00:00`,
   горизонт 36 ч, модель `Hy4 Flash (OpenCode assistant)`. Вердикты:

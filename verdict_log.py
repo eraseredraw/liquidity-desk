@@ -27,22 +27,51 @@ _FETCH_OVERRIDE = None  # tests only
 _LOCK = threading.RLock()
 
 
+_LOCK_LOCAL = threading.local()
+
+
 @contextlib.contextmanager
 def _file_lock(exclusive: bool):
-    """Блокировка на уровне файла: webui и sentinel — разные процессы."""
-    path = Path(LOG_FILE).with_suffix(".lock")
-    with open(path, "a+", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+    """Блокировка на уровне файла: webui и sentinel — разные процессы.
+
+    Реентерабельна внутри потока: внешний блок уже держит flock, вложенный
+    вызов не открывает второй дескриптор (flock на разных fd одного процесса
+    конфликтует сам с собой и дал бы самоблокировку) и ничего не снимает.
+    """
+    if getattr(_LOCK_LOCAL, "depth", 0):
+        _LOCK_LOCAL.depth += 1
         try:
             yield
         finally:
+            _LOCK_LOCAL.depth -= 1
+        return
+    path = Path(LOG_FILE).with_suffix(".lock")
+    with open(path, "a+", encoding="utf-8") as handle:
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        _LOCK_LOCAL.depth = 1
+        try:
+            yield
+        finally:
+            _LOCK_LOCAL.depth = 0
             fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _locked():
+    """Читать-изменить-записать под двумя локами: поток и процесс.
+
+    Любой _load() -> изменение -> _save() обязан идти под этим блоком, иначе
+    два процесса (webui, sentinel) теряют записи друг друга (lost update).
+    """
+    with _LOCK:
+        with _file_lock(True):
+            yield
 
 
 def _load() -> dict:
     with _file_lock(False):
         try:
-            data = json.loads(LOG_FILE.read_text(encoding="utf-8"))
+            data = json.loads(Path(LOG_FILE).read_text(encoding="utf-8"))
             if isinstance(data, dict) and isinstance(data.get("records"), list):
                 return data
         except (OSError, ValueError):
@@ -76,33 +105,25 @@ def _rotate_if_needed() -> None:
         pass
 
 
-def _json_safe(value):
-    """Рекурсивно заменить NaN/Infinity на None до сериализации."""
-    if isinstance(value, float):
-        return value if math.isfinite(value) else None
-    if isinstance(value, dict):
-        return {str(k): _json_safe(v) for k, v in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_json_safe(v) for v in value]
-    return value
-
-
 def _save(data: dict) -> None:
     data = _json_safe(data)
-    _rotate_if_needed()
+    path = Path(LOG_FILE)
+    # Ротация и запись — под тем же EX-локом: иначе другой процесс успевает
+    # заменить журнал и наш os.replace ложится поверх только что созданного
+    # архива (потеря записей).
     with _file_lock(True):
-        path = Path(LOG_FILE)
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".verdict-", suffix=".tmp")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2, allow_nan=False)
-        os.replace(tmp, LOG_FILE)
-    except Exception:
+        _rotate_if_needed()
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".verdict-", suffix=".tmp")
         try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2, allow_nan=False)
+            os.replace(tmp, LOG_FILE)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
 
 def _json_safe(value):
@@ -274,7 +295,7 @@ def capture(thesis: dict, note: str = "") -> dict:
         "symbols": symbols,
     }
     record = _json_safe(record)
-    with _LOCK:
+    with _locked():
         data = _load()
         data["records"].append(record)
         _save(data)
@@ -377,7 +398,7 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
         "symbols": symbols,
     }
     record = _json_safe(record)
-    with _LOCK:
+    with _locked():
         data = _load()
         for old in data["records"]:
             if old.get("record_key") == identity:
@@ -431,7 +452,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
 
     # Дедуп по (sha, symbol, horizon). Find existing record with the same snapshot
     # and horizon; merge only symbols not yet there; refresh last_confirmed_at.
-    with _LOCK:
+    with _locked():
         data = _load()
         existing = next((r for r in data["records"]
                          if r.get("record_type") == "assistant_forecast"
@@ -565,7 +586,7 @@ def record_assistant(thesis: dict, forecast: dict, model: str,
         "symbols": symbols,
     }
     record = _json_safe(record)
-    with _LOCK:
+    with _locked():
         data = _load()
         if existing is not None:
             # тот же снимок, но новый символ: дополняем ту же запись
@@ -737,7 +758,7 @@ def grade(today: datetime | None = None, ai_only: bool = False,
 
     if not pending:
         if ai_only:
-            with _LOCK:
+            with _locked():
                 latest = _load()
                 latest["last_ai_grade_check"] = now.isoformat()
                 latest["last_ai_grade_errors"] = []
@@ -879,7 +900,7 @@ def grade(today: datetime | None = None, ai_only: bool = False,
     if graded_updates or zone_updates or ai_only:
         # Merge into current archive under lock; do not overwrite a concurrent
         # verdict appended while candle requests were in flight.
-        with _LOCK:
+        with _locked():
             latest = _load()
             by_id = {r.get("id"): r for r in latest["records"]}
             for record_id, sym, horizon, outcome in graded_updates:
@@ -1227,7 +1248,7 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
 
     graded = 0
     if updates:
-        with _LOCK:
+        with _locked():
             latest = _load()
             by_id = {r.get("id"): r for r in latest["records"]}
             for record_id, sym, hourly, zone_updates, scenario in updates:

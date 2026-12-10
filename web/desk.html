@@ -177,12 +177,13 @@ function renderEntry(x){
       <tr><td>расстояние до входа</td><td>${d==null?"—":num(d,2)+"%"}</td></tr>
       <tr><td>отмена / цель</td><td>${num(x.sl,5)} / ${num(x.tp,5)}</td></tr>
     </table>
-    ${can?'<div class="sub" style="margin-top:10px">Условия выполнены: сигнал есть, холдаут валиден, вето нет. <b>Вход — только после закрытия H1 выше/ниже уровня 209.488.</b> До закрытия метка серая — сигнал не подтверждён.</div>'
+    ${can?`<div class="sub" style="margin-top:10px">Условия выполнены: сигнал есть, холдаут валиден, вето нет. <b>Вход — только после закрытия H1 ${sig==="buy"?"выше":"ниже"} уровня ${num(x.entry,5)}.</b> До закрытия метка серая — сигнал не подтверждён.</div>`
          :`<div class="warn">Причины: ${esc(why.join(" · ")||"нет данных")}. Прогноз остаётся в силе, вход не рекомендован.</div>`}
   </div>`;
 }
 function renderPred(x){
   const p=x.scenario_probabilities||{},g=x.hourly_outcome||{},sc=x.scenario_outcome||{};
+  const live=priceOf(SELECTED,x);
   $("#symName").textContent=SELECTED;
   const zones=(x.reversal_zones||[]).map(z=>{
     const o=z.outcome||{},cls=o.reaction_hit===true?"hit":o.reaction_hit===false?"miss":"pending";

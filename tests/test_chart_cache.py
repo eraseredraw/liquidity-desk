@@ -1,0 +1,63 @@
+"""Кэш /api/chart должен отдавать ровно тот же формат, что и холодный ответ."""
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+import webui  # noqa: E402
+
+
+class _DummyDF:
+    """Подмена providers.fetch: два бара, чтобы пройти проверку len>=2."""
+    def __init__(self, ts):
+        self._ts = ts
+
+    def __len__(self):
+        return len(self._ts)
+
+    def iterrows(self):
+        for i, t in enumerate(self._ts):
+            yield t, {
+                "open": 1.0 + i, "high": 1.0 + i, "low": 1.0 + i, "close": 1.0 + i}
+
+
+def test_chart_cache_hit_keeps_candles_shape(monkeypatch):
+    webui._chart_cache.clear()
+    import datetime
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    ts = [t0, t0 + datetime.timedelta(hours=1)]
+    monkeypatch.setattr(webui.providers, "fetch", lambda y, i, r: _DummyDF(ts))
+
+    first = webui.chart("GBPJPY", "1h", "2mo")
+    assert set(first) == {"symbol", "interval", "candles"}
+    assert len(first["candles"]) == 2
+
+    # Второй вызов — по кэшу. Баг: раньше он возвращал голый список свечей.
+    second = webui.chart("GBPJPY", "1h", "2mo")
+    assert isinstance(second, dict)
+    assert isinstance(second.get("candles"), list) and second["candles"]
+
+
+def test_chart_rejects_unknown_interval(monkeypatch):
+    from fastapi import HTTPException
+    try:
+        webui.chart("GBPJPY", "1y", "2mo")
+    except HTTPException as exc:
+        assert exc.status_code == 400
+    else:
+        raise AssertionError("интервал вне белого списка должен отклоняться")
+
+
+def test_cache_is_bounded():
+    webui._chart_cache.clear()
+    old_max = webui.CACHE_MAX_ENTRIES
+    webui.CACHE_MAX_ENTRIES = 4
+    try:
+        for i in range(8):
+            webui._cache_put(webui._chart_cache, f"k{i}", i)
+        assert len(webui._chart_cache) <= 4
+    finally:
+        webui.CACHE_MAX_ENTRIES = old_max
+        webui._chart_cache.clear()

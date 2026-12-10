@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import logging
+import logging.handlers
 from pathlib import Path
 
 HERE = Path(__file__).parent
@@ -26,7 +27,9 @@ def _ensure_handler() -> None:
     if _handler is not None:
         return
     try:
-        handler = logging.FileHandler(DEBUG_FILE, encoding="utf-8")
+        # Ротация: файл пишется на каждый wait/skip и без неё растёт вечно.
+        handler = logging.handlers.RotatingFileHandler(
+            DEBUG_FILE, encoding="utf-8", maxBytes=512 * 1024, backupCount=2)
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         _logger.addHandler(handler)
         _handler = handler

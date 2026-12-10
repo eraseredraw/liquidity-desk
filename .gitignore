@@ -45,3 +45,7 @@ verdict_journal.json
 
 # internal planning notes
 .planning/
+
+# локальные бэкапы и ротации журнала
+backups/
+verdict_journal.*.json

@@ -232,19 +232,22 @@ function mk(id) {
  "verdictNote", "btnSaveVerdict", "btnGradeVerdicts", "verdictLogStatus", "verdictLogBody",
   "adviceBody", "chartwrap", "chartMsg", "cStat", "cStats", "tabs", "cLoad", "fSym", "fInt", "fLoad",
   "fStat", "forecastSummary", "forecastChartWrap", "forecastLegend", "forecastLevels", "forecastCaveat", "readBox",
-  "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-forecast", "tab-ledger", "tab-validation", "tab-advice", "tab-pyramid", "tab-verdict-log",
+  "breadthBox", "thesisStat", "tab-overview", "tab-chart", "tab-forecast", "tab-ledger", "tab-validation", "tab-advice", "tab-news", "tab-pyramid", "tab-verdict-log",
+  "btnNewsLoad", "newsStat", "newsFeeds", "newsCount", "newsItems",
 ].forEach(mk);
-const tabEls = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"].map((t) => {
+const tabEls = ["overview", "chart", "forecast", "ledger", "validation", "advice", "news", "pyramid", "verdict-log"].map((t) => {
   const e = mk("tabbtn-" + t); e.dataset.tab = t; return e;
 });
 
 const errors = [];
 const forecastLineTitles = [];
+const chartMarkersSeen = [];
 const mockLightweightCharts = {
   createChart() {
     return {
       addCandlestickSeries() {
-        return { setData() {}, createPriceLine(line) { forecastLineTitles.push(line.title); } };
+        return { setData() {}, setMarkers(markers) { chartMarkersSeen.push(markers); },
+          createPriceLine(line) { forecastLineTitles.push(line.title); } };
       },
       timeScale() { return { fitContent() {} }; },
     };
@@ -329,6 +332,21 @@ const FIX = {
         reaction_probability_pct: 60, condition: "H4 rejection" }],
     } },
   },
+  "/api/news": {
+    fetched_at: "2026-12-11T08:30:00+00:00",
+    feeds: {
+      "FXStreet": { status: "ok", n_items: 3, cached: false, error: null },
+      "Investing": { status: "dead", n_items: 1, cached: true, error: "ReadTimeout" },
+    },
+    items: [
+      { title: "Fed holds rates, signals one cut in 2027", feed: "FXStreet", pub_dt: "2026-12-11T08:12:00+00:00" },
+      { title: "US CPI cools to 2.6% y/y", feed: "FXStreet", pub_dt: "2026-12-11T07:45:00+00:00" },
+    ],
+  },
+  "/api/entry-markers": { markers: [
+    { symbol: "GBPJPY", time: 1796144400, fired: true, direction: "long", marker_type: "zone",
+      basis: "zone_below", status: "hit", probability_pct: 55 },
+  ] },
   "/api/verdict-log": {
     count: 1, horizons: [1, 3, 5],
     summary: { "1": {}, "3": {}, "5": {} },
@@ -441,7 +459,7 @@ const plain = (id) => text(id).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").tri
 // Именно так пропущенный renderLedger и дал «нет строки не измеримо» при
 // исправном коде: проверка требовала разметки, которая ещё не была запрошена.
 async function visitTabs() {
-  const tabs = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"];
+  const tabs = ["overview", "chart", "forecast", "ledger", "validation", "advice", "news", "pyramid", "verdict-log"];
   const seen = {};
   for (const name of tabs) {
     const btn = els.get("tabbtn-" + name);
@@ -471,6 +489,7 @@ const out = {
   ledger_head: plain("ledgerBody").slice(0, 300),
   tabs_seen: tabsSeen,
   forecast_lines: forecastLineTitles,
+  chart_markers: chartMarkersSeen,
   forecast_levels: plain("forecastLevels"),
 };
 console.log(JSON.stringify(out, null, 1));
@@ -554,6 +573,20 @@ chk(fetchLog.some((f) => f.startsWith("/api/pyramid")),
     "не было запроса /api/pyramid при открытии вкладки");
 chk(fetchLog.some((f) => f.startsWith("/api/verdict-log")),
     "не было запроса /api/verdict-log при открытии вкладки прогноза");
+chk(fetchLog.some((f) => f.startsWith("/api/entry-markers")),
+    "не было запроса архивных стрелок для графика");
+chk(fetchLog.some((f) => f.startsWith("/api/news")),
+    "не было запроса /api/news при открытии вкладки парсера");
+chk(/FXStreet/.test(plain("newsFeeds")) && /Investing/.test(plain("newsFeeds")),
+    "вкладка парсера не показывает здоровье фидов");
+chk(/dead/.test(plain("newsFeeds")),
+    "мёртвый фид не помечен как dead — поломка неотличима от тишины рынка");
+chk(/CPI|Fed/.test(plain("newsItems")),
+    "вкладка парсера не показывает свежие заголовки");
+chk(String((els.get("newsCount") || {}).textContent || "").trim() === "2",
+    "счётчик заголовков не показывает число записей");
+chk(chartMarkersSeen.some((xs) => xs.some((m) => m.text && m.text.includes("АРХИВ"))),
+    "архивная стрелка не передана ни в один график");
 // ── проверки содержания ────────────────────────────────────────────────────
 chk(/провайдер|модель|архив/.test(plain("verdictLogBody")), "архив вердиктов не показывает прогноз первично");
 chk(!/^\s*(wait|skip|ждать|пропустить)\s*$/mi.test(plain("verdictLogBody")), "основной лог содержит заголовок wait/skip");

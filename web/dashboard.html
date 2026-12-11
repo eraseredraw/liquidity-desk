@@ -487,6 +487,7 @@ tbody tr { transition: background .12s; }
   <button class="tab" role="tab" data-group="forecasts" data-tab="verdict-log" aria-selected="false">Мои вердикты</button>
   <button class="tab" role="tab" data-group="analysis" data-tab="validation" aria-selected="false">Валидация</button>
   <button class="tab" role="tab" data-group="analysis" data-tab="advice" aria-selected="false">Совет</button>
+  <button class="tab" role="tab" data-group="analysis" data-tab="news" aria-selected="false">Парсер новостей</button>
   <button class="tab" role="tab" data-group="journal" data-tab="ledger" aria-selected="false">Журнал<span class="cnt" id="cntLedger"></span></button>
   <button class="tab" role="tab" data-group="journal" data-tab="pyramid" aria-selected="false">Пирамида · демо</button>
 </nav>
@@ -604,6 +605,25 @@ tbody tr { transition: background .12s; }
     </div>
     <div id="verdictLogBody"></div>
   </section>
+
+  <section id="tab-news" hidden>
+    <h2>Парсер новостей · сырой срез и здоровье фидов</h2>
+    <div class="panel">
+      <div class="cap" style="margin:0 0 10px"><b>«Новостей нет» и «парсер упал» — разные состояния.</b>
+        Каждый канал помечен: <span class="num">ok</span> —live, <span class="num">cached</span> — из кэша,
+        <span class="num">dead</span> — запрос упал, показаны протухшие записи. Заголовки фильтруются по
+        дате публикации (не по строке) и по ключевым словам инструмента.</div>
+      <div class="toolbar">
+        <button class="act" id="btnNewsLoad">Обновить срез</button>
+        <span class="hstat" id="newsStat">нажми «Обновить срез» — фиды грузятся по запросу, не при загрузке страницы</span>
+      </div>
+      <div id="newsFeeds" class="rows"></div>
+    </div>
+    <div class="panel">
+      <div class="lab" style="font-size:10px;color:var(--dim);text-transform:uppercase;margin-bottom:10px">свежие заголовки · <span id="newsCount" class="num">—</span></div>
+      <ul class="news" id="newsItems"><li>нет данных</li></ul>
+    </div>
+  </section>
 </main>
 
 <footer>
@@ -620,7 +640,8 @@ tbody tr { transition: background .12s; }
 
 const state = { ov: null, th: null, vd: null, lg: null, tab: "overview",
                 symbol: null, interval: "1h", chart: null, series: null, lines: [],
-                forecast: null, forecastChart: null, forecastSeries: null };
+                forecast: null, forecastChart: null, forecastSeries: null,
+                archiveMarkers: Object.create(null) };
 
 /* Одна палитра графика для index / dashboard / desk: цвета читаются из CSS,
    поэтому переключатель тем перекрашивает и свечи, и оси, и сетку. */
@@ -647,6 +668,50 @@ function chartGrid(p) {
 function chartCandles(p) {
   return { upColor: p.up, downColor: p.down, borderUpColor: p.up,
            borderDownColor: p.down, wickUpColor: p.up, wickDownColor: p.down };
+}
+async function loadArchiveMarkers(sym) {
+  if (Object.prototype.hasOwnProperty.call(state.archiveMarkers, sym)) return state.archiveMarkers[sym];
+  try {
+    const r = await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120`, { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const body = await r.json();
+    return state.archiveMarkers[sym] = Array.isArray(body.markers) ? body.markers : [];
+  } catch (e) {
+    return state.archiveMarkers[sym] = [];
+  }
+}
+function archiveChartMarkers(markers, candles, p) {
+  if (!Array.isArray(markers) || !candles.length) return [];
+  const bars = candles.filter(c => c && Number.isFinite(Number(c.time))).slice().sort((a, b) => Number(a.time) - Number(b.time));
+  if (!bars.length) return [];
+  const out = [], seen = new Set();
+  for (const m of markers) {
+    if (!m || !m.fired || !Number.isFinite(Number(m.time))) continue;
+    if (Number(m.time) < Number(bars[0].time) || Number(m.time) > Number(bars[bars.length - 1].time)) continue;
+    // Lightweight Charts requires marker time to match an existing bar.
+    // Forecast rules are H1-based, so snap event time to nearest displayed bar.
+    let lo = 0, hi = bars.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (Number(bars[mid].time) < Number(m.time)) lo = mid + 1;
+      else hi = mid;
+    }
+    let idx = lo;
+    if (idx > 0 && Math.abs(Number(bars[idx - 1].time) - Number(m.time)) <= Math.abs(Number(bars[idx].time) - Number(m.time))) idx--;
+    const barTime = bars[idx].time;
+    const long = m.direction === "long";
+    const color = m.status === "hit" ? p.up : m.status === "miss" ? p.down : m.status === "graded" ? p.eq : p.text;
+    const zone = m.marker_type === "zone";
+    const text = zone
+      ? `АРХИВ ${m.basis || "ЗОНА"} ${long ? "↑" : "↓"} ${m.status || "pending"}${m.probability_pct != null ? ` ${m.probability_pct}%` : ""}`
+      : `АРХИВ ${long ? "L" : "S"} ${m.status || "pending"}`;
+    const key = `${barTime}|${long}|${text}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ time: barTime, position: long ? "belowBar" : "aboveBar",
+      shape: long ? "arrowUp" : "arrowDown", color, text });
+  }
+  return out;
 }
 function applyChartTheme() {
   const p = chartPalette();
@@ -1267,15 +1332,16 @@ async function loadChart() {
   }
   $("chartwrap").innerHTML = '<div class="overlay" id="chartMsg">Загрузка свечей…</div>';
   const sym = state.symbol, iv = state.interval;
-  let candles, an;
+  let candles, an, archive;
   try {
-    const [cr, ar] = await Promise.all([
+    const [cr, ar, mr] = await Promise.all([
       fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(iv)}&range_=${RANGES[iv]}`),
       fetch(`/api/analysis?symbol=${encodeURIComponent(sym)}`),
+      loadArchiveMarkers(sym),
     ]);
     if (!cr.ok) throw new Error("свечи: HTTP " + cr.status + " " + esc((await cr.json()).detail || ""));
     if (!ar.ok) throw new Error("анализ: HTTP " + ar.status + " " + esc((await ar.json()).detail || ""));
-    candles = (await cr.json()).candles; an = await ar.json();
+    candles = (await cr.json()).candles; an = await ar.json(); archive = mr;
   } catch (e) {
     $("chartwrap").innerHTML = `<div class="overlay">Не удалось загрузить ${esc(sym)}: ${esc(String(e.message || e))}</div>`;
     $("cStats").innerHTML = "";
@@ -1295,6 +1361,8 @@ async function loadChart() {
   });
   const series = chart.addCandlestickSeries(chartCandles(p));
   series.setData(candles);
+  const chartMarkers = archiveChartMarkers(archive, candles, p);
+  if (typeof series.setMarkers === "function") series.setMarkers(chartMarkers);
   const levels = [
     [an.liquidity_pool_above, p.down, "SHORT"], [an.liquidity_pool_below, p.up, "LONG"],
     [an.h4_resistance, "#B967FF", "H4-R"], [an.h4_support, "#B967FF", "H4-S"],
@@ -1311,7 +1379,7 @@ async function loadChart() {
   }
   chart.timeScale().fitContent();
   state.chart = chart; state.series = series;
-  $("cStat").textContent = `${sym} ${iv} · ${candles.length} свечей · ${byPrice.size} уровней`;
+  $("cStat").textContent = `${sym} ${iv} · ${candles.length} свечей · ${byPrice.size} уровней · архивных стрелок ${chartMarkers.length}`;
   const st = [
     estat("Цена", num(an.last_price, 3)),
     estat("Сигнал", esc((an.signal || "—").toUpperCase())),
@@ -1456,6 +1524,7 @@ async function loadForecast() {
     const cr = await fetch(`/api/chart?symbol=${encodeURIComponent(sym)}&interval=${encodeURIComponent(interval)}&range_=${range}`);
     if (!cr.ok) throw new Error("свечи: HTTP " + cr.status);
     const candles = (await cr.json()).candles || [];
+    const archive = await loadArchiveMarkers(sym);
     if (candles.length < 2) throw new Error("недостаточно свечей для графика");
     $("forecastChartWrap").innerHTML = '<div id="forecastChart" style="position:absolute;inset:0"></div>';
     const p = chartPalette();
@@ -1467,6 +1536,8 @@ async function loadForecast() {
     });
     const series = chart.addCandlestickSeries(chartCandles(p));
     series.setData(candles);
+    const chartMarkers = archiveChartMarkers(archive, candles, p);
+    if (typeof series.setMarkers === "function") series.setMarkers(chartMarkers);
     const seen = new Set();
     for (const level of levels) {
       const key = String(level.level);
@@ -1478,7 +1549,7 @@ async function loadForecast() {
     chart.timeScale().fitContent();
     state.forecastChart = chart;
     state.forecastSeries = series;
-    $("fStat").textContent = sym + " · " + candles.length + " свечей · " + levels.length + " аннотированных уровней";
+    $("fStat").textContent = sym + " · " + candles.length + " свечей · " + levels.length + " аннотированных уровней · архивных стрелок " + chartMarkers.length;
   } catch (e) {
     $("fStat").textContent = "не удалось загрузить: " + e.message;
     if (!$("forecastLevels").innerHTML) renderForecastEmpty("Ошибка загрузки прогноза: " + e.message);
@@ -1957,13 +2028,48 @@ async function gradeVerdicts() {
 $("btnPyramid").addEventListener("click", () => loadPyramid(true));
 $("btnSaveVerdict").addEventListener("click", captureVerdict);
 $("btnGradeVerdicts").addEventListener("click", gradeVerdicts);
+$("btnNewsLoad").addEventListener("click", () => loadNews());
+
+/* ── вкладка «Парсер новостей» ──
+   Здоровье фидов показываем рядом с заголовками: пустой список при dead-фиде
+   обязан читаться как поломка, а не как тишина рынка. */
+async function loadNews() {
+  const btn = $("btnNewsLoad"), stat = $("newsStat");
+  btn.disabled = true; stat.textContent = "запрашиваю фиды…";
+  try {
+    const r = await fetch("/api/news");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    const feeds = d.feeds || {};
+    const rows = Object.entries(feeds).map(([name, f]) => {
+      const st = String(f.status || "unknown");
+      const cls = st === "ok" ? "pos" : st === "dead" ? "neg" : "dim";
+      const detail = st === "dead" ? esc(f.error || "ошибка запроса")
+        : (f.cached ? "из кэша" : "live") + " · записей: " + (f.n_items ?? "—");
+      return '<div class="row"><span class="k">' + esc(name) + '</span><span class="v ' + cls + '">' + esc(st) + ' · ' + detail + '</span></div>';
+    });
+    $("newsFeeds").innerHTML = rows.length ? rows.join("") : '<div class="row"><span class="k">фиды не опрошены</span></div>';
+    const items = d.items || [];
+    $("newsCount").textContent = String(items.length);
+    $("newsItems").innerHTML = items.length
+      ? items.map((n) => {
+          const when = n.pub_dt ? String(n.pub_dt).slice(11, 16) + " UTC" : "";
+          return "<li>" + esc(when) + " · " + esc(n.feed || "") + " · " + esc(n.title || "") + "</li>";
+        }).join("")
+      : "<li>свежих заголовков нет — проверь здоровье фидов выше</li>";
+    const dead = Object.values(feeds).filter((f) => f.status === "dead").length;
+    stat.textContent = "срез " + esc(String(d.fetched_at || "").slice(11, 19)) + " UTC · фидов: " +
+      Object.keys(feeds).length + (dead ? " · мёртвых: " + dead : " · все живы");
+  } catch (e) { stat.textContent = "ошибка: " + e.message; }
+  finally { btn.disabled = false; }
+}
 
 /* ── вкладки ──
    Deep-link по хэшу (#pyramid, #ledger, …): ссылку можно кинуть в мессенджер и
    открыться сразу на нужной вкладке, а не на «Обзоре». Доступ к location и
    history обёрнут в typeof/try: страница исполняется и в песочнице render_test,
    где этих глобалов нет, — падать там она не имеет права. */
-const TABS = ["overview", "chart", "forecast", "ledger", "validation", "advice", "pyramid", "verdict-log"];
+const TABS = ["overview", "chart", "forecast", "ledger", "validation", "advice", "news", "pyramid", "verdict-log"];
 
 function tabFromHash() {
   try {
@@ -1986,6 +2092,8 @@ function showTab(name) {
   if (name === "chart") loadChart();
   if (name === "forecast") loadForecast();
   if (name === "ledger") loadLedger();
+  if (name === "advice") loadAdvice();
+  if (name === "news") loadNews();
   if (name === "pyramid") loadPyramid();
   if (name === "verdict-log") loadVerdictLog();
 }

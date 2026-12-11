@@ -280,6 +280,17 @@ def status():
     }
 
 
+@app.get("/api/news")
+def news(hours: int = 24):
+    """Новостной срез для вкладки «Парсер»: живые заголовки + здоровье каждого фида.
+    Мёртвый фид — состояние в ответе, а не тихий ноль: «новостей нет» обязано
+    отличаться от «парсер упал». Кэш FIXED_TTL в самом trade_signal, здесь только
+    защита от параллельных запросов дашборда."""
+    import trade_signal as ts
+    hours = max(1, min(int(hours), 168))
+    return ts.fetch_news_detail(fresh_hours=hours)
+
+
 CHART_INTERVALS = ("15m", "30m", "1h", "4h", "1d")
 CHART_RANGES = ("5d", "1mo", "2mo", "3mo", "6mo", "1y")
 

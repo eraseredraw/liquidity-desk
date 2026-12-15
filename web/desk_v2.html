@@ -80,7 +80,8 @@ a{color:var(--dom)}
   <div><div class="title"><span data-i18n="brand">ОКСИД</span> <em>v2</em> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
   <span class="badge" id="sess">сессия</span>
-  <a href="/desk" class="sub" style="margin-left:auto">← v1</a>
+  <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
+  <a href="/desk" class="sub">← v1</a>
 </header>
 
 <nav>
@@ -106,6 +107,7 @@ a{color:var(--dom)}
     <div class="panel">
       <h2><span data-i18n="v2.journal.title">Журнал планов</span> <span class="sub" id="jcount"></span></h2>
       <div id="jlist"></div>
+      <div class="grid" id="stats" style="margin-top:12px"></div>
       <div class="two" style="margin-top:12px">
         <button class="act" id="jExport" data-i18n="v2.journal.export">Экспорт JSON</button>
         <button class="act" id="jClear" data-i18n="v2.journal.clear">Очистить</button>
@@ -150,11 +152,11 @@ const SPECS = {
 };
 
 let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
-let JOURNAL = load("ld_journal_v2", []);
+let JOURNAL = storeGet("ld_journal_v2", []);
 try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
 try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
 
-function load(k, fb) { try { return JSON.parse(localStorage.getItem(k)) || fb; } catch (e) { return fb; } }
+function storeGet(k, fb) { try { return JSON.parse(localStorage.getItem(k)) || fb; } catch (e) { return fb; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
 
 function quoteToUsd(sym) {
@@ -287,21 +289,104 @@ function addJournal(sym) {
   document.querySelector('nav button[data-tab="journal"]').click();
 }
 
+/* Факт по сделке: деньги и R считаются из геометрии инструмента.
+   R — сколько рисков заработано/потеряно; он не зависит от лота и потому
+   годится для сравнения сделок разного размера (как в scope360-grade). */
+function tradePnl(j, exit) {
+  const sp = SPECS[j.symbol];
+  if (!sp || typeof j.entry !== "number" || typeof exit !== "number") return null;
+  const dir = j.side === "short" ? -1 : 1;
+  const usd = (exit - j.entry) * dir * sp.contract * quoteToUsd(j.symbol) * (Number(j.lots) || 0);
+  return isFinite(usd) ? usd : null;
+}
+
+function tradeR(j, exit) {
+  const risk = Math.abs(j.entry - j.stop);
+  if (!risk || typeof exit !== "number") return null;
+  const dir = j.side === "short" ? -1 : 1;
+  const r = (exit - j.entry) * dir / risk;
+  return isFinite(r) ? r : null;
+}
+
+function journalStats() {
+  const closed = JOURNAL.filter(j => j.status === "closed" && typeof j.exit === "number");
+  if (!closed.length) return null;
+  const pnls = closed.map(j => typeof j.pnl === "number" ? j.pnl : tradePnl(j, j.exit)).filter(isFinite);
+  const rs = closed.map(j => typeof j.r === "number" ? j.r : tradeR(j, j.exit)).filter(isFinite);
+  const wins = pnls.filter(p => p > 0), losses = pnls.filter(p => p < 0);
+  const gross = wins.reduce((a, b) => a + b, 0);
+  const bad = Math.abs(losses.reduce((a, b) => a + b, 0));
+  return {
+    n: closed.length,
+    win: Math.round(wins.length / closed.length * 100),
+    avgR: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+    pf: bad > 0 ? gross / bad : (gross > 0 ? Infinity : null),
+    pnl: pnls.reduce((a, b) => a + b, 0),
+  };
+}
+
+function statsHtml() {
+  const s = journalStats();
+  if (!s) return `<div class="empty">${T("v2.stats.empty")}</div>`;
+  const sign = v => (v >= 0 ? "+" : "") + num(v, 2);
+  return `<div class="kv"><div class="m">${T("v2.stats.closed")}</div><b>${s.n}</b></div>
+    <div class="kv"><div class="m">${T("v2.stats.win")}</div><b>${s.win}%</b></div>
+    <div class="kv"><div class="m">${T("v2.stats.avgR")}</div><b class="${s.avgR > 0 ? "up" : s.avgR < 0 ? "dn" : ""}">${s.avgR == null ? "—" : sign(s.avgR) + "R"}</b></div>
+    <div class="kv"><div class="m">${T("v2.stats.pf")}</div><b>${s.pf == null ? "—" : s.pf === Infinity ? "∞" : num(s.pf, 2)}</b></div>
+    <div class="kv"><div class="m">${T("v2.stats.pnl")}</div><b class="${s.pnl > 0 ? "up" : s.pnl < 0 ? "dn" : ""}">${sign(s.pnl)}</b></div>`;
+}
+
+function closeJournal(id) {
+  const j = JOURNAL.find(x => x.id === id);
+  if (!j) return;
+  const raw = prompt(T("v2.journal.closePrompt", { sym: j.symbol }), j.tp != null ? String(j.tp) : "");
+  if (raw == null) return;
+  const exit = Number(String(raw).replace(",", ".").trim());
+  if (!isFinite(exit) || exit <= 0) { alert(T("v2.journal.badPrice")); return; }
+  j.exit = exit;
+  j.status = "closed";
+  j.closed_at = new Date().toISOString();
+  j.pnl = tradePnl(j, exit);
+  j.r = tradeR(j, exit);
+  save("ld_journal_v2", JOURNAL);
+  renderJournal();
+}
+
 function renderJournal() {
   $("#jcount").textContent = JOURNAL.length ? T("v2.journal.count", { n: JOURNAL.length }) : "";
   const locale = (window.LD_I18N && window.LD_I18N.lang === "en") ? "en-GB" : "ru-RU";
-  $("#jlist").innerHTML = JOURNAL.length ? JOURNAL.map(j => `<div class="jrow">
-      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
-        <div class="meta">${esc(T("v2.journal.meta", {
+  $("#jlist").innerHTML = JOURNAL.length ? JOURNAL.map(j => {
+    const closed = j.status === "closed" && typeof j.exit === "number";
+    const pnl = closed ? (typeof j.pnl === "number" ? j.pnl : tradePnl(j, j.exit)) : null;
+    const r = closed ? (typeof j.r === "number" ? j.r : tradeR(j, j.exit)) : null;
+    const meta = closed
+      ? T("v2.journal.metaClosed", {
+          at: new Date(j.closed_at || j.at).toLocaleString(locale),
+          entry: num(j.entry, 5), exit: num(j.exit, 5), lots: num(j.lots, 2),
+          r: r == null ? "—" : (r >= 0 ? "+" : "") + num(r, 2),
+          pnl: pnl == null ? "—" : (pnl >= 0 ? "+" : "") + num(pnl, 2),
+        })
+      : T("v2.journal.meta", {
           at: new Date(j.at).toLocaleString(locale),
           entry: num(j.entry, 5), stop: num(j.stop, 5), target: num(j.tp, 5),
           lots: num(j.lots, 2), status: statusLabel(j.status)
-        }))}</div></div>
-      <div><button class="act" data-del="${esc(j.id)}">${T("v2.journal.delete")}</button></div>
-    </div>`).join("") : `<div class="empty">${T("v2.journal.empty")}</div>`;
+        });
+    const canClose = !closed && (j.side === "long" || j.side === "short") &&
+      typeof j.entry === "number" && typeof j.stop === "number";
+    return `<div class="jrow">
+      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
+        <div class="meta">${esc(meta)}</div></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${canClose ? `<button class="act" data-close="${esc(j.id)}">${T("v2.journal.close")}</button>` : ""}
+        <button class="act" data-del="${esc(j.id)}">${T("v2.journal.delete")}</button>
+      </div>
+    </div>`;
+  }).join("") : `<div class="empty">${T("v2.journal.empty")}</div>`;
+  document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeJournal(b.dataset.close));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); save("ld_journal_v2", JOURNAL); renderJournal();
   });
+  $("#stats").innerHTML = statsHtml();
 }
 
 async function load() {

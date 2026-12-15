@@ -55,8 +55,17 @@ def test_language_switch_is_shared():
     assert "localStorage" in js and "ld_lang" in js
     assert '"ru"' in js and '"en"' in js
     assert "data-i18n" in js
-    for name in ("desk.html", "chart.html", "desk_v2.html"):
+    for name in ("desk.html", "chart.html", "desk_v2.html", "screen.html"):
         assert '/i18n.js' in read(name), f"{name} не подключает переключатель языка"
+
+
+def test_screen_page_markup():
+    html = read("screen.html")
+    assert "/mode.js" in html
+    assert "data-tab=\"signals\"" in html and "data-tab=\"vol\"" in html
+    assert "/api/assistant-forecast/latest" in html and "/api/chart" in html
+    assert "lotsFor" in html and "quoteToUsd" in html
+    assert "data-k=\"atr\"" in html and "data-k=\"spark\"" in html
 
 
 def test_all_markup_keys_translated():
@@ -64,7 +73,7 @@ def test_all_markup_keys_translated():
     регрессия: на английском останется русская строка или сырой ключ."""
     import re
     keys = set()
-    for name in ("desk.html", "chart.html", "desk_v2.html"):
+    for name in ("desk.html", "chart.html", "desk_v2.html", "screen.html"):
         html = read(name)
         keys.update(re.findall(r'data-i18n(?:-html|-placeholder|-title|-aria)?="([^"]+)"', html))
     js = read("i18n.js")

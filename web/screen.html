@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<!-- LIQUIDITY DESK — скринер в духе Scope360: одна таблица на весь рынок,
+     пресеты-вкладки, фильтры по классу, сортировка по любому столбцу.
+     Метрики считаются из H1-свечей на клиенте; данные — из снимка прогноза. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<title data-i18n="screen.title">СКРИНЕР // ОКСИД</title>
+<style>
+:root{
+  --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
+  --dom:#4cc9f0; --acc:#ffb703; --good:#3ddc84; --short:#ff3b30;
+  --text:#e8f1f2; --mut:#9fb3b8; --dim:#6b8087;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13px/1.45 ui-monospace,"JetBrains Mono",Consolas,monospace;
+  min-height:100vh;background-image:radial-gradient(1000px 420px at 80% -10%,rgba(76,201,240,.10),transparent 60%)}
+header{position:sticky;top:0;z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.title{font-size:16px;font-weight:800;letter-spacing:.04em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:11px}
+.badge{font-size:10px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:3px 9px}
+.badge.ok{border-color:var(--good);color:var(--good)}
+.badge.stale{border-color:var(--acc);color:var(--acc)}
+a{color:var(--dom)}
+nav{display:flex;gap:6px;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);overflow:auto}
+nav button{background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:999px;
+  padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+nav button.on{border-color:var(--dom);color:var(--dom);background:rgba(76,201,240,.08)}
+.toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 14px;background:var(--surface);
+  border-bottom:1px solid var(--line)}
+.search{background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:999px;
+  padding:7px 12px;font:inherit;font-size:12px;min-width:180px}
+.chips{display:flex;gap:5px;flex-wrap:wrap}
+.chip{background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:999px;
+  padding:4px 10px;font:inherit;font-size:11px;cursor:pointer}
+.chip.on{border-color:var(--acc);color:var(--acc);background:rgba(255,183,3,.08)}
+.count{margin-left:auto;color:var(--dim);font-size:11px}
+main{padding:10px 14px 20px;max-width:1500px;margin:0 auto}
+.wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:var(--surface);
+  max-height:calc(100vh - 190px)}
+table{width:100%;border-collapse:collapse;min-width:980px;font-size:12.5px}
+thead th{position:sticky;top:0;z-index:12;background:var(--surface2);color:var(--dim);
+  text-align:right;font-size:10px;letter-spacing:.08em;font-weight:600;text-transform:uppercase;
+  padding:9px 10px;border-bottom:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap}
+thead th:first-child{text-align:left}
+thead th .ar{font-style:normal;color:var(--dom);margin-left:3px}
+tbody td{padding:8px 10px;border-bottom:1px solid rgba(29,48,56,.6);text-align:right;white-space:nowrap}
+tbody tr{cursor:pointer}
+tbody tr:hover td{background:var(--surface2)}
+tbody tr:last-child td{border-bottom:0}
+td.sym{position:sticky;left:0;z-index:11;background:var(--surface);text-align:left;font-weight:700}
+tbody tr:hover td.sym{background:var(--surface2)}
+td.sym .cls{color:var(--dim);font-size:9px;font-weight:400;margin-left:6px;letter-spacing:.06em}
+.up{color:var(--good)}.dn{color:var(--short)}.mut{color:var(--mut)}.dim{color:var(--dim)}
+.tag{font-size:10px;border-radius:999px;padding:1px 8px;border:1px solid var(--line);color:var(--mut);white-space:nowrap}
+.tag.long{border-color:var(--good);color:var(--good)}
+.tag.short{border-color:var(--short);color:var(--short)}
+.tag.wait{border-color:var(--acc);color:var(--acc)}
+.spark{display:block;width:90px;height:26px;margin-left:auto}
+.entry small{display:block;color:var(--dim);font-size:9.5px;margin-top:1px}
+.empty{color:var(--dim);text-align:center;padding:28px 10px;font-size:13px}
+footer{padding:10px 14px;color:var(--dim);font-size:11px;display:flex;gap:12px;flex-wrap:wrap}
+@media(max-width:600px){
+  main{padding:8px}
+  .search{min-width:120px;flex:1}
+  .wrap{max-height:none}
+  thead th,tbody td{padding:7px 8px}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="title"><span data-i18n="brand">ОКСИД</span> <em>// SCREEN</em></div><div class="sub" id="status" data-i18n="screen.loading">считаю метрики…</div></div>
+  <span class="badge" id="fresh">—</span>
+  <a href="/v2" class="sub" style="margin-left:auto" data-i18n="screen.back">← v2</a>
+</header>
+
+<nav id="tabs">
+  <button class="on" data-tab="overview" data-i18n="screen.tab.overview">ОБЗОР</button>
+  <button data-tab="signals" data-i18n="screen.tab.signals">СИГНАЛЫ</button>
+  <button data-tab="strong" data-i18n="screen.tab.strong">СИЛЬНЫЕ</button>
+  <button data-tab="weak" data-i18n="screen.tab.weak">СЛАБЫЕ</button>
+  <button data-tab="vol" data-i18n="screen.tab.vol">ВОЛАТИЛЬНЫЕ</button>
+</nav>
+
+<div class="toolbar">
+  <input id="q" class="search" placeholder="поиск…" data-i18n-placeholder="screen.search">
+  <div id="classes" class="chips"></div>
+  <span id="count" class="count"></span>
+</div>
+
+<main>
+  <div class="wrap">
+    <table id="table">
+      <thead><tr>
+        <th data-k="symbol"><span data-i18n="screen.th.symbol">ИНСТРУМЕНТ</span><i class="ar"></i></th>
+        <th data-k="price"><span data-i18n="screen.th.price">ЦЕНА</span><i class="ar"></i></th>
+        <th data-k="chg"><span data-i18n="screen.th.chg">Δ24Ч</span><i class="ar"></i></th>
+        <th data-k="atr"><span data-i18n="screen.th.atr">ATR%</span><i class="ar"></i></th>
+        <th data-k="vs"><span data-i18n="screen.th.vs">VS РЫНОК</span><i class="ar"></i></th>
+        <th data-k="trend"><span data-i18n="screen.th.trend">ТРЕНД</span><i class="ar"></i></th>
+        <th data-k="signal"><span data-i18n="screen.th.signal">СИГНАЛ</span><i class="ar"></i></th>
+        <th data-k="entry"><span data-i18n="screen.th.entry">ВХОД</span><i class="ar"></i></th>
+        <th data-k="rr"><span data-i18n="screen.th.rr">R:R</span><i class="ar"></i></th>
+        <th data-k="lot"><span data-i18n="screen.th.lot">ЛОТ</span><i class="ar"></i></th>
+        <th data-k="spark"><span data-i18n="screen.th.spark">7 ДНЕЙ</span><i class="ar"></i></th>
+      </tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" style="display:none" data-i18n="screen.empty">Ничего не подходит под фильтр</div>
+  </div>
+</main>
+<footer>
+  <span id="note"></span>
+</footer>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const T = (k, v) => (window.LD_I18N ? window.LD_I18N.t(k, v) : k);
+const esc = s => String(s == null ? "—" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v, d = 2) => typeof v === "number" && isFinite(v) ? v.toFixed(d) : "—";
+
+const SPECS = {
+  EURUSD: { contract: 100000, quote: "USD" }, GBPUSD: { contract: 100000, quote: "USD" },
+  AUDUSD: { contract: 100000, quote: "USD" }, USDCHF: { contract: 100000, quote: "CHF" },
+  USDJPY: { contract: 100000, quote: "JPY" }, EURJPY: { contract: 100000, quote: "JPY" },
+  GBPJPY: { contract: 100000, quote: "JPY" }, XAUUSD: { contract: 100, quote: "USD" },
+  DAX: { contract: 1, quote: "EUR" }, BTCUSD: { contract: 1, quote: "USD" },
+};
+const CLASS = {
+  EURUSD: "fx", GBPUSD: "fx", AUDUSD: "fx", USDCHF: "fx",
+  USDJPY: "jpy", EURJPY: "jpy", GBPJPY: "jpy",
+  XAUUSD: "metal", DAX: "index", BTCUSD: "crypto",
+};
+const CLASSES = ["all", "fx", "jpy", "metal", "index", "crypto"];
+
+let DATA = null, QUOTES = {}, CANDLES = {}, LOADING = 0;
+let TAB = "overview", CLS = "all", SORT = { key: null, dir: -1 }, Q = "";
+let EQUITY = 1000, RISK = 0.5;
+try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
+try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
+
+function quoteToUsd(sym) {
+  const p = s => (QUOTES[s] && QUOTES[s].price) || (DATA && DATA.symbols[s] && DATA.symbols[s].price) || 1;
+  const s = SPECS[sym] || { quote: "USD" };
+  if (s.quote === "USD") return 1;
+  if (s.quote === "JPY") return 1 / (p("USDJPY") || 150);
+  if (s.quote === "CHF") return 1 / (p("USDCHF") || 0.9);
+  if (s.quote === "EUR") return p("EURUSD") || 1.05;
+  return 1;
+}
+
+function lotsFor(sym, entry, stop) {
+  const sp = SPECS[sym]; if (!sp || !entry || !stop) return null;
+  const dist = Math.abs(entry - stop); if (dist <= 0) return null;
+  const perLot = dist * sp.contract * quoteToUsd(sym);
+  if (perLot <= 0) return null;
+  const raw = (EQUITY * RISK / 100) / perLot;
+  return Math.max(0.01, Math.floor(raw * 100) / 100);
+}
+
+function actionable(x) {
+  return (x.engine_signal === "buy" || x.engine_signal === "sell") &&
+    x.holdout_ok === true && x.veto !== true && !x.kill_zone && typeof x.entry === "number";
+}
+
+function atr14(cs) {
+  if (!cs || cs.length < 15) return null;
+  const trs = [];
+  for (let i = 1; i < cs.length; i++) {
+    const h = Number(cs[i].high), l = Number(cs[i].low), pc = Number(cs[i - 1].close);
+    if (![h, l, pc].every(isFinite)) continue;
+    trs.push(Math.max(h - l, Math.abs(h - pc), Math.abs(l - pc)));
+  }
+  const tail = trs.slice(-14);
+  return tail.length ? tail.reduce((a, b) => a + b, 0) / tail.length : null;
+}
+
+function metrics(sym, x) {
+  const cs = CANDLES[sym] || [];
+  const closes = cs.map(c => Number(c.close)).filter(isFinite);
+  const live = (QUOTES[sym] && typeof QUOTES[sym].price === "number") ? QUOTES[sym].price : x.price;
+  const price = isFinite(live) ? live : (closes.length ? closes[closes.length - 1] : null);
+  let chg = null;
+  if (closes.length >= 25 && closes[closes.length - 25]) {
+    chg = (closes[closes.length - 1] - closes[closes.length - 25]) / closes[closes.length - 25] * 100;
+  }
+  const atr = atr14(cs);
+  const atrPct = (atr != null && price) ? atr / price * 100 : null;
+  const trends = x.trends || {};
+  let score = 0;
+  ["trend_w1", "trend_d1", "trend_h4", "trend_h1"].forEach(k => {
+    if (trends[k] === "bullish") score++;
+    if (trends[k] === "bearish") score--;
+  });
+  const entry = (typeof x.entry === "number") ? x.entry : (x.entry_rule && x.entry_rule.level);
+  const stop = x.sl, tp = x.tp;
+  const rr = (typeof entry === "number" && typeof stop === "number" && typeof tp === "number" && Math.abs(entry - stop) > 0)
+    ? Math.abs(tp - entry) / Math.abs(entry - stop) : null;
+  const dist = (typeof entry === "number" && price) ? (entry - price) / price * 100 : null;
+  const lot = lotsFor(sym, entry, stop);
+  return { price, chg, atrPct, score, entry, stop, tp, rr, dist, lot, cs, closes };
+}
+
+function median(values) {
+  const v = values.filter(x => typeof x === "number" && isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+}
+
+function enrich() {
+  const syms = Object.keys((DATA && DATA.symbols) || {});
+  const m = {};
+  syms.forEach(s => { m[s] = metrics(s, DATA.symbols[s]); });
+  const avg = (() => {
+    const vals = syms.map(s => m[s].chg).filter(x => typeof x === "number" && isFinite(x));
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  })();
+  const atrMed = median(syms.map(s => m[s].atrPct));
+  syms.forEach(s => {
+    m[s].vs = (typeof m[s].chg === "number" && avg != null) ? m[s].chg - avg : null;
+    m[s].vol = (typeof m[s].atrPct === "number" && atrMed) ? m[s].atrPct / atrMed : null;
+  });
+  return { bySym: m, atrMed };
+}
+
+function sparkline(cs, up) {
+  const closes = cs.slice(-48).map(c => Number(c.close)).filter(isFinite);
+  if (closes.length < 2) return "";
+  const lo = Math.min(...closes), hi = Math.max(...closes), w = 90, h = 26;
+  const pts = closes.map((v, i) => `${i / (closes.length - 1) * w},${h - 2 - (v - lo) / (hi - lo || 1) * (h - 4)}`).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><polyline points="${pts}" fill="none" stroke="${up ? "var(--good)" : "var(--short)"}" stroke-width="1.4"/></svg>`;
+}
+
+function trendCell(score) {
+  if (score > 0) return `<span class="up" title="${esc(T("trend.up"))}">↑ ${score > 0 ? "+" : ""}${score}</span>`;
+  if (score < 0) return `<span class="dn" title="${esc(T("trend.down"))}">↓ ${score}</span>`;
+  return `<span class="mut" title="${esc(T("trend.flat"))}">→ 0</span>`;
+}
+
+function signalCell(sym, x, m) {
+  if (actionable(x)) {
+    const long = x.engine_signal === "buy";
+    return `<span class="tag ${long ? "long" : "short"}">${T(long ? "tag.long" : "tag.short")}</span>`;
+  }
+  if (x.engine_signal === "buy" || x.engine_signal === "sell") {
+    return `<span class="tag wait">${T("tag.wait")}</span>`;
+  }
+  return `<span class="dim">—</span>`;
+}
+
+function matchTab(sym, x, m) {
+  if (TAB === "signals") return actionable(x);
+  if (TAB === "strong") return typeof m.vs === "number" && m.vs > 0;
+  if (TAB === "weak") return typeof m.vs === "number" && m.vs < 0;
+  if (TAB === "vol") return typeof m.vol === "number" && m.vol >= 1.5;
+  return true;
+}
+
+function sortValue(sym, x, m, key) {
+  if (key === "symbol") return sym;
+  if (key === "price") return m.price;
+  if (key === "chg") return m.chg;
+  if (key === "atr") return m.atrPct;
+  if (key === "vs") return m.vs;
+  if (key === "trend") return m.score;
+  if (key === "signal") return actionable(x) ? 2 : (x.engine_signal === "buy" || x.engine_signal === "sell" ? 1 : 0);
+  if (key === "entry") return m.entry;
+  if (key === "rr") return m.rr;
+  if (key === "lot") return m.lot;
+  if (key === "spark") return m.chg;
+  return null;
+}
+
+function defaultSort() {
+  if (TAB === "signals") return { key: "signal", dir: -1 };
+  if (TAB === "strong") return { key: "vs", dir: -1 };
+  if (TAB === "weak") return { key: "vs", dir: 1 };
+  if (TAB === "vol") return { key: "atr", dir: -1 };
+  return { key: "chg", dir: -1 };
+}
+
+function render() {
+  if (!DATA) return;
+  const { bySym } = enrich();
+  const syms = Object.keys(DATA.symbols || {});
+  const sort = SORT.key ? SORT : defaultSort();
+  const rows = syms.filter(s => {
+    const x = DATA.symbols[s], m = bySym[s];
+    if (CLS !== "all" && CLASS[s] !== CLS) return false;
+    if (Q && !s.toLowerCase().includes(Q)) return false;
+    return matchTab(s, x, m);
+  }).sort((a, b) => {
+    const va = sortValue(a, DATA.symbols[a], bySym[a], sort.key);
+    const vb = sortValue(b, DATA.symbols[b], bySym[b], sort.key);
+    if (va == null && vb == null) return a.localeCompare(b);
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    if (typeof va === "string") return va.localeCompare(vb) * sort.dir;
+    return (va - vb) * sort.dir;
+  });
+
+  $("#rows").innerHTML = rows.map(s => {
+    const x = DATA.symbols[s], m = bySym[s];
+    const chgCls = m.chg == null ? "mut" : (m.chg >= 0 ? "up" : "dn");
+    const vsCls = m.vs == null ? "mut" : (m.vs >= 0 ? "up" : "dn");
+    const atrCls = (m.vol != null && m.vol >= 1.5) ? "up" : "mut";
+    const entry = m.entry != null
+      ? `${num(m.entry, 5)}${m.dist != null ? `<small>${m.dist >= 0 ? "+" : ""}${num(m.dist, 2)}%</small>` : ""}`
+      : `<span class="dim">—</span>`;
+    return `<tr data-s="${esc(s)}">
+      <td class="sym">${esc(s)}<span class="cls">${T("screen.class." + (CLASS[s] || "fx")).toUpperCase()}</span></td>
+      <td>${num(m.price, 5)}</td>
+      <td class="${chgCls}">${m.chg == null ? "—" : (m.chg >= 0 ? "+" : "") + num(m.chg, 2) + "%"}</td>
+      <td class="${atrCls}">${m.atrPct == null ? "—" : num(m.atrPct, 2) + "%"}</td>
+      <td class="${vsCls}">${m.vs == null ? "—" : (m.vs >= 0 ? "+" : "") + num(m.vs, 2) + "%"}</td>
+      <td>${trendCell(m.score)}</td>
+      <td>${signalCell(s, x, m)}</td>
+      <td class="entry">${entry}</td>
+      <td>${m.rr == null ? "—" : "1:" + num(m.rr, 1)}</td>
+      <td>${m.lot == null ? "—" : num(m.lot, 2)}</td>
+      <td>${sparkline(m.cs, (m.chg == null ? 1 : m.chg) >= 0)}</td>
+    </tr>`;
+  }).join("");
+
+  document.querySelectorAll("#rows tr").forEach(tr => {
+    tr.onclick = () => { location.href = "/chart?symbol=" + encodeURIComponent(tr.dataset.s); };
+  });
+
+  $("#empty").style.display = rows.length ? "none" : "block";
+  $("#count").textContent = T("screen.count", { n: rows.length, total: syms.length });
+  document.querySelectorAll("#table th").forEach(th => {
+    const ar = th.querySelector(".ar");
+    if (ar) ar.textContent = sort.key === th.dataset.k ? (sort.dir > 0 ? "↑" : "↓") : "";
+  });
+  $("#note").textContent = T("screen.riskNote", { equity: num(EQUITY, 0), risk: num(RISK, 2) });
+}
+
+function renderClasses() {
+  $("#classes").innerHTML = CLASSES.map(c =>
+    `<button class="chip ${CLS === c ? "on" : ""}" data-c="${c}">${T("screen.class." + c)}</button>`
+  ).join("");
+  document.querySelectorAll("#classes .chip").forEach(b => {
+    b.onclick = () => { CLS = b.dataset.c; SORT = { key: null, dir: -1 }; renderClasses(); render(); };
+  });
+}
+
+function freshness() {
+  const ts = Date.parse(DATA.snapshot_at || DATA.created_at || "");
+  if (!isFinite(ts)) return { label: "—", cls: "" };
+  const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (min <= 90) return { label: T("fresh.min", { n: min }), cls: "ok" };
+  if (min <= 60 * 12) return { label: T("fresh.hour", { n: Math.round(min / 60) }), cls: "stale" };
+  return { label: T("fresh.day", { n: Math.round(min / 1440) }), cls: "stale" };
+}
+
+function statusText() {
+  const syms = Object.keys((DATA && DATA.symbols) || {});
+  const have = syms.filter(s => CANDLES[s] && CANDLES[s].length).length;
+  const at = new Date().toISOString().slice(11, 16);
+  $("#status").textContent = T("screen.updated", { t: at + " UTC" }) +
+    (have < syms.length ? " · " + T("screen.loading") : "");
+}
+
+async function loadCandles() {
+  const syms = Object.keys(DATA.symbols || {});
+  const queue = syms.slice();
+  async function worker() {
+    while (queue.length) {
+      const s = queue.shift();
+      if (CANDLES[s] && CANDLES[s].length) continue;
+      try {
+        const r = await fetch("/api/chart?symbol=" + encodeURIComponent(s) + "&interval=1h&range_=1mo", { cache: "no-store" });
+        if (r.ok) {
+          const j = await r.json();
+          CANDLES[s] = j.candles || [];
+          render();
+          statusText();
+        }
+      } catch (e) {}
+    }
+  }
+  LOADING = 1;
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  LOADING = 0;
+  render();
+  statusText();
+}
+
+async function load() {
+  const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
+  if (!r.ok) throw new Error("API " + r.status);
+  DATA = await r.json();
+  const f = freshness();
+  $("#fresh").textContent = f.label;
+  $("#fresh").className = "badge " + f.cls;
+  renderClasses();
+  render();
+  statusText();
+  try {
+    const q = await fetch("/api/market/quotes", { cache: "no-store" });
+    if (q.ok) { QUOTES = (await q.json()).quotes || {}; render(); }
+  } catch (e) {}
+  await loadCandles();
+}
+
+document.querySelectorAll("#tabs button").forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
+    TAB = b.dataset.tab; SORT = { key: null, dir: -1 }; render();
+  };
+});
+document.querySelectorAll("#table th").forEach(th => {
+  th.onclick = () => {
+    const k = th.dataset.k;
+    SORT = { key: k, dir: SORT.key === k ? -SORT.dir : -1 };
+    render();
+  };
+});
+$("#q").oninput = e => { Q = e.target.value.trim().toLowerCase(); render(); };
+document.addEventListener("ld:lang", () => { renderClasses(); render(); statusText(); });
+
+load().catch(e => { $("#status").textContent = T("screen.error", { msg: e.message }); });
+setInterval(() => load().catch(() => {}), 120000);
+</script>
+</body>
+</html>

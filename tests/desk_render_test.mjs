@@ -17,6 +17,8 @@ const get = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id);
 const document = {
   querySelector: (s) => (s.startsWith("#") ? get(s.slice(1)) : el("anon")),
   querySelectorAll: () => [],
+  addEventListener: () => {},
+  dispatchEvent: () => true,
   documentElement: {},
 };
 const getComputedStyle = () => ({ getPropertyValue: () => "#0e161a" });

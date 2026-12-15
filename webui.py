@@ -402,6 +402,13 @@ def desk():
     return _page("desk.html")
 
 
+@app.get("/screen", response_class=HTMLResponse)
+def screen_page():
+    """Скринер по мотивам Scope360: одна таблица на весь рынок, пресеты,
+    фильтр по классу и сортировка по любому столбцу."""
+    return _page("screen.html")
+
+
 @app.get("/faq", response_class=HTMLResponse)
 def faq():
     """Отдельная страница-справка: что где значит и как читать деск."""

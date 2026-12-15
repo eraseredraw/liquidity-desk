@@ -380,6 +380,12 @@ def mode_js():
                     headers={"Cache-Control": "no-store"})
 
 
+@app.get("/v2", response_class=HTMLResponse)
+def desk_v2():
+    """Экспериментальная версия: решение вместо таблиц, лот из риска, журнал."""
+    return _page("desk_v2.html")
+
+
 @app.get("/desk", response_class=HTMLResponse)
 def desk():
     """Оксид: реальный рынок, без симуляции."""

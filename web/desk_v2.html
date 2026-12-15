@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<!-- LIQUIDITY DESK v2 — решение вместо таблиц.
+     Отличия от /desk:
+       1) один экран отвечает «что делать сейчас», а не «вот 30 чисел»;
+       2) размер лота считается из капитала и риска, а не берётся на глаз;
+       3) R:R и деньги (риск/прибыль) видны до входа;
+       4) журнал планов: записал → закрыл → видно факт;
+       5) свежесть снимка и активная сессия — наверху, а не в логе. -->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/mode.js"></script>
+<title>ОКСИД v2 // решение</title>
+<style>
+:root{
+  --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
+  --dom:#4cc9f0; --acc:#ffb703; --good:#3ddc84; --short:#ff3b30;
+  --text:#e8f1f2; --mut:#9fb3b8; --dim:#6b8087;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;
+  min-height:100vh;background-image:radial-gradient(900px 420px at 80% -10%,rgba(76,201,240,.10),transparent 60%)}
+header{position:sticky;top:0;z-index:40;display:flex;gap:10px;align-items:center;flex-wrap:wrap;
+  padding:10px 14px;background:var(--surface2);border-bottom:1px solid var(--line)}
+.title{font-size:16px;font-weight:800;letter-spacing:.04em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:11px}
+.badge{font-size:10px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:3px 9px}
+.badge.ok{border-color:var(--good);color:var(--good)}
+.badge.stale{border-color:var(--acc);color:var(--acc)}
+nav{display:flex;gap:6px;padding:8px 14px;background:var(--surface);border-bottom:1px solid var(--line);overflow:auto}
+nav button{background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:999px;
+  padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+nav button.on{border-color:var(--dom);color:var(--dom);background:rgba(76,201,240,.08)}
+main{padding:14px;max-width:980px;margin:0 auto;display:grid;gap:12px}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);
+  border-radius:16px;padding:14px}
+.panel h2{font-size:11px;letter-spacing:.12em;color:var(--dom);text-transform:uppercase;margin-bottom:10px}
+.hero{display:grid;gap:8px}
+.hero .big{font-size:24px;font-weight:800;letter-spacing:.01em}
+.hero .why{color:var(--mut);font-size:13px}
+.hero.good .big{color:var(--good)}.hero.no .big{color:var(--acc)}
+.row{display:grid;gap:10px}
+.card{border:1px solid var(--line);border-radius:14px;padding:12px;background:var(--surface);display:grid;gap:8px}
+.card.act{border-color:var(--good);background:rgba(61,220,132,.05)}
+.card .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.card .sym{font-weight:800;font-size:16px}
+.card .px{margin-left:auto;font-size:15px}
+.tag{font-size:11px;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--mut)}
+.tag.long{border-color:var(--good);color:var(--good)}
+.tag.short{border-color:var(--short);color:var(--short)}
+.tag.wait{border-color:var(--acc);color:var(--acc)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px}
+.kv{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.kv .m{color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.kv b{font-size:14px;display:block;margin-top:2px}
+.kv b.up{color:var(--good)}.kv b.dn{color:var(--short)}
+.whyline{color:var(--mut);font-size:12px}
+button.act{background:rgba(76,201,240,.12);border:1px solid var(--dom);color:var(--dom);
+  border-radius:10px;padding:8px 12px;font:inherit;cursor:pointer}
+button.act:hover{background:rgba(76,201,240,.2)}
+input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:10px;
+  padding:9px 11px;font:inherit;width:100%}
+label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.jrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:10px 0}
+.jrow:last-child{border:0}
+.jrow .meta{color:var(--mut);font-size:12px}
+.jrow .pnl.up{color:var(--good)}.jrow .pnl.dn{color:var(--short)}
+.empty{color:var(--dim);font-size:13px;padding:8px 0}
+.hint{color:var(--dim);font-size:11.5px;margin-top:8px}
+a{color:var(--dom)}
+@media(max-width:520px){.two{grid-template-columns:1fr}.hero .big{font-size:21px}}
+</style>
+</head>
+<body>
+<header>
+  <div><div class="title">ОКСИД <em>v2</em> // решение</div><div class="sub" id="status">загрузка…</div></div>
+  <span class="badge" id="fresh">свежесть</span>
+  <span class="badge" id="sess">сессия</span>
+  <a href="/desk" class="sub" style="margin-left:auto">← v1</a>
+</header>
+
+<nav>
+  <button class="on" data-tab="plan">ПЛАН</button>
+  <button data-tab="journal">ЖУРНАЛ</button>
+  <button data-tab="set">НАСТРОЙКИ</button>
+</nav>
+
+<main>
+  <section class="panel hero no" id="hero">
+    <div class="big" id="heroBig">…</div>
+    <div class="why" id="heroWhy">читаю снимок</div>
+  </section>
+
+  <section id="tabPlan" class="row">
+    <div class="panel">
+      <h2>Что делать сейчас</h2>
+      <div id="planList" class="row"></div>
+    </div>
+  </section>
+
+  <section id="tabJournal" class="row" style="display:none">
+    <div class="panel">
+      <h2>Журнал планов <span class="sub" id="jcount"></span></h2>
+      <div id="jlist"></div>
+      <div class="two" style="margin-top:12px">
+        <button class="act" id="jExport">Экспорт JSON</button>
+        <button class="act" id="jClear">Очистить</button>
+      </div>
+      <div class="hint">Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.</div>
+    </div>
+  </section>
+
+  <section id="tabSet" class="row" style="display:none">
+    <div class="panel">
+      <h2>Капитал и риск</h2>
+      <div class="two">
+        <div><label>депозит, $</label><input id="equity" type="number" inputmode="decimal" step="10" value="1000"></div>
+        <div><label>риск на сделку, %</label><input id="risk" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
+      </div>
+      <div class="hint">Лот считается так: риск в долларах / расстояние до стопа. Округление вниз до шага 0.01 — лучше недобрать, чем перебрать.</div>
+    </div>
+    <div class="panel">
+      <h2>Что считается «можно»</h2>
+      <div class="whyline">
+        Сигнал движка есть · правило подтверждено на новых данных · новостного вето нет ·
+        уровень входа задан. Всё остальное показывается как «ждать» с конкретным условием.
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? "—" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const num = (v, d = 2) => typeof v === "number" && isFinite(v) ? v.toFixed(d) : "—";
+
+/* Геометрия инструментов: сколько долларов двигает 1.0 цены на 1 лот. */
+const SPECS = {
+  EURUSD: { contract: 100000, quote: "USD" }, GBPUSD: { contract: 100000, quote: "USD" },
+  AUDUSD: { contract: 100000, quote: "USD" }, USDCHF: { contract: 100000, quote: "CHF" },
+  USDJPY: { contract: 100000, quote: "JPY" }, EURJPY: { contract: 100000, quote: "JPY" },
+  GBPJPY: { contract: 100000, quote: "JPY" }, XAUUSD: { contract: 100, quote: "USD" },
+  DAX: { contract: 1, quote: "EUR" }, BTCUSD: { contract: 1, quote: "USD" },
+};
+
+let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
+let JOURNAL = load("ld_journal_v2", []);
+try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
+try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
+
+function load(k, fb) { try { return JSON.parse(localStorage.getItem(k)) || fb; } catch (e) { return fb; } }
+function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function quoteToUsd(sym) {
+  const p = s => (QUOTES[s] && QUOTES[s].price) || (DATA && DATA.symbols[s] && DATA.symbols[s].price) || 1;
+  const s = SPECS[sym] || { quote: "USD" };
+  if (s.quote === "USD") return 1;
+  if (s.quote === "JPY") return 1 / (p("USDJPY") || 150);
+  if (s.quote === "CHF") return 1 / (p("USDCHF") || 0.9);
+  if (s.quote === "EUR") return p("EURUSD") || 1.05;
+  return 1;
+}
+
+function lotsFor(sym, entry, stop) {
+  const sp = SPECS[sym]; if (!sp || !entry || !stop) return null;
+  const dist = Math.abs(entry - stop); if (dist <= 0) return null;
+  const perLot = dist * sp.contract * quoteToUsd(sym);
+  if (perLot <= 0) return null;
+  const raw = (EQUITY * RISK / 100) / perLot;
+  return Math.max(0.01, Math.floor(raw * 100) / 100);
+}
+
+function trendOf(x) {
+  const v = String(x.bias || x.engine_signal || x.ai_verdict || "none").toLowerCase();
+  if (["buy", "long", "bull", "bullish", "up"].includes(v)) return 1;
+  if (["sell", "short", "bear", "bearish", "down"].includes(v)) return -1;
+  return 0;
+}
+
+function actionable(x) {
+  const s = x.engine_signal;
+  return (s === "buy" || s === "sell") && x.holdout_ok === true && x.veto !== true && !x.kill_zone && typeof x.entry === "number";
+}
+
+function priceOf(sym, x) {
+  return (QUOTES[sym] && typeof QUOTES[sym].price === "number") ? QUOTES[sym].price : x.price;
+}
+
+function sessionNow() {
+  const h = new Date().getUTCHours();
+  if (h >= 7 && h < 12) return "Лондон";
+  if (h >= 12 && h < 16) return "Лондон × Нью-Йорк";
+  if (h >= 16 && h < 21) return "Нью-Йорк";
+  if (h >= 21 || h < 1) return "поздно, тонко";
+  return "Азия";
+}
+
+function freshness() {
+  const ts = Date.parse(DATA.snapshot_at || DATA.created_at || "");
+  if (!isFinite(ts)) return { label: "снимок ?", cls: "" };
+  const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (min <= 90) return { label: "снимок " + min + " мин", cls: "ok" };
+  if (min <= 60 * 12) return { label: "снимок " + Math.round(min / 60) + " ч", cls: "stale" };
+  return { label: "снимок " + Math.round(min / 1440) + " дн", cls: "stale" };
+}
+
+function cardHtml(sym, x) {
+  const can = actionable(x), dir = x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait";
+  const live = priceOf(sym, x), entry = x.entry, stop = x.sl, tp = x.tp;
+  const lots = lotsFor(sym, entry, stop);
+  const dist = (typeof entry === "number" && live) ? (entry - live) / live * 100 : null;
+  const rr = (typeof entry === "number" && typeof stop === "number" && typeof tp === "number" && Math.abs(entry - stop) > 0)
+    ? Math.abs(tp - entry) / Math.abs(entry - stop) : null;
+  const riskUsd = (lots && typeof stop === "number") ? Math.abs(entry - stop) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
+  const rewUsd = (lots && typeof tp === "number") ? Math.abs(tp - entry) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
+  const lvl = entry != null ? entry : (x.entry_rule && x.entry_rule.level);
+  const trigger = can
+    ? `вход ${num(entry, 5)} · отмена ${num(stop, 5)} · цель ${num(tp, 5)}`
+    : lvl != null
+      ? `ждать закрытия H1 ${x.entry_rule && x.entry_rule.direction === "short" ? "ниже" : "выше"} ${num(lvl, 5)}`
+      : "уровень входа не задан — ждём сигнал";
+  const why = String(x.ai_plan || x.ai_reason || "").replace(/\s+/g, " ").slice(0, 140);
+  const tag = can ? `<span class="tag ${dir}">${dir === "long" ? "ЛОНГ" : "ШОРТ"}</span>`
+                  : `<span class="tag wait">ЖДАТЬ</span>`;
+  return `<div class="card ${can ? "act" : ""}">
+    <div class="top"><span class="sym">${esc(sym)}</span>${tag}<span class="px">${num(live, 5)}</span></div>
+    <div class="whyline">${esc(trigger)}</div>
+    <div class="grid">
+      <div class="kv"><div class="m">лот</div><b>${lots != null ? num(lots, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">риск $</div><b class="dn">${riskUsd != null ? num(riskUsd, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">цель $</div><b class="up">${rewUsd != null ? num(rewUsd, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">R:R</div><b>${rr != null ? "1:" + num(rr, 1) : "—"}</b></div>
+      <div class="kv detail-only"><div class="m">до входа</div><b>${dist != null ? num(dist, 2) + "%" : "—"}</b></div>
+      <div class="kv detail-only"><div class="m">контракт</div><b>${SPECS[sym] ? SPECS[sym].contract : "—"}</b></div>
+    </div>
+    ${why ? `<div class="whyline">${esc(why)}</div>` : ""}
+    <div><button class="act" data-j="${esc(sym)}" ${can || lvl != null ? "" : "disabled"}>Записать в журнал</button></div>
+  </div>`;
+}
+
+function render() {
+  if (!DATA) return;
+  const syms = Object.keys(DATA.symbols || {});
+  const f = freshness();
+  $("#fresh").textContent = f.label;
+  $("#fresh").className = "badge " + f.cls;
+  $("#sess").textContent = sessionNow();
+
+  const act = syms.filter(s => actionable(DATA.symbols[s]));
+  const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
+  $("#hero").className = "panel hero " + (act.length ? "good" : "no");
+  $("#heroBig").textContent = act.length ? `Можно входить: ${act.map(esc).join(", ")}`
+                                         : "Сейчас входить некуда";
+  $("#heroWhy").textContent = act.length
+    ? `Позиция посчитана под депозит $${num(EQUITY, 0)} и риск ${num(RISK, 2)}% на сделку.`
+    : waiting.length
+      ? `${waiting.length} инструментов с направлением, но условия входа не выполнены. Смотри, чего ждём.`
+      : "Направления нет ни по одному инструменту. Ждать — это тоже решение.";
+
+  const order = syms.slice().sort((a, b) => (actionable(DATA.symbols[b]) ? 1 : 0) - (actionable(DATA.symbols[a]) ? 1 : 0));
+  $("#planList").innerHTML = order.map(s => cardHtml(s, DATA.symbols[s])).join("");
+  document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => addJournal(b.dataset.j));
+  renderJournal();
+}
+
+function addJournal(sym) {
+  const x = DATA.symbols[sym]; if (!x) return;
+  const entry = x.entry != null ? x.entry : (x.entry_rule && x.entry_rule.level);
+  JOURNAL.unshift({
+    id: Date.now().toString(36), at: new Date().toISOString(), symbol: sym,
+    side: x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait",
+    entry: entry, stop: x.sl, tp: x.tp, lots: lotsFor(sym, entry, x.sl), status: "открыт",
+  });
+  save("ld_journal_v2", JOURNAL);
+  renderJournal();
+  document.querySelector('nav button[data-tab="journal"]').click();
+}
+
+function renderJournal() {
+  $("#jcount").textContent = JOURNAL.length ? JOURNAL.length + " записей" : "";
+  $("#jlist").innerHTML = JOURNAL.length ? JOURNAL.map(j => `<div class="jrow">
+      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${j.side === "long" ? "ЛОНГ" : j.side === "short" ? "ШОРТ" : "ЖДАТЬ"}</span>
+        <div class="meta">${esc(new Date(j.at).toLocaleString("ru-RU"))} · вход ${num(j.entry, 5)} · стоп ${num(j.stop, 5)} · цель ${num(j.tp, 5)} · ${num(j.lots, 2)} лот · ${esc(j.status)}</div></div>
+      <div><button class="act" data-del="${esc(j.id)}">Удалить</button></div>
+    </div>`).join("") : `<div class="empty">Пока пусто. Запиши план из вкладки «План» — это и есть статистика, которой не хватает.</div>`;
+  document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
+    JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); save("ld_journal_v2", JOURNAL); renderJournal();
+  });
+}
+
+async function load() {
+  const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
+  if (!r.ok) throw new Error("API " + r.status);
+  DATA = await r.json();
+  const syms = Object.keys(DATA.symbols || {});
+  $("#status").textContent = `снимок ${String(DATA.snapshot_at || "").replace("T", " ").slice(0, 16)} UTC · ${syms.length} инструментов`;
+  render();
+  try {
+    const q = await fetch("/api/market/quotes", { cache: "no-store" });
+    if (q.ok) { QUOTES = (await q.json()).quotes || {}; render(); }
+  } catch (e) {}
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  const map = { plan: "#tabPlan", journal: "#tabJournal", set: "#tabSet" };
+  Object.entries(map).forEach(([k, sel]) => $(sel).style.display = k === b.dataset.tab ? "grid" : "none");
+});
+
+$("#equity").value = EQUITY; $("#risk").value = RISK;
+$("#equity").oninput = e => { EQUITY = Number(e.target.value) || 0; localStorage.setItem("ld_equity", EQUITY); if (DATA) render(); };
+$("#risk").oninput = e => { RISK = Number(e.target.value) || 0; localStorage.setItem("ld_risk", RISK); if (DATA) render(); };
+$("#jExport").onclick = () => {
+  const blob = new Blob([JSON.stringify(JOURNAL, null, 2)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+  a.download = "journal-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
+};
+$("#jClear").onclick = () => { if (confirm("Удалить все записи журнала?")) { JOURNAL = []; save("ld_journal_v2", JOURNAL); renderJournal(); } };
+
+load().catch(e => { $("#status").textContent = "ошибка: " + e.message; });
+setInterval(() => load().catch(() => {}), 60000);
+</script>
+</body>
+</html>

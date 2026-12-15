@@ -196,6 +196,83 @@ def flags(rows, atr, impulse=6, move=2.0, cons=0.6, max_wait=6):
     return out
 
 
+
+
+def diamonds(rows, atr, seg=5, expand=1.25):
+    """Алмаз как он есть: расширение диапазона, потом сжатие, потом пробой.
+
+    Три сегмента по `seg` баров: r1 < r2 и r3 < r2 (расширение в середине).
+    Вход — закрытие за границу последнего, сжатого сегмента.
+    """
+    out = []
+    for i in range(3 * seg, len(rows)):
+        segs = [rows[i - 3 * seg + k * seg:i - 2 * seg + k * seg] for k in range(3)]
+        rng = [max(float(x["high"]) for x in s) - min(float(x["low"]) for x in s) for s in segs]
+        if rng[1] <= expand * max(rng[0], 1e-12) or rng[1] <= expand * max(rng[2], 1e-12):
+            continue
+        hi = max(float(x["high"]) for x in rows[i - seg:i])
+        lo = min(float(x["low"]) for x in rows[i - seg:i])
+        c = float(rows[i]["close"])
+        if c > hi:
+            out.append({"bar": i + 1, "side": 1, "pattern": "diamond_up"})
+        elif c < lo:
+            out.append({"bar": i + 1, "side": -1, "pattern": "diamond_down"})
+    return out
+
+
+def wedges(rows, atr, k=3, conv=0.2):
+    """Клин: обе границы идут в одну сторону, но сходятся."""
+    highs, lows = _pivots(rows, k)
+    out = []
+    for i in range(1, len(highs)):
+        h1, h2 = highs[i - 1], highs[i]
+        near = [x for x in lows if abs(x["i"] - h2["i"]) < 3 * k]
+        if len(near) < 2:
+            continue
+        l1, l2 = near[-2], near[-1]
+        a = atr[h2["i"]] or 0.0
+        if a <= 0:
+            continue
+        dh, dl = h2["px"] - h1["px"], l2["px"] - l1["px"]
+        if abs(dh) < conv * a or abs(dl) < conv * a or dh * dl <= 0:
+            continue
+        start = max(h2["i"], l2["i"]) + k
+        if dh > 0 and dl > dh:          # rising wedge -> break down
+            j = _break(rows, start, l2["px"], -1, atr, max_wait=2 * k + 10)
+            if j is not None:
+                out.append({"bar": j + 1, "side": -1, "pattern": "wedge_rising"})
+        elif dh < 0 and -dl > -dh:      # falling wedge -> break up
+            j = _break(rows, start, h2["px"], 1, atr, max_wait=2 * k + 10)
+            if j is not None:
+                out.append({"bar": j + 1, "side": 1, "pattern": "wedge_falling"})
+    return out
+
+
+def triangles_directional(rows, atr, k=3, flat=0.25):
+    """Восходящий (плоская крыша, растущие низы) и нисходящий треугольники."""
+    highs, lows = _pivots(rows, k)
+    out = []
+    for i in range(4, len(highs)):
+        h1, h2 = highs[i - 1], highs[i]
+        near = [x for x in lows if abs(x["i"] - h2["i"]) < 4 * k]
+        if len(near) < 2:
+            continue
+        l1, l2 = near[-2], near[-1]
+        a = atr[h2["i"]] or 0.0
+        if a <= 0:
+            continue
+        start = max(h2["i"], l2["i"]) + k
+        if abs(h2["px"] - h1["px"]) <= flat * a and (l2["px"] - l1["px"]) > 0.3 * a:
+            j = _break(rows, start, max(h1["px"], h2["px"]), 1, atr, max_wait=2 * k + 10)
+            if j is not None:
+                out.append({"bar": j + 1, "side": 1, "pattern": "tri_up"})
+        if abs(l2["px"] - l1["px"]) <= flat * a and (h1["px"] - h2["px"]) > 0.3 * a:
+            j = _break(rows, start, min(l1["px"], l2["px"]), -1, atr, max_wait=2 * k + 10)
+            if j is not None:
+                out.append({"bar": j + 1, "side": -1, "pattern": "tri_down"})
+    return out
+
+
 PATTERNS = {
     "double_top": lambda r, a: double_tops(r, a),
     "double_bottom": lambda r, a: double_bottoms(r, a),
@@ -203,6 +280,9 @@ PATTERNS = {
     "ihs": lambda r, a: inverse_head_shoulders(r, a),
     "triangle": lambda r, a: triangles(r, a),
     "flag": lambda r, a: flags(r, a),
+    "diamond": lambda r, a: diamonds(r, a),
+    "wedge": lambda r, a: wedges(r, a),
+    "tri_dir": lambda r, a: triangles_directional(r, a),
 }
 
 

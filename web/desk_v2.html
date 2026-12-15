@@ -1,19 +1,19 @@
 <!DOCTYPE html>
-<!-- LIQUIDITY DESK v2 — решение вместо таблиц.
-     Отличия от /desk:
+<!-- LIQUIDITY DESK — главная: решение вместо таблиц.
        1) один экран отвечает «что делать сейчас», а не «вот 30 чисел»;
        2) размер лота считается из капитала и риска, а не берётся на глаз;
        3) R:R и деньги (риск/прибыль) видны до входа;
        4) журнал планов: записал → закрыл → видно факт;
        5) свежесть снимка и активная сессия — наверху, а не в логе;
-       6) язык интерфейса RU/EN — переключатель в шапке, выбор запоминается. -->
+       6) язык интерфейса RU/EN — переключатель в шапке, выбор запоминается.
+     Глубокие вкладки (новости, валидация, пирамида) — на /classic. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="/i18n.js"></script>
 <script src="/mode.js"></script>
-<title data-i18n="v2.title">ОКСИД v2 // решение</title>
+<title data-i18n="v2.title">ОКСИД // решение</title>
 <style>
 :root{
   --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
@@ -47,6 +47,8 @@ main{padding:14px;max-width:980px;margin:0 auto;display:grid;gap:12px}
 .card.act{border-color:var(--good);background:rgba(61,220,132,.05)}
 .card .top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 .card .sym{font-weight:800;font-size:16px}
+.card a.sym{color:inherit;text-decoration:none}
+.card a.sym:hover{color:var(--dom)}
 .card .px{margin-left:auto;font-size:15px}
 .tag{font-size:11px;border-radius:999px;padding:2px 9px;border:1px solid var(--line);color:var(--mut)}
 .tag.long{border-color:var(--good);color:var(--good)}
@@ -77,11 +79,11 @@ a{color:var(--dom)}
 </head>
 <body>
 <header>
-  <div><div class="title"><span data-i18n="brand">ОКСИД</span> <em>v2</em> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
+  <div><div class="title"><span data-i18n="brand">ОКСИД</span> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
   <span class="badge" id="sess">сессия</span>
   <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
-  <a href="/desk" class="sub">← v1</a>
+  <a href="/classic" class="sub" data-i18n="nav.classic">КЛАССИКА</a>
 </header>
 
 <nav>
@@ -235,7 +237,7 @@ function cardHtml(sym, x) {
   const tag = can ? `<span class="tag ${dir}">${T(dir === "long" ? "tag.long" : "tag.short")}</span>`
                   : `<span class="tag wait">${T("tag.wait")}</span>`;
   return `<div class="card ${can ? "act" : ""}">
-    <div class="top"><span class="sym">${esc(sym)}</span>${tag}<span class="px">${num(live, 5)}</span></div>
+    <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>
     <div class="whyline">${esc(trigger)}</div>
     <div class="grid">
       <div class="kv"><div class="m">${T("v2.kv.lot")}</div><b>${lots != null ? num(lots, 2) : "—"}</b></div>

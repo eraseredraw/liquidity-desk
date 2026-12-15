@@ -2161,7 +2161,7 @@ if (paletteBtn) paletteBtn.addEventListener("click", () =>
   applyTheme(rootEl && typeof rootEl.getAttribute === "function" && rootEl.getAttribute("data-theme") === "oxide"
     ? "classic" : "oxide"));
 const themeBtn = document.getElementById("btnTheme");
-if (themeBtn) themeBtn.addEventListener("click", () => { window.location.href = "/desk"; });
+if (themeBtn) themeBtn.addEventListener("click", () => { window.location.href = "/"; });
 
 loadOverview(false);
 setInterval(() => { if (document.visibilityState === "visible") loadOverview(false); }, 60000);

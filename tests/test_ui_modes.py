@@ -48,6 +48,15 @@ def test_v2_page_markup():
     assert "lotsFor" in html and "ld_journal_v2" in html
     assert 'id="hero"' in html and 'id="planList"' in html
     assert "quoteToUsd" in html
+    assert 'href="/screen"' in html and 'href="/classic"' in html
+    assert "v1" not in html.split("</header>")[0]
+
+
+def test_chart_and_reviews_point_to_single_entry():
+    for name in ("chart.html", "reviews.html", "faq.html"):
+        html = read(name)
+        assert 'href="/desk"' not in html, f"{name} ведёт на старый /desk"
+        assert 'href="/classic"' in html, f"{name} не ссылается на классику"
 
 
 def test_language_switch_is_shared():

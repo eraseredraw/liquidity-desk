@@ -56,10 +56,14 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
    documentation and code comments are English. Localizing the UI is a separate pass
    with the render test as acceptance.
 
-## Desk v2 (2026-12-15)
+## Desk (2026-12-15)
 
-`/v2` — отдельная версия интерфейса, `/desk` остаётся как есть для сравнения.
-Что исправлено относительно v1:
+`/` — главная: решение вместо таблиц. Маршруты: `/screen` — скринер,
+`/chart` — инструмент, `/reviews` — разборы, `/classic` — глубокий
+дашборд (новости, валидация, журнал, пирамида), `/faq` — справка.
+Старые `/v2` и `/desk` отвечают 307 на `/`, `/tv` — на `/classic`.
+
+Что даёт главная:
 
 - первый экран отвечает «куда входить сейчас», а не показывает тридцать чисел;
 - лот считается из депозита и риска на сделку (`lotsFor`), а не берётся на глаз;
@@ -71,12 +75,11 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
 - журнал закрывает сделку по цене выхода и считает факт: R, деньги, winrate,
   средний R, профит-фактор — planned-vs-actual без ручного пересчёта;
 - язык RU/EN — переключатель в шапке, ключ `ld_lang` в localStorage,
-  `?lang=en` для скриншотов. Полностью переведена v2; на v1/chart —
-  шапка, навигация и заголовки панелей.
+  `?lang=en` для скриншотов.
 
-Проверка: `node tests/desk_v2_render_test.mjs`, разметка — `tests/test_ui_modes.py`.
-Язык: `web/i18n.js` + тест `test_all_markup_keys_translated` (каждый
-`data-i18n*` обязан иметь ru и en).
+Проверка: `node tests/desk_v2_render_test.mjs`, маршруты — `tests/test_routes.py`,
+разметка — `tests/test_ui_modes.py`. Язык: `web/i18n.js` + тест
+`test_all_markup_keys_translated` (каждый `data-i18n*` обязан иметь ru и en).
 
 ## Screener (2026-12-15)
 

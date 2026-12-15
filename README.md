@@ -42,8 +42,11 @@ Grid conclusions are sensitive to the data source and the sample.
 | `oracle.py` | Multi-TF consensus: compares past advice with the fact 24 h later, for score calibration |
 | `journal.py` | Trade journal with risk in R; `check` reminds the safe rule, `trail` trails by H4 |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
-| `webui.py` + `web/dashboard.html` | Dashboard at `http://localhost:8000`: overview, live thesis, AI verdict, chart with zones, forecast on chart, journal, validation, advice, news parser |
-| `web/desk.html` | Oxide desk: instrument cards, entry plan, labelled chart; a card opens the full chart page |
+| `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
+| `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats |
+| `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |
+| `web/dashboard.html` | Classic deep dashboard at `/classic`: overview, live thesis, AI verdict, forecast, validation, advice, news parser, journal |
+| `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
 | `web/reviews.html` | Verdict post-mortems across symbols: expected vs fact, why it failed, where the money was |
 | `thesis.py` | "Where to look" aggregator across all instruments at once: direction from MTF agreement, levels, kill-zone, sentiment, news, data quality |

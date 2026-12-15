@@ -1,6 +1,7 @@
 """webui.py — локальная веб-морда: свечки + зоны + сигналы.
 Запуск: python webui.py  ->  http://localhost:8000
-Роуты: / (интерфейс), /api/status, /api/chart, /api/analysis
+Роуты: / (решение), /screen, /chart, /classic, /reviews, /faq;
+API: /api/status, /api/chart, /api/analysis и остальные.
 """
 import base64
 import binascii
@@ -16,7 +17,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Body, HTTPException
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -392,14 +393,14 @@ def i18n_js():
 
 @app.get("/v2", response_class=HTMLResponse)
 def desk_v2():
-    """Экспериментальная версия: решение вместо таблиц, лот из риска, журнал."""
-    return _page("desk_v2.html")
+    """Старый адрес решения: теперь главная живёт на /."""
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/desk", response_class=HTMLResponse)
 def desk():
-    """Оксид: реальный рынок, без симуляции."""
-    return _page("desk.html")
+    """Старый адрес оксида: главная теперь на /."""
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/screen", response_class=HTMLResponse)
@@ -417,13 +418,21 @@ def faq():
 
 @app.get("/", response_class=HTMLResponse)
 def index():
+    """Главная: что делать сейчас, журнал и настройки."""
+    return _page("desk_v2.html")
+
+
+@app.get("/classic", response_class=HTMLResponse)
+def classic():
+    """Классический дашборд: глубокие вкладки — новости, валидация,
+    журнал, пирамида. Не главная: сюда заходят за деталями."""
     return _page("dashboard.html")
 
 
 @app.get("/tv", response_class=HTMLResponse)
 def tradingview():
-    """Совместимость со старой ссылкой /tv: теперь одна страница, вкладка Chart."""
-    return _page("dashboard.html")
+    """Совместимость со старой ссылкой /tv: классический дашборд."""
+    return RedirectResponse("/classic", status_code=307)
 
 
 @app.get("/chart", response_class=HTMLResponse)

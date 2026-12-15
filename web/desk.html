@@ -76,7 +76,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
 <header>
   <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge real" data-i18n="desk.real">● РЕАЛЬНЫЙ РЫНОК</span><span class="badge live" id="liveBadge">○ live</span>
-  <a href="/v2" class="badge" style="border-color:var(--dom);color:var(--dom);text-decoration:none">v2 →</a> <button id="btnRefresh" data-i18n="desk.refresh">Обновить</button><button id="btnReport" class="detail-only" data-i18n="desk.report">Отчёт HTML</button><button class="on detail-only" id="btnClassic" data-i18n="desk.classic">Классика</button>
+  <a href="/" class="badge" style="border-color:var(--dom);color:var(--dom);text-decoration:none">деск →</a> <button id="btnRefresh" data-i18n="desk.refresh">Обновить</button><button id="btnReport" class="detail-only" data-i18n="desk.report">Отчёт HTML</button><button class="on detail-only" id="btnClassic" data-i18n="desk.classic">Классика</button>
 </header>
 <nav>
   <button class="on" data-view="desk" data-i18n="desk.nav.desk">ДЕСК</button>
@@ -115,7 +115,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
     <table id="archTable"><thead><tr><th data-i18n="desk.th.time">время</th><th data-i18n="desk.th.symbol">символ</th><th data-i18n="desk.th.uds">u/d/s</th><th data-i18n="desk.th.zone">зона</th><th data-i18n="desk.th.outcome">исход</th><th data-i18n="desk.th.brier">Brier</th></tr></thead><tbody></tbody></table></section>
 </main>
 <main id="viewLegacy" style="display:none">
-  <section class="panel"><iframe src="/" title="Классический дашборд" data-i18n-title="desk.legacy.title" style="width:100%;height:75vh;border:0"></iframe></section>
+  <section class="panel"><iframe src="/classic" title="Классический дашборд" data-i18n-title="desk.legacy.title" style="width:100%;height:75vh;border:0"></iframe></section>
 </main>
 <div id="scrim"></div><aside id="drawer"><button id="dClose">✕</button><div id="dBody"></div></aside>
 
@@ -438,7 +438,7 @@ $("#btnDetail").onclick=()=>{SHOW_ALL=!SHOW_ALL;$("#btnDetail").textContent=wind
 document.addEventListener("ld:lang",()=>{if(window.LD_I18N)$("#btnDetail").textContent=LD_I18N.t(SHOW_ALL?"desk.chart.onlyEntry":"desk.chart.all")});
 $("#btnRefresh").onclick=()=>load().catch(e=>$("#status").textContent="ошибка: "+e.message);
 $("#btnReport").onclick=()=>window.open("/api/report/html","_blank");
-$("#btnClassic").onclick=()=>location.href="/";
+$("#btnClassic").onclick=()=>location.href="/classic";
 $("#dClose").onclick=()=>{$("#drawer").classList.remove("open");$("#scrim").classList.remove("on")};
 $("#scrim").onclick=()=>$("#dClose").onclick();
 load().catch(e=>$("#status").textContent="ошибка загрузки: "+e.message);

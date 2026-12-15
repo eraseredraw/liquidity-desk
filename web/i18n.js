@@ -29,7 +29,7 @@
       "mode.aria": "Режим отображения",
       "lang.aria": "Язык интерфейса",
 
-      "v2.title": "ОКСИД v2 // решение",
+      "v2.title": "ОКСИД // решение",
       "v2.decision": "решение",
       "v2.fresh": "свежесть",
       "v2.session": "сессия",
@@ -94,9 +94,10 @@
 
       "v2.tab.screen": "СКРИНЕР",
       "nav.screen": "СКРИНЕР",
+      "nav.classic": "КЛАССИКА",
       "screen.title": "СКРИНЕР // ОКСИД",
       "screen.sub": "10 инструментов · сортировка по клику",
-      "screen.back": "← v2",
+      "screen.back": "← Деск",
       "screen.search": "поиск…",
       "screen.tab.overview": "ОБЗОР",
       "screen.tab.signals": "СИГНАЛЫ",
@@ -177,7 +178,6 @@
 
       "chart.back": "← Деск",
       "chart.reviews": "Все разборы",
-      "chart.dashboard": "Дашборд",
       "chart.legend.entry": "вход / цель",
       "chart.legend.stop": "стоп / шорт-зона",
       "chart.legend.zone": "зона разворота",
@@ -204,7 +204,7 @@
       "mode.aria": "Display mode",
       "lang.aria": "Interface language",
 
-      "v2.title": "OXIDE v2 // decision",
+      "v2.title": "OXIDE // decision",
       "v2.decision": "decision",
       "v2.fresh": "freshness",
       "v2.session": "session",
@@ -269,9 +269,10 @@
 
       "v2.tab.screen": "SCREENER",
       "nav.screen": "SCREENER",
+      "nav.classic": "CLASSIC",
       "screen.title": "SCREENER // OXIDE",
       "screen.sub": "10 instruments · tap a header to sort",
-      "screen.back": "← v2",
+      "screen.back": "← Desk",
       "screen.search": "search…",
       "screen.tab.overview": "OVERVIEW",
       "screen.tab.signals": "SIGNALS",
@@ -352,7 +353,6 @@
 
       "chart.back": "← Desk",
       "chart.reviews": "All reviews",
-      "chart.dashboard": "Dashboard",
       "chart.legend.entry": "entry / target",
       "chart.legend.stop": "stop / short zone",
       "chart.legend.zone": "reversal zone",

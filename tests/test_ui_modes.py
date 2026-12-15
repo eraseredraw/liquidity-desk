@@ -48,3 +48,25 @@ def test_v2_page_markup():
     assert "lotsFor" in html and "ld_journal_v2" in html
     assert 'id="hero"' in html and 'id="planList"' in html
     assert "quoteToUsd" in html
+
+
+def test_language_switch_is_shared():
+    js = read("i18n.js")
+    assert "localStorage" in js and "ld_lang" in js
+    assert '"ru"' in js and '"en"' in js
+    assert "data-i18n" in js
+    for name in ("desk.html", "chart.html", "desk_v2.html"):
+        assert '/i18n.js' in read(name), f"{name} не подключает переключатель языка"
+
+
+def test_all_markup_keys_translated():
+    """Каждый key из data-i18n* обязан быть в словаре. Пропуск — тихая
+    регрессия: на английском останется русская строка или сырой ключ."""
+    import re
+    keys = set()
+    for name in ("desk.html", "chart.html", "desk_v2.html"):
+        html = read(name)
+        keys.update(re.findall(r'data-i18n(?:-html|-placeholder|-title|-aria)?="([^"]+)"', html))
+    js = read("i18n.js")
+    missing = sorted(k for k in keys if js.count(f'"{k}"') < 2)
+    assert not missing, f"нет перевода ru/en для: {missing}"

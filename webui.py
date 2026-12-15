@@ -380,6 +380,16 @@ def mode_js():
                     headers={"Cache-Control": "no-store"})
 
 
+@app.get("/i18n.js", include_in_schema=False)
+def i18n_js():
+    """Переключатель языка RU/EN: общий для всех страниц."""
+    path = HERE / "web" / "i18n.js"
+    if not path.is_file():
+        raise HTTPException(404, "missing i18n.js")
+    return Response(content=path.read_bytes(), media_type="application/javascript",
+                    headers={"Cache-Control": "no-store"})
+
+
 @app.get("/v2", response_class=HTMLResponse)
 def desk_v2():
     """Экспериментальная версия: решение вместо таблиц, лот из риска, журнал."""

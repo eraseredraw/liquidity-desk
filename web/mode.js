@@ -54,14 +54,19 @@
     var box = document.createElement("div");
     box.id = "ldModeToggle";
     box.setAttribute("role", "group");
-    box.setAttribute("aria-label", "Режим отображения");
-    box.innerHTML = '<button data-mode="simple" type="button">Просто</button>' +
-                    '<button data-mode="detail" type="button">Детально</button>';
+    box.setAttribute("data-i18n-aria", "mode.aria");
+    box.setAttribute("aria-label", tr("mode.aria", "Режим отображения"));
+    box.innerHTML = '<button data-mode="simple" type="button" data-i18n="mode.simple">Просто</button>' +
+                    '<button data-mode="detail" type="button" data-i18n="mode.detail">Детально</button>';
     box.querySelectorAll("button").forEach(function (x) {
       x.onclick = function () { apply(x.dataset.mode); };
     });
     host.appendChild(box);
     apply(document.documentElement.getAttribute("data-mode") || mode);
+  }
+
+  function tr(key, fallback) {
+    return window.LD_I18N ? window.LD_I18N.t(key) : fallback;
   }
 
   if (document.readyState === "loading") {

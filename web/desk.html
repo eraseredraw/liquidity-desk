@@ -6,6 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LIQUIDITY DESK // ОКСИД</title>
+<script src="/i18n.js"></script>
 <script src="/mode.js"></script>
 <style>
 :root{
@@ -74,47 +75,47 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
 <body>
 <header>
   <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div><div class="sub" id="status">загрузка…</div></div>
-  <span class="badge real">● РЕАЛЬНЫЙ РЫНОК</span><span class="badge live" id="liveBadge">○ live</span>
-  <a href="/v2" class="badge" style="border-color:var(--dom);color:var(--dom);text-decoration:none">v2 →</a> <button id="btnRefresh">Обновить</button><button id="btnReport" class="detail-only">Отчёт HTML</button><button class="on detail-only" id="btnClassic">Классика</button>
+  <span class="badge real" data-i18n="desk.real">● РЕАЛЬНЫЙ РЫНОК</span><span class="badge live" id="liveBadge">○ live</span>
+  <a href="/v2" class="badge" style="border-color:var(--dom);color:var(--dom);text-decoration:none">v2 →</a> <button id="btnRefresh" data-i18n="desk.refresh">Обновить</button><button id="btnReport" class="detail-only" data-i18n="desk.report">Отчёт HTML</button><button class="on detail-only" id="btnClassic" data-i18n="desk.classic">Классика</button>
 </header>
 <nav>
-  <button class="on" data-view="desk">ДЕСК</button>
-  <button data-view="archive">АРХИВ ПРОГНОВОВ</button>
-  <button data-view="legacy">КЛАССИКА</button>
-  <button onclick="location.href='/reviews'">РАЗБОРЫ</button>
-  <button onclick="location.href='/faq'">СПРАВКА</button>
+  <button class="on" data-view="desk" data-i18n="desk.nav.desk">ДЕСК</button>
+  <button data-view="archive" data-i18n="desk.nav.archive">АРХИВ ПРОГНОВОВ</button>
+  <button data-view="legacy" data-i18n="desk.nav.classic">КЛАССИКА</button>
+  <button onclick="location.href='/reviews'" data-i18n="desk.nav.reviews">РАЗБОРЫ</button>
+  <button onclick="location.href='/faq'" data-i18n="desk.nav.faq">СПРАВКА</button>
 </nav>
 
 <main id="viewDesk">
   <section class="panel simple-only" id="intro">
-    <h3>Что это такое</h3>
-    <div class="simple-note">
+    <h3 data-i18n="desk.intro.title">Что это такое</h3>
+    <div class="simple-note" data-i18n="desk.intro.body">
       Живой терминал: смотрит на 10 инструментов и говорит, куда сейчас можно войти, а куда нельзя.
       Ничего не обещает — показывает цену входа, цену отмены и цель.
     </div>
-    <div class="simple-note" style="margin-top:8px">
+    <div class="simple-note" style="margin-top:8px" data-i18n-html="desk.intro.modes">
       Нажми на инструмент — откроется большой график. Сверху переключатель:
       <b>Просто</b> — только решение и график, <b>Детально</b> — все цифры и обоснования.
     </div>
   </section>
-  <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span> <span style="color:var(--dim);text-transform:none;letter-spacing:0">· клик → график</span></h3><div id="cards"></div></section>
-  <section class="panel" id="entryP"><h3>Куда открываться</h3><div id="entry"></div></section>
-  <section class="panel" id="chartP"><h3>Свечи H1 <button id="btnDetail" style="float:right;font-size:10px;padding:2px 8px">Все уровни</button> <span id="chartSym"></span></h3>
+  <section class="panel" id="book"><h3><span data-i18n="desk.book.title">Инструменты</span> <span id="cnt"></span> <span style="color:var(--dim);text-transform:none;letter-spacing:0" data-i18n="desk.book.hint">· клик → график</span></h3><div id="cards"></div></section>
+  <section class="panel" id="entryP"><h3 data-i18n="desk.entry.title">Куда открываться</h3><div id="entry"></div></section>
+  <section class="panel" id="chartP"><h3><span data-i18n="desk.chart.title">Свечи H1</span> <button id="btnDetail" style="float:right;font-size:10px;padding:2px 8px" data-i18n="desk.chart.all">Все уровни</button> <span id="chartSym"></span></h3>
     <div id="chart"></div>
     <div id="why" class="sub" style="margin-top:8px"></div>
-    <div class="sub detail-only" style="margin-top:6px">Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.</div>
-    <div class="sub simple-only" style="margin-top:6px">Зелёная линия — где входить, красная — где отменять, голубая — цель. Стрелка — момент входа.</div>
+    <div class="sub detail-only" style="margin-top:6px" data-i18n="desk.chart.arrowDetail">Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.</div>
+    <div class="sub simple-only" style="margin-top:6px" data-i18n="desk.chart.arrowSimple">Зелёная линия — где входить, красная — где отменять, голубая — цель. Стрелка — момент входа.</div>
   </section>
-  <section class="panel detail-only" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
+  <section class="panel detail-only" id="detail"><h3><span data-i18n="desk.predict.title">Прогноз</span> · <span id="symName">—</span></h3><div id="pred"></div></section>
 </main>
 
 <main id="viewArchive" style="display:none">
-  <section class="panel"><h3>Архив предиктов <span>реальные исходы</span></h3>
-    <input id="archSearch" placeholder="поиск…" style="width:100%;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px;margin-bottom:10px">
-    <table id="archTable"><thead><tr><th>время</th><th>символ</th><th>u/d/s</th><th>зона</th><th>исход</th><th>Brier</th></tr></thead><tbody></tbody></table></section>
+  <section class="panel"><h3><span data-i18n="desk.archive.title">Архив предиктов</span> <span data-i18n="desk.archive.real">реальные исходы</span></h3>
+    <input id="archSearch" placeholder="поиск…" data-i18n-placeholder="desk.archive.search" style="width:100%;background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:6px;margin-bottom:10px">
+    <table id="archTable"><thead><tr><th data-i18n="desk.th.time">время</th><th data-i18n="desk.th.symbol">символ</th><th data-i18n="desk.th.uds">u/d/s</th><th data-i18n="desk.th.zone">зона</th><th data-i18n="desk.th.outcome">исход</th><th data-i18n="desk.th.brier">Brier</th></tr></thead><tbody></tbody></table></section>
 </main>
 <main id="viewLegacy" style="display:none">
-  <section class="panel"><iframe src="/" title="Классический дашборд" style="width:100%;height:75vh;border:0"></iframe></section>
+  <section class="panel"><iframe src="/" title="Классический дашборд" data-i18n-title="desk.legacy.title" style="width:100%;height:75vh;border:0"></iframe></section>
 </main>
 <div id="scrim"></div><aside id="drawer"><button id="dClose">✕</button><div id="dBody"></div></aside>
 
@@ -433,7 +434,8 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{
   });
 });
 $("#archSearch").oninput=renderArchive;
-$("#btnDetail").onclick=()=>{SHOW_ALL=!SHOW_ALL;$("#btnDetail").textContent=SHOW_ALL?"Только вход":"Все уровни";if(DATA)drawChart()};
+$("#btnDetail").onclick=()=>{SHOW_ALL=!SHOW_ALL;$("#btnDetail").textContent=window.LD_I18N?LD_I18N.t(SHOW_ALL?"desk.chart.onlyEntry":"desk.chart.all"):(SHOW_ALL?"Только вход":"Все уровни");if(DATA)drawChart()};
+document.addEventListener("ld:lang",()=>{if(window.LD_I18N)$("#btnDetail").textContent=LD_I18N.t(SHOW_ALL?"desk.chart.onlyEntry":"desk.chart.all")});
 $("#btnRefresh").onclick=()=>load().catch(e=>$("#status").textContent="ошибка: "+e.message);
 $("#btnReport").onclick=()=>window.open("/api/report/html","_blank");
 $("#btnClassic").onclick=()=>location.href="/";

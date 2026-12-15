@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.js"></script>
 <script src="/mode.js"></script>
 <title>LIQUIDITY DESK // CHART</title>
 <style>
@@ -64,7 +65,7 @@ tr:last-child td{border-bottom:0}
 <header>
   <div><div class="title">LIQUIDITY DESK <em>// CHART</em></div><div class="sub" id="status">загрузка…</div></div>
   <select id="symSel"></select>
-  <a href="/desk">← Деск</a><a href="/reviews" class="detail-only">Все разборы</a><a href="/" class="detail-only">Дашборд</a>
+  <a href="/desk" data-i18n="chart.back">← Деск</a><a href="/reviews" class="detail-only" data-i18n="chart.reviews">Все разборы</a><a href="/" class="detail-only" data-i18n="chart.dashboard">Дашборд</a>
 </header>
 <main>
   <section>
@@ -76,25 +77,25 @@ tr:last-child td{border-bottom:0}
       </div>
       <div id="chart"></div>
       <div class="legend">
-        <span><i style="background:#3ddc84"></i>вход / цель</span>
-        <span><i style="background:#ff3b30"></i>стоп / шорт-зона</span>
-        <span><i style="background:#ffb703"></i>зона разворота</span>
-        <span><i style="background:#4cc9f0"></i>текущая цена / равновесие</span>
-        <span>▲▼ — сработавшие входы из архива</span>
+        <span><i style="background:#3ddc84"></i><span data-i18n="chart.legend.entry">вход / цель</span></span>
+        <span><i style="background:#ff3b30"></i><span data-i18n="chart.legend.stop">стоп / шорт-зона</span></span>
+        <span><i style="background:#ffb703"></i><span data-i18n="chart.legend.zone">зона разворота</span></span>
+        <span><i style="background:#4cc9f0"></i><span data-i18n="chart.legend.price">текущая цена / равновесие</span></span>
+        <span data-i18n="chart.legend.arrows">▲▼ — сработавшие входы из архива</span>
       </div>
       <div id="levels" class="detail-only"></div>
-      <div class="simple-only note">Зелёная линия — где входить, красная — где отменять, жёлтая — зона разворота, голубая — текущая цена. Стрелки — входы, которые уже сработали.</div>
+      <div class="simple-only note" data-i18n="chart.simpleNote">Зелёная линия — где входить, красная — где отменять, жёлтая — зона разворота, голубая — текущая цена. Стрелки — входы, которые уже сработали.</div>
     </div>
     <div class="panel detail-only">
-      <h2>Архив прогнозов по инструменту</h2>
-      <table class="hist"><thead><tr><th>дата</th><th>вердикт</th><th>факт</th><th>итог</th></tr></thead><tbody id="histBody"></tbody></table>
+      <h2 data-i18n="chart.hist.title">Архив прогнозов по инструменту</h2>
+      <table class="hist"><thead><tr><th data-i18n="chart.hist.date">дата</th><th data-i18n="chart.hist.verdict">вердикт</th><th data-i18n="chart.hist.fact">факт</th><th data-i18n="chart.hist.result">итог</th></tr></thead><tbody id="histBody"></tbody></table>
     </div>
   </section>
   <aside>
-    <div class="panel" id="whyPanel"><h2>Почему такой прогноз</h2><div id="why">—</div></div>
-    <div class="panel"><h2>Что вышло</h2><div id="outcome">—</div></div>
-    <div class="panel detail-only"><h2>Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
-    <div class="panel"><h2>Зоны разворота</h2><div id="zones">—</div></div>
+    <div class="panel" id="whyPanel"><h2 data-i18n="chart.why.title">Почему такой прогноз</h2><div id="why">—</div></div>
+    <div class="panel"><h2 data-i18n="chart.outcome.title">Что вышло</h2><div id="outcome">—</div></div>
+    <div class="panel detail-only"><h2 data-i18n="chart.review.title">Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
+    <div class="panel"><h2 data-i18n="chart.zones.title">Зоны разворота</h2><div id="zones">—</div></div>
   </aside>
 </main>
 <script src="/vendor/lightweight-charts.js"></script>

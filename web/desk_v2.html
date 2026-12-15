@@ -291,7 +291,7 @@ function addJournal(sym) {
 
 /* Факт по сделке: деньги и R считаются из геометрии инструмента.
    R — сколько рисков заработано/потеряно; он не зависит от лота и потому
-   годится для сравнения сделок разного размера (как в scope360-grade). */
+   годится для сравнения сделок разного размера. */
 function tradePnl(j, exit) {
   const sp = SPECS[j.symbol];
   if (!sp || typeof j.entry !== "number" || typeof exit !== "number") return null;

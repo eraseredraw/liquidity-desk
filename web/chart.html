@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/mode.js"></script>
 <title>LIQUIDITY DESK // CHART</title>
 <style>
 :root{
@@ -63,7 +64,7 @@ tr:last-child td{border-bottom:0}
 <header>
   <div><div class="title">LIQUIDITY DESK <em>// CHART</em></div><div class="sub" id="status">загрузка…</div></div>
   <select id="symSel"></select>
-  <a href="/desk">← Деск</a><a href="/reviews">Все разборы</a><a href="/">Дашборд</a>
+  <a href="/desk">← Деск</a><a href="/reviews" class="detail-only">Все разборы</a><a href="/" class="detail-only">Дашборд</a>
 </header>
 <main>
   <section>
@@ -81,9 +82,10 @@ tr:last-child td{border-bottom:0}
         <span><i style="background:#4cc9f0"></i>текущая цена / равновесие</span>
         <span>▲▼ — сработавшие входы из архива</span>
       </div>
-      <div id="levels"></div>
+      <div id="levels" class="detail-only"></div>
+      <div class="simple-only note">Зелёная линия — где входить, красная — где отменять, жёлтая — зона разворота, голубая — текущая цена. Стрелки — входы, которые уже сработали.</div>
     </div>
-    <div class="panel">
+    <div class="panel detail-only">
       <h2>Архив прогнозов по инструменту</h2>
       <table class="hist"><thead><tr><th>дата</th><th>вердикт</th><th>факт</th><th>итог</th></tr></thead><tbody id="histBody"></tbody></table>
     </div>
@@ -91,7 +93,7 @@ tr:last-child td{border-bottom:0}
   <aside>
     <div class="panel" id="whyPanel"><h2>Почему такой прогноз</h2><div id="why">—</div></div>
     <div class="panel"><h2>Что вышло</h2><div id="outcome">—</div></div>
-    <div class="panel"><h2>Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
+    <div class="panel detail-only"><h2>Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
     <div class="panel"><h2>Зоны разворота</h2><div id="zones">—</div></div>
   </aside>
 </main>

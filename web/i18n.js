@@ -347,7 +347,7 @@
     var st = document.createElement("style");
     st.textContent = CSS;
     document.head.appendChild(st);
-    if (document.getElementById("ldLangToggle")) return;
+    if (document.getElementById("ldLangToggle")) { apply(); return; }
     var host = document.querySelector("header") || document.body;
     var box = document.createElement("div");
     box.id = "ldLangToggle";
@@ -361,6 +361,7 @@
     box.setAttribute("data-i18n-aria", "lang.aria");
     box.setAttribute("aria-label", t("lang.aria"));
     updateToggle();
+    apply();
   }
 
   if (document.readyState === "loading") {

@@ -65,3 +65,8 @@ AGENTS.md
 # lock simulator outputs
 lock_grid_results.json
 flip_lock_results.json
+
+# alert runtime state (пересоздаётся, в нём нет настроений, только часы)
+alerts_state.json
+alerts_config.json
+alerts_log.jsonl

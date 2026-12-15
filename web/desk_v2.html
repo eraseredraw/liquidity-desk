@@ -72,6 +72,10 @@ label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.0
 .jrow .meta{color:var(--mut);font-size:12px}
 .jrow .pnl.up{color:var(--good)}.jrow .pnl.dn{color:var(--short)}
 .empty{color:var(--dim);font-size:13px;padding:8px 0}
+.alert{border-left:3px solid var(--line);padding:6px 0 6px 10px;font-size:12px;
+  white-space:pre-line;color:var(--mut)}
+.alert .head{color:var(--text);font-size:11px;letter-spacing:.04em}
+.alert.pre{border-color:var(--acc)}.alert.go{border-color:var(--good)}.alert.cancel{border-color:var(--dim)}
 .hint{color:var(--dim);font-size:11.5px;margin-top:8px}
 a{color:var(--dom)}
 @media(max-width:520px){.two{grid-template-columns:1fr}.hero .big{font-size:21px}}
@@ -102,6 +106,11 @@ a{color:var(--dom)}
     <div class="panel">
       <h2 data-i18n="v2.plan.title">Что делать сейчас</h2>
       <div id="planList" class="row"></div>
+    </div>
+    <div class="panel detail-only" id="alertP">
+      <h2 data-i18n="v2.alerts.title">Уведомления в Telegram</h2>
+      <div class="whyline" id="alertNext"></div>
+      <div id="alertList" class="row" style="margin-top:8px"></div>
     </div>
   </section>
 
@@ -154,6 +163,7 @@ const SPECS = {
 };
 
 let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
+let ALERTS = { events: [], config: {} };
 let JOURNAL = storeGet("ld_journal_v2", []);
 try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
 try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
@@ -176,8 +186,10 @@ function lotsFor(sym, entry, stop) {
   const dist = Math.abs(entry - stop); if (dist <= 0) return null;
   const perLot = dist * sp.contract * quoteToUsd(sym);
   if (perLot <= 0) return null;
-  const raw = (EQUITY * RISK / 100) / perLot;
-  return Math.max(0.01, Math.floor(raw * 100) / 100);
+  // Минимальные 0.01 лота могут стоить дороже всего разрешённого риска:
+  // тогда честный ответ «—», а не притянутый минимум.
+  const lot = Math.floor((EQUITY * RISK / 100) / perLot * 100) / 100;
+  return lot >= 0.01 ? lot : null;
 }
 
 function trendOf(x) {
@@ -276,6 +288,7 @@ function render() {
   $("#planList").innerHTML = order.map(s => cardHtml(s, DATA.symbols[s])).join("");
   document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => addJournal(b.dataset.j));
   renderJournal();
+  renderAlerts();
 }
 
 function addJournal(sym) {
@@ -391,11 +404,38 @@ function renderJournal() {
   $("#stats").innerHTML = statsHtml();
 }
 
+function nextCloseText() {
+  const now = new Date();
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(),
+    now.getUTCHours() + 1, 0, 0));
+  const m = Math.max(0, Math.round((next - now) / 60000));
+  const hh = String(next.getUTCHours()).padStart(2, "0");
+  return T("v2.alerts.next", { t: hh + ":00", m: m });
+}
+
+function renderAlerts() {
+  const mode = T(ALERTS.config && ALERTS.config.live_send ? "v2.alerts.live" : "v2.alerts.dry");
+  $("#alertNext").textContent = nextCloseText() + " · " + mode;
+  const ev = (ALERTS.events || []).slice(0, 6);
+  $("#alertList").innerHTML = ev.length ? ev.map(e => `<div class="alert ${esc(e.kind)}">` +
+    `<b class="head">${T("v2.alerts.kind." + e.kind)} · ${esc(e.sym)} · ${esc(String(e.ts || "").slice(11, 16))}</b>\n` +
+    `${esc(String(e.text || "").replace(/<\/?b>/g, ""))}</div>`).join("")
+    : `<div class="empty">${T("v2.alerts.empty")}</div>`;
+}
+
+async function loadAlerts() {
+  try {
+    const r = await fetch("/api/alerts", { cache: "no-store" });
+    if (r.ok) { ALERTS = await r.json(); renderAlerts(); }
+  } catch (e) {}
+}
+
 async function load() {
   const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
   if (!r.ok) throw new Error("API " + r.status);
   DATA = await r.json();
   render();
+  loadAlerts();
   try {
     const q = await fetch("/api/market/quotes", { cache: "no-store" });
     if (q.ok) { QUOTES = (await q.json()).quotes || {}; render(); }

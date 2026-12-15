@@ -61,3 +61,7 @@ AGENTS.md
 
 # candle disk cache (UI)
 .cache/
+
+# lock simulator outputs
+lock_grid_results.json
+flip_lock_results.json

@@ -56,6 +56,21 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
    documentation and code comments are English. Localizing the UI is a separate pass
    with the render test as acceptance.
 
+## Desk v2 (2026-12-15)
+
+`/v2` — отдельная версия интерфейса, `/desk` остаётся как есть для сравнения.
+Что исправлено относительно v1:
+
+- первый экран отвечает «куда входить сейчас», а не показывает тридцать чисел;
+- лот считается из депозита и риска на сделку (`lotsFor`), а не берётся на глаз;
+- у каждого плана видны R:R и деньги — риск и цель в долларах;
+- журнал планов на телефоне (localStorage) с экспортом JSON — основа для
+  будущей статистики planned-vs-actual;
+- сверху свежесть снимка и активная сессия (Лондон / Нью-Йорк / Азия);
+- режимы «Просто / Детально» унаследованы через `web/mode.js`.
+
+Проверка: `node tests/desk_v2_render_test.mjs`, разметка — `tests/test_ui_modes.py`.
+
 ## Signal research (2026-12-15)
 
 Nine entry-rule families, an asymmetric payoff grid, a portfolio simulation, a

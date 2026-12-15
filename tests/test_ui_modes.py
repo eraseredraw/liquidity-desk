@@ -40,3 +40,11 @@ def test_chart_simple_mode_markup():
     html = read("chart.html")
     assert html.count('class="detail-only"') >= 2
     assert 'class="simple-only note"' in html
+
+
+def test_v2_page_markup():
+    html = read("desk_v2.html")
+    assert "/mode.js" in html
+    assert "lotsFor" in html and "ld_journal_v2" in html
+    assert 'id="hero"' in html and 'id="planList"' in html
+    assert "quoteToUsd" in html

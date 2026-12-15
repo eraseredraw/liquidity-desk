@@ -1,0 +1,85 @@
+// Runtime smoke test for web/desk_v2.html: the page must paint a decision
+// from the snapshot alone, size the lot, and never leak undefined/NaN.
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..");
+
+function el(id) {
+  return { id, innerHTML: "", textContent: "", className: "", value: "",
+    style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
+    onclick: null, oninput: null, click() {} };
+}
+const els = new Map();
+const get = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); };
+const document = {
+  querySelector: (s) => (s.startsWith("#") ? get(s.slice(1)) : el("anon")),
+  querySelectorAll: () => [],
+  createElement: () => el("created"),
+  documentElement: {},
+};
+const store = new Map();
+const localStorage = {
+  getItem: (k) => (store.has(k) ? store.get(k) : null),
+  setItem: (k, v) => store.set(k, String(v)),
+};
+
+const sym = (bias, signal, extra) => Object.assign({
+  bias, engine_signal: signal, ai_verdict: signal, price: 1.1, entry: null, sl: null, tp: null,
+  holdout_ok: false, veto: true, kill_zone: false,
+  scenario_probabilities: { up_pct: 20, down_pct: 40, sideways_pct: 40 },
+  ai_plan: "ждать касания зоны", ai_reason: "уровень и тренд",
+  entry_rule: { level: null, direction: signal === "sell" ? "short" : "long" },
+  reversal_zones: [],
+}, extra);
+
+const forecast = {
+  snapshot_at: new Date(Date.now() - 5 * 60000).toISOString(),
+  created_at: new Date().toISOString(), horizon_hours: 36,
+  symbols: {
+    EURUSD: sym("short", "sell", { entry: 1.105, sl: 1.095, tp: 1.135, holdout_ok: true, veto: false, price: 1.1 }),
+    XAUUSD: sym("none", "neutral", {}),
+    GBPJPY: sym("short", "sell", { entry_rule: { level: 195.4, direction: "short" } }),
+  },
+};
+
+const routes = {
+  "/api/assistant-forecast/latest": forecast,
+  "/api/market/quotes": { quotes: { EURUSD: { price: 1.101 }, XAUUSD: { price: 3733 }, GBPJPY: { price: 195.1 } } },
+};
+const fetch = async (url) => {
+  const clean = String(url).split("?")[0];
+  return routes[clean]
+    ? { ok: true, status: 200, json: async () => routes[clean] }
+    : { ok: false, status: 404, json: async () => ({}) };
+};
+
+const html = readFileSync(path.join(ROOT, "web", "desk_v2.html"), "utf8");
+const code = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+const sandbox = { document, fetch, window: {}, location: { search: "" }, localStorage,
+  URL: { createObjectURL: () => "blob:" }, Blob: class {}, confirm: () => false,
+  setInterval: () => 0, clearInterval: () => {}, console, Date, Math, JSON, Number,
+  String, isFinite, setTimeout };
+vm.createContext(sandbox);
+vm.runInContext(code, sandbox, { filename: "desk_v2.html" });
+await new Promise((r) => setTimeout(r, 120));
+
+const text = (id) => String(get(id).innerHTML || "") + String(get(id).textContent || "");
+const failures = [];
+const chk = (ok, msg) => { if (!ok) failures.push(msg); };
+chk(/Можно входить|некуда/.test(text("heroBig")), "нет решения в hero");
+chk(/EURUSD/.test(text("planList")) && /XAUUSD/.test(text("planList")), "список плана пуст");
+chk(/лот/.test(text("planList")), "нет размера лота");
+chk(/1:/.test(text("planList")), "нет R:R");
+chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
+chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
+
+if (failures.length) {
+  console.error("FAIL:");
+  for (const f of failures) console.error(" -", f);
+  process.exit(1);
+}
+console.log("DESK V2 RENDER OK");

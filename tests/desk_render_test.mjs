@@ -78,6 +78,12 @@ chk(/снимок 2026-12-15/.test(text("status")), "статус снимка �
 chk(/НЕ ОТКРЫВАТЬСЯ|ОТКРЫВАТЬ/.test(text("entry")), "панель входа пуста");
 chk(/зоны разворота/.test(text("pred")), "панель прогноза без зон");
 chk(!/undefined|NaN/.test(text("cards") + text("entry") + text("pred") + text("why")), "в разметке undefined/NaN");
+// Режим «Просто»: карточки и панель входа должны нести человеческий текст,
+// а плотная таблица — прятаться за .detail-only.
+chk(/растёт|падает|боком/.test(text("cards")), "нет простого описания тренда в карточках");
+chk(/Сейчас лучше не входить|Сигнал есть/.test(text("entry")), "нет простой фразы в панели входа");
+chk(/class="detail-only"/.test(text("entry")), "таблица входа не помечена detail-only");
+chk(/class="simple-only/.test(text("cards")), "нет simple-only метки в карточках");
 
 if (failures.length) {
   console.error("FAIL:");

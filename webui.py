@@ -370,6 +370,16 @@ def lightweight_charts_js():
                     headers={"Cache-Control": "public, max-age=86400"})
 
 
+@app.get("/mode.js", include_in_schema=False)
+def mode_js():
+    """Переключатель «Просто / Детально»: общий для всех страниц."""
+    path = HERE / "web" / "mode.js"
+    if not path.is_file():
+        raise HTTPException(404, "missing mode.js")
+    return Response(content=path.read_bytes(), media_type="application/javascript",
+                    headers={"Cache-Control": "no-store"})
+
+
 @app.get("/desk", response_class=HTMLResponse)
 def desk():
     """Оксид: реальный рынок, без симуляции."""

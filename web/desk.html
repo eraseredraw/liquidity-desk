@@ -6,6 +6,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>LIQUIDITY DESK // ОКСИД</title>
+<script src="/mode.js"></script>
 <style>
 :root{
   --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
@@ -31,10 +32,10 @@ button{background:var(--surface);border:1px solid var(--line);color:var(--text);
 button:hover{border-color:var(--dom)} button.on{border-color:var(--dom);color:var(--dom)}
 nav{display:flex;gap:6px;padding:8px 16px;background:var(--surface);border-bottom:1px solid var(--line);flex-wrap:wrap}
 main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:340px minmax(0,1fr);
-  grid-template-areas:"book chart" "entry chart" "detail detail"}
+  grid-template-areas:"intro intro" "book chart" "entry chart" "detail detail"}
 .panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:16px;padding:16px}
 .panel h3{font-size:11px;letter-spacing:.12em;color:var(--dom2);margin-bottom:10px;text-transform:uppercase}
-#book{grid-area:book}#entryP{grid-area:entry}#detail{grid-area:detail}#chartP{grid-area:chart}
+#book{grid-area:book}#entryP{grid-area:entry}#detail{grid-area:detail}#chartP{grid-area:chart}#intro{grid-area:intro}
 .card{border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px;background:var(--surface);cursor:pointer}
 .card:hover{border-color:var(--dom)}.card.sel{border-color:var(--dom);box-shadow:0 0 12px rgba(76,201,240,.2)}
 .card .top{display:flex;align-items:center;gap:10px}
@@ -65,14 +66,16 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
   z-index:80;transform:translateX(105%);transition:transform .25s;padding:16px;overflow:auto}
 #drawer.open{transform:none}#scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:79;opacity:0;pointer-events:none}
 #scrim.on{opacity:1;pointer-events:auto}
-@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"book" "entry" "chart" "detail"}}
+@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"intro" "book" "entry" "chart" "detail"}}
+.simple-note{font-size:13.5px;line-height:1.6}
+.simple-note b{color:var(--good)}
 </style>
 </head>
 <body>
 <header>
   <div><div class="title">LIQUIDITY DESK <em>// ОКСИД</em></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge real">● РЕАЛЬНЫЙ РЫНОК</span><span class="badge live" id="liveBadge">○ live</span>
-  <button id="btnRefresh">Обновить</button><button id="btnReport">Отчёт HTML</button><button class="on" id="btnClassic">Классика</button>
+  <button id="btnRefresh">Обновить</button><button id="btnReport" class="detail-only">Отчёт HTML</button><button class="on detail-only" id="btnClassic">Классика</button>
 </header>
 <nav>
   <button class="on" data-view="desk">ДЕСК</button>
@@ -83,14 +86,26 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
 </nav>
 
 <main id="viewDesk">
+  <section class="panel simple-only" id="intro">
+    <h3>Что это такое</h3>
+    <div class="simple-note">
+      Живой терминал: смотрит на 10 инструментов и говорит, куда сейчас можно войти, а куда нельзя.
+      Ничего не обещает — показывает цену входа, цену отмены и цель.
+    </div>
+    <div class="simple-note" style="margin-top:8px">
+      Нажми на инструмент — откроется большой график. Сверху переключатель:
+      <b>Просто</b> — только решение и график, <b>Детально</b> — все цифры и обоснования.
+    </div>
+  </section>
   <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span> <span style="color:var(--dim);text-transform:none;letter-spacing:0">· клик → график</span></h3><div id="cards"></div></section>
   <section class="panel" id="entryP"><h3>Куда открываться</h3><div id="entry"></div></section>
   <section class="panel" id="chartP"><h3>Свечи H1 <button id="btnDetail" style="float:right;font-size:10px;padding:2px 8px">Все уровни</button> <span id="chartSym"></span></h3>
     <div id="chart"></div>
     <div id="why" class="sub" style="margin-top:8px"></div>
-    <div class="sub" style="margin-top:6px">Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.</div>
+    <div class="sub detail-only" style="margin-top:6px">Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.</div>
+    <div class="sub simple-only" style="margin-top:6px">Зелёная линия — где входить, красная — где отменять, голубая — цель. Стрелка — момент входа.</div>
   </section>
-  <section class="panel" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
+  <section class="panel detail-only" id="detail"><h3>Прогноз · <span id="symName">—</span></h3><div id="pred"></div></section>
 </main>
 
 <main id="viewArchive" style="display:none">
@@ -202,6 +217,14 @@ function entryMoment(x,cs){
   }
   return {i:null,time:null,price:null,level:lv,up,size,missed:true};
 }
+function trendDir(x){
+  const v=String(x.bias||x.engine_signal||x.ai_verdict||"none").toLowerCase();
+  if(["buy","long","bull","bullish","up"].includes(v))return 1;
+  if(["sell","short","bear","bearish","down"].includes(v))return -1;
+  return 0;
+}
+function trendWord(x){const d=trendDir(x);return d>0?"↑ растёт":d<0?"↓ падает":"→ боком";}
+function trendColor(x){const d=trendDir(x);return d>0?"var(--good)":d<0?"var(--short)":"var(--mut)";}
 function cardPrice(sym,x){
   const p=priceOf(sym,x);
   return `<span class="px">${num(p,5)}</span>`;
@@ -213,9 +236,10 @@ function cardsHtml(){
     const x=DATA.symbols[s],p=x.scenario_probabilities||{};
     return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}" title="Открыть график ${esc(s)}">
       <div class="top"><span class="sym">${esc(s)}</span>${cardPrice(s,x)}</div>
-      <div class="bias"><span class="lab">тренд:</span> ${esc((x.bias||"none").toUpperCase())} ·
+      <div class="bias detail-only"><span class="lab">тренд:</span> ${esc((x.bias||"none").toUpperCase())} ·
         <span class="lab">сигнал:</span> <b class="${(x.engine_signal||x.ai_verdict)==="sell"?"dn":"up"}">${esc((x.engine_signal||x.ai_verdict||"—").toUpperCase())}</b></div>
-      <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
+      <div class="scen detail-only"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
+      <div class="simple-only" style="margin-top:6px;font-size:13px;color:${trendColor(x)}">${trendWord(x)}</div>
       ${sparkline(s)}</div>`;
   }).join("");
 }
@@ -249,9 +273,19 @@ function renderEntry(x){
   if(x.veto===true)why.push("новостное вето");
   if(x.kill_zone)why.push("kill-zone");
   const d=typeof x.entry==="number"&&last?((x.entry-last)/last*100):null;
+  const plainWhy={
+    "движок не дал сигнала":"нет сигнала на вход",
+    "холдаут не пройден":"правило не подтверждено на новых данных",
+    "новостное вето":"выходят новости, слишком рискованно",
+    "kill-zone":"сейчас опасное время для входа"
+  };
+  const plain=can
+    ? `Сигнал есть. Вход ${dir} по ${num(x.entry,5)}, отмена ${num(x.sl,5)}, цель ${num(x.tp,5)}. Держим, пока не придёт обратный сигнал.`
+    : `Сейчас лучше не входить: ${why.map(w=>plainWhy[w]||w).join("; ")}. Прогноз при этом остаётся в силе.`;
   $("#entry").innerHTML=`<div class="entrybox ${can?"":"no"}">
     <div class="big">${can?" ОТКРЫВАТЬ "+dir:" НЕ ОТКРЫВАТЬСЯ"}</div>
-    <table>
+    <div class="simple-only simple-note" style="margin-top:10px">${esc(plain)}</div>
+    <table class="detail-only">
       <tr><td>сигнал движка</td><td>${esc(sig||"neutral")}</td></tr>
       <tr><td>цена последнего бара</td><td>${num(last,5)}</td></tr>
       <tr><td>вход из снимка</td><td>${num(x.entry,5)}</td></tr>

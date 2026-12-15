@@ -56,6 +56,20 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
    documentation and code comments are English. Localizing the UI is a separate pass
    with the render test as acceptance.
 
+## Lock / reversal-flip experiments (2026-12-15)
+
+`lock_grid.py` and `flip_lock.py` are paper-only simulators of the hedge-lock
+idea: increasing lots on each flip, the previous leg closed at breakeven, the
+basket trailed to a minimum plus and hard-stopped. Tested on 2y H1 for ten
+instruments with spread and commission, plus an oracle (perfect reversal) and
+a lagged signal.
+
+Finding: the lock is an exit/sizing overlay, not an edge. The break-even win
+rate with a $1-5 minimum plus and a $40 hard stop is 70-90%; the lagged
+signals deliver 56-70%. The oracle is profitable only where the market trends
+hard (XAU/BTC) and mostly from the base leg, not the lock. Details, tables and
+the MT5 EA plan: `docs/LOCK.md`.
+
 ## UI pass: fast data path and verdict post-mortems (2026-12-15)
 
 1. **Candle cache.** The provider cascade took 17–25 s per instrument; `/api/chart`

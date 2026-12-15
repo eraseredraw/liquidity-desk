@@ -5,13 +5,15 @@
        2) размер лота считается из капитала и риска, а не берётся на глаз;
        3) R:R и деньги (риск/прибыль) видны до входа;
        4) журнал планов: записал → закрыл → видно факт;
-       5) свежесть снимка и активная сессия — наверху, а не в логе. -->
+       5) свежесть снимка и активная сессия — наверху, а не в логе;
+       6) язык интерфейса RU/EN — переключатель в шапке, выбор запоминается. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="/i18n.js"></script>
 <script src="/mode.js"></script>
-<title>ОКСИД v2 // решение</title>
+<title data-i18n="v2.title">ОКСИД v2 // решение</title>
 <style>
 :root{
   --bg:#070b0d; --surface:#0e161a; --surface2:#132026; --line:#1d3038;
@@ -75,16 +77,16 @@ a{color:var(--dom)}
 </head>
 <body>
 <header>
-  <div><div class="title">ОКСИД <em>v2</em> // решение</div><div class="sub" id="status">загрузка…</div></div>
+  <div><div class="title"><span data-i18n="brand">ОКСИД</span> <em>v2</em> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
   <span class="badge" id="sess">сессия</span>
   <a href="/desk" class="sub" style="margin-left:auto">← v1</a>
 </header>
 
 <nav>
-  <button class="on" data-tab="plan">ПЛАН</button>
-  <button data-tab="journal">ЖУРНАЛ</button>
-  <button data-tab="set">НАСТРОЙКИ</button>
+  <button class="on" data-tab="plan" data-i18n="v2.tab.plan">ПЛАН</button>
+  <button data-tab="journal" data-i18n="v2.tab.journal">ЖУРНАЛ</button>
+  <button data-tab="set" data-i18n="v2.tab.settings">НАСТРОЙКИ</button>
 </nav>
 
 <main>
@@ -95,35 +97,35 @@ a{color:var(--dom)}
 
   <section id="tabPlan" class="row">
     <div class="panel">
-      <h2>Что делать сейчас</h2>
+      <h2 data-i18n="v2.plan.title">Что делать сейчас</h2>
       <div id="planList" class="row"></div>
     </div>
   </section>
 
   <section id="tabJournal" class="row" style="display:none">
     <div class="panel">
-      <h2>Журнал планов <span class="sub" id="jcount"></span></h2>
+      <h2><span data-i18n="v2.journal.title">Журнал планов</span> <span class="sub" id="jcount"></span></h2>
       <div id="jlist"></div>
       <div class="two" style="margin-top:12px">
-        <button class="act" id="jExport">Экспорт JSON</button>
-        <button class="act" id="jClear">Очистить</button>
+        <button class="act" id="jExport" data-i18n="v2.journal.export">Экспорт JSON</button>
+        <button class="act" id="jClear" data-i18n="v2.journal.clear">Очистить</button>
       </div>
-      <div class="hint">Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.</div>
+      <div class="hint" data-i18n="v2.journal.hint">Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.</div>
     </div>
   </section>
 
   <section id="tabSet" class="row" style="display:none">
     <div class="panel">
-      <h2>Капитал и риск</h2>
+      <h2 data-i18n="v2.settings.title">Капитал и риск</h2>
       <div class="two">
-        <div><label>депозит, $</label><input id="equity" type="number" inputmode="decimal" step="10" value="1000"></div>
-        <div><label>риск на сделку, %</label><input id="risk" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
+        <div><label data-i18n="v2.settings.equity">депозит, $</label><input id="equity" type="number" inputmode="decimal" step="10" value="1000"></div>
+        <div><label data-i18n="v2.settings.risk">риск на сделку, %</label><input id="risk" type="number" inputmode="decimal" step="0.1" value="0.5"></div>
       </div>
-      <div class="hint">Лот считается так: риск в долларах / расстояние до стопа. Округление вниз до шага 0.01 — лучше недобрать, чем перебрать.</div>
+      <div class="hint" data-i18n="v2.settings.hint">Лот считается так: риск в долларах / расстояние до стопа. Округление вниз до шага 0.01 — лучше недобрать, чем перебрать.</div>
     </div>
     <div class="panel">
-      <h2>Что считается «можно»</h2>
-      <div class="whyline">
+      <h2 data-i18n="v2.rules.title">Что считается «можно»</h2>
+      <div class="whyline" data-i18n="v2.rules.body">
         Сигнал движка есть · правило подтверждено на новых данных · новостного вето нет ·
         уровень входа задан. Всё остальное показывается как «ждать» с конкретным условием.
       </div>
@@ -134,6 +136,7 @@ a{color:var(--dom)}
 <script>
 "use strict";
 const $ = s => document.querySelector(s);
+const T = (k, v) => (window.LD_I18N ? window.LD_I18N.t(k, v) : k);
 const esc = s => String(s == null ? "—" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const num = (v, d = 2) => typeof v === "number" && isFinite(v) ? v.toFixed(d) : "—";
 
@@ -191,20 +194,24 @@ function priceOf(sym, x) {
 
 function sessionNow() {
   const h = new Date().getUTCHours();
-  if (h >= 7 && h < 12) return "Лондон";
-  if (h >= 12 && h < 16) return "Лондон × Нью-Йорк";
-  if (h >= 16 && h < 21) return "Нью-Йорк";
-  if (h >= 21 || h < 1) return "поздно, тонко";
-  return "Азия";
+  if (h >= 7 && h < 12) return T("session.london");
+  if (h >= 12 && h < 16) return T("session.london_ny");
+  if (h >= 16 && h < 21) return T("session.newyork");
+  if (h >= 21 || h < 1) return T("session.late");
+  return T("session.asia");
 }
 
 function freshness() {
   const ts = Date.parse(DATA.snapshot_at || DATA.created_at || "");
-  if (!isFinite(ts)) return { label: "снимок ?", cls: "" };
+  if (!isFinite(ts)) return { label: T("fresh.unknown"), cls: "" };
   const min = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (min <= 90) return { label: "снимок " + min + " мин", cls: "ok" };
-  if (min <= 60 * 12) return { label: "снимок " + Math.round(min / 60) + " ч", cls: "stale" };
-  return { label: "снимок " + Math.round(min / 1440) + " дн", cls: "stale" };
+  if (min <= 90) return { label: T("fresh.min", { n: min }), cls: "ok" };
+  if (min <= 60 * 12) return { label: T("fresh.hour", { n: Math.round(min / 60) }), cls: "stale" };
+  return { label: T("fresh.day", { n: Math.round(min / 1440) }), cls: "stale" };
+}
+
+function statusLabel(s) {
+  return s === "open" || s === "открыт" ? T("v2.journal.status.open") : s;
 }
 
 function cardHtml(sym, x) {
@@ -218,26 +225,26 @@ function cardHtml(sym, x) {
   const rewUsd = (lots && typeof tp === "number") ? Math.abs(tp - entry) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
   const lvl = entry != null ? entry : (x.entry_rule && x.entry_rule.level);
   const trigger = can
-    ? `вход ${num(entry, 5)} · отмена ${num(stop, 5)} · цель ${num(tp, 5)}`
+    ? T("v2.card.entry", { entry: num(entry, 5), stop: num(stop, 5), target: num(tp, 5) })
     : lvl != null
-      ? `ждать закрытия H1 ${x.entry_rule && x.entry_rule.direction === "short" ? "ниже" : "выше"} ${num(lvl, 5)}`
-      : "уровень входа не задан — ждём сигнал";
+      ? T(x.entry_rule && x.entry_rule.direction === "short" ? "v2.card.waitBelow" : "v2.card.waitAbove", { level: num(lvl, 5) })
+      : T("v2.card.noLevel");
   const why = String(x.ai_plan || x.ai_reason || "").replace(/\s+/g, " ").slice(0, 140);
-  const tag = can ? `<span class="tag ${dir}">${dir === "long" ? "ЛОНГ" : "ШОРТ"}</span>`
-                  : `<span class="tag wait">ЖДАТЬ</span>`;
+  const tag = can ? `<span class="tag ${dir}">${T(dir === "long" ? "tag.long" : "tag.short")}</span>`
+                  : `<span class="tag wait">${T("tag.wait")}</span>`;
   return `<div class="card ${can ? "act" : ""}">
     <div class="top"><span class="sym">${esc(sym)}</span>${tag}<span class="px">${num(live, 5)}</span></div>
     <div class="whyline">${esc(trigger)}</div>
     <div class="grid">
-      <div class="kv"><div class="m">лот</div><b>${lots != null ? num(lots, 2) : "—"}</b></div>
-      <div class="kv"><div class="m">риск $</div><b class="dn">${riskUsd != null ? num(riskUsd, 2) : "—"}</b></div>
-      <div class="kv"><div class="m">цель $</div><b class="up">${rewUsd != null ? num(rewUsd, 2) : "—"}</b></div>
-      <div class="kv"><div class="m">R:R</div><b>${rr != null ? "1:" + num(rr, 1) : "—"}</b></div>
-      <div class="kv detail-only"><div class="m">до входа</div><b>${dist != null ? num(dist, 2) + "%" : "—"}</b></div>
-      <div class="kv detail-only"><div class="m">контракт</div><b>${SPECS[sym] ? SPECS[sym].contract : "—"}</b></div>
+      <div class="kv"><div class="m">${T("v2.kv.lot")}</div><b>${lots != null ? num(lots, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">${T("v2.kv.risk")}</div><b class="dn">${riskUsd != null ? num(riskUsd, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">${T("v2.kv.reward")}</div><b class="up">${rewUsd != null ? num(rewUsd, 2) : "—"}</b></div>
+      <div class="kv"><div class="m">${T("v2.kv.rr")}</div><b>${rr != null ? "1:" + num(rr, 1) : "—"}</b></div>
+      <div class="kv detail-only"><div class="m">${T("v2.kv.dist")}</div><b>${dist != null ? num(dist, 2) + "%" : "—"}</b></div>
+      <div class="kv detail-only"><div class="m">${T("v2.kv.contract")}</div><b>${SPECS[sym] ? SPECS[sym].contract : "—"}</b></div>
     </div>
     ${why ? `<div class="whyline">${esc(why)}</div>` : ""}
-    <div><button class="act" data-j="${esc(sym)}" ${can || lvl != null ? "" : "disabled"}>Записать в журнал</button></div>
+    <div><button class="act" data-j="${esc(sym)}" ${can || lvl != null ? "" : "disabled"}>${T("v2.card.add")}</button></div>
   </div>`;
 }
 
@@ -248,17 +255,18 @@ function render() {
   $("#fresh").textContent = f.label;
   $("#fresh").className = "badge " + f.cls;
   $("#sess").textContent = sessionNow();
+  const at = String(DATA.snapshot_at || "").replace("T", " ").slice(0, 16);
+  $("#status").textContent = T("v2.status.snapshot", { at: at, n: syms.length });
 
   const act = syms.filter(s => actionable(DATA.symbols[s]));
   const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
   $("#hero").className = "panel hero " + (act.length ? "good" : "no");
-  $("#heroBig").textContent = act.length ? `Можно входить: ${act.map(esc).join(", ")}`
-                                         : "Сейчас входить некуда";
+  $("#heroBig").textContent = act.length ? T("v2.hero.can", { list: act.join(", ") }) : T("v2.hero.none");
   $("#heroWhy").textContent = act.length
-    ? `Позиция посчитана под депозит $${num(EQUITY, 0)} и риск ${num(RISK, 2)}% на сделку.`
+    ? T("v2.hero.canWhy", { equity: num(EQUITY, 0), risk: num(RISK, 2) })
     : waiting.length
-      ? `${waiting.length} инструментов с направлением, но условия входа не выполнены. Смотри, чего ждём.`
-      : "Направления нет ни по одному инструменту. Ждать — это тоже решение.";
+      ? T("v2.hero.waitWhy", { n: waiting.length })
+      : T("v2.hero.noDir");
 
   const order = syms.slice().sort((a, b) => (actionable(DATA.symbols[b]) ? 1 : 0) - (actionable(DATA.symbols[a]) ? 1 : 0));
   $("#planList").innerHTML = order.map(s => cardHtml(s, DATA.symbols[s])).join("");
@@ -272,7 +280,7 @@ function addJournal(sym) {
   JOURNAL.unshift({
     id: Date.now().toString(36), at: new Date().toISOString(), symbol: sym,
     side: x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait",
-    entry: entry, stop: x.sl, tp: x.tp, lots: lotsFor(sym, entry, x.sl), status: "открыт",
+    entry: entry, stop: x.sl, tp: x.tp, lots: lotsFor(sym, entry, x.sl), status: "open",
   });
   save("ld_journal_v2", JOURNAL);
   renderJournal();
@@ -280,12 +288,17 @@ function addJournal(sym) {
 }
 
 function renderJournal() {
-  $("#jcount").textContent = JOURNAL.length ? JOURNAL.length + " записей" : "";
+  $("#jcount").textContent = JOURNAL.length ? T("v2.journal.count", { n: JOURNAL.length }) : "";
+  const locale = (window.LD_I18N && window.LD_I18N.lang === "en") ? "en-GB" : "ru-RU";
   $("#jlist").innerHTML = JOURNAL.length ? JOURNAL.map(j => `<div class="jrow">
-      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${j.side === "long" ? "ЛОНГ" : j.side === "short" ? "ШОРТ" : "ЖДАТЬ"}</span>
-        <div class="meta">${esc(new Date(j.at).toLocaleString("ru-RU"))} · вход ${num(j.entry, 5)} · стоп ${num(j.stop, 5)} · цель ${num(j.tp, 5)} · ${num(j.lots, 2)} лот · ${esc(j.status)}</div></div>
-      <div><button class="act" data-del="${esc(j.id)}">Удалить</button></div>
-    </div>`).join("") : `<div class="empty">Пока пусто. Запиши план из вкладки «План» — это и есть статистика, которой не хватает.</div>`;
+      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
+        <div class="meta">${esc(T("v2.journal.meta", {
+          at: new Date(j.at).toLocaleString(locale),
+          entry: num(j.entry, 5), stop: num(j.stop, 5), target: num(j.tp, 5),
+          lots: num(j.lots, 2), status: statusLabel(j.status)
+        }))}</div></div>
+      <div><button class="act" data-del="${esc(j.id)}">${T("v2.journal.delete")}</button></div>
+    </div>`).join("") : `<div class="empty">${T("v2.journal.empty")}</div>`;
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); save("ld_journal_v2", JOURNAL); renderJournal();
   });
@@ -295,8 +308,6 @@ async function load() {
   const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
   if (!r.ok) throw new Error("API " + r.status);
   DATA = await r.json();
-  const syms = Object.keys(DATA.symbols || {});
-  $("#status").textContent = `снимок ${String(DATA.snapshot_at || "").replace("T", " ").slice(0, 16)} UTC · ${syms.length} инструментов`;
   render();
   try {
     const q = await fetch("/api/market/quotes", { cache: "no-store" });
@@ -318,9 +329,11 @@ $("#jExport").onclick = () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
   a.download = "journal-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
 };
-$("#jClear").onclick = () => { if (confirm("Удалить все записи журнала?")) { JOURNAL = []; save("ld_journal_v2", JOURNAL); renderJournal(); } };
+$("#jClear").onclick = () => { if (confirm(T("v2.journal.confirm"))) { JOURNAL = []; save("ld_journal_v2", JOURNAL); renderJournal(); } };
 
-load().catch(e => { $("#status").textContent = "ошибка: " + e.message; });
+document.addEventListener("ld:lang", () => { if (DATA) render(); else renderJournal(); });
+
+load().catch(e => { $("#status").textContent = T("v2.error", { msg: e.message }); });
 setInterval(() => load().catch(() => {}), 60000);
 </script>
 </body>

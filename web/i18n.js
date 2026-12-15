@@ -1,0 +1,386 @@
+/* LIQUIDITY DESK — выбор языка интерфейса: русский (по умолчанию) и английский.
+ *
+ * Подключается в <head> до mode.js, чтобы язык применился без вспышки и
+ * переключатель режима сразу подписался правильно. Выбор запоминается в
+ * localStorage и переносится между страницами; ?lang=en перекрывает
+ * сохранённое (удобно для скриншотов).
+ *
+ * Разметка:
+ *   <span data-i18n="key">текст</span>              — подменить textContent
+ *   <span data-i18n-html="key">…<b>…</b></span>     — подменить innerHTML
+ *   <input data-i18n-placeholder="key">             — placeholder
+ *   <a data-i18n-title="key">                       — title
+ *   <button data-i18n-aria="key">                   — aria-label
+ *
+ * В JS: LD_I18N.t("key", {n: 3}) и событие "ld:lang" на document.
+ */
+(function () {
+  "use strict";
+
+  var KEY = "ld_lang";
+  var LANGS = ["ru", "en"];
+
+  var DICT = {
+    ru: {
+      "loading": "загрузка…",
+      "brand": "ОКСИД",
+      "mode.simple": "Просто",
+      "mode.detail": "Детально",
+      "mode.aria": "Режим отображения",
+      "lang.aria": "Язык интерфейса",
+
+      "v2.title": "ОКСИД v2 // решение",
+      "v2.decision": "решение",
+      "v2.fresh": "свежесть",
+      "v2.session": "сессия",
+      "v2.tab.plan": "ПЛАН",
+      "v2.tab.journal": "ЖУРНАЛ",
+      "v2.tab.settings": "НАСТРОЙКИ",
+      "v2.hero.initial": "…",
+      "v2.hero.reading": "читаю снимок",
+      "v2.plan.title": "Что делать сейчас",
+      "v2.journal.title": "Журнал планов",
+      "v2.journal.export": "Экспорт JSON",
+      "v2.journal.clear": "Очистить",
+      "v2.journal.hint": "Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.",
+      "v2.settings.title": "Капитал и риск",
+      "v2.settings.equity": "депозит, $",
+      "v2.settings.risk": "риск на сделку, %",
+      "v2.settings.hint": "Лот считается так: риск в долларах / расстояние до стопа. Округление вниз до шага 0.01 — лучше недобрать, чем перебрать.",
+      "v2.rules.title": "Что считается «можно»",
+      "v2.rules.body": "Сигнал движка есть · правило подтверждено на новых данных · новостного вето нет · уровень входа задан. Всё остальное показывается как «ждать» с конкретным условием.",
+
+      "session.london": "Лондон",
+      "session.london_ny": "Лондон × Нью-Йорк",
+      "session.newyork": "Нью-Йорк",
+      "session.late": "поздно, тонко",
+      "session.asia": "Азия",
+
+      "fresh.unknown": "снимок ?",
+      "fresh.min": "снимок {n} мин",
+      "fresh.hour": "снимок {n} ч",
+      "fresh.day": "снимок {n} дн",
+
+      "v2.hero.can": "Можно входить: {list}",
+      "v2.hero.none": "Сейчас входить некуда",
+      "v2.hero.canWhy": "Позиция посчитана под депозит ${equity} и риск {risk}% на сделку.",
+      "v2.hero.waitWhy": "{n} инструментов с направлением, но условия входа не выполнены. Смотри, чего ждём.",
+      "v2.hero.noDir": "Направления нет ни по одному инструменту. Ждать — это тоже решение.",
+
+      "v2.card.entry": "вход {entry} · отмена {stop} · цель {target}",
+      "v2.card.waitAbove": "ждать закрытия H1 выше {level}",
+      "v2.card.waitBelow": "ждать закрытия H1 ниже {level}",
+      "v2.card.noLevel": "уровень входа не задан — ждём сигнал",
+      "tag.long": "ЛОНГ",
+      "tag.short": "ШОРТ",
+      "tag.wait": "ЖДАТЬ",
+      "v2.kv.lot": "лот",
+      "v2.kv.risk": "риск $",
+      "v2.kv.reward": "цель $",
+      "v2.kv.rr": "R:R",
+      "v2.kv.dist": "до входа",
+      "v2.kv.contract": "контракт",
+      "v2.card.add": "Записать в журнал",
+
+      "v2.journal.count": "{n} записей",
+      "v2.journal.empty": "Пока пусто. Запиши план из вкладки «План» — это и есть статистика, которой не хватает.",
+      "v2.journal.meta": "{at} · вход {entry} · стоп {stop} · цель {target} · {lots} лот · {status}",
+      "v2.journal.delete": "Удалить",
+      "v2.journal.confirm": "Удалить все записи журнала?",
+      "v2.journal.status.open": "открыт",
+
+      "v2.status.snapshot": "снимок {at} UTC · {n} инструментов",
+      "v2.error": "ошибка: {msg}",
+
+      "desk.real": "● РЕАЛЬНЫЙ РЫНОК",
+      "desk.refresh": "Обновить",
+      "desk.report": "Отчёт HTML",
+      "desk.classic": "Классика",
+      "desk.nav.desk": "ДЕСК",
+      "desk.nav.archive": "АРХИВ ПРОГНОЗОВ",
+      "desk.nav.classic": "КЛАССИКА",
+      "desk.nav.reviews": "РАЗБОРЫ",
+      "desk.nav.faq": "СПРАВКА",
+      "desk.intro.title": "Что это такое",
+      "desk.intro.body": "Живой терминал: смотрит на 10 инструментов и говорит, куда сейчас можно войти, а куда нельзя. Ничего не обещает — показывает цену входа, цену отмены и цель.",
+      "desk.intro.modes": "Нажми на инструмент — откроется большой график. Сверху переключатель: <b>Просто</b> — только решение и график, <b>Детально</b> — все цифры и обоснования.",
+      "desk.book.title": "Инструменты",
+      "desk.book.hint": "· клик → график",
+      "desk.entry.title": "Куда открываться",
+      "desk.chart.title": "Свечи H1",
+      "desk.chart.all": "Все уровни",
+      "desk.chart.onlyEntry": "Только вход",
+      "desk.chart.arrowDetail": "Стрелка = где и когда сработало бы правило входа. Цвет = размер позиции: красный 25% → жёлтый 60% → зелёный 100%.",
+      "desk.chart.arrowSimple": "Зелёная линия — где входить, красная — где отменять, голубая — цель. Стрелка — момент входа.",
+      "desk.predict.title": "Прогноз",
+      "desk.archive.title": "Архив предиктов",
+      "desk.archive.real": "реальные исходы",
+      "desk.archive.search": "поиск…",
+      "desk.th.time": "время",
+      "desk.th.symbol": "символ",
+      "desk.th.uds": "u/d/s",
+      "desk.th.zone": "зона",
+      "desk.th.outcome": "исход",
+      "desk.th.brier": "Brier",
+      "desk.legacy.title": "Классический дашборд",
+
+      "chart.back": "← Деск",
+      "chart.reviews": "Все разборы",
+      "chart.dashboard": "Дашборд",
+      "chart.legend.entry": "вход / цель",
+      "chart.legend.stop": "стоп / шорт-зона",
+      "chart.legend.zone": "зона разворота",
+      "chart.legend.price": "текущая цена / равновесие",
+      "chart.legend.arrows": "▲▼ — сработавшие входы из архива",
+      "chart.simpleNote": "Зелёная линия — где входить, красная — где отменять, жёлтая — зона разворота, голубая — текущая цена. Стрелки — входы, которые уже сработали.",
+      "chart.hist.title": "Архив прогнозов по инструменту",
+      "chart.hist.date": "дата",
+      "chart.hist.verdict": "вердикт",
+      "chart.hist.fact": "факт",
+      "chart.hist.result": "итог",
+      "chart.why.title": "Почему такой прогноз",
+      "chart.outcome.title": "Что вышло",
+      "chart.review.title": "Разбор: почему не сработало и где были деньги",
+      "chart.zones.title": "Зоны разворота",
+      "chart.loading": "загрузка…"
+    },
+
+    en: {
+      "loading": "loading…",
+      "brand": "OXIDE",
+      "mode.simple": "Simple",
+      "mode.detail": "Detailed",
+      "mode.aria": "Display mode",
+      "lang.aria": "Interface language",
+
+      "v2.title": "OXIDE v2 // decision",
+      "v2.decision": "decision",
+      "v2.fresh": "freshness",
+      "v2.session": "session",
+      "v2.tab.plan": "PLAN",
+      "v2.tab.journal": "JOURNAL",
+      "v2.tab.settings": "SETTINGS",
+      "v2.hero.initial": "…",
+      "v2.hero.reading": "reading snapshot",
+      "v2.plan.title": "What to do now",
+      "v2.journal.title": "Plan journal",
+      "v2.journal.export": "Export JSON",
+      "v2.journal.clear": "Clear",
+      "v2.journal.hint": "The journal is stored on this phone. Export is a file you can hand over for review.",
+      "v2.settings.title": "Equity and risk",
+      "v2.settings.equity": "equity, $",
+      "v2.settings.risk": "risk per trade, %",
+      "v2.settings.hint": "Lot size = risk in dollars / stop distance. Rounded down to 0.01 — better undersized than oversized.",
+      "v2.rules.title": "What counts as “go”",
+      "v2.rules.body": "Engine signal present · rule validated on fresh data · no news veto · entry level set. Everything else is shown as “wait” with a concrete condition.",
+
+      "session.london": "London",
+      "session.london_ny": "London × New York",
+      "session.newyork": "New York",
+      "session.late": "late, thin",
+      "session.asia": "Asia",
+
+      "fresh.unknown": "snapshot ?",
+      "fresh.min": "snapshot {n} min",
+      "fresh.hour": "snapshot {n} h",
+      "fresh.day": "snapshot {n} d",
+
+      "v2.hero.can": "Can enter: {list}",
+      "v2.hero.none": "Nothing to enter right now",
+      "v2.hero.canWhy": "Position sized for ${equity} equity and {risk}% risk per trade.",
+      "v2.hero.waitWhy": "{n} instruments have direction, but entry conditions are not met. See what we wait for.",
+      "v2.hero.noDir": "No instrument has a direction. Waiting is also a decision.",
+
+      "v2.card.entry": "entry {entry} · cancel {stop} · target {target}",
+      "v2.card.waitAbove": "wait for H1 close above {level}",
+      "v2.card.waitBelow": "wait for H1 close below {level}",
+      "v2.card.noLevel": "entry level not set — waiting for a signal",
+      "tag.long": "LONG",
+      "tag.short": "SHORT",
+      "tag.wait": "WAIT",
+      "v2.kv.lot": "lot",
+      "v2.kv.risk": "risk $",
+      "v2.kv.reward": "target $",
+      "v2.kv.rr": "R:R",
+      "v2.kv.dist": "to entry",
+      "v2.kv.contract": "contract",
+      "v2.card.add": "Add to journal",
+
+      "v2.journal.count": "{n} records",
+      "v2.journal.empty": "Empty so far. Record a plan from the “Plan” tab — that is the statistics you are missing.",
+      "v2.journal.meta": "{at} · entry {entry} · stop {stop} · target {target} · {lots} lot · {status}",
+      "v2.journal.delete": "Delete",
+      "v2.journal.confirm": "Delete all journal records?",
+      "v2.journal.status.open": "open",
+
+      "v2.status.snapshot": "snapshot {at} UTC · {n} instruments",
+      "v2.error": "error: {msg}",
+
+      "desk.real": "● REAL MARKET",
+      "desk.refresh": "Refresh",
+      "desk.report": "HTML report",
+      "desk.classic": "Classic",
+      "desk.nav.desk": "DESK",
+      "desk.nav.archive": "FORECAST ARCHIVE",
+      "desk.nav.classic": "CLASSIC",
+      "desk.nav.reviews": "REVIEWS",
+      "desk.nav.faq": "HELP",
+      "desk.intro.title": "What this is",
+      "desk.intro.body": "A live terminal: watches 10 instruments and says where you can enter now and where you cannot. It promises nothing — it shows entry, cancellation and target prices.",
+      "desk.intro.modes": "Tap an instrument to open a full chart. The switch on top: <b>Simple</b> — only the decision and chart, <b>Detailed</b> — every number and rationale.",
+      "desk.book.title": "Instruments",
+      "desk.book.hint": "· tap → chart",
+      "desk.entry.title": "Where to enter",
+      "desk.chart.title": "H1 candles",
+      "desk.chart.all": "All levels",
+      "desk.chart.onlyEntry": "Entry only",
+      "desk.chart.arrowDetail": "Arrow = where and when the entry rule would fire. Color = position size: red 25% → yellow 60% → green 100%.",
+      "desk.chart.arrowSimple": "Green line — entry, red — cancellation, blue — target. Arrow — entry moment.",
+      "desk.predict.title": "Forecast",
+      "desk.archive.title": "Forecast archive",
+      "desk.archive.real": "actual outcomes",
+      "desk.archive.search": "search…",
+      "desk.th.time": "time",
+      "desk.th.symbol": "symbol",
+      "desk.th.uds": "u/d/s",
+      "desk.th.zone": "zone",
+      "desk.th.outcome": "outcome",
+      "desk.th.brier": "Brier",
+      "desk.legacy.title": "Classic dashboard",
+
+      "chart.back": "← Desk",
+      "chart.reviews": "All reviews",
+      "chart.dashboard": "Dashboard",
+      "chart.legend.entry": "entry / target",
+      "chart.legend.stop": "stop / short zone",
+      "chart.legend.zone": "reversal zone",
+      "chart.legend.price": "current price / equilibrium",
+      "chart.legend.arrows": "▲▼ — entries that fired from the archive",
+      "chart.simpleNote": "Green line — entry, red — cancellation, yellow — reversal zone, blue — current price. Arrows — entries that already fired.",
+      "chart.hist.title": "Forecast archive for this instrument",
+      "chart.hist.date": "date",
+      "chart.hist.verdict": "verdict",
+      "chart.hist.fact": "fact",
+      "chart.hist.result": "result",
+      "chart.why.title": "Why this forecast",
+      "chart.outcome.title": "What happened",
+      "chart.review.title": "Review: why it failed and where the money was",
+      "chart.zones.title": "Reversal zones",
+      "chart.loading": "loading…"
+    }
+  };
+
+  var qs = new URLSearchParams(location.search).get("lang");
+  var saved = null;
+  try { saved = localStorage.getItem(KEY); } catch (e) {}
+  var lang = LANGS.indexOf(qs) >= 0 ? qs : (LANGS.indexOf(saved) >= 0 ? saved : "ru");
+
+  function t(key, vars) {
+    var s = (DICT[lang] && DICT[lang][key]);
+    if (s === undefined) s = DICT.ru[key];
+    if (s === undefined) s = key;
+    if (vars) {
+      Object.keys(vars).forEach(function (k) {
+        s = s.split("{" + k + "}").join(String(vars[k]));
+      });
+    }
+    return s;
+  }
+
+  function translateAttrs(root) {
+    root.querySelectorAll("[data-i18n]").forEach(function (el) {
+      el.textContent = t(el.dataset.i18n);
+    });
+    root.querySelectorAll("[data-i18n-html]").forEach(function (el) {
+      el.innerHTML = t(el.dataset.i18nHtml);
+    });
+    root.querySelectorAll("[data-i18n-placeholder]").forEach(function (el) {
+      el.setAttribute("placeholder", t(el.dataset.i18nPlaceholder));
+    });
+    root.querySelectorAll("[data-i18n-title]").forEach(function (el) {
+      el.setAttribute("title", t(el.dataset.i18nTitle));
+    });
+    root.querySelectorAll("[data-i18n-aria]").forEach(function (el) {
+      el.setAttribute("aria-label", t(el.dataset.i18nAria));
+    });
+    var ttl = root.querySelector("title[data-i18n]");
+    if (ttl) document.title = t(ttl.dataset.i18n);
+  }
+
+  function updateToggle() {
+    var box = document.getElementById("ldLangToggle");
+    if (!box) return;
+    box.querySelectorAll("button").forEach(function (b) {
+      var on = b.dataset.lang === lang;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-pressed", on ? "true" : "false");
+    });
+  }
+
+  function apply() {
+    document.documentElement.setAttribute("data-lang", lang);
+    document.documentElement.lang = lang;
+    translateAttrs(document);
+    updateToggle();
+    document.dispatchEvent(new CustomEvent("ld:lang", { detail: { lang: lang } }));
+  }
+
+  function setLang(next) {
+    if (LANGS.indexOf(next) < 0 || next === lang) return;
+    lang = next;
+    try { localStorage.setItem(KEY, lang); } catch (e) {}
+    apply();
+  }
+
+  document.documentElement.setAttribute("data-lang", lang);
+  document.documentElement.lang = lang;
+
+  var CSS = [
+    '#ldLangToggle{display:inline-flex;gap:0;border:1px solid var(--line,#1d3038);',
+    'border-radius:999px;overflow:hidden;background:var(--surface,#0e161a)}',
+    '#ldLangToggle button{border:0;border-radius:0;padding:5px 10px;font-size:11px;',
+    'font-weight:700;letter-spacing:.06em;background:transparent;color:var(--mut,#9fb3b8);cursor:pointer}',
+    '#ldLangToggle button.on{background:var(--acc,#ffb703);color:#1a1200}'
+  ].join("");
+
+  function inject() {
+    var st = document.createElement("style");
+    st.textContent = CSS;
+    document.head.appendChild(st);
+    if (document.getElementById("ldLangToggle")) return;
+    var host = document.querySelector("header") || document.body;
+    var box = document.createElement("div");
+    box.id = "ldLangToggle";
+    box.setAttribute("role", "group");
+    box.innerHTML = '<button data-lang="ru" type="button">RU</button>' +
+                    '<button data-lang="en" type="button">EN</button>';
+    box.querySelectorAll("button").forEach(function (x) {
+      x.onclick = function () { setLang(x.dataset.lang); };
+    });
+    host.appendChild(box);
+    box.setAttribute("data-i18n-aria", "lang.aria");
+    box.setAttribute("aria-label", t("lang.aria"));
+    updateToggle();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", inject);
+  } else {
+    inject();
+  }
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "l" && !e.ctrlKey && !e.metaKey && !e.altKey &&
+        !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName)) {
+      setLang(lang === "ru" ? "en" : "ru");
+    }
+  });
+
+  window.LD_I18N = {
+    get lang() { return lang; },
+    t: t,
+    setLang: setLang,
+    apply: apply,
+    dict: DICT
+  };
+})();

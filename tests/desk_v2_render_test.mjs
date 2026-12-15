@@ -11,15 +11,25 @@ const ROOT = path.resolve(HERE, "..");
 function el(id) {
   return { id, innerHTML: "", textContent: "", className: "", value: "",
     style: {}, dataset: {}, classList: { toggle() {}, add() {}, remove() {} },
+    attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+    getAttribute(k) { return this.attrs[k]; },
+    appendChild() {}, querySelectorAll() { return []; },
     onclick: null, oninput: null, click() {} };
 }
 const els = new Map();
 const get = (id) => { if (!els.has(id)) els.set(id, el(id)); return els.get(id); };
+const handlers = {};
 const document = {
   querySelector: (s) => (s.startsWith("#") ? get(s.slice(1)) : el("anon")),
   querySelectorAll: () => [],
   createElement: () => el("created"),
-  documentElement: {},
+  getElementById: (id) => get(id),
+  addEventListener: (name, fn) => { handlers[name] = fn; },
+  dispatchEvent: (ev) => { if (handlers[ev.type]) handlers[ev.type](ev); return true; },
+  title: "",
+  head: el("head"),
+  body: el("body"),
+  documentElement: el("html"),
 };
 const store = new Map();
 const localStorage = {
@@ -62,8 +72,9 @@ const code = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)
 const sandbox = { document, fetch, window: {}, location: { search: "" }, localStorage,
   URL: { createObjectURL: () => "blob:" }, Blob: class {}, confirm: () => false,
   setInterval: () => 0, clearInterval: () => {}, console, Date, Math, JSON, Number,
-  String, isFinite, setTimeout };
+  String, isFinite, setTimeout, URLSearchParams, CustomEvent };
 vm.createContext(sandbox);
+vm.runInContext(readFileSync(path.join(ROOT, "web", "i18n.js"), "utf8"), sandbox, { filename: "i18n.js" });
 vm.runInContext(code, sandbox, { filename: "desk_v2.html" });
 await new Promise((r) => setTimeout(r, 120));
 
@@ -76,6 +87,16 @@ chk(/лот/.test(text("planList")), "нет размера лота");
 chk(/1:/.test(text("planList")), "нет R:R");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
+
+// language switch: the page must repaint live, not just store a preference
+sandbox.window.LD_I18N.setLang("en");
+chk(sandbox.window.LD_I18N.lang === "en", "язык не переключился");
+chk(document.documentElement.getAttribute("data-lang") === "en", "data-lang не обновился");
+chk(/Can enter|Nothing to enter/.test(text("heroBig")), "hero не переведён на английский");
+chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "карточки не переведены");
+chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
+sandbox.window.LD_I18N.setLang("ru");
+chk(/Можно входить|некуда/.test(text("heroBig")), "обратное переключение на русский не сработало");
 
 if (failures.length) {
   console.error("FAIL:");

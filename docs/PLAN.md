@@ -67,9 +67,14 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
 - журнал планов на телефоне (localStorage) с экспортом JSON — основа для
   будущей статистики planned-vs-actual;
 - сверху свежесть снимка и активная сессия (Лондон / Нью-Йорк / Азия);
-- режимы «Просто / Детально» унаследованы через `web/mode.js`.
+- режимы «Просто / Детально» унаследованы через `web/mode.js`;
+- язык RU/EN — переключатель в шапке, ключ `ld_lang` в localStorage,
+  `?lang=en` для скриншотов. Полностью переведена v2; на v1/chart —
+  шапка, навигация и заголовки панелей.
 
 Проверка: `node tests/desk_v2_render_test.mjs`, разметка — `tests/test_ui_modes.py`.
+Язык: `web/i18n.js` + тест `test_all_markup_keys_translated` (каждый
+`data-i18n*` обязан иметь ru и en).
 
 ## Signal research (2026-12-15)
 

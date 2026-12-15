@@ -106,7 +106,7 @@ def simulate(sym: str, rows: list[dict], sigs: list[dict], *, rule: str,
                 pnl -= cost
                 bal += pnl
                 trades.append({"sym": sym, "side": side, "lots": pos.lots,
-                               "entry_t": pos.entry_t, "pnl": pnl,
+                               "entry_t": pos.entry_t, "entry_time": t, "pnl": pnl,
                                "reason": "stop" if exit_d == stop_d
                                else "target" if tp_d is not None and exit_d == tp_d
                                else "time", "atr_move": exit_d / pos.atr})
@@ -132,7 +132,7 @@ def simulate(sym: str, rows: list[dict], sigs: list[dict], *, rule: str,
                 + spec.commission_per_lot) * pos.lots * q
         bal += pnl - cost
         trades.append({"sym": sym, "side": pos.side, "lots": pos.lots,
-                       "entry_t": pos.entry_t, "pnl": pnl - cost,
+                       "entry_t": pos.entry_t, "entry_time": t, "pnl": pnl - cost,
                        "reason": "open", "atr_move": 0.0})
     return trades, bal
 
@@ -193,7 +193,7 @@ def main() -> int:
                              rates=rates, balance=args.balance)
             all_tr.extend(tr)
             per[sym] = tr
-        all_tr.sort(key=lambda t: t["entry_t"])
+        all_tr.sort(key=lambda t: t.get("entry_time", t["entry_t"]))
         st = stats(all_tr, args.balance)
         if not st["n"]:
             continue

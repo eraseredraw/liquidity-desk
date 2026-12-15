@@ -56,6 +56,18 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
    documentation and code comments are English. Localizing the UI is a separate pass
    with the render test as acceptance.
 
+## Signal research (2026-12-15)
+
+Nine entry-rule families, an asymmetric payoff grid, a portfolio simulation, a
+higher-timeframe check, a reversion-vs-momentum test and six chart-pattern
+detectors — all with a 70/30 time split and gross-vs-net comparison.
+
+Result: at H1, on these ten instruments, with retail costs, directional signal
+is not distinguishable from zero. The lock's small-win/large-loss shape needs
+70-90% accuracy and therefore cannot be supplied by any tested rule. Conflicts,
+per-table analysis and the reasoning for each decision: `docs/SIGNALS.md`.
+Code: `reversal_lab.py`, `trend_lab.py`, `reversion_lab.py`, `pattern_lab.py`.
+
 ## Lock / reversal-flip experiments (2026-12-15)
 
 `lock_grid.py` and `flip_lock.py` are paper-only simulators of the hedge-lock

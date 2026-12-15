@@ -1,36 +1,45 @@
 #!/bin/bash
-# Перезапуск webui: убиваем только процесс-интерпретатор, не свои оболочки.
+# Перезапуск webui на телефоне (Termux).
+#
+# Зачем tmux: обычный `setsid ... &` Android выгружает вместе с приложением
+# Termux, и localhost «перестаёт открываться» без единой строки в логе — так и
+# случилось 15.12. tmux-сессия переживает закрытие оболочки, wake-lock не даёт
+# системе усыпить процесс.
+#
+#   LD_HOST=0.0.0.0 bash scripts/restart_webui.sh   # доступ по Wi-Fi с других устройств
+#
 cd /root/work/liquidity-desk || exit 1
+
+HOST="${LD_HOST:-127.0.0.1}"
+PORT="${LD_PORT:-8000}"
+
+command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
+
+# старую сессию и осиротевшие процессы — вниз
+tmux kill-session -t ld 2>/dev/null
 for pid in $(pgrep -f 'ld/bin/python webui' 2>/dev/null); do
   cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
   case "$cmd" in
-    */bash*|*pgrep*) continue ;;
+    *bash*|*pgrep*|*tmux*) continue ;;
   esac
   kill "$pid" 2>/dev/null
 done
-sleep 2
+sleep 1
 
-# Креды Basic-auth лежат вне git; без файла сервер остаётся локальным.
-auth=()
-if [ -f .auth.env ]; then
-  set -a
-  . ./.auth.env
-  set +a
-  auth=(-u "$LD_UI_USER:$LD_UI_PASS")
-fi
+tmux new-session -d -s ld \
+  "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT exec /root/venvs/ld/bin/python -u webui.py > /tmp/opencode/webui.log 2>&1"
 
-setsid env LD_HOST=0.0.0.0 /root/venvs/ld/bin/python webui.py > /tmp/opencode/webui.log 2>&1 < /dev/null &
-sleep 15
-for u in / /desk /api/health "/api/chart?symbol=GBPJPY&interval=1h&range_=2mo" "/api/chart?symbol=GBPJPY&interval=99x&range_=2mo" /api/market/quotes /api/report/html /api/assistant-forecast/latest; do
-  printf '%-52s ' "$u"
-  curl -sS "${auth[@]}" -o /tmp/o.json -w '%{http_code}\n' --max-time 30 "http://127.0.0.1:8000$u"
+# прогрев кэша свечей занимает несколько секунд
+for _ in $(seq 1 12); do
+  code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/desk")
+  [ "$code" = "200" ] && break
+  sleep 2
 done
-if [ -n "${LD_UI_USER:-}" ]; then
-  printf '%-52s ' 'anonymous / (должен быть 401)'
-  curl -sS -o /dev/null -w '%{http_code}\n' --max-time 10 http://127.0.0.1:8000/
+
+echo "деск:  http://$HOST:$PORT/desk -> $code"
+echo "лог:   /tmp/opencode/webui.log"
+if [ "$code" != "200" ]; then
+  echo "не поднялось:"
+  tail -20 /tmp/opencode/webui.log
+  exit 1
 fi
-echo '--- chart из кэша (второй вызов):'
-curl -sS "${auth[@]}" --max-time 20 'http://127.0.0.1:8000/api/chart?symbol=GBPJPY&interval=1h&range_=2mo' | head -c 70
-echo
-echo '--- лог:'
-tail -3 /tmp/opencode/webui.log

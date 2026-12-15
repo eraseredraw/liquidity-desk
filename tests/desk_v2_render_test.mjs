@@ -66,6 +66,11 @@ const forecast = {
 const routes = {
   "/api/assistant-forecast/latest": forecast,
   "/api/market/quotes": { quotes: { EURUSD: { price: 1.101 }, XAUUSD: { price: 3733 }, GBPJPY: { price: 195.1 } } },
+  "/api/alerts": {
+    events: [{ kind: "pre", sym: "XAUUSD", ts: "2026-12-15T23:58:30+00:00",
+      text: "⏳ <b>XAUUSD</b> — близко, жди подтверждения" }],
+    config: { live_send: false },
+  },
 };
 const fetch = async (url) => {
   const clean = String(url).split("?")[0];
@@ -104,6 +109,8 @@ chk(/100%/.test(text("stats")), "статистика журнала не пос
 chk(/Закрыть/.test(text("jlist")), "нет кнопки закрытия открытой сделки");
 sandbox.closeJournal("o1");
 chk(/выход/.test(text("jlist")) && /\+120/.test(text("jlist")) && /2 записей/.test(text("jcount")), "сделка не закрылась");
+chk(/через \d+ мин/.test(text("alertNext")), "нет обратного отсчёта до закрытия H1");
+chk(/близко/.test(text("alertList")), "лента уведомлений пуста");
 
 // language switch: the page must repaint live, not just store a preference
 sandbox.window.LD_I18N.setLang("en");
@@ -114,6 +121,8 @@ chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "к
 chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
 chk(/profit factor/.test(text("stats")) && /closed/.test(text("stats")), "статистика не переведена");
 chk(/exit/.test(text("jlist")), "факт закрытия не переведён");
+chk(/in \d+ min/.test(text("alertNext")), "обратный отсчёт не переведён");
+chk(/heads-up/.test(text("alertList")), "лента уведомлений не переведена");
 sandbox.window.LD_I18N.setLang("ru");
 chk(/Можно входить|некуда/.test(text("heroBig")), "обратное переключение на русский не сработало");
 

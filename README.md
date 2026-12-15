@@ -42,6 +42,7 @@ Grid conclusions are sensitive to the data source and the sample.
 | `oracle.py` | Multi-TF consensus: compares past advice with the fact 24 h later, for score calibration |
 | `journal.py` | Trade journal with risk in R; `check` reminds the safe rule, `trail` trails by H4 |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
+| `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
 | `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats |
 | `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |

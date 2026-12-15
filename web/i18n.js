@@ -144,6 +144,15 @@
       "v2.stats.pnl": "итог $",
       "v2.stats.empty": "Закрой первую сделку — появится статистика.",
 
+      "v2.alerts.title": "Уведомления в Telegram",
+      "v2.alerts.empty": "Пусто. Предупреждение приходит за пару минут до закрытия H1, следом — точный вход или отбой.",
+      "v2.alerts.dry": "режим журнала: на телефон не уходит",
+      "v2.alerts.live": "отправка включена",
+      "v2.alerts.next": "следующее закрытие H1: {t} UTC · через {m} мин",
+      "v2.alerts.kind.pre": "готовность",
+      "v2.alerts.kind.go": "вход",
+      "v2.alerts.kind.cancel": "отбой",
+
       "desk.real": "● РЕАЛЬНЫЙ РЫНОК",
       "desk.refresh": "Обновить",
       "desk.report": "Отчёт HTML",
@@ -318,6 +327,15 @@
       "v2.stats.pf": "profit factor",
       "v2.stats.pnl": "total $",
       "v2.stats.empty": "Close the first trade to see stats.",
+
+      "v2.alerts.title": "Telegram notifications",
+      "v2.alerts.empty": "Empty. A heads-up arrives a couple of minutes before the H1 close, then the exact entry or a cancellation.",
+      "v2.alerts.dry": "log only: nothing reaches the phone",
+      "v2.alerts.live": "sending is on",
+      "v2.alerts.next": "next H1 close: {t} UTC · in {m} min",
+      "v2.alerts.kind.pre": "heads-up",
+      "v2.alerts.kind.go": "entry",
+      "v2.alerts.kind.cancel": "cancelled",
 
       "desk.real": "● REAL MARKET",
       "desk.refresh": "Refresh",

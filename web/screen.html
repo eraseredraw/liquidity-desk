@@ -160,8 +160,8 @@ function lotsFor(sym, entry, stop) {
   const dist = Math.abs(entry - stop); if (dist <= 0) return null;
   const perLot = dist * sp.contract * quoteToUsd(sym);
   if (perLot <= 0) return null;
-  const raw = (EQUITY * RISK / 100) / perLot;
-  return Math.max(0.01, Math.floor(raw * 100) / 100);
+  const lot = Math.floor((EQUITY * RISK / 100) / perLot * 100) / 100;
+  return lot >= 0.01 ? lot : null;
 }
 
 function actionable(x) {

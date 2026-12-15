@@ -90,6 +90,15 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
 
 Ссылка на страницу — в шапке v2. Проверка: `node tests/screen_render_test.mjs`.
 
+## Alerts (2026-12-15)
+
+`alerts.py` — двухстадийная схема: `pre` за `pre_lead_min` до закрытия H1,
+затем `go` (цена, рамка 1×ATR/3×ATR, лот) или `cancel`. Уровни и условия
+берутся дословно из архивного предикта, касание зоны обязательно, дубли
+режутся (один раз на бар, пауза после отбоя, не больше трёх предупреждений
+в час). Отправка по умолчанию выключена: события пишутся в `alerts_log.jsonl`,
+смотрятся в `/api/alerts` и на главной. Описание и конфиг — `docs/ALERTS.md`.
+
 ## Signal research (2026-12-15)
 
 Nine entry-rule families, an asymmetric payoff grid, a portfolio simulation, a

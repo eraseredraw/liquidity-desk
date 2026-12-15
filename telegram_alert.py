@@ -8,11 +8,14 @@
 """
 
 import json
-
-import requests
+import re
+from datetime import datetime, timezone
 from pathlib import Path
 
+import requests
+
 HERE = Path(__file__).parent
+OUTBOX = HERE / "alerts" / "outbox.log"
 
 
 def _config() -> dict:
@@ -56,13 +59,49 @@ def alert_signal_change(symbol: str, old_signal: str, new_signal: str, price: fl
     )
 
 
-def alert_m5_entry(symbol: str, direction: str, entry: float, sl: float,
-                   tp: float, rr: float, kz_tag: str) -> bool:
+def dry_run(message: str) -> None:
+    """Живая отправка выключена — текст всё равно должен быть где-то виден,
+    иначе логику нельзя проверить, не дёргая телефон."""
+    try:
+        OUTBOX.parent.mkdir(exist_ok=True)
+        plain = re.sub(r"</?b>", "", message).replace("<", "&lt;")
+        stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with OUTBOX.open("a", encoding="utf-8") as fh:
+            fh.write(f"[{stamp}] {plain}\n")
+    except Exception:
+        pass
+
+
+def _num(value, digits: int = 4) -> str:
+    try:
+        return f"{float(value):.{digits}f}"
+    except (TypeError, ValueError):
+        return "—"
+
+
+def send_alert(alert_type: str, **kw) -> bool:
+    """Единая точка входа для sentinel.py: раньше сюда звали несуществующую
+    функцию, и Telegram-алерты молча проваливались в except."""
+    if alert_type == "signal":
+        return alert_m5_entry(kw.get("sym", "?"), kw.get("direction", ""),
+                              kw.get("entry"), kw.get("sl"), kw.get("tp"),
+                              kw.get("rr"), kw.get("kz_tag", ""))
+    if alert_type == "zone":
+        return alert_zone(kw.get("sym", "?"), kw.get("price", 0.0),
+                          kw.get("zone", ""), kw.get("signal", "watch"),
+                          kw.get("score", 0))
+    if alert_type == "signal_change":
+        return alert_signal_change(kw.get("sym", "?"), kw.get("old", "neutral"),
+                                   kw.get("new", "neutral"), kw.get("price", 0.0))
+    return False
+
+
+def alert_m5_entry(symbol: str, direction: str, entry, sl, tp, rr, kz_tag: str) -> bool:
     emoji = "🟢" if direction == "buy" else "🔴"
     return send(
         f"{emoji} <b>SNIPER ENTRY {symbol}</b> {kz_tag}\n"
-        f"Вход: <b>{direction.upper()} @ {entry:.4f}</b>\n"
-        f"SL: {sl:.4f} | TP: {tp:.4f}\n"
+        f"Вход: <b>{str(direction).upper()} @ {_num(entry)}</b>\n"
+        f"SL: {_num(sl)} | TP: {_num(tp)}\n"
         f"RR: <b>{rr}</b>\n"
         f"Входить только при живом пробое и свежей свече!"
     )

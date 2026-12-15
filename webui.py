@@ -1089,6 +1089,31 @@ def assistant_forecast_latest():
     return record or {"symbols": {}, "status": "no_forecast"}
 
 
+@app.get("/api/alerts")
+def alerts_api(limit: int = 20):
+    """Что двухстадийный алертер отправил (или отправил бы) в Telegram.
+
+    Пока live_send выключен, события всё равно пишутся в alerts_log.jsonl:
+    так логику можно смотреть с телефона и решать, стоит ли включать отправку.
+    """
+    import alerts as al
+    events = []
+    if al.LOG_PATH.exists():
+        for line in al.LOG_PATH.read_text(encoding="utf-8").splitlines()[-limit:]:
+            try:
+                events.append(json.loads(line))
+            except json.JSONDecodeError:
+                continue
+    cfg = al.load_config()
+    return {
+        "events": list(reversed(events)),
+        "config": {"live_send": cfg.get("live_send"), "pre_lead_min": cfg.get("pre_lead_min"),
+                   "max_pre_per_bar": cfg.get("max_pre_per_bar"), "cooldown_min": cfg.get("cooldown_min"),
+                   "symbols": cfg.get("symbols")},
+        "state": al.load_state(),
+    }
+
+
 @app.get("/api/entry-markers")
 def entry_markers_api(symbol: str | None = None, limit: int = 120):
     """All preregistered entry arrows from the archive, placed on real H1 bars."""

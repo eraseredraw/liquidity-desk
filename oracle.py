@@ -17,6 +17,7 @@ Usage:
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -46,10 +47,11 @@ ACTION_RE = re.compile(r"ДЕЙСТВИЕ:\s*(лонг|шорт) от ([\d.]+).*
 
 def mem_write(text: str, source: str) -> bool:
     try:
-        palace = Path(r"C:\Users\h04x\.mempalace\palace")
+        palace = Path(os.environ.get("MEMPALACE_PALACE", str(Path.home() / ".mempalace" / "palace")))
         if not palace.exists():
             return False
-        sys.path.insert(0, str(Path(r"C:\Users\h04x\Projects\h04xjrn_2.0\mempalace-memory-system\mempalace")))
+        repo = Path(os.environ.get("MEMPALACE_REPO", str(Path.home() / "Projects" / "mempalace-memory-system" / "mempalace")))
+        sys.path.insert(0, str(repo))
         import mempalace.palace as mp
         collection = mp.get_collection(str(palace))
         drawer_id = f"drawer_{WING}_{ROOM}_{hashlib.sha256((source + text).encode()).hexdigest()[:24]}"
@@ -62,7 +64,7 @@ def mem_write(text: str, source: str) -> bool:
                 "source_file": source,
                 "chunk_index": 0,
                 "added_by": "oracle",
-                "filed_at": datetime.now().isoformat(),
+                "filed_at": datetime.now(timezone.utc).isoformat(),
             }],
         )
         return True

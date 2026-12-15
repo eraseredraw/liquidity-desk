@@ -51,6 +51,17 @@ async def lifespan(app):
 
     thread = threading.Thread(target=loop, daemon=True, name="auto-grade")
     thread.start()
+
+    def warm():
+        # Прогрев после старта: первый посетитель не должен платить 20 с за
+        # каждый инструмент. Дисковый кэш переживает рестарт, так что обычно
+        # это только проверка свежести.
+        for sym in YAHOO_SYMBOLS:
+            if stop.is_set():
+                return
+            _candle_refresh_async(sym, "1h", "2mo")
+
+    threading.Thread(target=warm, daemon=True, name="candle-warm").start()
     try:
         yield
     finally:
@@ -147,6 +158,117 @@ _analysis_cache = {}
 _chart_cache = {}
 _overview_cache = {"ts": 0.0, "data": None}
 OVERVIEW_TTL = 60  # сек; дешёвые данные (без обращения к провайдеру свечей)
+
+# Свечи — самый дорогой вызов: провайдерский каскад на этой машине отдаёт
+# инструмент за 17–25 с, а UI успевал показать пустой экран. Дисковый кэш
+# переживает рестарт, а страница всегда получает последний удачный снимок;
+# обновление идёт в фоне (stale-while-revalidate).
+CANDLE_DIR = Path(os.environ.get("LD_CANDLE_CACHE", str(HERE / ".cache" / "candles")))
+CANDLE_TTL = int(os.environ.get("LD_CANDLE_TTL", "300"))
+_candle_threads = {}
+_candle_threads_lock = threading.Lock()
+
+
+def _candle_path(symbol: str, interval: str, range_: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{symbol}_{interval}_{range_}")
+    return CANDLE_DIR / f"{safe}.json"
+
+
+def _candle_read_disk(path: Path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or not data.get("candles"):
+        return None
+    return data
+
+
+def _candle_write_disk(path: Path, payload: dict) -> None:
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".tmp-{os.getpid()}-{time.time_ns()}")
+        tmp.write_text(json.dumps(payload), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        pass  # кэш не имеет права ронять график
+
+
+def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
+    """Сначала дешёвый прямой Yahoo: полный каскад с Kraken стоит +16 с."""
+    try:
+        df = providers.fetch(YAHOO_SYMBOLS[symbol], interval, range_, prefer="yahoo")
+    except Exception:
+        df = providers.fetch(YAHOO_SYMBOLS[symbol], interval, range_)
+    if df is None or len(df) < 2:
+        raise RuntimeError(f"no candles for {symbol} {interval}/{range_}")
+    payload = {
+        "symbol": symbol, "interval": interval, "range": range_,
+        "fetched_at": time.time(),
+        "candles": [{
+            "time": int(ts.timestamp()),
+            "open": float(row["open"]), "high": float(row["high"]),
+            "low": float(row["low"]), "close": float(row["close"]),
+        } for ts, row in df.iterrows()],
+    }
+    _candle_write_disk(_candle_path(symbol, interval, range_), payload)
+    return payload
+
+
+def _candle_refresh_async(symbol: str, interval: str, range_: str) -> None:
+    key = (symbol, interval, range_)
+    with _candle_threads_lock:
+        if key in _candle_threads:
+            return
+        _candle_threads[key] = True
+
+    def run():
+        try:
+            payload = _candle_fetch(symbol, interval, range_)
+            _cache_put(_chart_cache, key, payload)
+        except Exception:  # noqa: BLE001 — фоновое обновление best-effort
+            pass
+        finally:
+            with _candle_threads_lock:
+                _candle_threads.pop(key, None)
+
+    threading.Thread(target=run, daemon=True, name=f"candles-{symbol}").start()
+
+
+def _candles_get(symbol: str, interval: str, range_: str) -> dict:
+    """Горячая память → диск → блокирующая загрузка (только первый раз)."""
+    key = (symbol, interval, range_)
+    hit = _chart_cache.get(key)
+    if hit:
+        fetched_at, payload = hit
+        age = time.time() - fetched_at
+        if age < CANDLE_TTL:
+            return payload
+        _candle_refresh_async(symbol, interval, range_)
+        return payload
+    disk = _candle_read_disk(_candle_path(symbol, interval, range_))
+    if disk:
+        fetched_at = float(disk.get("fetched_at") or 0)
+        _chart_cache[key] = (fetched_at, disk)
+        if time.time() - fetched_at >= CANDLE_TTL:
+            _candle_refresh_async(symbol, interval, range_)
+        return disk
+    payload = _candle_fetch(symbol, interval, range_)
+    _cache_put(_chart_cache, key, payload)
+    return payload
+
+
+def _candles_peek(symbol: str, interval: str, range_: str):
+    """Только кэш, без сети: для котировок, которые не должны ждать провайдера."""
+    key = (symbol, interval, range_)
+    hit = _chart_cache.get(key)
+    if hit:
+        return hit[1]
+    disk = _candle_read_disk(_candle_path(symbol, interval, range_))
+    if disk:
+        _chart_cache[key] = (float(disk.get("fetched_at") or 0), disk)
+        return disk
+    return None
 
 
 def _read_json(name: str):
@@ -271,6 +393,18 @@ def tradingview():
     return _page("dashboard.html")
 
 
+@app.get("/chart", response_class=HTMLResponse)
+def chart_page():
+    """Full-size chart for one symbol: every level labelled, plus the verdict review."""
+    return _page("chart.html")
+
+
+@app.get("/reviews", response_class=HTMLResponse)
+def reviews_page():
+    """Cross-symbol verdict post-mortems: what was expected, what happened, why."""
+    return _page("reviews.html")
+
+
 @app.get("/api/status")
 def status():
     return {
@@ -297,35 +431,20 @@ CHART_RANGES = ("5d", "1mo", "2mo", "3mo", "6mo", "1y")
 
 @app.get("/api/chart")
 def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
-    yahoo = YAHOO_SYMBOLS.get(symbol)
-    if not yahoo:
+    if symbol not in YAHOO_SYMBOLS:
         raise HTTPException(404, f"no such symbol: {symbol}")
     # Произвольные строки из query дали бы бесконечный рост кэша.
     if interval not in CHART_INTERVALS:
         raise HTTPException(400, f"interval must be one of {CHART_INTERVALS}")
     if range_ not in CHART_RANGES:
         raise HTTPException(400, f"range_ must be one of {CHART_RANGES}")
-    key = (symbol, interval, range_)
-    cached = _cache_get(_chart_cache, key)
-    if cached:
-        return cached
     try:
-        df = providers.fetch(yahoo, interval, range_)
+        payload = _candles_get(symbol, interval, range_)
     except Exception as exc:
         raise HTTPException(502, f"data fetch failed ({interval}): {exc}")
-    if df is None or len(df) < 2:
-        raise HTTPException(502, f"no data for {symbol} {interval}")
-    out = [{
-        "time": int(ts.timestamp()),
-        "open": float(r["open"]), "high": float(r["high"]),
-        "low": float(r["low"]), "close": float(r["close"]),
-    } for ts, r in df.iterrows()]
-    payload = {"symbol": symbol, "interval": interval, "candles": out}
-    # Кэшируем полный ответ: раньше в кэш попадал только список свечей, и
-    # повторный запрос отдавал массив вместо {candles}, из-за чего график
-    # исчезал при втором открытии.
-    _cache_put(_chart_cache, key, payload)
-    return payload
+    # Контракт ответа не меняется: fetched_at/range — внутренние поля кэша.
+    return {"symbol": symbol, "interval": interval,
+            "candles": payload.get("candles") or []}
 
 
 @app.get("/api/analysis")
@@ -897,26 +1016,20 @@ def market_quotes():
     """
     out = {}
     for sym in YAHOO_SYMBOLS:
-        try:
-            key = (sym, "1h", "2mo")
-            cached = _cache_get(_chart_cache, key)
-            if isinstance(cached, list):  # запись старого формата
-                cached = {"symbol": sym, "interval": "1h", "candles": cached}
-            if not cached:
-                df = providers.fetch(YAHOO_SYMBOLS[sym], "1h", "2mo")
-                cached = {"symbol": sym, "interval": "1h", "candles": [{
-                    "time": int(ts.timestamp()), "open": float(r["open"]),
-                    "high": float(r["high"]), "low": float(r["low"]),
-                    "close": float(r["close"]),
-                } for ts, r in df.iterrows()]}
-                _cache_put(_chart_cache, key, cached)
-            candles = cached.get("candles") or []
-            if candles:
-                last = candles[-1]
-                out[sym] = {"price": last["close"], "bar_time": last["time"],
-                            "source": "provider H1 bar (live)"}
-        except Exception as exc:
-            out[sym] = {"error": str(exc)[:120]}
+        cached = _candles_peek(sym, "1h", "2mo")
+        if not cached:
+            # Страница не ждёт провайдера: цена появится следующим тиком.
+            _candle_refresh_async(sym, "1h", "2mo")
+            out[sym] = {"status": "loading"}
+            continue
+        candles = cached.get("candles") or []
+        if candles:
+            last = candles[-1]
+            out[sym] = {"price": last["close"], "bar_time": last["time"],
+                        "source": "provider H1 bar (live)",
+                        "fetched_at": cached.get("fetched_at")}
+        else:
+            out[sym] = {"status": "empty"}
     return {"quotes": out, "note": "последний закрытый H1-бар; провайдер не подтверждает финальность"}
 
 
@@ -942,18 +1055,8 @@ def entry_markers_api(symbol: str | None = None, limit: int = 120):
     def lookup(sym):
         if sym not in YAHOO_SYMBOLS:
             return []
-        key = (sym, "1h", "2mo")
-        cached = _cache_get(_chart_cache, key)
-        if isinstance(cached, list):
-            cached = {"candles": cached}
-        if cached and cached.get("candles"):
-            return cached["candles"]
         try:
-            df = providers.fetch(YAHOO_SYMBOLS[sym], "1h", "2mo")
-            candles = [{"time": int(ts.timestamp()), "close": float(r["close"])}
-                       for ts, r in df.iterrows()]
-            _cache_put(_chart_cache, key, {"symbol": sym, "interval": "1h", "candles": candles})
-            return candles
+            return _candles_get(sym, "1h", "2mo").get("candles") or []
         except Exception:
             return []
 
@@ -993,6 +1096,55 @@ def verdict_log_record(record_id: str):
     if record is None:
         raise HTTPException(status_code=404, detail="verdict record not found")
     return record
+
+
+def _review_candles(symbol: str) -> list[dict]:
+    if symbol not in YAHOO_SYMBOLS:
+        raise HTTPException(404, f"no such symbol: {symbol}")
+    return _candles_get(symbol, "1h", "2mo").get("candles") or []
+
+
+@app.get("/api/verdict-review")
+def verdict_review(symbol: str, record_id: str | None = None):
+    """Why this forecast was made and what actually happened, with alternatives."""
+    import verdict_log
+    import verdict_review as vr
+
+    if record_id:
+        record = verdict_log.get_record(record_id)
+    else:
+        record = verdict_log.latest_assistant_forecast()
+    if record is None:
+        raise HTTPException(404, "no forecast record")
+    review = vr.build_review(record, symbol, _review_candles(symbol))
+    if review is None:
+        raise HTTPException(404, f"symbol {symbol} is not in record {record.get('id')}")
+    return review
+
+
+@app.get("/api/verdict-reviews")
+def verdict_reviews(symbol: str | None = None, limit: int = 50):
+    """Archived forecasts with post-mortem verdicts, one symbol or all."""
+    import verdict_log
+    import verdict_review as vr
+
+    records = verdict_log.list_records(limit=500).get("records") or []
+    if symbol:
+        symbols = [symbol]
+    else:
+        latest = verdict_log.latest_assistant_forecast() or {}
+        symbols = sorted((latest.get("symbols") or {}).keys())
+    reviews = []
+    for sym in symbols:
+        try:
+            candles = _review_candles(sym)
+        except HTTPException:
+            continue
+        reviews.extend(vr.build_reviews(records, sym, candles, limit=limit))
+    for review in reviews:
+        review["summary"] = vr.summary_line(review)
+    reviews.sort(key=lambda r: str(r.get("created_at") or ""), reverse=True)
+    return {"symbol": symbol, "count": len(reviews), "reviews": reviews[:max(1, min(limit, 500))]}
 
 
 @app.get("/api/fxssi")

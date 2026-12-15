@@ -23,8 +23,9 @@ class _DummyDF:
                 "open": 1.0 + i, "high": 1.0 + i, "low": 1.0 + i, "close": 1.0 + i}
 
 
-def test_chart_cache_hit_keeps_candles_shape(monkeypatch):
+def test_chart_cache_hit_keeps_candles_shape(monkeypatch, tmp_path):
     webui._chart_cache.clear()
+    monkeypatch.setattr(webui, "CANDLE_DIR", tmp_path / "candles")
     import datetime
     t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
     ts = [t0, t0 + datetime.timedelta(hours=1)]

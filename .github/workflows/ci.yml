@@ -30,8 +30,9 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r requirements.txt pytest
 
-      # Сеть в CI не трогается: тесты подменяют транспорт баров фикстурами
-      # (_FETCH_OVERRIDE), а config с ключами (data_source.json) в репо нет.
+      # CI never touches the network: tests replace the candle transport with
+      # fixtures (_FETCH_OVERRIDE), and the keyed config (data_source.json) is
+      # not in the repo.
       - name: pytest
         run: python -m pytest -q
 
@@ -45,7 +46,13 @@ jobs:
         with:
           node-version: "22"
 
-      # Инлайн-JS дашборда исполняется на Node с DOM-стабом и фикстурами
-      # вместо сети: браузера не требует, офлайн.
+      # The dashboard's inline JS runs on Node with a DOM stub and fixtures
+      # instead of the network: no browser required, fully offline.
       - name: render_test.mjs (fixtures, offline)
         run: node tests/render_test.mjs
+
+      - name: desk_render_test.mjs (fixtures, offline)
+        run: node tests/desk_render_test.mjs
+
+      - name: chart_render_test.mjs (fixtures, offline)
+        run: node tests/chart_render_test.mjs

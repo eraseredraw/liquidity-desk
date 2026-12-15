@@ -17,8 +17,8 @@ from pathlib import Path
 
 HERE = Path(__file__).parent
 JOURNAL = HERE / "journal.json"
-PALACE = Path(os.environ.get("MEMPALACE_PALACE", r"C:\Users\h04x\.mempalace\palace"))
-MEM_REPO = Path(r"C:\Users\h04x\Projects\h04xjrn_2.0\mempalace-memory-system\mempalace")
+PALACE = Path(os.environ.get("MEMPALACE_PALACE", str(Path.home() / ".mempalace" / "palace")))
+MEM_REPO = Path(os.environ.get("MEMPALACE_REPO", str(Path.home() / "Projects" / "mempalace-memory-system" / "mempalace")))
 WING = "trading"
 ROOM = "hall_events"
 
@@ -58,7 +58,7 @@ def mem_write(text: str, room: str = ROOM, source: str = "journal") -> bool:
             "source_file": source,
             "chunk_index": 0,
             "added_by": "trade_monster",
-            "filed_at": datetime.now().isoformat(),
+            "filed_at": datetime.now(timezone.utc).isoformat(),
         }
         collection.upsert(documents=[text], ids=[drawer_id], metadatas=[metadata])
         return True

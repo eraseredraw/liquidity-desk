@@ -212,6 +212,15 @@ def list_records(limit: int = 100) -> dict:
         row.pop("prompt_text", None)
         row.pop("model_response", None)
         row.pop("raw_model_text", None)
+        # chart_levels (~8 KB per symbol) and candidate_levels are only needed by
+        # the forecast tab and by the detail endpoint. Shipping them in the list
+        # made every tab open download ~1.8 MB.
+        if row.get("symbols"):
+            row["symbols"] = {
+                name: {k: v for k, v in sym.items()
+                       if k not in ("chart_levels", "candidate_levels")}
+                for name, sym in row["symbols"].items()
+            }
         compact.append(row)
     return {"count": len(records), "assistant_count": sum(r.get("record_type") == "assistant_forecast" for r in records),
             "records": compact, "forecast_maturity": maturity,

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIQUIDITY DESK // РАЗБОРЫ</title>
+<style>
+:root{--bg:#070b0d;--surface:#0e161a;--surface2:#132026;--line:#1d3038;--dom:#4cc9f0;--acc:#ffb703;
+  --good:#3ddc84;--short:#ff3b30;--text:#e8f1f2;--mut:#9fb3b8;--dim:#6b8087}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh;
+  background-image:radial-gradient(1000px 460px at 75% -10%,rgba(76,201,240,.08),transparent 60%)}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;
+  font:inherit;font-size:12px;cursor:pointer}button:hover,button.on{border-color:var(--dom);color:var(--dom)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600;position:sticky;top:0;background:var(--surface2)}
+tr.row{cursor:pointer}tr.row:hover td{background:rgba(76,201,240,.06)}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.hit{border-color:var(--good);color:var(--good)}.badge.miss{border-color:var(--short);color:var(--short)}
+.badge.pending{border-color:var(--acc);color:var(--acc)}.badge.abstained{border-color:var(--dom);color:var(--dom)}
+.up{color:var(--good)}.dn{color:var(--short)}.warnc{color:var(--acc)}
+.cause{color:var(--mut);font-size:12px;max-width:520px}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// РАЗБОРЫ</em></div>
+  <span class="sub" id="count">загрузка…</span>
+  <a href="/desk">← Деск</a><a href="/chart">График</a><a href="/">Дашборд</a>
+</header>
+<main>
+  <div class="panel">
+    <div class="filters" id="filters">
+      <button class="on" data-f="all">все</button>
+      <button data-f="miss">промахи</button>
+      <button data-f="hit">попадания</button>
+      <button data-f="abstained">воздержание</button>
+      <button data-f="pending">ждём исход</button>
+    </div>
+    <table>
+      <thead><tr><th>дата</th><th>символ</th><th>вердикт</th><th>ожидали → факт</th><th>Δ</th><th>почему</th><th>где были деньги</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="sub" style="margin-top:10px">Расчёты close→close по закрытым H1, без спреда и проскальзывания. Клик по строке открывает график с полным разбором.</div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const pct=v=>typeof v==="number"&&isFinite(v)?(v>=0?"+":"")+v.toFixed(2)+"%":"—";
+let ALL=[],FILTER="all";
+function badge(v){
+  const m={hit:["СРАБОТАЛ","hit"],miss:["НЕ СРАБОТАЛ","miss"],pending:["ЖДЁМ","pending"],abstained:["ВОЗДЕРЖАНИЕ","abstained"]};
+  const [t,c]=m[v]||[String(v||"—"),""];
+  return `<span class="badge ${c}">${t}</span>`;
+}
+function why(r){
+  const c=(r.causes||[])[0]||"";
+  return `<div class="cause">${esc(c)}</div>`;
+}
+function render(){
+  const rows=ALL.filter(r=>FILTER==="all"||r.verdict===FILTER);
+  $("#count").textContent=`${rows.length} разборов · всего записей ${ALL.length}`;
+  $("#rows").innerHTML=rows.map(r=>{
+    const a=r.actual||{},th=r.thesis||{};
+    const best=r.best_alternative||{};
+    return `<tr class="row" data-id="${esc(r.record_id)}" data-sym="${esc(r.symbol)}">
+      <td>${esc(String(r.created_at||"").slice(0,16).replace("T"," "))}</td>
+      <td><b>${esc(r.symbol)}</b></td>
+      <td>${badge(r.verdict)}</td>
+      <td>${esc(th.bias||"none")} → <span class="${a.realized_class==="up"?"up":"dn"}">${esc(a.realized_class||"—")}</span></td>
+      <td class="${(a.delta_pct||0)>=0?"up":"dn"}">${pct(a.delta_pct)}</td>
+      <td>${why(r)}</td>
+      <td>${typeof best.return_pct==="number"?`${esc(best.name)} <b class="${best.return_pct>=0?"up":"dn"}">${pct(best.return_pct)}</b>`:'<span class="sub">—</span>'}</td>
+    </tr>`;
+  }).join("")||'<tr><td colspan="7" class="sub">нет записей под фильтром</td></tr>';
+  document.querySelectorAll("#rows tr.row").forEach(tr=>tr.onclick=()=>{
+    location.href="/chart?symbol="+encodeURIComponent(tr.dataset.sym)+"&record="+encodeURIComponent(tr.dataset.id);
+  });
+}
+document.querySelectorAll("#filters button").forEach(b=>b.onclick=()=>{
+  FILTER=b.dataset.f;
+  document.querySelectorAll("#filters button").forEach(x=>x.classList.toggle("on",x===b));
+  render();
+});
+(async()=>{
+  const r=await fetch("/api/verdict-reviews?limit=200",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  ALL=(await r.json()).reviews||[];
+  render();
+})().catch(e=>{$("#count").textContent="ошибка: "+e.message});
+</script>
+</body>
+</html>

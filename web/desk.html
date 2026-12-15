@@ -78,11 +78,12 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
   <button class="on" data-view="desk">ДЕСК</button>
   <button data-view="archive">АРХИВ ПРОГНОВОВ</button>
   <button data-view="legacy">КЛАССИКА</button>
+  <button onclick="location.href='/reviews'">РАЗБОРЫ</button>
   <button onclick="location.href='/faq'">СПРАВКА</button>
 </nav>
 
 <main id="viewDesk">
-  <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span></h3><div id="cards"></div></section>
+  <section class="panel" id="book"><h3>Инструменты <span id="cnt"></span> <span style="color:var(--dim);text-transform:none;letter-spacing:0">· клик → график</span></h3><div id="cards"></div></section>
   <section class="panel" id="entryP"><h3>Куда открываться</h3><div id="entry"></div></section>
   <section class="panel" id="chartP"><h3>Свечи H1 <button id="btnDetail" style="float:right;font-size:10px;padding:2px 8px">Все уровни</button> <span id="chartSym"></span></h3>
     <div id="chart"></div>
@@ -124,20 +125,45 @@ async function load(){
   const r=await fetch("/api/assistant-forecast/latest",{cache:"no-store"});
   if(!r.ok)throw new Error("API "+r.status);
   DATA=await r.json();
-  try{
-    const q=await fetch("/api/market/quotes",{cache:"no-store"});
-    if(q.ok)QUOTES=(await q.json()).quotes||{};
-  }catch(e){}
-  try{
-    const m=await fetch("/api/entry-markers",{cache:"no-store"});
-    if(m.ok)ARCH_MARKERS=(await m.json()).markers||[];
-  }catch(e){}
   const syms=Object.keys(DATA.symbols||{});
+  const wanted=new URLSearchParams(location.search).get("symbol");
+  if(wanted&&syms.includes(wanted))SELECTED=wanted;
   if(!syms.includes(SELECTED))SELECTED=syms[0]||"";
   $("#status").textContent="снимок "+String(DATA.snapshot_at||"").replace("T"," ").slice(0,19)+
     " UTC · "+syms.length+" инструментов · горизонт "+(DATA.horizon_hours||36)+" ч";
-  await Promise.all(syms.map(loadCandles));
-  render();
+  render();            // первый кадр из снимка, без ожидания сети
+  refreshExtras();     // свечи/котировки/архив догружаются в фоне
+}
+async function loadMarkers(sym){
+  try{
+    const r=await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120`,{cache:"no-store"});
+    if(!r.ok)return;
+    const body=await r.json();
+    const keep=(ARCH_MARKERS||[]).filter(m=>m.symbol!==sym);
+    ARCH_MARKERS=keep.concat(Array.isArray(body.markers)?body.markers:[]);
+  }catch(e){}
+}
+let EXTRAS_BUSY=false;
+async function refreshExtras(){
+  if(EXTRAS_BUSY||!DATA)return;
+  EXTRAS_BUSY=true;
+  try{
+    try{
+      const q=await fetch("/api/market/quotes",{cache:"no-store"});
+      if(q.ok){QUOTES=(await q.json()).quotes||{};render()}
+    }catch(e){}
+    await loadMarkers(SELECTED);
+    render();
+    const syms=Object.keys(DATA.symbols||{});
+    const order=[SELECTED].concat(syms.filter(s=>s!==SELECTED));
+    for(const s of order){
+      if(!DATA)break;
+      if(!CHARTS[s])await loadCandles(s);
+      if(!DATA)break;
+      if(s===SELECTED){render();drawChart()}
+      else {$("#cards").innerHTML=cardsHtml();bindCards()}
+    }
+  }finally{EXTRAS_BUSY=false}
 }
 async function loadCandles(sym){
   try{
@@ -180,19 +206,30 @@ function cardPrice(sym,x){
   const p=priceOf(sym,x);
   return `<span class="px">${num(p,5)}</span>`;
 }
-function render(){
+function cardsHtml(){
   const syms=Object.keys(DATA.symbols||{});
   $("#cnt").textContent=syms.length;
-  $("#cards").innerHTML=syms.map(s=>{
+  return syms.map(s=>{
     const x=DATA.symbols[s],p=x.scenario_probabilities||{};
-    return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}">
+    return `<div class="card ${s===SELECTED?"sel":""}" data-s="${esc(s)}" title="Открыть график ${esc(s)}">
       <div class="top"><span class="sym">${esc(s)}</span>${cardPrice(s,x)}</div>
       <div class="bias"><span class="lab">тренд:</span> ${esc((x.bias||"none").toUpperCase())} ·
         <span class="lab">сигнал:</span> <b class="${(x.engine_signal||x.ai_verdict)==="sell"?"dn":"up"}">${esc((x.engine_signal||x.ai_verdict||"—").toUpperCase())}</b></div>
       <div class="scen"><i class="u" style="width:${p.up_pct||0}%"></i><i class="d" style="width:${p.down_pct||0}%"></i><i class="s" style="width:${p.sideways_pct||0}%"></i></div>
       ${sparkline(s)}</div>`;
   }).join("");
-  document.querySelectorAll("#cards .card").forEach(c=>c.onclick=()=>{SELECTED=c.dataset.s;render()});
+}
+function bindCards(){
+  /* Клик по карточке открывает отдельный график: там все уровни подписаны
+     и разбор прогноза целиком, а не 340 px в колонке. */
+  document.querySelectorAll("#cards .card").forEach(c=>c.onclick=()=>{
+    location.href="/chart?symbol="+encodeURIComponent(c.dataset.s);
+  });
+}
+function render(){
+  if(!DATA)return;
+  $("#cards").innerHTML=cardsHtml();
+  bindCards();
   renderEntry(DATA.symbols[SELECTED]||{});
   renderPred(DATA.symbols[SELECTED]||{});
   renderWhy(DATA.symbols[SELECTED]||{});
@@ -296,7 +333,7 @@ function renderWhy(x){
 function drawChart(){
   const x=DATA.symbols[SELECTED]||{},cs=CHARTS[SELECTED]||[];
   $("#chartSym").textContent=`· ${SELECTED} · ${cs.length} свечей H1`;
-  if(cs.length<2){$("#chart").textContent="свечи не загружены";return}
+  if(cs.length<2){$("#chart").textContent="загрузка свечей…";return}
   ensureChart();
   const seenTime=new Set(),bars=[];
   cs.forEach(k=>{

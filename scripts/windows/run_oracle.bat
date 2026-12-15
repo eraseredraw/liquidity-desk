@@ -1,5 +1,5 @@
 @echo off
 setlocal
 set PYTHONIOENCODING=utf-8
-python3.13.exe "%~dp0oracle.py" %*
+python3.13.exe "%~dp0..\..\oracle.py" %*
 endlocal

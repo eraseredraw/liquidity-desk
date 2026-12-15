@@ -444,6 +444,11 @@ def fetch_news_detail(fresh_hours: int = 24, ttl: int = FEED_TTL) -> dict:
             items.extend(stale)
             feeds[feed_name] = {"status": "dead", "n_items": len(stale),
                                 "cached": bool(stale), "error": str(e)[:120]}
+            # Негативный результат тоже кэшируем: иначе мёртвый фид стоит
+            # timeout=15 на каждом открытии страницы.
+            cache[url] = {"v": CACHE_SCHEMA, "fetched_at": now, "status": "dead",
+                          "items": stale, "error": str(e)[:120]}
+            _save_news_cache(cache)
     # свежесть и сортировка по datetime применяются к merged-списку: и живые, и
     # кэшированные записи проходят один фильтр
     fresh = []

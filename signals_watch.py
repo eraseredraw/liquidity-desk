@@ -22,16 +22,23 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).parent
-PALACE = Path(os.environ.get("MEMPALACE_PALACE", r"C:\Users\h04x\.mempalace\palace"))
-MEM_REPO = Path(r"C:\Users\h04x\Projects\h04xjrn_2.0\mempalace-memory-system\mempalace")
+PALACE = Path(os.environ.get("MEMPALACE_PALACE", str(Path.home() / ".mempalace" / "palace")))
+MEM_REPO = Path(os.environ.get("MEMPALACE_REPO", str(Path.home() / "Projects" / "mempalace-memory-system" / "mempalace")))
 WING = "trading"
 ROOM = "hall_advice"
 DISCLAIMER = "DISCLAIMER: statistics-based framework, not a guarantee. 1-2% risk per trade, demo first."
 
 
 def load_cache() -> dict:
+    # A missing or corrupt snapshot is an empty snapshot, not a crash: advice.py
+    # imports this at module level, so a fresh clone must still be able to run.
     path = HERE / "signals_cache.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
+    if not path.exists():
+        return {"signals": [], "current_positions": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"signals": [], "current_positions": []}
     snapshots = data.get("snapshots", [])
     return snapshots[-1] if snapshots else {"signals": [], "current_positions": []}
 
@@ -171,7 +178,7 @@ def mem_write(text: str, room: str, source: str) -> bool:
             "source_file": source,
             "chunk_index": 0,
             "added_by": "trade_monster",
-            "filed_at": datetime.now().isoformat(),
+            "filed_at": datetime.now(timezone.utc).isoformat(),
         }
         collection.upsert(documents=[text], ids=[drawer_id], metadatas=[metadata])
         return True

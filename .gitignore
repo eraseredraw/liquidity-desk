@@ -49,6 +49,15 @@ verdict_journal.json
 # локальные бэкапы и ротации журнала
 backups/
 verdict_journal.*.json
+*.log.*
 
 # локальные креды Basic-auth (не коммитить)
 .auth.env
+verdict_journal.lock
+trendline_check.json
+
+# local agent rules (kept on disk, not published)
+AGENTS.md
+
+# candle disk cache (UI)
+.cache/

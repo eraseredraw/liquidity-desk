@@ -29,8 +29,10 @@ except Exception:
     check_news_veto = None
 
 HERE = Path(__file__).parent
-PALACE = Path(os.environ.get("MEMPALACE_PALACE", r"C:\Users\h04x\.mempalace\palace"))
-MEM_REPO = Path(r"C:\Users\h04x\Projects\h04xjrn_2.0\mempalace-memory-system\mempalace")
+# Portable defaults: env first, then the conventional home layout. The old
+# absolute Windows paths made every mempalace call dead outside that machine.
+PALACE = Path(os.environ.get("MEMPALACE_PALACE", str(Path.home() / ".mempalace" / "palace")))
+MEM_REPO = Path(os.environ.get("MEMPALACE_REPO", str(Path.home() / "Projects" / "mempalace-memory-system" / "mempalace")))
 WING = "trading"
 ROOM = "hall_advice"
 ADVICE_DIR = HERE / "advices"
@@ -75,7 +77,7 @@ def mem_write(text: str, room: str, source: str) -> bool:
             "source_file": source,
             "chunk_index": 0,
             "added_by": "trade_monster",
-            "filed_at": datetime.now().isoformat(),
+            "filed_at": datetime.now(timezone.utc).isoformat(),
         }
         collection.upsert(documents=[text], ids=[drawer_id], metadatas=[metadata])
         return True

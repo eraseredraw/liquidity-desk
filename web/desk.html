@@ -438,7 +438,7 @@ $("#btnDetail").onclick=()=>{SHOW_ALL=!SHOW_ALL;$("#btnDetail").textContent=wind
 document.addEventListener("ld:lang",()=>{if(window.LD_I18N)$("#btnDetail").textContent=LD_I18N.t(SHOW_ALL?"desk.chart.onlyEntry":"desk.chart.all")});
 $("#btnRefresh").onclick=()=>load().catch(e=>$("#status").textContent="ошибка: "+e.message);
 $("#btnReport").onclick=()=>window.open("/api/report/html","_blank");
-$("#btnClassic").onclick=()=>location.href="/classic";
+$("#btnClassic").onclick=()=>location.href="/";
 $("#dClose").onclick=()=>{$("#drawer").classList.remove("open");$("#scrim").classList.remove("on")};
 $("#scrim").onclick=()=>$("#dClose").onclick();
 load().catch(e=>$("#status").textContent="ошибка загрузки: "+e.message);

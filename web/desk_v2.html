@@ -6,7 +6,8 @@
        4) журнал планов: записал → закрыл → видно факт;
        5) свежесть снимка и активная сессия — наверху, а не в логе;
        6) язык интерфейса RU/EN — переключатель в шапке, выбор запоминается.
-     Глубокие вкладки (новости, валидация, пирамида) — на /classic. -->
+     Глубокие вкладки (валидация, совет, пирамида, вердикты) — здесь же,
+     в секции «ГЛУБЖЕ»: одна страница вместо двух, /classic -> /. -->
 <html lang="ru">
 <head>
 <meta charset="utf-8">
@@ -65,6 +66,8 @@ button.act{background:rgba(76,201,240,.12);border:1px solid var(--dom);color:var
 button.act:hover{background:rgba(76,201,240,.2)}
 input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:10px;
   padding:9px 11px;font:inherit;width:100%}
+select{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:10px;
+  padding:8px 11px;font:inherit;max-width:180px}
 label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.06em}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .jrow{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;border-bottom:1px dashed var(--line);padding:10px 0}
@@ -78,6 +81,46 @@ label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.0
 .alert.pre{border-color:var(--acc)}.alert.go{border-color:var(--good)}.alert.cancel{border-color:var(--dim)}
 .hint{color:var(--dim);font-size:11.5px;margin-top:8px}
 a{color:var(--dom)}
+/* ── портировано из классики: валидация / совет / пирамида / вердикты ── */
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.cap{color:var(--dim);font-size:12px;line-height:1.5}
+.banner{border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.banner.err{background:rgba(255,59,48,.1);border:1px solid rgba(255,59,48,.4);color:var(--short)}
+.banner.note{background:rgba(255,183,3,.08);border:1px solid rgba(255,183,3,.35);color:var(--acc)}
+.tblwrap{overflow:auto;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+th,td{border-bottom:1px solid var(--line);padding:7px 9px;text-align:left;white-space:nowrap}
+th{color:var(--dim);font-weight:600;font-size:10.5px;text-transform:uppercase;letter-spacing:.06em}
+td.num,td.grp{text-align:right}
+td.pos{color:var(--good)}td.neg{color:var(--short)}td.na{color:var(--dim)}
+td.grp{color:var(--mut)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin:10px 0}
+.stat{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat .k{color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.stat .v{font-size:16px;font-weight:650;margin-top:4px}
+.stat .v.pos{color:var(--good)}.stat .v.neg{color:var(--short)}
+.hstat{font-size:12px;color:var(--mut)}
+.stamp{color:var(--dim);font-size:10.5px}
+.reasons{display:grid;gap:5px;margin-top:8px}
+.reason{color:var(--mut);font-size:12.5px;border-left:2px solid var(--line);padding-left:8px}
+.entries{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin:10px 0}
+pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Consolas,monospace}
+.tier{font-size:10px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--mut)}
+.tier.A{border-color:var(--good);color:var(--good)}.tier.B{border-color:var(--acc);color:var(--acc)}
+.pyr-scale{position:relative;height:74px;margin:14px 6px 4px}
+.pyr-axis{position:absolute;left:0;right:0;top:36px;height:2px;background:var(--line)}
+.pyr-mark{position:absolute;top:30px;width:12px;height:12px;border-radius:50%;
+  transform:translateX(-6px);background:var(--dom)}
+.pyr-mark.sl{background:var(--short)}.pyr-mark.tp{background:var(--good)}.pyr-mark.addon{background:var(--acc)}
+.pyr-lab{position:absolute;transform:translateX(-50%);font-size:10px;color:var(--dim);text-align:center;line-height:1.3}
+.pyr-lab.top{top:2px}.pyr-lab.bot{bottom:0}.pyr-lab b{color:var(--text);font-size:10.5px}
+.pyr-unit{display:flex;gap:14px;flex-wrap:wrap;border-bottom:1px dashed var(--line);padding:8px 0;font-size:12.5px;color:var(--mut)}
+.pyr-unit.first{color:var(--text)}
+.pyr-unit .u-n{font-weight:700;color:var(--dom);min-width:64px}
+.pyr-unit .u-note{color:var(--dim);font-size:11px;flex-basis:100%}
+.pyr-sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-top:10px}
+.vrow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:12.5px}
+.vrow table{margin-top:6px}
 @media(max-width:520px){.two{grid-template-columns:1fr}.hero .big{font-size:21px}}
 </style>
 </head>
@@ -87,12 +130,12 @@ a{color:var(--dom)}
   <span class="badge" id="fresh">свежесть</span>
   <span class="badge" id="sess">сессия</span>
   <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
-  <a href="/classic" class="sub" data-i18n="nav.classic">КЛАССИКА</a>
 </header>
 
 <nav>
   <button class="on" data-tab="plan" data-i18n="v2.tab.plan">ПЛАН</button>
   <button data-tab="journal" data-i18n="v2.tab.journal">ЖУРНАЛ</button>
+  <button data-tab="deep" data-i18n="v2.tab.deep">ГЛУБЖЕ</button>
   <button data-tab="set" data-i18n="v2.tab.settings">НАСТРОЙКИ</button>
 </nav>
 
@@ -124,6 +167,56 @@ a{color:var(--dom)}
         <button class="act" id="jClear" data-i18n="v2.journal.clear">Очистить</button>
       </div>
       <div class="hint" data-i18n="v2.journal.hint">Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.</div>
+    </div>
+  </section>
+
+  <section id="tabDeep" class="row" style="display:none">
+    <div class="panel">
+      <div class="toolbar" style="margin-bottom:6px" role="tablist" id="deepTabs">
+        <button class="act" data-deep="validation">Валидация</button>
+        <button class="act" data-deep="advice">Совет</button>
+        <button class="act" data-deep="pyramid">Пирамида · демо</button>
+        <button class="act" data-deep="verdicts">Мои вердикты</button>
+      </div>
+      <div class="hint" id="deepNote"></div>
+    </div>
+
+    <div class="panel" id="deepValidation" hidden>
+      <h2>DEV → OOS → HOLDOUT · протокол grid_backtest</h2>
+      <div class="tblwrap"><table id="vtbl"></table></div>
+      <div class="cap" id="vcap" style="margin-top:8px"></div>
+      <div class="hint">Конфиг пригоден только при holdout_ok = true. Плюс на DEV при минусе на холдауте — переобучение, а не сигнал.</div>
+    </div>
+
+    <div class="panel" id="deepAdvice" hidden>
+      <h2>Совет по символу</h2>
+      <div class="toolbar"><select id="aSym" aria-label="Символ"></select></div>
+      <div id="adviceBody"></div>
+    </div>
+
+    <div class="panel" id="deepPyramid" hidden>
+      <h2>Пирамида · демо на текущем срезе</h2>
+      <div class="toolbar">
+        <select id="pSym" aria-label="Символ"></select>
+        <button class="act" id="btnPyramid">Пересчитать</button>
+      </div>
+      <div class="cap" style="margin-bottom:10px">Страница ничего не пишет в журнал и не ставит ордеров. Она показывает разницу между
+        <b>пирамидой по прибыли</b> и <b>усреднением по убытку</b>. Правила аддонов зафиксированы <b>до</b> выборки — иначе сравнение было бы подгонкой.</div>
+      <div id="pyramidBody"></div>
+    </div>
+
+    <div class="panel" id="deepVerdicts" hidden>
+      <h2>Вердикты · снимок и проверка исхода</h2>
+      <div class="cap" style="margin-bottom:10px"><b>Вердикты ИИ и мои аналитические прогнозы сохраняются раздельно.</b>
+        LLM: 1/3/5 provider daily-баров по UTC-дате. Мой прогноз: 24–36 календарных часов, проверка по ближайшему завершённому
+        hourly-бару. Источник не гарантирует финальность баров. Результаты — направление/движение, не доходность сделки.</div>
+      <div class="toolbar">
+        <input id="verdictNote" type="text" placeholder="Заметка к ручному снимку (необязательно)" style="flex:1;min-width:180px">
+        <button class="act" id="btnSaveVerdict">Сохранить снимок</button>
+        <button class="act" id="btnGradeVerdicts">Проверить исходы</button>
+        <span id="verdictLogStatus" class="hstat"></span>
+      </div>
+      <div id="verdictLogBody"></div>
     </div>
   </section>
 
@@ -444,9 +537,295 @@ async function load() {
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  const map = { plan: "#tabPlan", journal: "#tabJournal", set: "#tabSet" };
+  const map = { plan: "#tabPlan", journal: "#tabJournal", deep: "#tabDeep", set: "#tabSet" };
   Object.entries(map).forEach(([k, sel]) => $(sel).style.display = k === b.dataset.tab ? "grid" : "none");
+  if (b.dataset.tab === "deep") showDeep(DEEP_TAB || "validation");
 });
+
+/* ── ГЛУБЖЕ: валидация / совет / пирамида / вердикты (из /classic) ── */
+let DEEP_TAB = null, OV = null;
+const isNum = v => typeof v === "number" && Number.isFinite(v);
+const signed = (v, d = 2, suffix = "") => isNum(v)
+  ? { text: (v > 0 ? "+" : "") + v.toFixed(d) + suffix, cls: v > 0 ? "pos" : v < 0 ? "neg" : "" }
+  : { text: "—", cls: "" };
+function estat(k, v, cls) { return `<div class="stat"><div class="k">${k}</div><div class="v ${cls || ""}">${v}</div></div>`; }
+function row(k, v, cls) { return `<div class="jrow"><div><div class="k" style="color:var(--dim);font-size:11px">${k}</div><b class="${cls || ""}">${v}</b></div></div>`; }
+
+const DEEP_NOTES = {
+  validation: "Пригодность конфига решает холдаут, не глаз. Снимок грида: grid_backtest.py.",
+  advice: "Advice-файл создается python advice.py --symbol …; без файла вкладка честно говорит, что совета нет.",
+  pyramid: "Демо-механика аддонов: ничего не пишет в журнал и не ставит ордеров.",
+  verdicts: "Прогноз без сохранённого исхода — мнение, не разбор. Снимок фиксирует контекст до факта.",
+};
+
+async function loadOverviewOnce() {
+  if (OV) return OV;
+  const r = await fetch("/api/overview", { headers: { accept: "application/json" } });
+  if (!r.ok) throw new Error("overview: HTTP " + r.status);
+  OV = await r.json();
+  return OV;
+}
+
+function renderValidation() {
+  const ov = OV || {}, val = ov.validation || {}, syms = ov.symbols || [];
+  const cell = (x, d = 2) => !isNum(x) ? '<td class="na">—</td>'
+    : `<td class="${x > 0 ? "pos" : x < 0 ? "neg" : "num"}">${x > 0 ? "+" : ""}${x.toFixed(d)}</td>`;
+  const ncell = n => `<td class="grp">${isNum(n) ? n : "—"}</td>`;
+  const head = `<thead><tr><th>Символ</th><th>DEV exp</th><th>n</th><th>OOS exp</th><th>n</th>` +
+    `<th>HOLDOUT exp</th><th>n</th><th>wr</th><th>Вердикт</th></tr></thead>`;
+  const body = syms.map(sym => {
+    const v = val[sym] || {}, d = v.dev || {}, o = v.oos || {}, h = v.holdout || {};
+    const verdict = v.holdout_ok === true ? '<td class="pos">пригоден</td>'
+      : v.holdout_ok === false ? '<td class="neg">переобучен</td>' : '<td class="na">нет данных</td>';
+    return `<tr><td>${esc(sym)}</td>${cell(d.exp)}${ncell(d.trades)}${cell(o.exp)}${ncell(o.trades)}` +
+      `${cell(h.exp)}${ncell(h.trades)}${isNum(h.winrate) ? `<td class="grp">${h.winrate.toFixed(1)}%</td>` : '<td class="na">—</td>'}${verdict}</tr>`;
+  }).join("");
+  $("#vtbl").innerHTML = head + "<tbody>" + (body || '<tr><td colspan="9" class="na">нет данных</td></tr>') + "</tbody>";
+  const pass = syms.filter(s => (val[s] || {}).holdout_ok === true);
+  const fail = syms.filter(s => (val[s] || {}).holdout_ok === false);
+  const gen = val[syms[0]] && val[syms[0]].generated;
+  $("#vcap").innerHTML =
+    `<b>Пригодных по холдауту: ${pass.length ? esc(pass.join(", ")) : "ни одного."}</b>` +
+    (fail.length ? ` Переобучено: ${esc(fail.join(", "))}.` : "") +
+    (gen ? ` Снимок грида: <span class="num">${esc(String(gen).slice(0, 19))}</span>.` : " Нет backtest_grid.json — запусти grid_backtest.py.");
+}
+
+function renderAdvice() {
+  const ov = OV || {};
+  const sel = $("#aSym");
+  const syms = ov.symbols || [];
+  if (syms.length && !sel.options.length)
+    sel.innerHTML = syms.map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  const sym = sel.value || syms[0] || "";
+  const a = ((ov.advice || {})[sym] || {}), adv = a.advice, body = $("#adviceBody");
+  if (!adv) {
+    body.innerHTML = `<div class="cap">По <b>${esc(sym)}</b> нет advice-файла. Каталог <span class="num">advices/</span> создаётся запуском
+      <span class="num">python advice.py --symbol ${esc(sym)}</span>. Остальные вкладки работают без него.</div>`;
+    return;
+  }
+  const reasons = (adv.entry_reasons || []).map(r => `<div class="reason">${esc(r)}</div>`).join("");
+  const ep = adv.entry != null || adv.sl != null || adv.tp != null;
+  const egrid = ep ? `<div class="entries">${estat("Вход", num(adv.entry, 4))}${estat("Stop Loss", num(adv.sl, 4))}` +
+    `${estat("Take Profit", num(adv.tp, 4))}${estat("Лот", adv.lot != null ? num(adv.lot, 2) : "—")}</div>` : "";
+  body.innerHTML =
+    (adv.veto ? `<div class="banner err"><b>${esc(adv.veto)}</b></div>` : "") +
+    `<div class="hstat">${esc(sym)} · <b>${esc(adv.signal || "neutral").toUpperCase()}</b>` +
+    `${isNum(adv.entry_score) ? ` · скор <b class="num">${adv.entry_score}/100</b>` : ""}` +
+    `${adv.advice_file ? ` · <span class="stamp">${esc(adv.advice_file)}</span>` : ""}</div>${egrid}` +
+    (reasons ? `<div class="reasons">${reasons}</div>` : "") +
+    `<div style="margin-top:10px"><pre class="advice">${esc(adv.advice_text || "")}</pre></div>`;
+}
+
+async function loadPyramid(force) {
+  const body = $("#pyramidBody");
+  const sym = $("#pSym").value || "";
+  body.innerHTML = '<div class="hstat">считаю…</div>';
+  try {
+    const r = await fetch("/api/pyramid?symbol=" + encodeURIComponent(sym) + (force ? "&refresh=1" : ""),
+      { headers: { accept: "application/json" } });
+    if (!r.ok) { body.innerHTML = '<div class="banner err">Не посчиталось: ' + esc((await r.text()).slice(0, 220)) + "</div>"; return; }
+    renderPyramid(await r.json());
+  } catch (e) { body.innerHTML = '<div class="banner err">Ошибка: ' + esc(String(e)) + "</div>"; }
+}
+
+function renderPyramid(d) {
+  const body = $("#pyramidBody");
+  const tier = '<span class="tier ' + esc(d.tier || "") + '">' + esc(d.tier || "?") + "</span>";
+  const sideTxt = d.side === "long" ? "ЛОНГ ▲" : d.side === "short" ? "ШОРТ ▼" : "стороны нет";
+  const head = '<div class="hstat">' + esc(d.symbol) + " · " + sideTxt + " · " + tier +
+    " · сигнал движка: " + esc(d.engine_signal || "—") +
+    " · вход/стоп/цель: " + num(d.entry, 4) + " / " + num(d.sl, 4) + " / " + num(d.tp, 4) +
+    (isNum(d.rr) ? " · RR " + num(d.rr, 2) + "R" : "") + "</div>";
+  const plan = d.plan || {}, units = plan.units || [];
+  const exBanner = d.example
+    ? '<div class="banner note" style="margin-top:8px">Сейчас план из реальных чисел не строится: ' +
+      esc(d.no_geometry_reason || "нет геометрии") + '. Ниже — <b>механика на примерных круглых числах</b>. ' +
+      "Это не сигнал: настоящие уровни появляются только из карточки с тиражем A или B.</div>" : "";
+  if (!units.length) {
+    body.innerHTML = head + exBanner +
+      '<div class="banner note" style="margin-top:8px">Нет геометрии для плана: у тиража <b>' + esc(d.tier || "?") +
+      "</b> (" + esc(d.side || "нет стороны") + ") точки входа нет по построению — движок не подтвердил сторону. " +
+      "Пирамида строится только от входа, у которого есть стоп.</div>";
+    return;
+  }
+  const pts = [{ p: d.entry, k: "entry", t: "вход" }, { p: d.tp, k: "tp", t: "цель" },
+    { p: units[0].sl_active, k: "sl", t: "стоп 1 сейчас" }];
+  units.slice(1).forEach(u => {
+    pts.push({ p: u.price, k: "addon", t: "аддон " + u.n });
+    pts.push({ p: u.sl_active, k: "sl", t: "стоп " + u.n + " сейчас" });
+  });
+  const lo = Math.min(...pts.map(x => x.p)), hi = Math.max(...pts.map(x => x.p));
+  const span = (hi - lo) || 1;
+  const pos = p => 5 + (p - lo) / span * 90;
+  const marks = pts.map(x =>
+    '<div class="pyr-mark ' + x.k + '" style="left:' + pos(x.p).toFixed(2) + '%"></div>' +
+    '<div class="pyr-lab ' + (x.k === "sl" ? "bot" : "top") + '" style="left:' + pos(x.p).toFixed(2) + '%">' +
+    esc(x.t) + "<br><b>" + num(x.p, 4) + "</b></div>").join("");
+  const unitRows = units.map(u =>
+    '<div class="pyr-unit' + (u.n === 1 ? " first" : "") + '"><span class="u-n">блок ' + u.n + "</span>" +
+    '<span>цена <b class="num">' + num(u.price, 4) + "</b></span>" +
+    '<span>стоп сейчас <b class="num">' + num(u.sl_active, 4) + "</b></span>" +
+    '<span>риск <b class="num">' + num(u.risk_pct, 2) + "%</b></span>" +
+    '<span class="u-note">' + esc(u.note) + "</span></div>").join("");
+  const r0 = plan.r || 1;
+  const gainR = units.reduce((a, u) => a + Math.abs(d.tp - u.price) / r0, 0);
+  const sum = '<div class="pyr-sum">' +
+    estat("риск одного блока по плану*", num(plan.peak_risk_pct, 2) + "%", "pos") +
+    estat("если цель сразу", isNum(d.rr) ? "+" + num(d.rr, 2) + "R" : "—") +
+    estat("если цель с аддонами", "+" + num(gainR, 2) + "R", "pos") +
+    estat("gap через все стопы (стресс)", "−" + num(plan.tail_risk_pct, 2) + "% · " + num(plan.tail_risk_r, 1) + "R", "neg") +
+    '</div><div class="cap" style="margin-top:8px">*Открытый риск по плановым стопам при обычном исполнении. Gap-хвост — отдельный ' +
+    "стресс-сценарий: все блоки исполняются по цене за исходным стопом, без гарантии стоп-цены.</div>";
+  const lock = d.event && d.event.locked
+    ? '<div class="banner note" style="margin-top:8px">Рядом событие/новостное вето — аддоны запрещены. Первый блок остаётся.</div>' : "";
+  body.innerHTML = head + lock + exBanner +
+    '<div class="pyr-scale"><div class="pyr-axis"></div>' + marks + "</div>" +
+    '<div style="margin-top:10px">' + unitRows + "</div>" + sum;
+}
+
+function actionBadge(action, reason) {
+  const a = String(action || "wait").toLowerCase();
+  const cls = a === "long" ? "tag long" : a === "short" ? "tag short" : a === "skip" ? "tag" : "tag wait";
+  return `<span class="${cls}" title="${esc(reason || "")}">${esc(a)}</span>`;
+}
+function assistantZoneText(o) {
+  if (o.status === "touched_reacted") return `реакция через ${o.bars_to_reaction} бар(а) после касания (MFE ${o.post_touch_mfe_atr} ATR)`;
+  if (o.status === "touched_failed") return `касание на баре ${o.bars_to_touch}, отмена через ${o.bars_to_cancellation} бар(а) (MAE ${o.post_touch_mae_atr} ATR)`;
+  if (o.status === "touched_inconclusive") return `касание на баре ${o.bars_to_touch}, за ${o.post_touch_bars} бар(а) ни реакции, ни отмены`;
+  if (o.status === "touched_no_followup") return "каснулась на последнем баре окна, продолжения нет";
+  if (o.status === "not_touched") return `не касалась за ${o.bars_observed} бар(а)`;
+  if (o.status === "not_measurable") return "не измеримо: " + esc(o.note || "мало баров");
+  return "исход касания ожидается";
+}
+
+async function loadVerdictLog() {
+  const body = $("#verdictLogBody");
+  body.innerHTML = '<div class="hstat">читаю журнал…</div>';
+  try {
+    const r = await fetch("/api/verdict-log");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    renderVerdictLog(await r.json());
+  } catch (e) {
+    body.innerHTML = '<div class="banner err">Журнал вердиктов: ' + esc(e.message) + "</div>";
+  }
+}
+
+function renderVerdictLog(data) {
+  const records = data.records || [];
+  const summary = data.ai_summary || data.summary || {};
+  const abstentions = data.abstention_summary || {};
+  const summaryHtml = '<div class="stats">' + [1, 3, 5].map(n => {
+    const s = summary[String(n)] || {}, w = abstentions[String(n)] || {};
+    return estat("ИИ: направление через " + n + " daily-бар(а)",
+      s.n ? num(s.accuracy_pct, 1) + "% · n=" + s.n : "копим снимки") +
+      (s.n ? '<div class="cap">ср. bias-return ' + signed(s.mean_bias_return_pct, 2, "%").text + "</div>" : "") +
+      (w.n ? '<div class="cap">wait/skip: ср. ход цены ' + num(w.mean_absolute_move_pct, 2) + "% · n=" + w.n + "</div>" : "");
+  }).join("") + "</div>";
+  if (!records.length) {
+    $("#verdictLogBody").innerHTML = '<div class="cap">' + summaryHtml + "Записей пока нет.</div>";
+    return;
+  }
+  $("#verdictLogBody").innerHTML =
+    '<div class="cap" style="margin-bottom:8px"><b>Сводка ИИ · hit rate направлений.</b> ' +
+    "Accuracy = доля закрытий в сторону bias. Статистика описательная, не доказательство преимущества.</div>" +
+    summaryHtml +
+    records.slice(0, 12).map(rec => {
+      const snapshotAt = rec.record_type === "ai_verdict" ? (rec.thesis_generated || rec.created_at) : rec.created_at;
+      const stamp = esc(String(snapshotAt || "").replace("T", " ").slice(0, 19));
+      const isAssistant = rec.record_type === "assistant_forecast";
+      const rows = Object.entries(rec.symbols || {}).map(([sym, x]) => {
+        const h = isAssistant ? (() => {
+          const g = x.hourly_outcome || {};
+          const value = g.status === "graded"
+            ? signed(g.return_pct, 2, "%").text + " · итог-бар " + esc(String(g.actual_bar_end || "").slice(0, 16))
+            : g.status === "not_measurable" ? "не измеримо" : "горизонт " + (g.horizon_hours || 36) + " ч · ждём";
+          return '<td class="num">' + value + "</td>";
+        })() : [1, 3, 5].map(n => {
+          const g = (x.horizons || {})[String(n)] || {};
+          const value = g.status === "graded"
+            ? signed(g.return_pct, 2, "%").text + (g.bias_return_pct == null ? "" : " / bias " + signed(g.bias_return_pct, 2, "%").text)
+            : "daily-баров: " + n + " · ждём";
+          const cls = g.status !== "graded" || g.direction_correct == null ? "grp" : (g.direction_correct ? "pos" : "neg");
+          return '<td class="num ' + cls + '">' + esc(value) + "</td>";
+        }).join("");
+        const prob = x.scenario_probabilities || {};
+        const zonesText = (x.reversal_zones || []).map(z =>
+          `${z.direction_after_touch === "up" ? "↑" : "↓"} ${z.level} ${z.basis}: факт: ${assistantZoneText(z.outcome || {})}`).join("; ") || "—";
+        const detail = '<b>' + esc(String(x.ai_reason || "—").slice(0, 160)) + "</b>" +
+          '<div class="cap">Сценарии: ↑ ' + (prob.up_pct ?? "—") + "% / ↓ " + (prob.down_pct ?? "—") +
+          "% / ↔ " + (prob.sideways_pct ?? "—") + "% · Зоны: " + zonesText +
+          (x.scenario_outcome && x.scenario_outcome.status === "graded"
+            ? " · Сценарий: " + esc(x.scenario_outcome.realized_class) + ", Brier " + esc(x.scenario_outcome.brier_score) : "") + "</div>";
+        return "<tr><td>" + esc(sym) + "</td><td>" + actionBadge(x.ai_verdict || x.action, x.ai_reason) +
+          '</td><td class="num">' + num(x.price, 5) + "</td>" + h + "<td>" + detail + "</td></tr>";
+      }).join("");
+      const headers = isAssistant
+        ? "<th>символ</th><th>прогноз</th><th>цена</th><th>исход 24–36ч</th><th>аргумент · зоны</th>"
+        : "<th>символ</th><th>прогноз</th><th>цена</th><th>+1d</th><th>+3d</th><th>+5d</th><th>аргумент</th>";
+      const title = isAssistant ? (rec.model || "ассистент") + (rec.entrypoint ? " · " + rec.entrypoint : "") : (rec.model || rec.source || "ИИ");
+      return '<div class="vrow"><b>' + stamp + " · " + esc(title) + "</b>" +
+        '<div class="tblwrap" style="margin-top:8px"><table><thead><tr>' + headers + "</tr></thead><tbody>" + rows + "</tbody></table></div></div>";
+    }).join("") +
+    (records.length > 12 ? `<div class="hint">Показаны последние 12 из ${records.length}. Полный журнал — API /api/verdict-log.</div>` : "");
+}
+
+async function showDeep(tab) {
+  DEEP_TAB = tab;
+  document.querySelectorAll("#deepTabs button").forEach(x =>
+    x.style.borderColor = x.dataset.deep === tab ? "var(--dom)" : "var(--line)");
+  $("#deepNote").textContent = DEEP_NOTES[tab] || "";
+  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts"].forEach(id => $("#" + id).hidden = true);
+  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts" }[tab]).hidden = false;
+  try {
+    if (tab === "validation") { await loadOverviewOnce(); renderValidation(); }
+    if (tab === "advice") { await loadOverviewOnce();
+      const sel = $("#aSym");
+      if (!sel.options.length && (OV.symbols || []).length)
+        sel.innerHTML = (OV.symbols || []).map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+      renderAdvice(); }
+    if (tab === "pyramid") {
+      const sel = $("#pSym");
+      if (!sel.options.length) {
+        await loadOverviewOnce();
+        sel.innerHTML = (OV.symbols || []).map(s => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+        const good = (OV.symbols || []).find(s => ((OV.validation || {})[s] || {}).holdout_ok === true);
+        if (good) sel.value = good;
+      }
+      loadPyramid();
+    }
+    if (tab === "verdicts") loadVerdictLog();
+  } catch (e) {
+    $("#deepNote").textContent = "Ошибка загрузки: " + e.message;
+  }
+}
+
+document.querySelectorAll("#deepTabs button").forEach(b => b.onclick = () => showDeep(b.dataset.deep));
+$("#aSym").onchange = renderAdvice;
+$("#pSym").onchange = () => loadPyramid();
+$("#btnPyramid").onclick = () => loadPyramid(true);
+$("#btnSaveVerdict").onclick = async ev => {
+  const btn = ev.currentTarget; btn.disabled = true;
+  $("#verdictLogStatus").textContent = "сохраняю…";
+  try {
+    const r = await fetch("/api/verdict-log", { method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ note: $("#verdictNote").value || "" }) });
+    $("#verdictLogStatus").textContent = r.ok ? "снимок сохранён" : "ошибка " + r.status;
+    if (r.ok) loadVerdictLog();
+  } catch (e) { $("#verdictLogStatus").textContent = "ошибка: " + e.message; }
+  btn.disabled = false;
+};
+$("#btnGradeVerdicts").onclick = async ev => {
+  const btn = ev.currentTarget; btn.disabled = true;
+  $("#verdictLogStatus").textContent = "проверяю исходы…";
+  try {
+    const r = await fetch("/api/verdict-log/grade", { method: "POST" });
+    const data = r.ok ? await r.json() : null;
+    $("#verdictLogStatus").textContent = r.ok ? "оценено: " + ((data && data.graded) ?? "?") : "ошибка " + r.status;
+    if (r.ok) loadVerdictLog();
+  } catch (e) { $("#verdictLogStatus").textContent = "ошибка: " + e.message; }
+  btn.disabled = false;
+};
 
 $("#equity").value = EQUITY; $("#risk").value = RISK;
 $("#equity").oninput = e => { EQUITY = Number(e.target.value) || 0; localStorage.setItem("ld_equity", EQUITY); if (DATA) render(); };

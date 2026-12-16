@@ -70,3 +70,9 @@ flip_lock_results.json
 alerts_state.json
 alerts_config.json
 alerts_log.jsonl
+
+# replay: изолированный журнал механических прогонов и его ротации
+replay_journal.json
+replay_journal.*.json
+replay_journal.lock
+replay_report.json

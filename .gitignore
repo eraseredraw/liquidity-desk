@@ -76,3 +76,5 @@ replay_journal.json
 replay_journal.*.json
 replay_journal.lock
 replay_report.json
+replay_journal_24d.json
+replay_journal_40d.json

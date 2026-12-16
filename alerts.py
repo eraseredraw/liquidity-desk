@@ -50,6 +50,7 @@ DEFAULT_CONFIG = {
     "symbols": ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "GBPJPY", "DAX", "BTCUSD"],
     "pre_lead_min": 3,           # сколько минут до закрытия H1 предупреждать
     "settle_min": 2,             # сколько минут ждать закрытый бар после верха часа
+    "data_wait_min": 25,         # сколько ещё минут терпеть отсутствие бара в ленте
     "tolerance_atr": 0.35,       # «у уровня» в долях ATR(H1)
     "poll_s": 30,
     "plan_refresh_min": 10,      # как часто перечитывать архивный предикт
@@ -130,8 +131,11 @@ def fetch_1m(sym: str, max_age_s: float = 25.0) -> dict:
     if hit and now - hit[0] < max_age_s:
         return hit[1]
     ticker = _yahoo_symbol(sym)
+    # range=2d, не 1d: на границе UTC-суток Yahoo отдаёт «1d» только от
+    # полуночи, и только что закрытый час исчезает из ответа ровно тогда,
+    # когда он нужен для решения.
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
-           "?interval=1m&range=1d")
+           "?interval=1m&range=2d")
     out = {"ok": False, "price": None, "ts": None, "minutes": [], "error": None}
     try:
         resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
@@ -372,7 +376,10 @@ def evaluate(record: dict, prices: dict[str, dict], state: dict, cfg: dict,
         if watch_bar and now.timestamp() >= watch_bar + 3600 + float(cfg["settle_min"]) * 60:
             bar = closed_bar(quote.get("minutes") or [], watch_bar)
             zone = next((z for z in zones if z["basis"] == st.get("basis")), None)
-            if bar and zone:
+            if not zone:                     # зона исчезла из плана — снимаем молча
+                st.update(bar=None, stage=None)
+                continue
+            if bar:
                 if bar_confirms(zone, bar):
                     a = atr or 0
                     stop = (bar["c"] - a if zone["side"] == "long" else bar["c"] + a) if a else None
@@ -380,16 +387,24 @@ def evaluate(record: dict, prices: dict[str, dict], state: dict, cfg: dict,
                     lot = lot_for(sym, bar["c"], stop, float(cfg["equity"]), float(cfg["risk_pct"]),
                                   {s: float((prices.get(s) or {}).get("price") or 0) for s in prices}) if stop else None
                     drift = abs(price - bar["c"]) / atr if atr else 0.0
-                    st.update(stage="go", cooldown_at=now.isoformat())
+                    st.update(stage="go", cooldown_at=now.isoformat(), tries=0)
                     events.append({"kind": "go", "sym": sym, "zone": zone, "close": bar["c"],
                                    "bar": watch_bar, "atr": atr, "stop": stop, "tp": tp,
                                    "lot": lot, "drift_atr": drift, "price": price})
                 else:
-                    st.update(stage="cancel", cooldown_at=now.isoformat(), bar=None)
+                    st.update(stage="cancel", cooldown_at=now.isoformat(), bar=None, tries=0)
                     events.append({"kind": "cancel", "sym": sym, "zone": zone, "close": bar["c"],
                                    "bar": watch_bar, "price": price})
             else:
-                st.update(bar=None, stage=None)
+                # Бар ещё не приехал из провайдера: решение не выбрасываем,
+                # ждём до data_wait_min, а потом честно говорим «данных нет».
+                deadline = watch_bar + 3600 + float(cfg.get("data_wait_min", 25)) * 60
+                if now.timestamp() < deadline:
+                    st["tries"] = int(st.get("tries", 0)) + 1
+                    continue
+                st.update(stage=None, bar=None, cooldown_at=now.isoformat())
+                events.append({"kind": "nodata", "sym": sym, "zone": zone,
+                               "bar": watch_bar, "price": price})
             continue
 
         # ── stage 1: the bar that is about to close ──
@@ -448,6 +463,10 @@ def render(event: dict, cfg: dict) -> str:
         return (f"↩️ <b>{sym}</b> — отбой\n"
                 f"H1 {bar_utc} UTC закрылся {fmt(sym, event['close'])} — условие «{zone['condition'] or fmt(sym, zone['level'])}» не выполнено.\n"
                 f"Зона остаётся в плане, ждём следующий бар.")
+    if event["kind"] == "nodata":
+        return (f"⚠️ <b>{sym}</b> — данных нет\n"
+                f"Час {bar_utc} UTC так и не пришёл из провайдера, решение по зоне "
+                f"{fmt(sym, zone['level'])} не принято. Не входи по памяти.")
     return json.dumps(event, ensure_ascii=False)
 
 

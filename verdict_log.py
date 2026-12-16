@@ -21,7 +21,10 @@ from math import isfinite
 from pathlib import Path
 
 HERE = Path(__file__).parent
-LOG_FILE = HERE / "verdict_journal.json"
+# LD_VERDICT_LOG: изолированный журнал для реплея (replay.py) и тестов.
+# Живая статистика не должна смешиваться с механическими прогонами на истории.
+LOG_FILE = (Path(os.environ["LD_VERDICT_LOG"]) if os.environ.get("LD_VERDICT_LOG")
+            else HERE / "verdict_journal.json")
 HORIZONS = (1, 3, 5)
 _FETCH_OVERRIDE = None  # tests only
 _LOCK = threading.RLock()

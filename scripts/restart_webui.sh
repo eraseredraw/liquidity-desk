@@ -31,12 +31,12 @@ tmux new-session -d -s ld \
 
 # прогрев кэша свечей занимает несколько секунд
 for _ in $(seq 1 12); do
-  code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/desk")
+  code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health")
   [ "$code" = "200" ] && break
   sleep 2
 done
 
-echo "деск:  http://$HOST:$PORT/desk -> $code"
+echo "деск:  http://$HOST:$PORT/ (health /api/health -> $code)"
 echo "лог:   /tmp/opencode/webui.log"
 if [ "$code" != "200" ]; then
   echo "не поднялось:"

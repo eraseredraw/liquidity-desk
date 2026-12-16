@@ -424,15 +424,15 @@ def index():
 
 @app.get("/classic", response_class=HTMLResponse)
 def classic():
-    """Классический дашборд: глубокие вкладки — новости, валидация,
-    журнал, пирамида. Не главная: сюда заходят за деталями."""
-    return _page("dashboard.html")
+    """Классический дашборд слит с главной (вкладка «Глубже»): одна страница
+    вместо двух. Редирект держим ради старых ссылок и закладок."""
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/tv", response_class=HTMLResponse)
 def tradingview():
-    """Совместимость со старой ссылкой /tv: классический дашборд."""
-    return RedirectResponse("/classic", status_code=307)
+    """Совместимость со старой ссылкой /tv: главная страница."""
+    return RedirectResponse("/", status_code=307)
 
 
 @app.get("/chart", response_class=HTMLResponse)

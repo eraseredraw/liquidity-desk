@@ -155,6 +155,22 @@ def test_new_forecast_supersedes_old_state():
     assert [e["kind"] for e in events] == ["pre"], "новый предикт обязан сбросить старый статус"
 
 
+def test_missing_closed_bar_is_retried_then_reported():
+    """Грань UTC-суток: провайдер может ещё не отдать закрытый час.
+    Решение обязано подождать, а не исчезнуть молча."""
+    q = quote(rows([3700.0 + i * 0.05 for i in range(180)], BAR + 3600), 3709.0)
+    state = {"XAUUSD": {"record": "rec-1", "stage": "pre", "bar": BAR, "basis": "zone_above"}}
+    c = cfg()
+    assert alerts.evaluate(record(), prices(XAUUSD=q), state, c, GO_AT) == [], \
+        "рано: надо ждать данные, а не списывать бар"
+    assert state["XAUUSD"]["bar"] == BAR, "наблюдение за баром сброшено раньше времени"
+    late = alerts.evaluate(record(), prices(XAUUSD=q), state, c,
+                          dt.datetime(2026, 12, 16, 11, 30, tzinfo=UTC))
+    assert [e["kind"] for e in late] == ["nodata"], "после ожидания обязан быть nodata"
+    assert state["XAUUSD"]["bar"] is None
+    assert "данных нет" in alerts.render(late[0], c)
+
+
 def test_market_is_not_polled_outside_the_window():
     c = cfg()
     assert not alerts.in_active_window(dt.datetime(2026, 12, 16, 10, 30, tzinfo=UTC), c)

@@ -1,4 +1,4 @@
-"""Один вход: / — решение, /classic — глубокий дашборд, старые адреса — редирект.
+"""Один вход: / — решение И глубокие вкладки (классика слита с главной).
 
 Маршруты проверяются вызовом функций напрямую: TestClient требует httpx2,
 которого в окружении нет, а поведение здесь — отдать страницу или RedirectResponse.
@@ -20,12 +20,16 @@ def body(resp):
 def test_root_is_decision_page():
     page = body(webui.index())
     assert 'id="hero"' in page and "ld_journal_v2" in page
-    assert "СКРИНЕР" in page and "КЛАССИКА" in page
+    assert "СКРИНЕР" in page
+    # классика слита с главной: глубокие вкладки внутри, ссылки на /classic нет
+    assert 'id="tabDeep"' in page and "КЛАССИКА" not in page
 
 
-def test_classic_is_deep_dashboard():
-    page = body(webui.classic())
-    assert 'id="tabs"' in page and "Парсер новостей" in page
+def test_classic_redirects_to_root():
+    """Старые закладки /classic ведут на единую главную."""
+    resp = webui.classic()
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/"
 
 
 def test_old_addresses_redirect_to_root():
@@ -35,10 +39,10 @@ def test_old_addresses_redirect_to_root():
         assert resp.headers["location"] == "/"
 
 
-def test_tv_redirects_to_classic():
+def test_tv_redirects_to_root():
     resp = webui.tradingview()
     assert resp.status_code == 307
-    assert resp.headers["location"] == "/classic"
+    assert resp.headers["location"] == "/"
 
 
 def test_screen_page():

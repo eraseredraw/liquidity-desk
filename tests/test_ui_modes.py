@@ -48,7 +48,11 @@ def test_v2_page_markup():
     assert "lotsFor" in html and "ld_journal_v2" in html
     assert 'id="hero"' in html and 'id="planList"' in html
     assert "quoteToUsd" in html
-    assert 'href="/screen"' in html and 'href="/classic"' in html
+    assert 'href="/screen"' in html
+    # классика слита с главной: в разметке больше нет ссылки на /classic,
+    # а глубокие вкладки живут внутри (#tabDeep)
+    assert 'href="/classic"' not in html
+    assert 'id="tabDeep"' in html and "renderValidation" in html and "renderPyramid" in html
     assert "v1" not in html.split("</header>")[0]
 
 
@@ -56,7 +60,8 @@ def test_chart_and_reviews_point_to_single_entry():
     for name in ("chart.html", "reviews.html", "faq.html"):
         html = read(name)
         assert 'href="/desk"' not in html, f"{name} ведёт на старый /desk"
-        assert 'href="/classic"' in html, f"{name} не ссылается на классику"
+        # классика слита с главной: прямых ссылок на /classic быть не должно
+        assert 'href="/classic"' not in html, f"{name} всё ещё ссылается на классику"
 
 
 def test_language_switch_is_shared():

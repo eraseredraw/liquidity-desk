@@ -1089,6 +1089,32 @@ def assistant_forecast_latest():
     return record or {"symbols": {}, "status": "no_forecast"}
 
 
+@app.get("/api/replay-report")
+def replay_report_api():
+    """Replay-сводка: H1/M15-зоны, исходы, Brier. Файл создаётся replay.py --report."""
+    import json as _json
+    path = HERE / "replay_report.json"
+    if not path.exists():
+        return {"status": "no_report"}
+    try:
+        return _json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"status": "no_report"}
+
+
+@app.get("/api/replay-pnl")
+def replay_pnl_api():
+    """PnL-проверка зон на истории: touch/break, sl/tp, train/test."""
+    import json as _json
+    path = HERE / "replay_pnl_report.json"
+    if not path.exists():
+        return {"status": "no_report"}
+    try:
+        return _json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"status": "no_report"}
+
+
 @app.get("/api/alerts")
 def alerts_api(limit: int = 20):
     """Что двухстадийный алертер отправил (или отправил бы) в Telegram.

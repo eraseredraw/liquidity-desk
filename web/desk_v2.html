@@ -177,6 +177,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <button class="act" data-deep="advice">Совет</button>
         <button class="act" data-deep="pyramid">Пирамида · демо</button>
         <button class="act" data-deep="verdicts">Мои вердикты</button>
+        <button class="act" data-deep="breaks">Пробои · H1/M15</button>
       </div>
       <div class="hint" id="deepNote"></div>
     </div>
@@ -217,6 +218,16 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <span id="verdictLogStatus" class="hstat"></span>
       </div>
       <div id="verdictLogBody"></div>
+    </div>
+
+    <div class="panel" id="deepBreaks" hidden>
+      <h2>Пробои зон · H1 (36ч) и M15 (8ч)</h2>
+      <div class="hint">Разные цвета: <b style="color:var(--dom)">H1</b> — зоны часового горизонта 36ч,
+        <b style="color:#5ad1ff">M15</b> — внутридневные уровни с циклами ~8ч. Пробой = закрытие H1 за зоной
+        на 0.5 ATR → вход по open следующего бара в сторону продолжения (стоп 1.5 ATR, цель 2 ATR).</div>
+      <div id="breakSummary" class="toolbar" style="margin:8px 0"></div>
+      <div class="tblwrap"><table id="breakTbl"></table></div>
+      <div class="cap" style="margin-top:8px" id="breakCap"></div>
     </div>
   </section>
 
@@ -556,6 +567,7 @@ const DEEP_NOTES = {
   advice: "Advice-файл создается python advice.py --symbol …; без файла вкладка честно говорит, что совета нет.",
   pyramid: "Демо-механика аддонов: ничего не пишет в журнал и не ставит ордеров.",
   verdicts: "Прогноз без сохранённого исхода — мнение, не разбор. Снимок фиксирует контекст до факта.",
+  breaks: "Пробой зоны = отмена разворота и продолжение. Статистика по HISTORY: без подглядывания в будущее.",
 };
 
 async function loadOverviewOnce() {
@@ -774,8 +786,8 @@ async function showDeep(tab) {
   document.querySelectorAll("#deepTabs button").forEach(x =>
     x.style.borderColor = x.dataset.deep === tab ? "var(--dom)" : "var(--line)");
   $("#deepNote").textContent = DEEP_NOTES[tab] || "";
-  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts"].forEach(id => $("#" + id).hidden = true);
-  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts" }[tab]).hidden = false;
+  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts", "deepBreaks"].forEach(id => $("#" + id).hidden = true);
+  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts", breaks: "Breaks" }[tab]).hidden = false;
   try {
     if (tab === "validation") { await loadOverviewOnce(); renderValidation(); }
     if (tab === "advice") { await loadOverviewOnce();
@@ -794,12 +806,62 @@ async function showDeep(tab) {
       loadPyramid();
     }
     if (tab === "verdicts") loadVerdictLog();
+    if (tab === "breaks") loadBreaks();
   } catch (e) {
     $("#deepNote").textContent = "Ошибка загрузки: " + e.message;
   }
 }
 
 document.querySelectorAll("#deepTabs button").forEach(b => b.onclick = () => showDeep(b.dataset.deep));
+
+/* ── ПРОБОИ: отдельная вкладка, цвета H1/M15 ── */
+async function loadBreaks() {
+  const [rep, pnl] = await Promise.all([
+    fetch("/api/replay-report").then(r => r.ok ? r.json() : {}),
+    fetch("/api/replay-pnl").then(r => r.ok ? r.json() : {}),
+  ]);
+  const ps = rep.per_symbol || {};
+  const syms = Object.keys(ps);
+  const sum = { h1: 0, m15: 0, n: 0 };
+  for (const sym of syms) {
+    const z = ps[sym].zones || ps[sym] || {};
+    sum.h1 += z.h1_zones || 0; sum.m15 += z.m15_zones || 0;
+    sum.n += ps[sym].n || 0;
+  }
+  $("#breakSummary").innerHTML =
+    `<div class="stat"><div class="k">записей</div><div class="v">${sum.n}</div></div>` +
+    `<div class="stat"><div class="k" style="color:var(--dom)">H1 · 36ч</div><div class="v" style="color:var(--dom)">${sum.h1}</div></div>` +
+    `<div class="stat"><div class="k" style="color:#5ad1ff">M15 · 8ч</div><div class="v" style="color:#5ad1ff">${sum.m15}</div></div>`;
+  const head = `<thead><tr><th>Символ</th><th style="color:var(--dom)">H1 зоны</th>` +
+    `<th style="color:#5ad1ff">M15 зоны</th><th>Реакция</th><th>Brier</th><th>entry</th><th>expR (all)</th><th>train / test</th></tr></thead>`;
+  const rows = syms.map(sym => {
+    const z = ps[sym].zones || ps[sym] || {};
+    const h1 = z.h1_zones || 0, m15 = z.m15_zones || 0;
+    let expR = "—", split = "—", entry = "—";
+    if ((pnl.grid || []).length) {
+      const best = pnl.grid.reduce((a, b) =>
+        ((b.all && b.all.expectancy_r || -99) > (a.all && a.all.expectancy_r || -99) ? b : a));
+      entry = esc(pnl.entry_mode || "—");
+      if (best.all) {
+        expR = signed(best.all.expectancy_r, 3).text;
+        const t = best.train && best.train.expectancy_r;
+        const te = best.test && best.test.expectancy_r;
+        split = `${isNum(t) ? t.toFixed(3) : "—"} / ${isNum(te) ? te.toFixed(3) : "—"}`;
+      }
+    }
+    return `<tr><td>${esc(sym)}</td>` +
+      `<td class="num" style="color:var(--dom)">${h1}</td>` +
+      `<td class="num" style="color:#5ad1ff">${m15}</td>` +
+      `<td class="num">${isNum(z.zone_reaction_rate) ? (z.zone_reaction_rate * 100).toFixed(1) + "%" : "—"}</td>` +
+      `<td class="num">${isNum(ps[sym].brier_mean) ? ps[sym].brier_mean.toFixed(3) : "—"}</td>` +
+      `<td>${entry}</td><td class="${String(expR).startsWith("+") ? "pos" : "neg"}">${expR}</td><td class="num">${split}</td></tr>`;
+  }).join("");
+  $("#breakTbl").innerHTML = head + "<tbody>" +
+    (rows || '<tr><td colspan="8" class="na">нет отчёта — запусти replay.py --report и replay_pnl.py</td></tr>') + "</tbody>";
+  $("#breakCap").textContent = pnl.generated
+    ? `PnL-проверка: ${esc(String(pnl.generated).slice(0, 19))} · Xbox ${pnl.entry_mode || "—"} · ${pnl.zones_total || 0} касаний`
+    : "Нет replay_pnl_report.json — запусти replay_pnl.py --entry break";
+}
 $("#aSym").onchange = renderAdvice;
 $("#pSym").onchange = () => loadPyramid();
 $("#btnPyramid").onclick = () => loadPyramid(true);

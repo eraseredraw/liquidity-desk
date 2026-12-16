@@ -47,6 +47,10 @@ DEFAULT_CONFIG = {
     "enabled": True,
     "live_send": False,          # по умолчанию только журнал: сначала послушаем, что выходит
     "force": False,              # True — оценивать вне окна (для проверки логики)
+    "break_enabled": True,       # пробой зоны = отдельное событие (failed support → продолжение)
+    "break_band_atr": 0.5,       # порог пробоя в долях ATR(H1) — как в grade_zone
+    "break_tp_atr": 2.0,         # цель пробоя: 2 ATR от входа (лучшая ячейка реплея)
+    "break_sl_atr": 1.5,         # стоп пробоя: 1.5 ATR от входа
     "symbols": ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "GBPJPY", "DAX", "BTCUSD"],
     "pre_lead_min": 3,           # сколько минут до закрытия H1 предупреждать
     "settle_min": 2,             # сколько минут ждать закрытый бар после верха часа
@@ -295,6 +299,24 @@ def bar_confirms(zone: dict, bar: dict) -> bool:
     return ok and touched
 
 
+def bar_breaks(zone: dict, bar: dict, atr: float, band_atr: float) -> tuple[bool, str]:
+    """Пробой зоны закрытием H1 за порог — в сторону ПРОДОЛЖЕНИЯ, не разворота.
+
+    Зона side=long (ожидался отскок вверх от поддержки) пробита, если close
+    ниже level − band·ATR → continuation short. Зона side=short пробита,
+    если close выше level + band·ATR → continuation long.
+    """
+    level = zone["level"]
+    band = band_atr * (atr or 0)
+    if not band:
+        return False, ""
+    if zone["side"] == "long" and bar["c"] < level - band:
+        return True, "short"
+    if zone["side"] == "short" and bar["c"] > level + band:
+        return True, "long"
+    return False, ""
+
+
 def near_now(zone: dict, price: float, forming: dict, atr: float, cfg: dict) -> bool:
     """Честно ли сказать «будь готов»? Должно быть выполнено оба условия
     уже по текущему (формирующемуся) бару: касание и цена с нужной стороны."""
@@ -360,8 +382,8 @@ def evaluate(record: dict, prices: dict[str, dict], state: dict, cfg: dict,
         st = state.setdefault(sym, {})
         if st.get("record") != plan["record"]:      # a new forecast supersedes everything
             state[sym] = st = {"record": plan["record"], "bar": None, "stage": None}
-        if st.get("stage") == "go":
-            continue                                 # the rule already fired for this forecast
+        if st.get("stage") in ("go", "break"):
+            continue                                 # правило уже сработало дляこの прогноза
         if _cooldown_left(st, now, cfg) > 0:
             continue
 
@@ -380,7 +402,25 @@ def evaluate(record: dict, prices: dict[str, dict], state: dict, cfg: dict,
                 st.update(bar=None, stage=None)
                 continue
             if bar:
-                if bar_confirms(zone, bar):
+                broke, break_side = bar_breaks(
+                    zone, bar, atr or 0, float(cfg.get("break_band_atr", 0.5)))
+                if broke and cfg.get("break_enabled", True):
+                    a = atr or 0
+                    entry = bar["c"]  # реально вход на open следующего бара; здесь приближение
+                    sl_atr = float(cfg.get("break_sl_atr", 1.5))
+                    stop = entry + sl_atr * a if break_side == "short" else entry - sl_atr * a
+                    tp = (entry - float(cfg.get("break_tp_atr", 2.0)) * a
+                          if break_side == "short"
+                          else entry + float(cfg.get("break_tp_atr", 2.0)) * a) if a else None
+                    lot = lot_for(sym, entry, stop, float(cfg["equity"]), float(cfg["risk_pct"]),
+                                  {s: float((prices.get(s) or {}).get("price") or 0) for s in prices}) if a else None
+                    drift = abs(price - entry) / atr if atr else 0.0
+                    st.update(stage="break", cooldown_at=now.isoformat(), tries=0)
+                    events.append({"kind": "break", "sym": sym, "zone": zone,
+                                   "break_side": break_side, "close": entry,
+                                   "bar": watch_bar, "atr": atr, "stop": stop, "tp": tp,
+                                   "lot": lot, "drift_atr": drift, "price": price})
+                elif bar_confirms(zone, bar):
                     a = atr or 0
                     stop = (bar["c"] - a if zone["side"] == "long" else bar["c"] + a) if a else None
                     tp = (bar["c"] + 3 * a if zone["side"] == "long" else bar["c"] - 3 * a) if a else None
@@ -463,6 +503,22 @@ def render(event: dict, cfg: dict) -> str:
         return (f"↩️ <b>{sym}</b> — отбой\n"
                 f"H1 {bar_utc} UTC закрылся {fmt(sym, event['close'])} — условие «{zone['condition'] or fmt(sym, zone['level'])}» не выполнено.\n"
                 f"Зона остаётся в плане, ждём следующий бар.")
+    if event["kind"] == "break":
+        stop, tp = event.get("stop"), event.get("tp")
+        side = "ШОРТ" if event["break_side"] == "short" else "ЛОНГ"
+        rr = (f"1:{abs(tp - event['close']) / abs(event['close'] - stop):.1f}"
+              if stop and tp and abs(event["close"] - stop) else "—")
+        lot_line = (f"Лот: {event['lot']} (депозит ${cfg['equity']:.0f}, риск {cfg['risk_pct']}%)"
+                    if event.get("lot") is not None else "Лот: —")
+        stale = ("\n⚠️ Цена уже ушла от закрытия — проверь актуальность входа."
+                 if event["drift_atr"] > 0.5 else "")
+        return (f"💥 <b>{sym} — ПРОБОЙ ЗОНЫ, {side} по продолжению</b>\n"
+                f"H1 {bar_utc} UTC закрылся {fmt(sym, event['close'])} за зоной "
+                f"{fmt(sym, zone['level'])} (порог 0.5 ATR).\n"
+                f"Вместо отскока — продолжение. Вход по open следующего бара: "
+                f"стоп {fmt(sym, stop)} · цель {fmt(sym, tp)} · R:R {rr}\n"
+                f"{lot_line}\n"
+                f"План по probes: стоп 1.5 ATR, цель 2 ATR от входа. Это план, не ордер.{stale}")
     if event["kind"] == "nodata":
         return (f"⚠️ <b>{sym}</b> — данных нет\n"
                 f"Час {bar_utc} UTC так и не пришёл из провайдера, решение по зоне "

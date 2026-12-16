@@ -57,7 +57,7 @@ PROB = {  # (up, down, sideways) — целые, сумма 100
 }
 ZONE_REACTION_PCT = 40          # субъективный вес реакции зоны, 0..100
 VERDICT_OF_SIGNAL = {"buy": "long", "sell": "short"}
-MODEL_TAG = "replay-mechanical-v1 (no LLM, fixed rule, historical bars)"
+MODEL_TAG = "replay-mechanical-v2 (no LLM, fixed rule, closed bars H1/D1/M15/M5)"
 HORIZON_HOURS = 36
 RESPONSE_LAG_MIN = 2            # симулированная задержка «ассистент ответил»
 GRADE_FETCH_MARGIN_H = 4        # запас после горизонта, чтобы бар точно был
@@ -92,16 +92,58 @@ def mechanical_forecast(packed: dict) -> dict:
         verdict = VERDICT_OF_SIGNAL.get(signal, "wait")
         up, down, side = PROB.get(signal or "neutral", PROB["neutral"])
         zones = []
+        seen_levels = set()
+        # Сначала пробуем H1-levels из candidate_reversal_levels
         for cand in (s.get("candidate_reversal_levels") or []):
             basis = cand.get("basis")
             level = cand.get("level")
-            if basis in DIR_OF_ZONE and isinstance(level, (int, float)):
-                zones.append({
-                    "basis": basis, "level": level,
-                    "direction_after_touch": DIR_OF_ZONE[basis],
-                    "condition": COND[basis].format(level=_fmt_level(sym, level)),
-                    "reaction_probability_pct": ZONE_REACTION_PCT,
-                })
+            if not isinstance(level, (int, float)) or isinstance(level, bool):
+                continue
+            direction = DIR_OF_ZONE.get(basis)
+            if direction is None and basis == "mtf.m15" and isinstance(price, (int, float)):
+                if level < price:
+                    direction = "up"
+                elif level > price:
+                    direction = "down"
+            if direction not in ("up", "down"):
+                continue
+            if level in seen_levels:
+                continue
+            seen_levels.add(level)
+            cond_key = "zone_below" if direction == "up" else "zone_above"
+            zones.append({
+                "basis": basis, "level": level,
+                "direction_after_touch": direction,
+                "condition": COND[cond_key].format(level=_fmt_level(sym, level)),
+                "reaction_probability_pct": ZONE_REACTION_PCT,
+                "_source_tf": "h1",
+            })
+        # Добавляем M15 MTF-уровни (если есть), но не больше 3-х зон total
+        mtf_levels = s.get("mtf", {}).get("m15") or []
+        for level in mtf_levels:
+            if not isinstance(level, (int, float)) or isinstance(level, bool):
+                continue
+            if level in seen_levels:
+                continue
+            seen_levels.add(level)
+            if level < price:
+                direction = "up"
+            elif level > price:
+                direction = "down"
+            else:
+                continue
+            cond_key = "zone_below" if direction == "up" else "zone_above"
+            zones.append({
+                "basis": "mtf.m15", "level": level,
+                "direction_after_touch": direction,
+                "condition": COND[cond_key].format(level=_fmt_level(sym, level)),
+                "reaction_probability_pct": ZONE_REACTION_PCT,
+                "_source_tf": "m15",
+            })
+        # Оставляем только первые 3 зоны (как раньше), но теперь с разбивкой по source_tf
+        zones.sort(key=lambda z: (z["_source_tf"] != "h1", abs(z["level"] - price)))
+        zones = zones[:3]
+        # _source_tf оставляем в словаре, чтобы report мог различать H1 и M15 зоны
         symbols[sym] = {
             "verdict": verdict,
             "bias": verdict if verdict in ("long", "short") else "none",
@@ -119,11 +161,13 @@ def mechanical_forecast(packed: dict) -> dict:
             "total_risk_note": "правило зафиксировано до прогона; не калиброванная статистика"}
 
 
-def _truncate_fetcher(d1, h1, at: datetime):
+def _truncate_fetcher(d1, h1, at: datetime, m15=None, m5=None):
     """fetcher(yahoo, interval, range) -> фрейм, обрезанный по момент at.
 
-    H1: только бары, закрывшиеся <= at (начало + 1 ч <= at).
-    D1: только полные дни (date < at.date()).
+    Только бары, ЗАКРЫВШИЕСЯ <= at:
+    - 1d: полные дни (date < at.date());
+    - 1h: начало + 1 ч <= at;
+    - 15m/5m: начало + 15/5 мин <= at (нужны для MTF-уровней движка).
     """
     import copy
 
@@ -139,6 +183,14 @@ def _truncate_fetcher(d1, h1, at: datetime):
             if frame is None or frame.empty:
                 return frame
             ends = frame.index + timedelta(hours=1)
+            out = frame[ends <= at]
+            return out.copy()
+        if interval in ("15m", "5m"):
+            frame = m15 if interval == "15m" else m5
+            if frame is None or frame.empty:
+                return frame
+            step = timedelta(minutes=15 if interval == "15m" else 5)
+            ends = frame.index + step
             out = frame[ends <= at]
             return out.copy()
         raise ValueError(f"replay fetcher: interval {interval} не поддержан")
@@ -165,7 +217,8 @@ def snapshot_thesis(at: datetime, raw: dict, symbols: list[str]) -> dict:
             errors[sym] = "нет тикера"
             continue
         try:
-            fetcher = _truncate_fetcher(raw[sym]["d1"], raw[sym]["h1"], at)
+            fetcher = _truncate_fetcher(raw[sym]["d1"], raw[sym]["h1"], at,
+                                        m15=raw[sym].get("m15"), m5=raw[sym].get("m5"))
             if raw[sym]["h1"] is not None and len(raw[sym]["h1"].loc[
                     raw[sym]["h1"].index + timedelta(hours=1) <= at]) < 60:
                 errors[sym] = "меньше 60 закрытых H1 баров на момент снимка"
@@ -219,10 +272,20 @@ def load_raw(symbols: list[str]) -> dict:
     raw = {}
     for sym in symbols:
         yahoo = strategy.YAHOO_SYMBOLS[sym]
-        d1 = strategy.fetch_candles_yahoo(yahoo, "1d", "6mo")
-        h1 = strategy.fetch_candles_yahoo(yahoo, "1h", "2mo")
-        raw[sym] = {"d1": d1, "h1": h1}
-        print(f"  {sym}: d1={len(d1)} h1={len(h1)}", flush=True)
+        item = {}
+        for key, interval, rng in (("d1", "1d", "6mo"), ("h1", "1h", "2mo"),
+                                   ("m15", "15m", "60d"), ("m5", "5m", "1mo")):
+            try:
+                item[key] = strategy.fetch_candles_yahoo(yahoo, interval, rng)
+            except Exception as exc:
+                if key in ("d1", "h1"):
+                    raise
+                item[key] = None
+                print(f"  {sym} {interval}: {type(exc).__name__}: {str(exc)[:80]}", flush=True)
+        raw[sym] = item
+        print(f"  {sym}: d1={len(item['d1'])} h1={len(item['h1'])} "
+              f"m15={0 if item['m15'] is None else len(item['m15'])} "
+              f"m5={0 if item['m5'] is None else len(item['m5'])}", flush=True)
     return raw
 
 
@@ -249,6 +312,8 @@ def run(days: int, step_h: int, symbols: list[str], max_snapshots: int | None,
         symbols = symbols_filter
 
     written, errors = 0, []
+    h1_zone_count = 0
+    m15_zone_count = 0
     started = time.time()
     for i, at in enumerate(times, 1):
         market = snapshot_thesis(at, raw, symbols)
@@ -258,6 +323,14 @@ def run(days: int, step_h: int, symbols: list[str], max_snapshots: int | None,
             continue
         packed = verdict.market_snapshot(market)
         forecast = mechanical_forecast(packed)
+        # Считаем зоны по времени
+        for sym, item in (forecast.get("symbols") or {}).items():
+            for z in (item.get("reversal_zones") or []):
+                src = z.get("_source_tf", "unknown")
+                if src == "h1":
+                    h1_zone_count += 1
+                elif src == "m15":
+                    m15_zone_count += 1
         try:
             rec = verdict_log.record_assistant(
                 market, {**forecast, "market_snapshot": packed}, model=MODEL_TAG,
@@ -269,8 +342,9 @@ def run(days: int, step_h: int, symbols: list[str], max_snapshots: int | None,
         if i % 10 == 0 or i == len(times):
             rate = (time.time() - started) / i
             print(f"  [{i}/{len(times)}] записей: {written}, "
-                  f"{rate:.1f} с/снимок", flush=True)
-    return {"snapshots": len(times), "records": written, "errors": errors}
+                  f"зон H1={h1_zone_count} M15={m15_zone_count}, {rate:.1f} с/снимок", flush=True)
+    return {"snapshots": len(times), "records": written, "errors": errors,
+            "h1_zone_count": h1_zone_count, "m15_zone_count": m15_zone_count}
 
 
 def grade() -> dict:
@@ -288,7 +362,8 @@ def report(out_path: str | None = None) -> dict:
         for sym, item in (rec.get("symbols") or {}).items():
             row = per.setdefault(sym, {
                 "n": 0, "direction": {"hit": 0, "miss": 0, "other": 0, "not_measurable": 0},
-                "zones": {"touched": 0, "reacted": 0, "failed": 0, "not_measurable": 0},
+                "zones": {"touched": 0, "reacted": 0, "failed": 0, "not_measurable": 0,
+                          "h1_zones": 0, "m15_zones": 0, "other_zones": 0},
                 "brier": [], "skips": 0})
             action = item.get("action")
             row["n"] += 1
@@ -309,15 +384,21 @@ def report(out_path: str | None = None) -> dict:
             for z in (item.get("reversal_zones") or []):
                 zo = z.get("outcome") or {}
                 st = zo.get("status")
+                src = z.get("_source_tf")  # can be None for old records
+                # Если старый формат (без _source_tf) — считаем за H1 зоны
+                if src is None:
+                    src = "h1"
+                zone_key = src + "_zones" if src in ("h1", "m15") else "other_zones"
                 if st == "touched_reacted":
                     row["zones"]["touched"] += 1
                     row["zones"]["reacted"] += 1
+                    row["zones"][zone_key] += 1
                 elif st == "touched_failed":
                     row["zones"]["touched"] += 1
                     row["zones"]["failed"] += 1
+                    row["zones"][zone_key] += 1
                 elif st in ("touched_inconclusive", "touched_no_followup"):
                     row["zones"]["touched"] += 1
-                    row["zones"]["inconclusive"] = row["zones"].get("inconclusive", 0) + 1
                 elif st == "not_measurable":
                     row["zones"]["not_measurable"] += 1
             so = item.get("scenario_outcome") or {}
@@ -336,12 +417,18 @@ def report(out_path: str | None = None) -> dict:
             "zone_reaction_rate": round(row["zones"]["reacted"] / ztot, 3) if ztot else None,
             "brier_mean": round(sum(row["brier"]) / len(row["brier"]), 4) if row["brier"] else None,
             "skips": row["skips"],
+            # H1/M15 разбивка зон (для отдельного цвета/вкладки в UI)
+            "zones": row["zones"],
+            "h1_zones": row["zones"]["h1_zones"],
+            "m15_zones": row["zones"]["m15_zones"],
         }
     out = {"generated": datetime.now(timezone.utc).isoformat(),
            "model": MODEL_TAG, "journal": str(verdict_log.LOG_FILE),
            "layers_absent": ["news", "calendar", "fxssi", "patterns"],
            "protocol": {"closed_bars_only": True,
                         "horizon_hours": HORIZON_HOURS,
+                        "intervals": ["5m", "15m", "1h", "1d"],
+                        "intervals_absent": ["1wk"],
                         "prob_table": {k: list(v) for k, v in PROB.items()}},
            "per_symbol": summary}
     text = json.dumps(out, ensure_ascii=False, indent=1)

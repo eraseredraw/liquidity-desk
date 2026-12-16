@@ -1297,6 +1297,19 @@ SCENARIO_SIGMA_ATR = 0.5    # нейтральная полоса сценари
 # уже быть не может, поэтому pending становится терминальным, а не вечным.
 MIN_ZONE_BARS = 24
 SETTLE_GRACE_HOURS = 6
+# Yahoo/провайдеры отдают H1 за конечные окна; грейд старых записей (реплей)
+# должен запрашивать окно, покрывающее самый ранний снимок, иначе получаем
+# 0 баров и ложное not_measurable (баг 16.12 на 40-дневном реплее: range=1mo).
+H1_RANGES = (("1mo", 31), ("2mo", 62), ("3mo", 93), ("6mo", 186),
+             ("1y", 366), ("2y", 730))
+
+
+def _h1_range_for(now: datetime, oldest_snapshot: datetime) -> str:
+    need_days = max(0.0, (now - oldest_snapshot).total_seconds() / 86400.0) + 2.0
+    for label, days in H1_RANGES:
+        if need_days <= days:
+            return label
+    return "2y"
 
 
 def _snapshot_atr(record: dict, sym: str) -> float | None:
@@ -1543,6 +1556,9 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         import thesis
         fetcher, _label, _workers, _fidelity = thesis.pick_source()
     from strategy import YAHOO_SYMBOLS
+    oldest = min((snapshot_at for _rec, _sym, snapshot_at, _target, _h in pending),
+                 default=now)
+    h1_range = _h1_range_for(now, oldest)
     frames, errors = {}, []
     for sym in symbols:
         ticker = YAHOO_SYMBOLS.get(sym)
@@ -1550,7 +1566,7 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
             errors.append(f"{sym}: no ticker mapping")
             continue
         try:
-            frames[sym] = fetcher(ticker, "1h", "1mo")
+            frames[sym] = fetcher(ticker, "1h", h1_range)
         except Exception as exc:
             errors.append(f"{sym}: {str(exc)[:120]}")
 
@@ -1643,6 +1659,7 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         with _locked():
             latest = _load()
             by_id = {r.get("id"): r for r in latest["records"]}
+            dirty = False
             for record_id, sym, hourly, zone_updates, scenario in updates:
                 target = by_id.get(record_id)
                 slot = ((target or {}).get("symbols") or {}).get(sym)
@@ -1661,7 +1678,10 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
                 if scenario is not None and not slot.get("scenario_outcome"):
                     slot["scenario_outcome"] = scenario
                     changed = True
-                if changed:
-                    _save(latest)
+                dirty = dirty or changed
+            # Один сейв на весь пакет: раньше журнал писался после каждого
+            # обновления (835 записей × 20 МБ = десятки ГБ I/O и минуты).
+            if dirty:
+                _save(latest)
     return {"graded": graded, "pending_until_horizon": len(pending) - graded,
             "errors": errors, "log": list_records()}

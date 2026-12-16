@@ -74,7 +74,10 @@ alerts_log.jsonl
 # replay: изолированный журнал механических прогонов и его ротации
 replay_journal.json
 replay_journal.*.json
-replay_journal.lock
+replay_journal*.lock
 replay_report.json
 replay_journal_24d.json
 replay_journal_40d.json
+replay_journal_m15.json
+replay_report_m15.json
+replay_pnl_report.json

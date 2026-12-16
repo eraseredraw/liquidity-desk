@@ -57,10 +57,29 @@ def test_truncate_d1_no_partial_day():
     assert out.index.max() < AT.replace(hour=0, minute=0, second=0, microsecond=0)
 
 
+def test_truncate_m15_and_m5_no_bar_closing_after_cut():
+    """M15/M5: в снимок попадают только бары, закрывшиеся <= T (для MTF-уровней)."""
+    at = datetime(2026, 12, 10, 14, 37, tzinfo=timezone.utc)
+    idx15 = pd.date_range(at - timedelta(hours=24), at + timedelta(hours=2), freq="15min", tz="UTC")
+    frame15 = pd.DataFrame({"open": 1.1, "high": 1.11, "low": 1.09, "close": 1.1},
+                           index=idx15)
+    idx5 = pd.date_range(at - timedelta(hours=6), at + timedelta(hours=1), freq="5min", tz="UTC")
+    frame5 = frame15.reindex(idx5).ffill().bfill()
+    fetcher = replay._truncate_fetcher(_d1_frame(), _h1_frame(), at, m15=frame15, m5=frame5)
+    out15 = fetcher("EURUSD=X", "15m", "60d")
+    out5 = fetcher("EURUSD=X", "5m", "1mo")
+    assert out15.index.max() + timedelta(minutes=15) <= at
+    assert out5.index.max() + timedelta(minutes=5) <= at
+    assert len(out15) > 50 and len(out5) > 50
+    # None-фрейм источника не падает, а честно возвращает None
+    assert replay._truncate_fetcher(_d1_frame(), _h1_frame(), at)(
+        "EURUSD=X", "15m", "60d") is None
+
+
 def test_truncate_unknown_interval_raises():
     fetcher = replay._truncate_fetcher(_d1_frame(), _h1_frame(), AT)
     with pytest.raises(ValueError):
-        fetcher("EURUSD=X", "5m", "1d")
+        fetcher("EURUSD=X", "30m", "1mo")
 
 
 def test_mechanical_forecast_zones_quote_candidates_only():
@@ -87,6 +106,24 @@ def test_mechanical_forecast_zones_quote_candidates_only():
     btc = f["symbols"]["BTCUSD"]
     assert btc["verdict"] == "skip" and btc["scenario_probabilities"] is None
     assert btc["reversal_zones"] == []
+
+
+def test_mechanical_forecast_mtf_m15_zones_capped_at_three():
+    """M15-уровни становятся зонами: направление от цены, не больше 3 зон."""
+    cands = [{"basis": "mtf.m15", "level": lv} for lv in (1.095, 1.105, 1.085, 1.115, 1.075)]
+    cands += [{"basis": "zone_below", "level": 1.05},
+              {"basis": "zone_above", "level": 1.15}]
+    packed = {"symbols": {"EURUSD": {"ok": True, "price": 1.10,
+                                     "engine_signal": {"signal": "neutral"},
+                                     "candidate_reversal_levels": cands}}}
+    x = replay.mechanical_forecast(packed)["symbols"]["EURUSD"]
+    assert len(x["reversal_zones"]) == 3
+    by_level = {z["level"]: z for z in x["reversal_zones"]}
+    # три ближайших уровня к 1.10: 1.095, 1.105 и один из 1.085/1.115
+    assert set(by_level) <= {1.095, 1.105, 1.085, 1.115}
+    assert by_level[1.095]["direction_after_touch"] == "up"
+    assert by_level[1.105]["direction_after_touch"] == "down"
+    assert all(z["basis"] == "mtf.m15" for z in x["reversal_zones"])
 
 
 def test_mechanical_forecast_neutral_is_wait_without_direction():

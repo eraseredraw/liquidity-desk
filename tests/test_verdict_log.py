@@ -1,6 +1,9 @@
 """Manual directional verdict snapshots are separate from trade executions."""
 
+import json
+import os
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -102,3 +105,60 @@ def test_grade_does_not_count_snapshot_day_or_grade_early(monkeypatch):
     item = result["log"]["records"][0]["symbols"]["EURUSD"]
     assert item["horizons"]["1"]["status"] == "pending"
     assert item["horizons"]["3"]["status"] == "pending"
+
+
+def test_rotation_prunes_old_archives_and_writes_cleanup_manifest(tmp_path, monkeypatch):
+    log = tmp_path / "verdict_journal.json"
+    log.write_text('{"records": []}', encoding="utf-8")
+    monkeypatch.setattr(vl, "LOG_FILE", log)
+    monkeypatch.setenv("LD_JOURNAL_KEEP_ARCHIVES", "2")
+    monkeypatch.setenv("LD_JOURNAL_ARCHIVE_MAX_AGE_DAYS", "30")
+    now = time.time()
+    for i in range(5):
+        p = tmp_path / f"verdict_journal.2026010{i + 1}.json"
+        p.write_text('{"records": []}', encoding="utf-8")
+        os.utime(p, (now - i * 3600, now - i * 3600))
+    # чужой журнал с другим stem не трогаем
+    other = tmp_path / "replay_journal.20260101.json"
+    other.write_text("{}", encoding="utf-8")
+
+    vl._prune_archives(log)
+
+    remaining = sorted(p.name for p in tmp_path.glob("verdict_journal.2026*.json"))
+    assert remaining == ["verdict_journal.20260101.json", "verdict_journal.20260102.json"]
+    assert other.exists()
+    manifest = tmp_path / "backups" / "journal_cleanup.jsonl"
+    rows = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+    assert len(rows) == 3
+    assert {r["path"] for r in rows} == {
+        "verdict_journal.20260103.json",
+        "verdict_journal.20260104.json",
+        "verdict_journal.20260105.json",
+    }
+    assert all(r["event"] == "archive_deleted" and r["reason"] == "keep_limit"
+               and r["size_bytes"] > 0 and r["journal"] == "verdict_journal.json"
+               and r["mtime"] for r in rows)
+
+
+def test_rotation_deletes_old_archives_by_age(tmp_path, monkeypatch):
+    log = tmp_path / "verdict_journal.json"
+    log.write_text('{"records": []}', encoding="utf-8")
+    monkeypatch.setattr(vl, "LOG_FILE", log)
+    monkeypatch.setenv("LD_JOURNAL_KEEP_ARCHIVES", "10")
+    monkeypatch.setenv("LD_JOURNAL_ARCHIVE_MAX_AGE_DAYS", "7")
+    old = tmp_path / "verdict_journal.20250101.json"
+    old.write_text("{}", encoding="utf-8")
+    fresh = tmp_path / "verdict_journal.20261216.json"
+    fresh.write_text("{}", encoding="utf-8")
+    now = time.time()
+    os.utime(old, (now - 40 * 86400, now - 40 * 86400))
+    os.utime(fresh, (now - 3600, now - 3600))
+
+    vl._prune_archives(log)
+
+    assert not old.exists() and fresh.exists()
+    rows = [json.loads(line) for line in
+            (tmp_path / "backups" / "journal_cleanup.jsonl").read_text(
+                encoding="utf-8").splitlines()]
+    assert len(rows) == 1 and rows[0]["reason"] == "max_age"
+    assert rows[0]["path"] == "verdict_journal.20250101.json"

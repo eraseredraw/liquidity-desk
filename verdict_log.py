@@ -82,25 +82,115 @@ def _load() -> dict:
     return {"schema": 1, "schema_version": 1, "records": []}
 
 
+def _log_archive_cleanup(path: Path, deleted: Path, st: os.stat_result,
+                         reason: str) -> None:
+    """Записать след об удалённом архиве в backups/journal_cleanup.jsonl."""
+    try:
+        backup_dir = path.parent / "backups"
+        backup_dir.mkdir(exist_ok=True)
+        entry = {
+            "ts": datetime.now(timezone.utc).isoformat(),
+            "event": "archive_deleted",
+            "journal": path.name,
+            "path": deleted.name,
+            "size_bytes": st.st_size,
+            "mtime": datetime.fromtimestamp(st.st_mtime, timezone.utc).isoformat(),
+            "reason": reason,
+        }
+        with open(backup_dir / "journal_cleanup.jsonl", "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError:
+        pass
+
+
+def _prune_archives(path: Path) -> None:
+    """Удалять старые архивы журнала, оставляя запись в журнале чистки.
+
+    Лимиты: LD_JOURNAL_KEEP_ARCHIVES (по умолчанию 3 последних) и
+    LD_JOURNAL_ARCHIVE_MAX_AGE_DAYS (по умолчанию 30 дней). Зависшие
+    временные файлы записи старше 6 ч тоже убираются. Каждый удалённый файл
+    фиксируется в backups/journal_cleanup.jsonl (имя, размер, mtime, причина),
+    чтобы история не исчезала бесследно.
+    """
+    import re
+    try:
+        pattern = re.compile(rf"^{re.escape(path.stem)}\.\d{{8}}(?:\.\d+)?\.json$")
+        archives, stale_tmp = [], []
+        now = datetime.now(timezone.utc).timestamp()
+        for p in path.parent.iterdir():
+            name = p.name
+            if name.startswith(".verdict-") and name.endswith(".tmp"):
+                try:
+                    st = p.stat()
+                except OSError:
+                    continue
+                if now - st.st_mtime > 6 * 3600:
+                    stale_tmp.append((p, st))
+                continue
+            if not pattern.match(name):
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            archives.append((st.st_mtime, p, st))
+        try:
+            keep = max(0, int(os.environ.get("LD_JOURNAL_KEEP_ARCHIVES", "3")))
+        except ValueError:
+            keep = 3
+        try:
+            max_age_days = float(os.environ.get("LD_JOURNAL_ARCHIVE_MAX_AGE_DAYS", "30"))
+        except ValueError:
+            max_age_days = 30.0
+        archives.sort(key=lambda item: item[0], reverse=True)
+        for idx, (mtime, p, st) in enumerate(archives):
+            if idx >= keep:
+                reason = "keep_limit"
+            elif max_age_days > 0 and (now - mtime) / 86400 > max_age_days:
+                reason = "max_age"
+            else:
+                continue
+            try:
+                p.unlink()
+            except OSError:
+                continue
+            _log_archive_cleanup(path, p, st, reason)
+        for p, st in stale_tmp:
+            try:
+                p.unlink()
+            except OSError:
+                continue
+            _log_archive_cleanup(path, p, st, "stale_tmp")
+    except OSError:
+        pass
+
+
 def _rotate_if_needed() -> None:
-    """Архивировать журнал, когда он вырос лимита. Вызывается перед записью."""
+    """Архивировать журнал, когда он вырос лимита. Вызывается перед записью.
+
+    Архив называется по имени активного журнала (replay_journal.* отдельно от
+    verdict_journal.*), иначе реплей и живой архив сваливаются в одну кучу —
+    так случилось 16.12: 2 МБ лимита при 7-12 МБ журналах рождали полную копию
+    на каждый сейв и забили диск телефона сотнями файлов.
+    """
     try:
         path = Path(LOG_FILE)
-        limit = int(os.environ.get("LD_JOURNAL_MAX_BYTES", str(2 * 1024 * 1024)))
+        _prune_archives(path)
+        limit = int(os.environ.get("LD_JOURNAL_MAX_BYTES", str(64 * 1024 * 1024)))
         if not path.exists() or path.stat().st_size <= limit:
             return
         stamp = datetime.now(timezone.utc).strftime("%Y%m%d")
-        archive = path.with_name(f"verdict_journal.{stamp}.json")
+        archive = path.with_name(f"{path.stem}.{stamp}.json")
         n = 1
         while archive.exists():
-            archive = path.with_name(f"verdict_journal.{stamp}.{n}.json")
+            archive = path.with_name(f"{path.stem}.{stamp}.{n}.json")
             n += 1
         # архивная копия перед заменой основного файла
         import shutil
         backup_dir = path.parent / "backups"
         try:
             backup_dir.mkdir(exist_ok=True)
-            shutil.copy2(path, backup_dir / f"verdict_journal.latest.json")
+            shutil.copy2(path, backup_dir / f"{path.stem}.latest.json")
         except OSError:
             pass
         os.replace(path, archive)

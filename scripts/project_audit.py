@@ -102,7 +102,9 @@ def check_compile() -> dict:
 
 def check_api() -> dict:
     problems, notes = [], []
-    for path, needle in (("/", "data-theme"), ("/tv", "data-theme"),
+    # 16.12: /tv -> 307 на / (слияние с главной), urllib следует редиректу,
+    # поэтому тело совпадает с главной; data-theme исчез при редизайне desk_v2.
+    for path, needle in (("/", "hero"), ("/tv", "hero"),
                          ("/desk", "LIQUIDITY DESK"), ("/faq", "FAQ")):
         code, body = http(path)
         if code != 200 or needle.lower() not in body.lower():

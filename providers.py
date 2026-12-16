@@ -33,7 +33,12 @@ TD_INTERVAL = {"15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1wk": "1we
 def _td_outputsize(interval: str, range_: str) -> int:
     table = {
         ("15m", "5d"): 600,
+        ("1h", "1mo"): 750,
         ("1h", "2mo"): 1500,
+        ("1h", "3mo"): 2200,
+        ("1h", "6mo"): 4400,
+        ("1h", "1y"): 5000,
+        ("1h", "2y"): 5000,
         ("1h", "5d"): 400,
         ("4h", "3mo"): 700,
         ("4h", "2mo"): 500,
@@ -106,7 +111,8 @@ def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     if not fh_sym:
         raise RuntimeError(f"finnhub: no mapping for {symbol}")
     fh_res = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": "D", "1wk": "W"}[interval]
-    fh_days = {"5d": 6, "2mo": 62, "3mo": 92, "6mo": 184, "2y": 735}[range_]
+    fh_days = {"5d": 6, "1mo": 31, "2mo": 62, "3mo": 92, "6mo": 184,
+               "1y": 366, "2y": 735}[range_]
     to = int(time.time())
     frm = to - fh_days * 86400
     url = (f"https://finnhub.io/api/v1/forex/candle?symbol={fh_sym}"

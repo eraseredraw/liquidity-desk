@@ -191,6 +191,12 @@ def _pack_symbol(sym: str, t: dict) -> dict:
         for subkey, value in bounds.items():
             if isinstance(value, (int, float)) and math.isfinite(float(value)):
                 candidate_levels.append({"basis": f"{key}.{subkey}", "level": value})
+    # M15-уровни движка: пользователь видит развороты на M15, поэтому уровни
+    # этого ТФ попадают в кандидаты (с точным basis, иначе валидатор отвергнет).
+    mtf = lv.get("mtf") if isinstance(lv.get("mtf"), dict) else {}
+    for value in mtf.get("m15") or []:
+        if isinstance(value, (int, float)) and math.isfinite(float(value)):
+            candidate_levels.append({"basis": "mtf.m15", "level": value})
     return {
         "symbol": sym,
         "ok": t.get("ok"),

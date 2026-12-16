@@ -162,3 +162,39 @@ def test_rotation_deletes_old_archives_by_age(tmp_path, monkeypatch):
                 encoding="utf-8").splitlines()]
     assert len(rows) == 1 and rows[0]["reason"] == "max_age"
     assert rows[0]["path"] == "verdict_journal.20250101.json"
+
+
+def test_grade_assistant_saves_journal_once_per_batch(monkeypatch):
+    """Пакетная оценка пишет журнал один раз, а не после каждого символа."""
+    rec = {
+        "id": "batch1", "record_type": "assistant_forecast",
+        "timestamp_order_valid": True,
+        "forecast_at": "2026-12-01T00:00:00+00:00", "forecast_horizon_hours": 36,
+        "symbols": {
+            sym: {
+                "price": 1.10, "action": "wait", "bias": "none",
+                "hourly_outcome": {"status": "pending"},
+                "reversal_zones": [{"level": 1.08, "direction_after_touch": "up",
+                                    "outcome": {"status": "pending"}}],
+            } for sym in ("EURUSD", "GBPUSD")
+        },
+    }
+    vl._save({"schema": 1, "schema_version": 1, "records": [rec]})
+    bars = pd.DataFrame(
+        {"high": [1.10] * 48, "low": [1.08] * 48, "close": [1.09] * 48},
+        index=pd.date_range("2026-12-01", periods=48, tz="UTC", freq="1h"),
+    )
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", lambda ticker, interval, range_: bars)
+    calls = []
+    orig = vl._save
+    monkeypatch.setattr(vl, "_save", lambda data: (calls.append(1), orig(data))[1])
+    vl.grade_assistant(now=datetime(2026, 12, 4, tzinfo=timezone.utc), force=True)
+    assert len(calls) == 1
+
+
+def test_h1_range_covers_oldest_snapshot():
+    """Реплей 40+ дней должен запрашивать 2mo, а не 1mo: иначе 0 баров."""
+    now = datetime(2026, 12, 16, tzinfo=timezone.utc)
+    assert vl._h1_range_for(now, datetime(2026, 12, 14, tzinfo=timezone.utc)) == "1mo"
+    assert vl._h1_range_for(now, datetime(2026, 11, 1, tzinfo=timezone.utc)) == "2mo"
+    assert vl._h1_range_for(now, datetime(2026, 9, 1, tzinfo=timezone.utc)) == "6mo"

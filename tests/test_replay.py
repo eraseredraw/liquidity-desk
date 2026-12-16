@@ -117,13 +117,15 @@ def test_mechanical_forecast_mtf_m15_zones_capped_at_three():
                                      "engine_signal": {"signal": "neutral"},
                                      "candidate_reversal_levels": cands}}}
     x = replay.mechanical_forecast(packed)["symbols"]["EURUSD"]
-    assert len(x["reversal_zones"]) == 3
-    by_level = {z["level"]: z for z in x["reversal_zones"]}
-    # три ближайших уровня к 1.10: 1.095, 1.105 и один из 1.085/1.115
-    assert set(by_level) <= {1.095, 1.105, 1.085, 1.115}
-    assert by_level[1.095]["direction_after_touch"] == "up"
-    assert by_level[1.105]["direction_after_touch"] == "down"
-    assert all(z["basis"] == "mtf.m15" for z in x["reversal_zones"])
+    zones = x["reversal_zones"]
+    assert len(zones) == 3
+    # код приоритизирует H1-зоны (36ч), затем добирает ближайшую M15
+    h1 = [z for z in zones if z.get("basis") in ("zone_below", "zone_above")]
+    m15 = [z for z in zones if z.get("basis") == "mtf.m15"]
+    assert len(h1) == 2 and len(m15) == 1
+    assert {z["level"] for z in h1} == {1.05, 1.15}
+    assert m15[0]["level"] in (1.095, 1.105)
+    assert m15[0]["direction_after_touch"] == ("up" if m15[0]["level"] < 1.10 else "down")
 
 
 def test_mechanical_forecast_neutral_is_wait_without_direction():

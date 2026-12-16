@@ -62,6 +62,7 @@ def cfg(symbols=("XAUUSD",), **over) -> dict:
     base.update({"symbols": list(symbols), "live_send": False, "pre_lead_min": 3,
                  "settle_min": 2, "tolerance_atr": 0.5, "cooldown_min": 45,
                  "min_prob_pct": 55, "max_pre_per_bar": 3,
+                 "break_enabled": False,  # старые тесты проверяют пре/brake-логику отдельно
                  "equity": 1000, "risk_pct": 0.5})
     base.update(over)
     return base
@@ -129,6 +130,26 @@ def test_go_after_confirmed_close_and_no_second_go():
     assert alerts.evaluate(record(), prices(XAUUSD=q), state, c,
                           dt.datetime(2026, 12, 16, 11, 57, tzinfo=UTC)) == [], \
         "правило уже сработало — повторных входов быть не должно"
+
+
+def test_break_fires_on_zone_break_and_not_on_small_pullback():
+    """Пробой зоны (failed support/resistance) → отдельное событиеbreak."""
+    # Зона сверху (short): цена закрылась ВЫШЕ уровня + 0.5 ATR => пробой вверх => long
+    state = {}
+    c = cfg(break_enabled=True)
+    # Сначала PRE у зоны (3699), затем بار закрылся far above (3720)
+    alerts.evaluate(record(), prices(XAUUSD=quote(hour_rows(3698.0), 3699.0)), state, c, PRE_AT)
+    assert state["XAUUSD"].get("bar") == BAR
+    ev = alerts.evaluate(record(), prices(XAUUSD=quote(hour_rows(3720.0), 3720.0)),
+                         state, c, GO_AT)
+    assert [e["kind"] for e in ev] == ["break"], f"получили {[e['kind'] for e in ev]}"
+    br = ev[0]
+    assert br["break_side"] == "long" and br["stop"] < br["close"] < br["tp"]
+    assert "ПРОБОЙ ЗОНЫ" in alerts.render(br, c)
+    assert state["XAUUSD"]["stage"] == "break"
+    # Повторного пробоя по тому же прогнозу не должно быть
+    assert alerts.evaluate(record(), prices(XAUUSD=quote(hour_rows(3720.0), 3720.0)),
+                           state, c, GO_AT) == []
 
 
 def test_cancel_then_next_bar_can_warn_again_after_cooldown():

@@ -116,7 +116,7 @@ def mechanical_forecast(packed: dict) -> dict:
                 "direction_after_touch": direction,
                 "condition": COND[cond_key].format(level=_fmt_level(sym, level)),
                 "reaction_probability_pct": ZONE_REACTION_PCT,
-                "_source_tf": "h1",
+                "_source_tf": "m15" if basis == "mtf.m15" else "h1",
             })
         # Добавляем M15 MTF-уровни (если есть), но не больше 3-х зон total
         mtf_levels = s.get("mtf", {}).get("m15") or []

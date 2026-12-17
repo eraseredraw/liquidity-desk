@@ -167,8 +167,13 @@ def reversal_setup(df: pd.DataFrame, zone: dict, cfg: dict | None = None,
 
 
 def breakout_setup(bar: dict, zone: dict, atr: float,
-                   cfg: dict | None = None) -> dict | None:
-    """H1 close за зоной + band_atr*ATR → вход в сторону продолжения."""
+                   cfg: dict | None = None,
+                   prev_close: float | None = None) -> dict | None:
+    """H1 close за зоной + band_atr*ATR → вход в сторону продолжения.
+
+    Если передан ``prev_close``, пробой должен быть свежим: предыдущее
+    закрытие ещё внутри полосы (иначе это догон уже пробитой зоны).
+    """
     c = _cfg("breakout", cfg)
     if bar is None or atr is None or float(atr) <= 0:
         return None
@@ -179,8 +184,12 @@ def breakout_setup(bar: dict, zone: dict, atr: float,
 
     if zone_side == "long" and close < level - band:
         trade_side = "short"
+        if prev_close is not None and float(prev_close) < level - band:
+            return None
     elif zone_side == "short" and close > level + band:
         trade_side = "long"
+        if prev_close is not None and float(prev_close) > level + band:
+            return None
     else:
         return None
 

@@ -427,9 +427,27 @@ def analyze_trades(trades: list[dict], df: pd.DataFrame | None = None) -> dict:
     return out
 
 
+def _fetch_for_backtest(yahoo: str, interval: str, range_: str) -> pd.DataFrame:
+    """Сначала дешёвый прямой Yahoo, затем полный каскад провайдеров.
+
+    Полный каскад на пустых ключах уходит в Kraken (пауза 1.2с/страница) и на
+    10 символах × (H1 2y + M5 1mo) не укладывается в 300с. Данные те же —
+    Yahoo, как и в UI-кэше (webui._candle_fetch).
+    """
+    import providers
+    try:
+        df = providers.fetch(yahoo, interval, range_, prefer="yahoo")
+        if df is not None and len(df) >= 2:
+            return df
+    except Exception:
+        pass
+    from strategy import fetch_candles
+    return fetch_candles(yahoo, interval, range_)
+
+
 def main() -> int:
     """Прогон на живых данных (нужна сеть). Отчёт -> setups_backtest_report.json."""
-    from strategy import YAHOO_SYMBOLS, fetch_candles
+    from strategy import YAHOO_SYMBOLS
 
     symbols = list(YAHOO_SYMBOLS.items())
     if len(sys.argv) > 1:
@@ -441,7 +459,7 @@ def main() -> int:
     for name, yahoo in symbols:
         entry: dict = {}
         try:
-            h1 = fetch_candles(yahoo, "1h", "2y")
+            h1 = _fetch_for_backtest(yahoo, "1h", "2y")
             if h1 is not None and len(h1) >= DEFAULTS["min_bars"] + 2:
                 zones = build_swing_zones(h1, k=2)
                 trades = run_event_backtest(
@@ -455,7 +473,7 @@ def main() -> int:
         except Exception as exc:
             entry["breakout_h1"] = {"error": str(exc)}
         try:
-            m5 = fetch_candles(yahoo, "5m", "1mo")
+            m5 = _fetch_for_backtest(yahoo, "5m", "1mo")
             if m5 is not None and len(m5) >= DEFAULTS["min_bars"] + 2:
                 zones5 = build_swing_zones(m5, k=2)
                 trades5 = run_event_backtest(

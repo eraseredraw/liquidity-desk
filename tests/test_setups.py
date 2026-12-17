@@ -138,6 +138,14 @@ def test_breakout_needs_band_threshold():
         {"c": 98.0}, {"level": 100.0, "side": "long"}, atr=0.0) is None
 
 
+def test_breakout_prev_close_requires_fresh_break():
+    zone = {"level": 100.0, "side": "long"}
+    # previous close already below the band -> chasing, reject
+    assert setups.breakout_setup({"c": 98.5}, zone, atr=2.0, prev_close=98.8) is None
+    # previous close inside the band -> fresh break, accept
+    assert setups.breakout_setup({"c": 98.5}, zone, atr=2.0, prev_close=99.5) is not None
+
+
 def test_breakout_respects_custom_cfg():
     setup = setups.breakout_setup(
         {"c": 98.5}, {"level": 100.0, "side": "long"}, atr=2.0,

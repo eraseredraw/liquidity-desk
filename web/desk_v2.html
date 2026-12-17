@@ -80,6 +80,12 @@ label{font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.0
 .alert .head{color:var(--text);font-size:11px;letter-spacing:.04em}
 .alert.pre{border-color:var(--acc)}.alert.go{border-color:var(--good)}.alert.cancel{border-color:var(--dim)}
 .hint{color:var(--dim);font-size:11.5px;margin-top:8px}
+.hmark{display:inline-block;color:var(--acc);font-size:11px;margin-right:4px;vertical-align:middle}
+.proj{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--surface);font-size:12.5px}
+.proj .hdr{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline}
+.proj .hdr b{font-size:13px}
+.proj .cond{color:var(--mut);font-size:11.5px;margin-top:4px}
+.proj .lvl{color:var(--acc)}
 a{color:var(--dom)}
 /* ── портировано из классики: валидация / совет / пирамида / вердикты ── */
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
@@ -149,6 +155,11 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
     <div class="panel">
       <h2 data-i18n="v2.plan.title">Что делать сейчас</h2>
       <div id="planList" class="row"></div>
+    </div>
+    <div class="panel" id="projP">
+      <h2 data-i18n="v2.proj.title">Условные сценарии (УСЛ)</h2>
+      <div id="projList" class="row"></div>
+      <div class="hint" data-i18n="v2.proj.hint">Взгляд вперёд: это не сработавший сигнал и не ордер. Метка УСЛ показывает уровень, где сценарий станет входом.</div>
     </div>
     <div class="panel detail-only" id="alertP">
       <h2 data-i18n="v2.alerts.title">Уведомления в Telegram</h2>
@@ -284,6 +295,7 @@ const SPECS = {
 
 let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
 let ALERTS = { events: [], config: {} };
+let PROJECTION = null;
 let JOURNAL = storeGet("ld_journal_v2", []);
 try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
 try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
@@ -414,6 +426,14 @@ function cardHtml(sym, x) {
                   : `<span class="tag wait">${T("tag.wait")}</span>`;
   const lotTxt = lots != null ? num(lots, 2) + (overBudget ? "*" : "") : "—";
   const lotTitle = overBudget ? ` title="${esc(T("v2.card.minLot"))}"` : "";
+  const pj = PROJECTION && PROJECTION.symbols ? PROJECTION.symbols[sym] : null;
+  const pjEntries = (pj && pj.conditional_entries) || [];
+  const projLine = pjEntries.length ? pjEntries.slice(0, 2).map(e => {
+    const mark = e.side === "long" ? "\u25B3" : "\u25BD";
+    const sideTxt = T(e.side === "long" ? "v2.proj.long" : "v2.proj.short");
+    return `<div class="whyline"><span class="hmark">${mark}</span>` +
+      esc(T("v2.card.proj", { level: num(e.trigger_level, 5), side: sideTxt })) + `</div>`;
+  }).join("") : "";
   const grid = plan ? `<div class="grid">
       <div class="kv"><div class="m">${T("v2.kv.lot")}</div><b${lotTitle}>${lotTxt}</b></div>
       <div class="kv"><div class="m">${T("v2.kv.risk")}</div><b class="dn">${riskUsd != null ? num(riskUsd, 2) : "—"}</b></div>
@@ -426,9 +446,44 @@ function cardHtml(sym, x) {
     <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>
     <div class="whyline">${esc(trigger)}</div>
     ${grid}
+    ${projLine}
     ${why ? `<div class="whyline">${esc(why)}</div>` : ""}
     <div><button class="act" data-j="${esc(sym)}" ${plan ? "" : "disabled"}>${T("v2.card.add")}</button></div>
   </div>`;
+}
+
+function renderProjection() {
+  const box = $("#projList");
+  if (!box) return;
+  const pj = PROJECTION;
+  if (!pj || pj.status !== "ok" || !pj.symbols || !Object.keys(pj.symbols).length) {
+    box.innerHTML = `<div class="empty">${esc(T("v2.proj.empty"))}</div>`;
+    return;
+  }
+  const rows = [];
+  Object.keys(pj.symbols).forEach(sym => {
+    const x = pj.symbols[sym];
+    const entries = x.conditional_entries || [];
+    if (x.up_target == null && x.down_target == null && !entries.length) return;
+    const targets = [];
+    if (typeof x.up_target === "number") targets.push(`\u2191 ${num(x.up_target, 5)} (${num(x.up_distance_pct, 2)}%)`);
+    if (typeof x.down_target === "number") targets.push(`\u2193 ${num(x.down_target, 5)} (${num(x.down_distance_pct, 2)}%)`);
+    const es = entries.map(e => {
+      const mark = e.side === "long" ? "\u25B3" : "\u25BD";
+      const sideTxt = T(e.side === "long" ? "v2.proj.long" : "v2.proj.short");
+      const rr = e.rr != null ? " · RR 1:" + num(e.rr, 2) : "";
+      const prob = e.probability_pct != null ? " · " + e.probability_pct + "%" : "";
+      return `<div class="cond"><span class="hmark">${mark}</span>` +
+        `<span class="lvl">УСЛ ${num(e.trigger_level, 5)}</span> · ${esc(sideTxt)}` +
+        ` · SL ${num(e.sl, 5)} · TP ${num(e.tp, 5)}${rr}${prob}` +
+        (e.condition ? ` · ${esc(e.condition)}` : "") + `</div>`;
+    }).join("");
+    rows.push(`<div class="proj"><div class="hdr">` +
+      `<span><a href="/chart?symbol=${encodeURIComponent(sym)}"><b>${esc(sym)}</b></a> ` +
+      (x.holdout_ok === false ? `<span class="tag wait">${esc(T("v2.proj.observe"))}</span>` : "") +
+      `</span><span class="sub">${esc(targets.join(" · ") || "—")}</span></div>${es}</div>`);
+  });
+  box.innerHTML = rows.length ? rows.join("") : `<div class="empty">${esc(T("v2.proj.empty"))}</div>`;
 }
 
 function render() {
@@ -456,6 +511,7 @@ function render() {
   document.querySelectorAll("[data-j]").forEach(b => b.onclick = () => addJournal(b.dataset.j));
   renderJournal();
   renderAlerts();
+  renderProjection();
 }
 
 function addJournal(sym) {
@@ -606,8 +662,13 @@ async function load() {
   render();
   loadAlerts();
   try {
-    const q = await fetch("/api/market/quotes", { cache: "no-store" });
-    if (q.ok) { QUOTES = (await q.json()).quotes || {}; render(); }
+    const [q, pj] = await Promise.all([
+      fetch("/api/market/quotes", { cache: "no-store" }),
+      fetch("/api/projection", { cache: "no-store" })
+    ]);
+    if (q.ok) QUOTES = (await q.json()).quotes || {};
+    if (pj.ok) PROJECTION = await pj.json();
+    render();
   } catch (e) {}
 }
 

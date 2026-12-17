@@ -71,6 +71,23 @@ def test_projection_targets_and_entries():
     assert all(e["executed"] is False for e in entries)
 
 
+def test_short_without_opposite_target_has_tp_below_entry():
+    forecast = {
+        "id": "f2", "created_at": "2026-12-17T12:00:00+00:00",
+        "symbols": {"GBPJPY": {
+            "price": 200.0, "bias": "short", "holdout_ok": True,
+            "reversal_zones": [{"basis": "zone_above", "level": 205.0,
+                                "direction_after_touch": "down",
+                                "condition": "касание 205 и закрытие H1 ниже"}],
+        }},
+    }
+    out = projection.build_projection(forecast, params_map={"GBPJPY": {"sl_buf": 0.995, "tp_buf": 1.008}})
+    e = out["symbols"]["GBPJPY"]["conditional_entries"][0]
+    assert e["side"] == "short"
+    assert e["sl"] > e["trigger_level"] > e["tp"]
+    assert e["rr"] == 1.0
+
+
 def test_entry_rule_added():
     out = projection.build_projection(_forecast())
     jpy = out["symbols"]["USDJPY"]

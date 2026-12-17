@@ -838,7 +838,8 @@ def _assistant_feedback(records: list[dict]) -> dict:
     }
 
 
-def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 120) -> list[dict]:
+def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 120,
+                  records: list[dict] | None = None) -> list[dict]:
     """Archive-derived entry arrows: when a preregistered rule actually fired.
 
     ``candle_lookup`` supplies the same H1 candles the chart uses, so an arrow
@@ -848,11 +849,15 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
     a recorded ``touch_at``/``reaction_hit``. Those are used as-is — no criteria
     are changed after the fact. Unfired rules are omitted: an arrow is an event,
     not a wish.
+
+    ``records`` optionally overrides the live journal (used to read the
+    walk-forward replay journal without mixing it into live records).
     """
     from datetime import timedelta
 
+    source_records = _load()["records"] if records is None else records
     out, lookups = [], {}
-    for rec in _load()["records"]:
+    for rec in source_records:
         if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
             continue
         try:

@@ -255,9 +255,10 @@ function draw(){
   }
   MARKERS.filter(m=>m.symbol===SYM&&m.time&&m.fired).slice(0,15).forEach(m=>{
     const col=m.status==="hit"?C.up:m.status==="miss"?C.down:m.status==="graded"?C.warn:C.text;
+    const tag=m.source==="replay"?"РЕПЛЕЙ":"АРХИВ";
     const label=m.marker_type==="zone"
-      ? `АРХИВ ЗОНА ${m.direction==="long"?"↑":"↓"} ${m.status}${m.probability_pct!=null?" "+m.probability_pct+"%":""}`
-      : `АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`;
+      ? `${tag} ЗОНА ${m.direction==="long"?"↑":"↓"} ${m.status}${m.probability_pct!=null?" "+m.probability_pct+"%":""}`
+      : `${tag} ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`;
     add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label});
   });
   TVS.setMarkers(markers.sort((a,b)=>a.time-b.time));
@@ -273,7 +274,7 @@ async function load(){
   const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
   const [chart,mk,rev,hist]=await Promise.all([
     jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`),
-    jget(`/api/entry-markers?symbol=${encodeURIComponent(SYM)}&limit=120`).catch(()=>({markers:[]})),
+    jget(`/api/entry-markers?symbol=${encodeURIComponent(SYM)}&limit=120&source=all`).catch(()=>({markers:[]})),
     jget(revUrl),
     jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]}))
   ]);

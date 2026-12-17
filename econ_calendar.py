@@ -66,6 +66,24 @@ def _load_calendar_cache():
     return data
 
 
+def cache_status() -> dict:
+    """Статус дискового кэша календаря без сетевого запроса.
+
+    Нужен /api/health: «календарь error/протух» должен быть виден даже тогда,
+    когда fetcher не вызывался. Отсутствие кэша — status=missing, не ok.
+    """
+    cached = _load_calendar_cache()
+    if not cached:
+        return {"status": "missing", "stale": True, "age_s": None, "events": 0}
+    age = max(0.0, time.time() - float(cached.get("fetched_at", 0) or 0))
+    return {
+        "status": str(cached.get("status") or "ok"),
+        "stale": age >= CACHE_TTL,
+        "age_s": round(age, 1),
+        "events": len(cached.get("events") or []),
+    }
+
+
 def fetch_calendar_detail() -> dict:
     """High-impact события недели с явным статусом.
 

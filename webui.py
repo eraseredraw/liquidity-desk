@@ -13,6 +13,7 @@ import re
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import uvicorn
@@ -28,7 +29,7 @@ from contextlib import asynccontextmanager
 
 HERE = Path(__file__).parent
 GRADE_INTERVAL_S = int(os.environ.get("LD_GRADE_INTERVAL_S", "300"))
-_last_auto_grade = {"at": 0.0, "graded": 0}
+_last_auto_grade = {"at": 0.0, "graded": 0, "error": None}
 
 
 @asynccontextmanager
@@ -45,8 +46,10 @@ async def lifespan(app):
             try:
                 import verdict_log
                 r = verdict_log.grade_assistant(force=True)
-                _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0))
+                _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0),
+                                        error=None)
             except Exception as exc:  # noqa: BLE001 — петля не должна умирать
+                _last_auto_grade.update(at=time.time(), error=f"{type(exc).__name__}: {exc}")
                 logging.getLogger("webui.autograde").warning(
                     "auto-grade failed: %s: %s", type(exc).__name__, exc)
 
@@ -1006,34 +1009,67 @@ def crypto_context():
 
 @app.get("/api/health")
 def health():
-    """Диагностика: провайдер, кэш, журнал, последний градинг."""
+    """Диагностика: провайдер, кэши, календарь, журнал, последний грейдинг."""
     import verdict_log
     import thesis as thesis_mod
+    import econ_calendar
     now = time.time()
-    th_cache = thesis_mod.read_cache()
+    # Возраст кэша тезиса читаем из файла даже протухшим: иначе «кэш есть, но
+    # просрочен» выглядел бы как None и скрывал причину деградации.
+    thesis_cache_age_s = None
+    try:
+        raw = json.loads(Path(thesis_mod.CACHE_FILE).read_text(encoding="utf-8"))
+        ts = float(raw.get("ts") or 0)
+        if ts > 0:
+            thesis_cache_age_s = round(max(0.0, now - ts), 1)
+    except (OSError, ValueError, TypeError):
+        thesis_cache_age_s = None
     log = verdict_log._load()
     recs = log.get("records") or []
     last = max((r.get("created_at", "") for r in recs), default="")
-    graded = sum(1 for r in recs for x in (r.get("symbols") or {}).values()
+    symbols = [x for r in recs if r.get("record_type") == "assistant_forecast"
+               for x in (r.get("symbols") or {}).values()]
+    graded = sum(1 for x in symbols
                  if (x.get("hourly_outcome") or {}).get("status") == "graded")
-    pending = sum(1 for r in recs for x in (r.get("symbols") or {}).values()
+    pending = sum(1 for x in symbols
                   if (x.get("hourly_outcome") or {}).get("status") == "pending")
+    graded_zones = sum(1 for x in symbols for z in (x.get("reversal_zones") or [])
+                       if (z.get("outcome") or {}).get("status") in
+                       ("touched_reacted", "touched_failed", "touched_inconclusive",
+                        "touched_no_followup", "not_touched", "not_measurable"))
+    pending_zones = sum(1 for x in symbols for z in (x.get("reversal_zones") or [])
+                        if (z.get("outcome") or {}).get("status") in
+                        ("pending", "pending_post_touch"))
+    graded_scenario = sum(1 for x in symbols
+                          if (x.get("scenario_outcome") or {}).get("status") == "graded")
+    pending_scenario = sum(1 for x in symbols if not x.get("scenario_outcome"))
     journal = Path(verdict_log.LOG_FILE)
+    cal = econ_calendar.cache_status()
     return {
         "ok": True,
         "provider": thesis_mod.pick_source()[1],
         "yahoo_alive": thesis_mod.yahoo_alive(),
-        "thesis_cache_age_s": (None if not th_cache else round(now - float(th_cache.get("generated_ms", now * 1000) or now * 1000) / 1000)),
+        "thesis_cache_age_s": thesis_cache_age_s,
+        "calendar_status": cal["status"],
+        "calendar_cache_age_s": cal["age_s"],
+        "calendar_stale": cal["stale"],
         "assistant_records": sum(1 for r in recs if r.get("record_type") == "assistant_forecast"),
         "total_records": len(recs),
         "graded_symbol_outcomes": graded,
         "pending_symbol_outcomes": pending,
+        "graded_zone_outcomes": graded_zones,
+        "pending_zone_outcomes": pending_zones,
+        "graded_scenario_outcomes": graded_scenario,
+        "pending_scenario_outcomes": pending_scenario,
         "last_record_at": last,
         "journal_bytes": journal.stat().st_size if journal.exists() else 0,
         "context_ttl_s": 300,
         "auto_grade_interval_s": GRADE_INTERVAL_S,
         "last_auto_grade_at": _last_auto_grade["at"] or None,
+        "last_grade_at": (datetime.fromtimestamp(_last_auto_grade["at"], timezone.utc).isoformat()
+                          if _last_auto_grade["at"] else None),
         "last_auto_grade_count": _last_auto_grade["graded"],
+        "last_grade_error": _last_auto_grade.get("error"),
     }
 
 
@@ -1108,6 +1144,13 @@ def assistant_forecast_latest():
     return record or {"symbols": {}, "status": "no_forecast"}
 
 
+@app.get("/api/calibration")
+def calibration_api(include_replay: bool = True):
+    """Калибровка по закрытым H1-барам: Brier, conviction-корзины, reliability, события."""
+    import calibration
+    return calibration.report(include_replay=include_replay)
+
+
 @app.get("/api/replay-report")
 def replay_report_api():
     """Replay-сводка: H1/M15-зоны, исходы, Brier. Файл создаётся replay.py --report."""
@@ -1159,10 +1202,49 @@ def alerts_api(limit: int = 20):
     }
 
 
+_replay_records_cache: dict = {"key": None, "records": []}
+_replay_records_lock = threading.Lock()
+
+
+def _replay_journal_records() -> list[dict]:
+    """Walk-forward replay records, cached by file mtime/size (26 MB file)."""
+    paths = [p for p in sorted((HERE.glob("replay_journal*.json")),
+                               key=lambda p: p.stat().st_mtime if p.exists() else 0,
+                               reverse=True)]
+    if not paths:
+        return []
+    path = paths[0]
+    try:
+        st = path.stat()
+    except OSError:
+        return []
+    key = (str(path), st.st_mtime_ns, st.st_size)
+    with _replay_records_lock:
+        if _replay_records_cache.get("key") == key:
+            return _replay_records_cache["records"]
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        records = data.get("records") if isinstance(data, dict) else data
+        records = records if isinstance(records, list) else []
+        _replay_records_cache.update(key=key, records=records)
+        return records
+
+
 @app.get("/api/entry-markers")
-def entry_markers_api(symbol: str | None = None, limit: int = 120):
-    """All preregistered entry arrows from the archive, placed on real H1 bars."""
+def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str = "live"):
+    """Preregistered entry arrows from the archive, placed on real H1 bars.
+
+    ``source``: live (verdict journal, default), replay (walk-forward file) or
+    all. Replay is kept separate in the response (``source`` field) so the UI
+    can label simulated history instead of passing it off as live entries.
+    """
     import verdict_log
+
+    source = str(source or "live").lower()
+    if source not in ("live", "replay", "all"):
+        raise HTTPException(400, "source must be one of: live, replay, all")
 
     def lookup(sym):
         if sym not in YAHOO_SYMBOLS:
@@ -1172,8 +1254,25 @@ def entry_markers_api(symbol: str | None = None, limit: int = 120):
         except Exception:
             return []
 
-    return {"markers": verdict_log.entry_markers(
-        symbol=symbol, candle_lookup=lookup, limit=limit)}
+    markers: list[dict] = []
+    counts = {"live": 0, "replay": 0}
+    if source in ("live", "all"):
+        live = verdict_log.entry_markers(symbol=symbol, candle_lookup=lookup, limit=limit)
+        for m in live:
+            m["source"] = "live"
+        counts["live"] = len(live)
+        markers.extend(live)
+    if source in ("replay", "all"):
+        replay = verdict_log.entry_markers(
+            symbol=symbol, candle_lookup=lookup, limit=limit,
+            records=_replay_journal_records())
+        for m in replay:
+            m["source"] = "replay"
+        counts["replay"] = len(replay)
+        markers.extend(replay)
+    markers.sort(key=lambda m: (m.get("time") or 0, str(m.get("record_id") or "")),
+                 reverse=True)
+    return {"markers": markers[:limit], "sources": counts}
 
 
 @app.post("/api/verdict-log")

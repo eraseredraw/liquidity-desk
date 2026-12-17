@@ -93,3 +93,24 @@ def test_all_markup_keys_translated():
     js = read("i18n.js")
     missing = sorted(k for k in keys if js.count(f'"{k}"') < 2)
     assert not missing, f"нет перевода ru/en для: {missing}"
+
+
+def test_chart_renders_projection_layer():
+    """Условный слой УСЛ: полый маркер, панель сценариев, dashed линии и легенда.
+    Без рендера /api/projection слой выглядел бы мёртвым API."""
+    html = read("chart.html")
+    assert "/api/projection" in html
+    assert 'id="projLayer"' in html and 'id="projection"' in html
+    assert "drawProjectionOverlay" in html and "renderProjection" in html
+    assert "УСЛ" in html
+    assert 'data-i18n="chart.legend.projections"' in html
+    assert 'data-i18n="chart.proj.title"' in html
+
+
+def test_desk_v2_renders_projection_scenarios():
+    html = read("desk_v2.html")
+    assert "/api/projection" in html
+    assert 'id="projList"' in html and "renderProjection" in html
+    assert "УСЛ" in html
+    assert 'data-i18n="v2.proj.title"' in html
+    assert "v2.card.proj" in html

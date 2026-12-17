@@ -52,12 +52,12 @@ def conditional_entry(symbol: str, zone: dict, opposite_level: float | None,
         sl = level * sl_buf
         tp = (float(opposite_level) * tp_buf
               if isinstance(opposite_level, (int, float)) and opposite_level > level
-              else level * (2 - sl_buf))
+              else 2 * level - sl)
     else:
         sl = level / sl_buf
         tp = (float(opposite_level) / tp_buf
               if isinstance(opposite_level, (int, float)) and opposite_level < level
-              else level * (2 - sl_buf))
+              else 2 * level - sl)
     risk = abs(level - sl)
     reward = abs(tp - level)
     return {

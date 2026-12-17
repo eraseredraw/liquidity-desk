@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -14,6 +16,7 @@ import thesis  # noqa: E402
 import verdict_log as vl  # noqa: E402
 
 
+@pytest.mark.slow
 def test_concurrent_writes_from_two_processes_keep_all_records(tmp_path, monkeypatch):
     log = tmp_path / "verdict_journal.json"
     monkeypatch.setattr(vl, "LOG_FILE", log)

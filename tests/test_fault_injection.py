@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
 import pandas as pd
 
 ROOT = Path(__file__).parent.parent
@@ -63,6 +64,7 @@ def test_non_finite_prices_are_json_safe(tmp_path, monkeypatch):
     assert data["records"][0]["y"] is None
 
 
+@pytest.mark.slow
 def test_parallel_writers_do_not_corrupt(tmp_path, monkeypatch):
     log = tmp_path / "verdict_journal.json"
     monkeypatch.setattr(vl, "LOG_FILE", log)
@@ -79,6 +81,7 @@ for i in range(8):
     assert isinstance(json.loads(log.read_text()).get("records"), list)
 
 
+@pytest.mark.slow
 def test_parallel_append_under_lock_loses_no_records(tmp_path, monkeypatch):
     """Регресс: read-modify-write без файлового лока терял записи соседа.
 

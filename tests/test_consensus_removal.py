@@ -44,6 +44,7 @@ def test_no_consensus_boost_in_config():
     assert "consensus_boost" not in cfg
 
 
+@pytest.mark.slow
 def test_advice_module_does_not_import_signals_watch():
     code = (
         f"import sys; sys.path.insert(0, {str(HERE)!r}); import advice; "

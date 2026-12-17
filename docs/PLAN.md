@@ -38,16 +38,31 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
 
 ## P2 — product and research
 
-1. **Decide the fate of `signals_cache.json` / `positions.json`.** They have readers
-   but no producer, so the consensus ×1.5 leverage boost is dead code. Either implement
-   a producer (thesis → snapshot writer) with tests, or delete the path and its call
-   sites. No third option.
-2. **Enforce holdout results in live gating.** The checklist declares instruments
-   disabled, but code never disables them. Move the decision to config
-   (`sentinel_config.json`: `enabled` + `reason`) and make advice/sentinel honor it.
-3. **Event-setup tier in `signals_log`.** `events.py` exists; the measured tier for
-   event setups is still missing. Acceptance: a tier whose WR is computed separately
-   with Wilson CI.
+1. **Decide the fate of `signals_cache.json` / `positions.json`.** DONE (2026-12-16).
+   Verdict: remove. No code ever wrote those files, so the consensus veto and
+   ×1.5 risk boost were unreachable. All consensus call sites removed from
+   `advice.py` (imports, veto branch, boost block, palace dump); `risk_guard.json`
+   lost `consensus_boost`; `thesis.py` gap text updated. `signals_watch.py` stays
+   as a standalone CLI (it degrades to `wait` with no data, never crashes).
+   Tests: `tests/test_consensus_removal.py`. No third option was taken.
+2. **Enforce holdout results in live gating.** DONE (2026-12-16). New module
+   `trading_gates.py` is the single source of truth: `symbol_gates` in
+   `sentinel_config.json` (`enabled` + `reason`), honored by strategy
+   (gated-out symbol → `signal="disabled"` before any fetch), sentinel
+   (skip + `gate` in the check result), alerts (no zones planned) and webui
+   (`/api/gates`, plus `tradable`/`gate_reason` in `/api/status`). Tests:
+   `tests/test_trading_gates.py`; alert mechanics use an autouse allow-all
+   fixture because they test pre/go/cancel, not policy. **2026-12-17:** added
+   `observe_all: true` in `sentinel_config.json`: all five symbols are analysed
+   and their signals archived (`tradable` flag in `signals_log` rows,
+   `gate_mode` in `/api/status`, advice verdict = "НАБЛЮДЕНИЕ" for non-holdout
+   symbols). Tests: `tests/test_observe_mode.py`.
+3. **Event-setup tier in `signals_log`.** DONE (2026-12-16). Each recorded
+   signal now carries a frozen `setup` label (`event` when inside the event
+   window [240 min before / 180 min after], else `base`). `stats()` exposes
+   `_event_tier` with separate WR, Wilson CI, expectancy and a measurable flag
+   per setup; `report_text()` prints a "СЕТАПЫ" block. Tests:
+   `tests/test_event_tier.py`. This is a measurement layer only — no entry filter.
 4. **Calibration loop.** 20–40 demo trades; entry-score calibration and Brier tracking
    on the dashboard. This is the only path from "advisory" to "measured".
 5. **MT5 integration (interview-ready):** quote export with spreads, zone alerts

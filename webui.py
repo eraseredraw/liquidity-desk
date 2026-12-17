@@ -449,11 +449,30 @@ def reviews_page():
 
 @app.get("/api/status")
 def status():
+    import trading_gates
     return {
         sym: {"enabled": SYMBOL_PARAMS.get(sym) is not None,
+              "tradable": trading_gates.is_enabled(sym),
+              "mode": trading_gates.gate_mode(sym),
+              "gate_reason": trading_gates.gate_reason(sym),
               "params": SYMBOL_PARAMS.get(sym)}
         for sym in YAHOO_SYMBOLS
     }
+
+@app.get("/api/gates")
+def gates():
+    """Holdout-гейты по инструментам: что торгуем и почему (PLAN P2.2)."""
+    import trading_gates
+    return trading_gates.status()
+
+
+@app.get("/api/stocks")
+def stocks():
+    """Акции через Finnhub free: цена + консенсус аналитиков. Не источник
+    свечей/сигналов (candle-endpoint'ы на этом тире — 403); отдельный рынок,
+    в symbol_gates не входит."""
+    import finnhub_stocks
+    return finnhub_stocks.snapshot()
 
 
 @app.get("/api/news")

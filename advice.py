@@ -19,9 +19,6 @@ sys.path.insert(0, str(Path(__file__).parent))
 from strategy import SYMBOL_PARAMS, YAHOO_SYMBOLS, analyze_all, correlation_matrix
 from strategy import asian_range, in_kill_zone, m5_break_of_structure
 from trade_signal import fetch_news, news_for_symbol, news_bias
-from signals_watch import consensus as signals_consensus
-from signals_watch import load_cache as signals_load_cache
-from signals_watch import load_positions as signals_load_positions
 
 try:
     from econ_calendar import check_news_veto
@@ -331,7 +328,7 @@ def session_label(now_utc=None) -> str:
 
 def load_risk_guard() -> dict:
     path = HERE / "risk_guard.json"
-    defaults = {"max_week_dd_r": -5.0, "corr_block": 0.7, "consensus_boost": 1.5,
+    defaults = {"max_week_dd_r": -5.0, "corr_block": 0.7,
                 "max_risk_pct": 2.0, "min_risk_pct": 0.5, "entry_score_min": 60,
                 "max_concurrent": 2, "atr_pause_limit": 2.5}
     try:
@@ -342,7 +339,7 @@ def load_risk_guard() -> dict:
     return defaults
 
 
-def risk_guard(a: dict, journal: list, corr_pairs: dict, cons: dict,
+def risk_guard(a: dict, journal: list, corr_pairs: dict,
                cfg: dict = None) -> str:
     """Жёсткие правила вето. Возвращает причину блокировки или None.
     Вето сильнее любого скора: вход запрещён. Лимиты — risk_guard.json."""
@@ -376,11 +373,16 @@ def risk_guard(a: dict, journal: list, corr_pairs: dict, cons: dict,
             return (f"ВЕТО: открыта позиция {p_sym} (корр {c:.2f} > "
                     f"{cfg['corr_block']}) — не открывать {sym} одновременно "
                     f"(одна ставка на доллар).")
-    if cons["direction"] in ("buy", "sell") and a["signal"] != "neutral" \
-            and cons["direction"] != a["signal"]:
-        return (f"ВЕТО: консенсус сигналов-копирования {cons['direction'].upper()} "
-                f"против нашего {a['signal'].upper()} — противоречие, вход запрещён.")
     return None
+
+
+def _symbol_is_tradable(symbol: str) -> bool:
+    """Holdout-gate: только проверенные символы получают торговый вердикт."""
+    try:
+        import trading_gates
+        return bool(trading_gates.is_enabled(symbol))
+    except Exception:
+        return True  # без гейта — обратная совместимость
 
 
 def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool, balance: float = 1000.0,
@@ -401,9 +403,8 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     zone_dist = zones[0][2] if zones else None
     escore, elabel, ereasons = entry_score(a, bt, jr, nb, zone_dist)
 
-    cons = signals_consensus(signals_load_cache().get("signals", []), signals_load_positions(), sym)
     rg_cfg = load_risk_guard()
-    veto = risk_guard(a, journal or [], corr_pairs or {}, cons, rg_cfg)
+    veto = risk_guard(a, journal or [], corr_pairs or {}, rg_cfg)
 
     # ── Kill Zone: вне окон — штраф, в окне — бонус (план, улучшение 1) ──
     is_crypto = bool((a.get("params") or {}).get("crypto"))
@@ -460,8 +461,15 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
 
     signal = a["signal"]
     if signal == "disabled":
-        escore, elabel, ereasons = 0, "ИНСТРУМЕНТ ОТКЛЮЧЁН", ["решетка параметров показала переобучение — EURUSD не торгуем"]
-        verdict = "НЕ ТОРГОВАТЬ: инструмент отключён ресерчем (OOS-проверка дала минус). Сигналы игнорировать."
+        import trading_gates
+        reason = trading_gates.gate_reason(a["symbol"]) or "нет в SYMBOL_PARAMS"
+        escore, elabel, ereasons = 0, "ИНСТРУМЕНТ ОТКЛЮЧЁН", [reason]
+        verdict = f"НЕ ТОРГОВАТЬ: инструмент отключён гейтом ({reason}). Сигналы игнорировать."
+    elif signal in ("buy", "sell") and not _symbol_is_tradable(a["symbol"]):
+        import trading_gates
+        reason = trading_gates.gate_reason(a["symbol"]) or "holdout не пройден"
+        verdict = (f"НАБЛЮДЕНИЕ (не торговать): сигнал {signal.upper()} записан в архив "
+                   f"для замера, но инструмент не прошёл holdout ({reason}).")
     elif signal == "buy":
         verdict = f"ДЕЙСТВИЕ: лонг от {a['liquidity_pool_below']} (зона buy-стопов), "
         verdict += f"SL {a['liquidity_pool_below']*0.995:.3f}, TP {a['nearest_resistance']}"
@@ -571,14 +579,6 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         if base:
             risk_pct = min(rg_cfg["max_risk_pct"], max(rg_cfg["min_risk_pct"], risk_pct * factor))
             risk_note = f"волатильность {'выше' if factor < 1 else 'ниже'} базлайна (x{factor:.2f})"
-    if cons["direction"] != "wait":
-        lines.append(f"- Сигналы-копирование ({sym}): консенсус **{cons['direction'].upper()}** "
-                     f"(сила {cons['strength']}%, {cons['reason']})")
-        if cons["direction"] == "buy" and signal == "buy":
-            risk_pct = min(rg_cfg["max_risk_pct"], risk_pct * rg_cfg["consensus_boost"])
-            risk_note = "консенсус сигналов поддерживает вход"
-        elif cons["direction"] in ("buy", "sell") and signal != cons["direction"]:
-            lines.append(f"- ВНИМАНИЕ: консенсус сигналов ({cons['direction']}) против нашего сигнала ({signal})")
     sl_dist = 0.0
     if signal == "buy" and a.get("liquidity_pool_below"):
         sl_dist = abs(a["last_price"] - a["liquidity_pool_below"])
@@ -607,7 +607,6 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         lines.append("- Новости:")
         for n in sym_news:
             lines.append(f"  - [{n['feed']}] {n['title']}")
-    cons = signals_consensus(signals_load_cache().get("signals", []), signals_load_positions(), sym)
     lines.append("- Дисциплина:")
     lines.append("  - СЕЙФ: при +15-20 пунктов закрыть 50%, SL в безубыток для остатка")
     lines.append("  - Правило дня: не открывать новые сделки после +40 пунктов прибыли")
@@ -635,10 +634,8 @@ def dump_state(analysis: list) -> bool:
         data = {
             "generated": now,
             "analysis": analysis,
-            "signals_cache": json.loads((HERE / "signals_cache.json").read_text(encoding="utf-8")),
             "backtest": json.loads((HERE / "backtest_stats.json").read_text(encoding="utf-8")) if (HERE / "backtest_stats.json").exists() else {},
             "journal": json.loads((HERE / "journal.json").read_text(encoding="utf-8")) if (HERE / "journal.json").exists() else [],
-            "positions": json.loads((HERE / "positions.json").read_text(encoding="utf-8")) if (HERE / "positions.json").exists() else [],
         }
         text = json.dumps(data, ensure_ascii=False, indent=2)
         drawer_id = f"drawer_trading_state_{hashlib.sha256(now.encode()).hexdigest()[:16]}"

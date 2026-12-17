@@ -123,7 +123,23 @@ def check(cfg: dict) -> dict:
 
     symbols = cfg.get("symbols", DEFAULT_CONFIG["symbols"])
 
+    import trading_gates
+    disabled = {s for s in symbols if not trading_gates.is_enabled(s)}
+    off = {s for s in disabled if not trading_gates.is_observable(s)}
+    observed = disabled - off
+    if disabled:
+        log(f"[GATES] {', '.join(sorted(disabled))} — не торгуем: "
+            f"{trading_gates.gate_reason(sorted(disabled)[0])}")
+    if observed:
+        log(f"[OBSERVE] {', '.join(sorted(observed))} — сигналы пишутся в архив (holdout не пройден)")
+
     for sym in symbols:
+        if sym in off:
+            result["symbols"][sym] = {
+                "last_check": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "gate": {"enabled": False, "reason": trading_gates.gate_reason(sym)},
+            }
+            continue
         yahoo = YAHOO_SYMBOLS.get(sym, sym)
         prev = state.get(sym, {})
         s = {"last_check": dt.datetime.now(dt.timezone.utc).isoformat()}

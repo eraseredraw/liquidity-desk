@@ -448,9 +448,10 @@ METHOD_CAVEATS = [
      "text": "зона-стратегия сентинела без трендового фильтра, TP пересчитывается как "
              "entry+-2R от рыночной цены, а не от зоны. Её алерты — не та геометрия, "
              "что валидирована бэктестом."},
-    {"id": "consensus_dead", "where": "signals_watch.py:33-34, advice.py:482",
-     "text": "consensus-слой читает signals_cache.json, который никто не пишет: на "
-             "свежем клоне advice.py падает, а буст риска x1.5 недостижим."},
+    {"id": "consensus_removed", "where": "advice.py (consensus path)",
+     "text": "consensus-слой читал signals_cache.json, который никто не писал: "
+             "вето и буст риска x1.5 были недостижимы. Путь удалён 2026-12-16 "
+             "(PLAN P2.1); signals_watch.py остался standalone CLI."},
     {"id": "atr_veto_dead", "where": "advice.py:217, :265",
      "text": "ATR-вето волатильности инвертировано и математически недостижимо "
              "(factor клампится в 2.0 при лимите 2.5). Защита от разгона рынка не "
@@ -766,6 +767,9 @@ def collect(force: bool = False, workers: int = 2) -> dict:
     for sym, t in symbols.items():
         if not t.get("ok"):
             continue
+        import trading_gates as _tg
+        t["tradable"] = bool(_tg.is_enabled(sym))
+        t["gate_mode"] = _tg.gate_mode(sym)
         f = fidelity(YAHOO_SYMBOLS[sym])
         t["price_fidelity"] = f
         if f == "proxy":

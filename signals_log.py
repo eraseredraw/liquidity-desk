@@ -44,6 +44,8 @@ CONTEXT_MIN_N = 10        # меньше закрытых в ячейке — с
 CONTEXT_VOLUME_HIGH = 1.5  # «объёмный» бар: z против средних 20 D1 (конвенция отчёта, не вход)
 EVENT_BEFORE_MIN = 240     # сигнал в пределах 4 ч до события — событийный сетап
 EVENT_AFTER_MIN = 180      # сигнал в пределах 3 ч после события — «цифра вышла»
+SETUP_EVENT = "event"      # P2.3: отдельный тираж для сигналов в окне события
+SETUP_BASE = "base"        # обычный сигнал вне окна события
 
 TIERS = {
     "A": "вход: движок дал buy/sell, холдаут пройден, вето нет",
@@ -280,6 +282,12 @@ def record(thesis: dict) -> tuple[int, int, list]:
         # его в legacy-поле, отдельные signed поля больше не теряют второй край.
         event_title = upcoming.get("title") or past.get("title") or None
         event_mins = before_mins if before_mins is not None else after_mins
+        # P2.3: setups — отдельный слой маркировки. Сигнал в окне события
+        # (до EVENT_BEFORE_MIN / после -EVENT_AFTER_MIN) получает setup=event;
+        # остальные — base. Фиксируется ДО исхода и не пересчитывается.
+        in_event_window = ((before_mins is not None and before_mins <= EVENT_BEFORE_MIN)
+                           or (after_mins is not None and after_mins >= -EVENT_AFTER_MIN))
+        setup = SETUP_EVENT if in_event_window else SETUP_BASE
 
         rec = {
             "id": _slug({"symbol": sym, "side": cls["side"],
@@ -288,6 +296,8 @@ def record(thesis: dict) -> tuple[int, int, list]:
             "symbol": sym,
             "side": cls["side"],
             "tier": cls["tier"],
+            "setup": setup,  # P2.3: event | base — замеряется отдельно в stats()
+            "tradable": bool(th.get("tradable", True)),  # observe-mode label
             "blocking": cls["blocking"],
             "dist_atr": cls["dist_atr"],
             "conviction": cls["conviction"],
@@ -609,6 +619,27 @@ def stats() -> dict:
                  f"n>={CONTEXT_MIN_N} закрытых в ячейке (шаг 4 ROADMAP: Wilson CI, "
                  "multiple comparisons)"),
     }
+    # P2.3: отдельный тираж setups (event | base). WR событийных сетапов
+    # считается отдельно от базовых, с Wilson и порогом измеримости.
+    def _setup_bucket(name: str) -> dict:
+        sub = [r for r in closed if (r.get("setup") or SETUP_BASE) == name]
+        wins = sum(1 for r in sub if r["status"] == "win")
+        n = len(sub)
+        lo, hi = wilson(wins, n)
+        rs = [r.get("r") for r in sub if isinstance(r.get("r"), (int, float))]
+        return {"n_closed": n, "wins": wins, "losses": n - wins,
+                "winrate": round(wins / n * 100, 1) if n else None,
+                "ci_low": round(lo * 100, 1) if n else None,
+                "ci_high": round(hi * 100, 1) if n else None,
+                "expectancy_r": round(sum(rs) / len(rs), 3) if rs else None,
+                "measurable": n >= CONTEXT_MIN_N}
+    out["_event_tier"] = {
+        "event": _setup_bucket(SETUP_EVENT),
+        "base": _setup_bucket(SETUP_BASE),
+        "note": (f"setup=event фиксируется при записи; WR считается отдельно, "
+                 f"решение — не раньше n>={CONTEXT_MIN_N} с нижней Wilson-границей"),
+    }
+
     out["_meta"] = {"total": len(rows),
                     "open": sum(1 for r in rows if r.get("status") == "open"),
                     "invalid": sum(1 for r in rows if r.get("status") == "invalid"),
@@ -636,6 +667,18 @@ def report_text(thesis: dict | None = None) -> str:
         lines.append(f"тираж {tier}: закрыто {s.get('n_closed', 0)} | WR {wr} {ci} | "
                      f"ожидание {ex} | просадка {s.get('maxdd_r', 0)}R")
         lines.append(f"   {TIERS[tier]}")
+        lines.append("")
+    # P2.3: отдельный тираж setups — WR событийных сетапов vs базовых
+    et = st.get("_event_tier") or {}
+    if any((et.get(k) or {}).get("n_closed") for k in ("event", "base")):
+        lines.append("СЕТАПЫ (событие vs база):")
+        for key, label in (("event", "событие"), ("base", "база")):
+            s = et.get(key) or {}
+            wr = f"{s['winrate']}%" if s.get("winrate") is not None else "нет данных"
+            ci = (f"[{s['ci_low']}–{s['ci_high']}%]"
+                  if s.get("ci_low") is not None and s.get("n_closed") else "")
+            ex = f"{s['expectancy_r']:+.2f}R" if s.get("expectancy_r") is not None else "—"
+            lines.append(f"  {label}: закрыто {s.get('n_closed', 0)} | WR {wr} {ci} | {ex}")
         lines.append("")
     # срезы контекста: что сопутствует выигрышам. Пока n<10 на ячейку — это
     # копилка фактов, а не выводы (шаг 4 ROADMAP: multiple comparisons)

@@ -271,7 +271,10 @@ def plan_from(record: dict, cfg: dict) -> dict:
         start = start.replace(tzinfo=dt.timezone.utc)
     plan = {"record": record.get("id"), "start": start.isoformat(),
             "until": (start + dt.timedelta(hours=horizon)).isoformat(), "zones": {}}
+    import trading_gates
     for sym in cfg.get("symbols", DEFAULT_CONFIG["symbols"]):
+        if not trading_gates.is_enabled(sym):
+            continue
         zones = active_zones(record, sym)
         if zones:
             plan["zones"][sym] = zones

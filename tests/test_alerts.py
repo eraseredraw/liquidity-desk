@@ -15,6 +15,19 @@ sys.path.insert(0, str(ROOT))
 
 import alerts  # noqa: E402
 
+import pytest  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _gates_allow_all(monkeypatch):
+    """Механика pre/go/cancel не зависит от торговой политики: гейты
+    (trading_gates, PLAN P2.2) здесь всегда открыты, их поведение покрыто
+    отдельным tests/test_trading_gates.py."""
+    import trading_gates
+    monkeypatch.setattr(trading_gates, "is_enabled", lambda sym: True)
+    monkeypatch.setattr(trading_gates, "gate_reason", lambda sym: None)
+
+
 UTC = dt.timezone.utc
 BAR = int(dt.datetime(2026, 12, 16, 10, 0, tzinfo=UTC).timestamp())
 PRE_AT = dt.datetime(2026, 12, 16, 10, 58, tzinfo=UTC)

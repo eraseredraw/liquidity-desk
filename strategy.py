@@ -354,6 +354,17 @@ def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
     fetch_candles_yahoo позволяет считать без расхода лимита TwelveData;
     формулы, пороги и уровни при этом не меняются."""
     params = SYMBOL_PARAMS.get(name)
+    # Holdout-гейт (PLAN P2.2): вердикт backtest_grid.json исполняется здесь.
+    # С `observe_all` все инструменты анализируются и их сигналы пишутся в
+    # архив — так непроверенные символы копят измеряемую историю; но `tradable`
+    # остаётся false, и advice не даёт по ним вход recommendation.
+    if params is not None:
+        import trading_gates
+        if not trading_gates.is_observable(name):
+            params = None
+        tradable = bool(trading_gates.is_enabled(name)) if params else False
+    else:
+        tradable = False
     get_candles = fetcher or fetch_candles
     d1 = get_candles(yahoo_symbol, "1d", "6mo")
     h1 = get_candles(yahoo_symbol, "1h", "2mo")
@@ -463,6 +474,8 @@ def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
         "mtf_levels": mtf,
         "params": params,
         "signal": signal,
+        "tradable": tradable,
+        "gate_mode": ("trade" if tradable else "observe"),
         "confluence": (h4_trend == trend) and nearest_above is not None and nearest_below is not None,
     }
 

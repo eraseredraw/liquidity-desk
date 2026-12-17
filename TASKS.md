@@ -70,3 +70,14 @@
   observe buy 160.748; BTCUSD — skip: календарь/бэктест не покрыты).
 - Вето EUR (Main Refinancing Rate) на момент снимка: EURUSD, DAX, EURJPY.
 - Автопроверка исхода: auto-grade loop в webui (`grade_assistant` каждые 300с).
+
+## 2026-12-17 — условный план в UI вместо прочерков + TODO
+
+- `web/desk_v2.html`: для wait-карточек считается условный план (вход от зоны
+  разворота, SL/TP по буферам `strategy_signal.py`); лот/риск/цель/R:R/до входа
+  заполняются, если минимальный лот не влезает — `0.01*` с пометкой.
+  Skip-карточки без плана не рисуют пустую сетку с прочерками.
+- `web/i18n.js`: ключи `v2.card.condEntry`, `v2.card.skip`, `v2.card.minLot`.
+- `tests/desk_v2_render_test.mjs`: проверки условного плана и отсутствия
+  прочерка в лоте.
+- `docs/TODO_UNCENSORED.md`: приоритетный тудулист для следующей модели.

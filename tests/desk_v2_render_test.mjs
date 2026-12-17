@@ -98,6 +98,8 @@ chk(/Можно входить|некуда/.test(text("heroBig")), "нет ре
 chk(/EURUSD/.test(text("planList")) && /XAUUSD/.test(text("planList")), "список плана пуст");
 chk(/лот/.test(text("planList")), "нет размера лота");
 chk(/1:/.test(text("planList")), "нет R:R");
+chk(/условный план/.test(text("planList")), "wait-карточка без условного плана");
+chk(!/лот<\/div><b>—<\/b>/.test(text("planList")), "прочерк в лоте при наличии плана");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 

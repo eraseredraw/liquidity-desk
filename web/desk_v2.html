@@ -259,11 +259,16 @@ const num = (v, d = 2) => typeof v === "number" && isFinite(v) ? v.toFixed(d) : 
 
 /* Геометрия инструментов: сколько долларов двигает 1.0 цены на 1 лот. */
 const SPECS = {
-  EURUSD: { contract: 100000, quote: "USD" }, GBPUSD: { contract: 100000, quote: "USD" },
-  AUDUSD: { contract: 100000, quote: "USD" }, USDCHF: { contract: 100000, quote: "CHF" },
-  USDJPY: { contract: 100000, quote: "JPY" }, EURJPY: { contract: 100000, quote: "JPY" },
-  GBPJPY: { contract: 100000, quote: "JPY" }, XAUUSD: { contract: 100, quote: "USD" },
-  DAX: { contract: 1, quote: "EUR" }, BTCUSD: { contract: 1, quote: "USD" },
+  EURUSD: { contract: 100000, quote: "USD", sl_buf: 0.998, tp_buf: 1.008 },
+  GBPUSD: { contract: 100000, quote: "USD", sl_buf: 0.998, tp_buf: 1.008 },
+  AUDUSD: { contract: 100000, quote: "USD", sl_buf: 0.995, tp_buf: 1.008 },
+  USDCHF: { contract: 100000, quote: "CHF", sl_buf: 0.998, tp_buf: 1.008 },
+  USDJPY: { contract: 100000, quote: "JPY", sl_buf: 0.993, tp_buf: 1.005 },
+  EURJPY: { contract: 100000, quote: "JPY", sl_buf: 0.998, tp_buf: 1.005 },
+  GBPJPY: { contract: 100000, quote: "JPY", sl_buf: 0.995, tp_buf: 1.008 },
+  XAUUSD: { contract: 100, quote: "USD", sl_buf: 0.993, tp_buf: 1.008 },
+  DAX: { contract: 1, quote: "EUR", sl_buf: 0.99, tp_buf: 1.015 },
+  BTCUSD: { contract: 1, quote: "USD", sl_buf: 0.995, tp_buf: 1.005 },
 };
 
 let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
@@ -334,37 +339,84 @@ function statusLabel(s) {
   return s === "open" || s === "открыт" ? T("v2.journal.status.open") : s;
 }
 
+function zoneLevel(x, dir) {
+  const zones = x.reversal_zones || [];
+  const hit = zones.find(z => dir === "short"
+    ? (z.direction_after_touch === "down" || z.basis === "zone_above")
+    : (z.direction_after_touch === "up" || z.basis === "zone_below"));
+  return hit && typeof hit.level === "number" ? hit.level : null;
+}
+
+/* Условный план для wait-карточек: вход от зоны разворота, SL/TP по той же
+   конвенции буферов, что и signal_from_features (zone*sl_buf / zone/tp_buf).
+   Это сценарий «если дойдёт до уровня», а не рекомендация входа: гейт
+   holdout остаётся на actionable(). */
+function planFor(sym, x) {
+  const can = actionable(x);
+  const sigDir = x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : null;
+  if (typeof x.entry === "number" && typeof x.sl === "number" && typeof x.tp === "number") {
+    const dir = sigDir || (trendOf(x) > 0 ? "long" : "short");
+    return { entry: x.entry, stop: x.sl, tp: x.tp, dir, conditional: !can };
+  }
+  const trend = trendOf(x);
+  const dir = sigDir || (trend > 0 ? "long" : trend < 0 ? "short" : null);
+  if (!dir) return null;
+  const sp = SPECS[sym] || {}, z = x.zones || {}, er = x.entry_rule || {};
+  if (dir === "short") {
+    let entry = typeof z.above === "number" ? z.above : zoneLevel(x, "short");
+    if (entry == null && typeof er.level === "number") entry = er.level;
+    if (entry == null) return null;
+    const stop = entry / (sp.sl_buf || 1.005);
+    const tp = typeof z.below === "number" ? z.below / (sp.tp_buf || 1.008)
+      : entry - 2 * Math.abs(stop - entry);
+    return { entry, stop, tp, dir, conditional: true };
+  }
+  let entry = typeof z.below === "number" ? z.below : zoneLevel(x, "long");
+  if (entry == null && typeof er.level === "number") entry = er.level;
+  if (entry == null) return null;
+  const stop = entry * (sp.sl_buf || 1.005);
+  const tp = typeof z.above === "number" ? z.above * (sp.tp_buf || 1.008)
+    : entry + 2 * Math.abs(entry - stop);
+  return { entry, stop, tp, dir, conditional: true };
+}
+
 function cardHtml(sym, x) {
   const can = actionable(x), dir = x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait";
-  const live = priceOf(sym, x), entry = x.entry, stop = x.sl, tp = x.tp;
-  const lots = lotsFor(sym, entry, stop);
+  const plan = planFor(sym, x);
+  const live = priceOf(sym, x);
+  const entry = plan ? plan.entry : null, stop = plan ? plan.stop : null, tp = plan ? plan.tp : null;
+  let lots = lotsFor(sym, entry, stop);
+  const overBudget = lots == null && typeof entry === "number" && typeof stop === "number" && !!SPECS[sym];
+  if (overBudget) lots = 0.01; // показываем цену минимального лота, не выдавая за допустимый размер
   const dist = (typeof entry === "number" && live) ? (entry - live) / live * 100 : null;
   const rr = (typeof entry === "number" && typeof stop === "number" && typeof tp === "number" && Math.abs(entry - stop) > 0)
     ? Math.abs(tp - entry) / Math.abs(entry - stop) : null;
   const riskUsd = (lots && typeof stop === "number") ? Math.abs(entry - stop) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
   const rewUsd = (lots && typeof tp === "number") ? Math.abs(tp - entry) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
-  const lvl = entry != null ? entry : (x.entry_rule && x.entry_rule.level);
   const trigger = can
     ? T("v2.card.entry", { entry: num(entry, 5), stop: num(stop, 5), target: num(tp, 5) })
-    : lvl != null
-      ? T(x.entry_rule && x.entry_rule.direction === "short" ? "v2.card.waitBelow" : "v2.card.waitAbove", { level: num(lvl, 5) })
-      : T("v2.card.noLevel");
+    : plan
+      ? T("v2.card.condEntry", { entry: num(entry, 5), stop: num(stop, 5), target: num(tp, 5) })
+      : x.ai_verdict === "skip" ? T("v2.card.skip") : T("v2.card.noLevel");
   const why = String(x.ai_plan || x.ai_reason || "").replace(/\s+/g, " ").slice(0, 140);
   const tag = can ? `<span class="tag ${dir}">${T(dir === "long" ? "tag.long" : "tag.short")}</span>`
                   : `<span class="tag wait">${T("tag.wait")}</span>`;
-  return `<div class="card ${can ? "act" : ""}">
-    <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>
-    <div class="whyline">${esc(trigger)}</div>
-    <div class="grid">
-      <div class="kv"><div class="m">${T("v2.kv.lot")}</div><b>${lots != null ? num(lots, 2) : "—"}</b></div>
+  const lotTxt = lots != null ? num(lots, 2) + (overBudget ? "*" : "") : "—";
+  const lotTitle = overBudget ? ` title="${esc(T("v2.card.minLot"))}"` : "";
+  const grid = plan ? `<div class="grid">
+      <div class="kv"><div class="m">${T("v2.kv.lot")}</div><b${lotTitle}>${lotTxt}</b></div>
       <div class="kv"><div class="m">${T("v2.kv.risk")}</div><b class="dn">${riskUsd != null ? num(riskUsd, 2) : "—"}</b></div>
       <div class="kv"><div class="m">${T("v2.kv.reward")}</div><b class="up">${rewUsd != null ? num(rewUsd, 2) : "—"}</b></div>
       <div class="kv"><div class="m">${T("v2.kv.rr")}</div><b>${rr != null ? "1:" + num(rr, 1) : "—"}</b></div>
       <div class="kv detail-only"><div class="m">${T("v2.kv.dist")}</div><b>${dist != null ? num(dist, 2) + "%" : "—"}</b></div>
       <div class="kv detail-only"><div class="m">${T("v2.kv.contract")}</div><b>${SPECS[sym] ? SPECS[sym].contract : "—"}</b></div>
-    </div>
+    </div>` : "";
+  return `<div class="card ${can ? "act" : ""}">
+    <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>
+    <div class="whyline">${esc(trigger)}</div>
+    ${grid}
     ${why ? `<div class="whyline">${esc(why)}</div>` : ""}
-    <div><button class="act" data-j="${esc(sym)}" ${can || lvl != null ? "" : "disabled"}>${T("v2.card.add")}</button></div>
+    <div><button class="act" data-j="${esc(sym)}" ${plan ? "" : "disabled"}>${T("v2.card.add")}</button></div>
   </div>`;
 }
 
@@ -397,11 +449,13 @@ function render() {
 
 function addJournal(sym) {
   const x = DATA.symbols[sym]; if (!x) return;
-  const entry = x.entry != null ? x.entry : (x.entry_rule && x.entry_rule.level);
+  const plan = planFor(sym, x);
+  if (!plan) return;
   JOURNAL.unshift({
     id: Date.now().toString(36), at: new Date().toISOString(), symbol: sym,
-    side: x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait",
-    entry: entry, stop: x.sl, tp: x.tp, lots: lotsFor(sym, entry, x.sl), status: "open",
+    side: plan.dir,
+    entry: plan.entry, stop: plan.stop, tp: plan.tp,
+    lots: lotsFor(sym, plan.entry, plan.stop), status: "open",
   });
   save("ld_journal_v2", JOURNAL);
   renderJournal();

@@ -144,3 +144,35 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакт: `docs/F0_AUDIT.md` (инвентарь I1–I12, карта «существующее → E1–E8», карта совместимости R15)
 - Коммит: 6de851a (docs), baseline WIP: 5de9690
 - Метрики: pytest 249 passed, 5 node render-тестов OK; I1–I12 снят.
+
+### F1 — Модель издержек (P0)
+- Дата: 2026-12-17
+- Артефакты: `costs.py`, `costs.json` (`measured:false`, source=assumption), `docs/COSTS.md`, `tests/test_costs.py`.
+- Метрики: 7 тестов; покрытие TwelveData H1 2y проверено на 4 символах; M1/тики — нет данных (честно отмечено).
+- Коммит: 8f8d9a3 (плюс фикс F821 в `strategy_registry.py`).
+
+### F2 — Holdout-гейт, тир events, ruff, slow-маркеры
+- Дата: 2026-12-17
+- Holdout-гейт (`trading_gates.py`) и event-тир (`signals_log.py`) уже были реализованы и покрыты `test_trading_gates.py` / `test_event_tier.py`; зафиксировано в записи.
+- Добавлено: `pyproject.toml` (ruff E9/F63/F7/F82, pytest marker slow), ruff-шаг в CI, маркировка 4 подпроцессных тестов; быстрый цикл `pytest -m "not slow"`.
+- Метрики: ruff clean; full pytest 292 passed (на момент записи F4), fast cycle без slow.
+- Коммит: 0d9a7de.
+
+### F3 — Сетапы reversal + breakout (E1)
+- Дата: 2026-12-17
+- Артефакт: `setups.py` — reversal M5 BOS в зоне, breakout H1 close за зоной + 0.5ATR (SL 1.5ATR, TP 2ATR), свежий пробой, тиры A–D, Wilson в `tier_stats`.
+- Тесты: `tests/test_setups.py` (16 тестов: long/short, зона, свежесть, отсутствие lookahead, тиры, Wilson).
+- Коммит: 8491801 (обновлён в F4: 12cccc5).
+
+### F4 — Event-driven бэктест сетапов (E2)
+- Дата: 2026-12-17
+- Артефакты: `setups_backtest.py` (те же детекторы, вход на open следующего бара, split 70/30, walk-forward 12×3м, Wilson/bootstrap/kill, B&H, Holm), `tests/test_setups_backtest.py` (15 тестов), отчёт `setups_backtest_report.json`.
+- Метрики: на EURUSD/GBPJPY breakout_h1 и reversal_m5 — net-ожидание отрицательное, kill=True (gross частично положителен у reversal EURUSD, издержки съедают); costs measured=false.
+- Коммит: 12cccc5.
+
+### Добавка — forward-проекция (по запросу: «куда может уйти и где открыться»)
+- Дата: 2026-12-17
+- Артефакты: `projection.py`, `tests/test_projection.py`, аддитивный роут `/api/projection` (цели вверх/вниз + условные входы с SL/TP/RR/horizon; `kind=projection`, `conditional=true`, `executed=false`).
+- Важно: no-lookahead в детекторах/бэктесте сохранён (иначе метрики врут); «взгляд вперёд» вынесен в отдельный сценарный слой и не попадает в факт-стрелки.
+- Метрики: 5 тестов; полный pytest 292 passed.
+- Коммит: 41e019d.

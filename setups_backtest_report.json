@@ -1,5 +1,5 @@
 {
-  "generated": "2026-12-17T16:02:00.755755+00:00",
+  "generated": "2026-12-17T17:34:10.065219+00:00",
   "costs": {
     "source": "assumption",
     "measured": false,
@@ -7,6 +7,774 @@
     "note": "MT5 demo export недоступен: значения — консервативные оценки (ДЕМО/НЕ ИЗМЕРЕНО), не измерения. Заменить после экспорта спредов/комиссий/свопов."
   },
   "symbols": {
+    "XAUUSD": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 531,
+          "n_closed": 510,
+          "wins_net": 225,
+          "winrate_net": 44.1,
+          "ci_low": 39.9,
+          "ci_high": 48.5,
+          "gross_exp": 0.0262,
+          "net_exp": 0.0101,
+          "gross_total": 13.349,
+          "net_total": 5.141,
+          "max_drawdown_r": 26.741,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 39.9,
+          "high": 48.5
+        },
+        "bootstrap": {
+          "mean": 0.0101,
+          "low": -0.0865,
+          "high": 0.1079,
+          "n_boot": 1000
+        },
+        "p_value": 0.41459,
+        "kill": {
+          "killed": false,
+          "reasons": [],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 371,
+            "n_closed": 357,
+            "wins_net": 163,
+            "winrate_net": 45.7,
+            "ci_low": 40.6,
+            "ci_high": 50.8,
+            "gross_exp": 0.0611,
+            "net_exp": 0.044,
+            "gross_total": 21.797,
+            "net_total": 15.693,
+            "max_drawdown_r": 18.053,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 160,
+            "n_closed": 153,
+            "wins_net": 62,
+            "winrate_net": 40.5,
+            "ci_low": 33.1,
+            "ci_high": 48.4,
+            "gross_exp": -0.0552,
+            "net_exp": -0.069,
+            "gross_total": -8.448,
+            "net_total": -10.552,
+            "max_drawdown_r": 26.277,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 239,
+              "test_n": 57,
+              "train_summary": {
+                "trades_total": 239,
+                "n_closed": 225,
+                "wins_net": 108,
+                "winrate_net": 48.0,
+                "ci_low": 41.6,
+                "ci_high": 54.5,
+                "gross_exp": 0.113,
+                "net_exp": 0.093,
+                "gross_total": 25.429,
+                "net_total": 20.914,
+                "max_drawdown_r": 11.79,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 57,
+                "n_closed": 57,
+                "wins_net": 24,
+                "winrate_net": 42.1,
+                "ci_low": 30.2,
+                "ci_high": 55.0,
+                "gross_exp": -0.0207,
+                "net_exp": -0.0327,
+                "gross_total": -1.182,
+                "net_total": -1.864,
+                "max_drawdown_r": 10.037,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 256,
+              "test_n": 74,
+              "train_summary": {
+                "trades_total": 256,
+                "n_closed": 245,
+                "wins_net": 110,
+                "winrate_net": 44.9,
+                "ci_low": 38.8,
+                "ci_high": 51.2,
+                "gross_exp": 0.0431,
+                "net_exp": 0.0257,
+                "gross_total": 10.554,
+                "net_total": 6.303,
+                "max_drawdown_r": 18.054,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 74,
+                "n_closed": 74,
+                "wins_net": 30,
+                "winrate_net": 40.5,
+                "ci_low": 30.1,
+                "ci_high": 51.9,
+                "gross_exp": -0.051,
+                "net_exp": -0.063,
+                "gross_total": -3.774,
+                "net_total": -4.665,
+                "max_drawdown_r": 10.637,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 260,
+              "test_n": 74,
+              "train_summary": {
+                "trades_total": 260,
+                "n_closed": 252,
+                "wins_net": 110,
+                "winrate_net": 43.7,
+                "ci_low": 37.7,
+                "ci_high": 49.8,
+                "gross_exp": 0.016,
+                "net_exp": 0.0002,
+                "gross_total": 4.041,
+                "net_total": 0.057,
+                "max_drawdown_r": 18.054,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 74,
+                "n_closed": 69,
+                "wins_net": 34,
+                "winrate_net": 49.3,
+                "ci_low": 37.8,
+                "ci_high": 60.8,
+                "gross_exp": 0.1491,
+                "net_exp": 0.1349,
+                "gross_total": 10.287,
+                "net_total": 9.31,
+                "max_drawdown_r": 7.74,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 274,
+              "test_n": 72,
+              "train_summary": {
+                "trades_total": 274,
+                "n_closed": 267,
+                "wins_net": 119,
+                "winrate_net": 44.6,
+                "ci_low": 38.7,
+                "ci_high": 50.6,
+                "gross_exp": 0.0397,
+                "net_exp": 0.0261,
+                "gross_total": 10.613,
+                "net_total": 6.968,
+                "max_drawdown_r": 18.054,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 72,
+                "n_closed": 70,
+                "wins_net": 25,
+                "winrate_net": 35.7,
+                "ci_low": 25.5,
+                "ci_high": 47.4,
+                "gross_exp": -0.1675,
+                "net_exp": -0.1814,
+                "gross_total": -11.728,
+                "net_total": -12.701,
+                "max_drawdown_r": 14.336,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 277,
+              "test_n": 15,
+              "train_summary": {
+                "trades_total": 277,
+                "n_closed": 270,
+                "wins_net": 113,
+                "winrate_net": 41.9,
+                "ci_low": 36.1,
+                "ci_high": 47.8,
+                "gross_exp": -0.0237,
+                "net_exp": -0.0367,
+                "gross_total": -6.397,
+                "net_total": -9.92,
+                "max_drawdown_r": 19.105,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 15,
+                "n_closed": 15,
+                "wins_net": 4,
+                "winrate_net": 26.7,
+                "ci_low": 10.9,
+                "ci_high": 52.0,
+                "gross_exp": -0.3789,
+                "net_exp": -0.3902,
+                "gross_total": -5.683,
+                "net_total": -5.853,
+                "max_drawdown_r": 7.173,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 292,
+            "n_closed": 285,
+            "wins_net": 117,
+            "winrate_net": 41.1,
+            "ci_low": 35.5,
+            "ci_high": 46.8,
+            "gross_exp": -0.0424,
+            "net_exp": -0.0553,
+            "gross_total": -12.08,
+            "net_total": -15.772,
+            "max_drawdown_r": 26.277,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:24:11+00:00",
+          "start_close": 2662.19995,
+          "end_close": 3711.8999,
+          "return_pct": 39.43,
+          "max_drawdown_pct": 37.89
+        },
+        "zone_count": 11482
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 49,
+          "n_closed": 39,
+          "wins_net": 8,
+          "winrate_net": 20.5,
+          "ci_low": 10.8,
+          "ci_high": 35.5,
+          "gross_exp": -0.3762,
+          "net_exp": -0.4197,
+          "gross_total": -14.671,
+          "net_total": -16.367,
+          "max_drawdown_r": 19.202,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 10.8,
+          "high": 35.5
+        },
+        "bootstrap": {
+          "mean": -0.4197,
+          "low": -0.8012,
+          "high": -0.0298,
+          "n_boot": 1000
+        },
+        "p_value": 0.98102,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.4197"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 34,
+            "n_closed": 26,
+            "wins_net": 6,
+            "winrate_net": 23.1,
+            "ci_low": 11.0,
+            "ci_high": 42.1,
+            "gross_exp": -0.295,
+            "net_exp": -0.3366,
+            "gross_total": -7.67,
+            "net_total": -8.751,
+            "max_drawdown_r": 8.751,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 15,
+            "n_closed": 13,
+            "wins_net": 2,
+            "winrate_net": 15.4,
+            "ci_low": 4.3,
+            "ci_high": 42.2,
+            "gross_exp": -0.5385,
+            "net_exp": -0.5858,
+            "gross_total": -7.0,
+            "net_total": -7.616,
+            "max_drawdown_r": 10.451,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:30:00+00:00",
+          "end_ts": "2026-12-17T17:24:11+00:00",
+          "start_close": 3868.3999,
+          "end_close": 3711.8999,
+          "return_pct": -4.05,
+          "max_drawdown_pct": 10.58
+        },
+        "zone_count": 5611
+      }
+    },
+    "GBPUSD": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 645,
+          "n_closed": 621,
+          "wins_net": 274,
+          "winrate_net": 44.1,
+          "ci_low": 40.3,
+          "ci_high": 48.1,
+          "gross_exp": 0.032,
+          "net_exp": -0.0735,
+          "gross_total": 19.897,
+          "net_total": -45.66,
+          "max_drawdown_r": 72.359,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 40.3,
+          "high": 48.1
+        },
+        "bootstrap": {
+          "mean": -0.0735,
+          "low": -0.1648,
+          "high": 0.0191,
+          "n_boot": 1000
+        },
+        "p_value": 0.92408,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.0735"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 451,
+            "n_closed": 436,
+            "wins_net": 191,
+            "winrate_net": 43.8,
+            "ci_low": 39.2,
+            "ci_high": 48.5,
+            "gross_exp": 0.0229,
+            "net_exp": -0.0731,
+            "gross_total": 9.975,
+            "net_total": -31.882,
+            "max_drawdown_r": 55.191,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 194,
+            "n_closed": 185,
+            "wins_net": 83,
+            "winrate_net": 44.9,
+            "ci_low": 37.9,
+            "ci_high": 52.1,
+            "gross_exp": 0.0536,
+            "net_exp": -0.0745,
+            "gross_total": 9.922,
+            "net_total": -13.778,
+            "max_drawdown_r": 34.64,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 306,
+              "test_n": 74,
+              "train_summary": {
+                "trades_total": 306,
+                "n_closed": 294,
+                "wins_net": 130,
+                "winrate_net": 44.2,
+                "ci_low": 38.7,
+                "ci_high": 49.9,
+                "gross_exp": 0.0278,
+                "net_exp": -0.0663,
+                "gross_total": 8.171,
+                "net_total": -19.482,
+                "max_drawdown_r": 29.944,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 74,
+                "n_closed": 71,
+                "wins_net": 27,
+                "winrate_net": 38.0,
+                "ci_low": 27.6,
+                "ci_high": 49.7,
+                "gross_exp": -0.1031,
+                "net_exp": -0.2087,
+                "gross_total": -7.32,
+                "net_total": -14.82,
+                "max_drawdown_r": 15.271,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 316,
+              "test_n": 82,
+              "train_summary": {
+                "trades_total": 316,
+                "n_closed": 304,
+                "wins_net": 133,
+                "winrate_net": 43.8,
+                "ci_low": 38.3,
+                "ci_high": 49.4,
+                "gross_exp": 0.0192,
+                "net_exp": -0.0796,
+                "gross_total": 5.826,
+                "net_total": -24.188,
+                "max_drawdown_r": 30.471,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 82,
+                "n_closed": 80,
+                "wins_net": 38,
+                "winrate_net": 47.5,
+                "ci_low": 36.9,
+                "ci_high": 58.3,
+                "gross_exp": 0.1198,
+                "net_exp": 0.0241,
+                "gross_total": 9.583,
+                "net_total": 1.93,
+                "max_drawdown_r": 17.132,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 322,
+              "test_n": 84,
+              "train_summary": {
+                "trades_total": 322,
+                "n_closed": 309,
+                "wins_net": 140,
+                "winrate_net": 45.3,
+                "ci_low": 39.8,
+                "ci_high": 50.9,
+                "gross_exp": 0.0587,
+                "net_exp": -0.0425,
+                "gross_total": 18.123,
+                "net_total": -13.141,
+                "max_drawdown_r": 43.63,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 84,
+                "n_closed": 81,
+                "wins_net": 30,
+                "winrate_net": 37.0,
+                "ci_low": 27.3,
+                "ci_high": 47.9,
+                "gross_exp": -0.1349,
+                "net_exp": -0.2671,
+                "gross_total": -10.923,
+                "net_total": -21.637,
+                "max_drawdown_r": 22.641,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 324,
+              "test_n": 84,
+              "train_summary": {
+                "trades_total": 324,
+                "n_closed": 311,
+                "wins_net": 130,
+                "winrate_net": 41.8,
+                "ci_low": 36.5,
+                "ci_high": 47.3,
+                "gross_exp": -0.0231,
+                "net_exp": -0.1329,
+                "gross_total": -7.195,
+                "net_total": -41.335,
+                "max_drawdown_r": 49.89,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 84,
+                "n_closed": 80,
+                "wins_net": 39,
+                "winrate_net": 48.8,
+                "ci_low": 38.1,
+                "ci_high": 59.5,
+                "gross_exp": 0.1378,
+                "net_exp": 0.0093,
+                "gross_total": 11.021,
+                "net_total": 0.741,
+                "max_drawdown_r": 15.216,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 324,
+              "test_n": 15,
+              "train_summary": {
+                "trades_total": 324,
+                "n_closed": 312,
+                "wins_net": 134,
+                "winrate_net": 42.9,
+                "ci_low": 37.6,
+                "ci_high": 48.5,
+                "gross_exp": 0.0076,
+                "net_exp": -0.1083,
+                "gross_total": 2.36,
+                "net_total": -33.787,
+                "max_drawdown_r": 46.44,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 15,
+                "n_closed": 15,
+                "wins_net": 10,
+                "winrate_net": 66.7,
+                "ci_low": 41.7,
+                "ci_high": 84.8,
+                "gross_exp": 0.6244,
+                "net_exp": 0.5072,
+                "gross_total": 9.366,
+                "net_total": 7.609,
+                "max_drawdown_r": 2.305,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 339,
+            "n_closed": 327,
+            "wins_net": 144,
+            "winrate_net": 44.0,
+            "ci_low": 38.8,
+            "ci_high": 49.5,
+            "gross_exp": 0.0359,
+            "net_exp": -0.0801,
+            "gross_total": 11.726,
+            "net_total": -26.178,
+            "max_drawdown_r": 46.44,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:33:44+00:00",
+          "start_close": 1.27239,
+          "end_close": 1.2773,
+          "return_pct": 0.39,
+          "max_drawdown_pct": 8.08
+        },
+        "zone_count": 12338
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 41,
+          "n_closed": 33,
+          "wins_net": 12,
+          "winrate_net": 36.4,
+          "ci_low": 22.2,
+          "ci_high": 53.4,
+          "gross_exp": 0.1852,
+          "net_exp": -0.3396,
+          "gross_total": 6.113,
+          "net_total": -11.205,
+          "max_drawdown_r": 12.275,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 22.2,
+          "high": 53.4
+        },
+        "bootstrap": {
+          "mean": -0.3396,
+          "low": -0.8649,
+          "high": 0.249,
+          "n_boot": 1000
+        },
+        "p_value": 0.87912,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.3396"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 28,
+            "n_closed": 21,
+            "wins_net": 9,
+            "winrate_net": 42.9,
+            "ci_low": 24.5,
+            "ci_high": 63.5,
+            "gross_exp": 0.3757,
+            "net_exp": -0.2218,
+            "gross_total": 7.89,
+            "net_total": -4.657,
+            "max_drawdown_r": 8.428,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 13,
+            "n_closed": 12,
+            "wins_net": 3,
+            "winrate_net": 25.0,
+            "ci_low": 8.9,
+            "ci_high": 53.2,
+            "gross_exp": -0.1481,
+            "net_exp": -0.5457,
+            "gross_total": -1.778,
+            "net_total": -6.548,
+            "max_drawdown_r": 10.26,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:34:44+00:00",
+          "start_close": 1.32224,
+          "end_close": 1.27719,
+          "return_pct": -3.41,
+          "max_drawdown_pct": 3.8
+        },
+        "zone_count": 6248
+      }
+    },
     "EURUSD": {
       "breakout_h1": {
         "summary": {
@@ -286,11 +1054,11 @@
           }
         },
         "buy_and_hold": {
-          "start_ts": "2024-12-17T16:00:00+00:00",
-          "end_ts": "2026-12-17T16:01:42+00:00",
-          "start_close": 1.05075,
-          "end_close": 1.07043,
-          "return_pct": 1.87,
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:35:44+00:00",
+          "start_close": 1.05042,
+          "end_close": 1.07181,
+          "return_pct": 2.04,
           "max_drawdown_pct": 11.47
         },
         "zone_count": 12336
@@ -382,14 +1150,14 @@
           }
         },
         "buy_and_hold": {
-          "start_ts": "2026-11-17T16:00:00+00:00",
-          "end_ts": "2026-12-17T16:02:42+00:00",
-          "start_close": 1.10072,
-          "end_close": 1.07043,
-          "return_pct": -2.75,
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:35:44+00:00",
+          "start_close": 1.10205,
+          "end_close": 1.07181,
+          "return_pct": -2.74,
           "max_drawdown_pct": 3.26
         },
-        "zone_count": 6249
+        "zone_count": 6248
       }
     },
     "GBPJPY": {
@@ -671,46 +1439,46 @@
           }
         },
         "buy_and_hold": {
-          "start_ts": "2024-12-17T16:00:00+00:00",
-          "end_ts": "2026-12-17T16:03:15+00:00",
-          "start_close": 195.089,
-          "end_close": 206.03101,
-          "return_pct": 5.61,
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:36:45+00:00",
+          "start_close": 194.95799,
+          "end_close": 206.30901,
+          "return_pct": 5.82,
           "max_drawdown_pct": 7.15
         },
         "zone_count": 12344
       },
       "reversal_m5": {
         "summary": {
-          "trades_total": 76,
-          "n_closed": 63,
+          "trades_total": 77,
+          "n_closed": 64,
           "wins_net": 14,
-          "winrate_net": 22.2,
-          "ci_low": 13.7,
-          "ci_high": 33.9,
-          "gross_exp": -0.3537,
-          "net_exp": -0.8056,
-          "gross_total": -22.283,
-          "net_total": -50.751,
-          "max_drawdown_r": 50.872,
+          "winrate_net": 21.9,
+          "ci_low": 13.5,
+          "ci_high": 33.4,
+          "gross_exp": -0.3638,
+          "net_exp": -0.8124,
+          "gross_total": -23.283,
+          "net_total": -51.991,
+          "max_drawdown_r": 52.112,
           "measured": false,
           "cost_source": "assumption"
         },
         "ci_wilson": {
-          "low": 13.7,
-          "high": 33.9
+          "low": 13.5,
+          "high": 33.4
         },
         "bootstrap": {
-          "mean": -0.8056,
-          "low": -1.1334,
-          "high": -0.4479,
+          "mean": -0.8124,
+          "low": -1.1558,
+          "high": -0.4831,
           "n_boot": 1000
         },
         "p_value": 1.0,
         "kill": {
           "killed": true,
           "reasons": [
-            "net-ожидание не положительно: -0.8056"
+            "net-ожидание не положительно: -0.8124"
           ],
           "warnings": [
             "издержки — оценка (measured=false), не измерение"
@@ -733,17 +1501,17 @@
             "cost_source": "assumption"
           },
           "test": {
-            "trades_total": 23,
-            "n_closed": 21,
+            "trades_total": 24,
+            "n_closed": 22,
             "wins_net": 4,
-            "winrate_net": 19.0,
-            "ci_low": 7.7,
-            "ci_high": 40.0,
-            "gross_exp": -0.4417,
-            "net_exp": -1.0276,
-            "gross_total": -9.275,
-            "net_total": -21.579,
-            "max_drawdown_r": 23.422,
+            "winrate_net": 18.2,
+            "ci_low": 7.3,
+            "ci_high": 38.5,
+            "gross_exp": -0.4671,
+            "net_exp": -1.0372,
+            "gross_total": -10.275,
+            "net_total": -22.819,
+            "max_drawdown_r": 24.662,
             "measured": false,
             "cost_source": "assumption"
           }
@@ -767,14 +1535,2324 @@
           }
         },
         "buy_and_hold": {
-          "start_ts": "2026-11-17T16:00:00+00:00",
-          "end_ts": "2026-12-17T16:03:20+00:00",
-          "start_close": 210.382,
-          "end_close": 206.034,
-          "return_pct": -2.07,
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:36:51+00:00",
+          "start_close": 210.56599,
+          "end_close": 206.293,
+          "return_pct": -2.03,
           "max_drawdown_pct": 2.49
         },
         "zone_count": 6249
+      }
+    },
+    "DAX": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 241,
+          "n_closed": 231,
+          "wins_net": 98,
+          "winrate_net": 42.4,
+          "ci_low": 36.2,
+          "ci_high": 48.9,
+          "gross_exp": -0.0105,
+          "net_exp": -0.0326,
+          "gross_total": -2.436,
+          "net_total": -7.535,
+          "max_drawdown_r": 16.867,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 36.2,
+          "high": 48.9
+        },
+        "bootstrap": {
+          "mean": -0.0326,
+          "low": -0.1908,
+          "high": 0.1281,
+          "n_boot": 1000
+        },
+        "p_value": 0.66833,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.0326"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 168,
+            "n_closed": 163,
+            "wins_net": 71,
+            "winrate_net": 43.6,
+            "ci_low": 36.2,
+            "ci_high": 51.2,
+            "gross_exp": 0.0029,
+            "net_exp": -0.0145,
+            "gross_total": 0.47,
+            "net_total": -2.363,
+            "max_drawdown_r": 16.867,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 73,
+            "n_closed": 68,
+            "wins_net": 27,
+            "winrate_net": 39.7,
+            "ci_low": 28.9,
+            "ci_high": 51.6,
+            "gross_exp": -0.0427,
+            "net_exp": -0.076,
+            "gross_total": -2.906,
+            "net_total": -5.171,
+            "max_drawdown_r": 11.442,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 111,
+              "test_n": 29,
+              "train_summary": {
+                "trades_total": 111,
+                "n_closed": 109,
+                "wins_net": 44,
+                "winrate_net": 40.4,
+                "ci_low": 31.6,
+                "ci_high": 49.8,
+                "gross_exp": -0.067,
+                "net_exp": -0.0847,
+                "gross_total": -7.304,
+                "net_total": -9.235,
+                "max_drawdown_r": 16.867,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 29,
+                "n_closed": 28,
+                "wins_net": 16,
+                "winrate_net": 57.1,
+                "ci_low": 39.1,
+                "ci_high": 73.5,
+                "gross_exp": 0.2897,
+                "net_exp": 0.2691,
+                "gross_total": 8.111,
+                "net_total": 7.536,
+                "max_drawdown_r": 4.942,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 114,
+              "test_n": 27,
+              "train_summary": {
+                "trades_total": 114,
+                "n_closed": 111,
+                "wins_net": 48,
+                "winrate_net": 43.2,
+                "ci_low": 34.4,
+                "ci_high": 52.5,
+                "gross_exp": -0.0103,
+                "net_exp": -0.0276,
+                "gross_total": -1.143,
+                "net_total": -3.063,
+                "max_drawdown_r": 15.415,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 27,
+                "n_closed": 25,
+                "wins_net": 11,
+                "winrate_net": 44.0,
+                "ci_low": 26.7,
+                "ci_high": 62.9,
+                "gross_exp": 0.0265,
+                "net_exp": 0.014,
+                "gross_total": 0.663,
+                "net_total": 0.349,
+                "max_drawdown_r": 6.761,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 115,
+              "test_n": 33,
+              "train_summary": {
+                "trades_total": 115,
+                "n_closed": 112,
+                "wins_net": 48,
+                "winrate_net": 42.9,
+                "ci_low": 34.1,
+                "ci_high": 52.1,
+                "gross_exp": -0.0101,
+                "net_exp": -0.0276,
+                "gross_total": -1.127,
+                "net_total": -3.087,
+                "max_drawdown_r": 14.918,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 33,
+                "n_closed": 30,
+                "wins_net": 11,
+                "winrate_net": 36.7,
+                "ci_low": 21.9,
+                "ci_high": 54.5,
+                "gross_exp": -0.0425,
+                "net_exp": -0.0984,
+                "gross_total": -1.275,
+                "net_total": -2.951,
+                "max_drawdown_r": 8.118,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 118,
+              "test_n": 34,
+              "train_summary": {
+                "trades_total": 118,
+                "n_closed": 112,
+                "wins_net": 47,
+                "winrate_net": 42.0,
+                "ci_low": 33.2,
+                "ci_high": 51.2,
+                "gross_exp": -0.0038,
+                "net_exp": -0.0315,
+                "gross_total": -0.421,
+                "net_total": -3.533,
+                "max_drawdown_r": 11.993,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 34,
+                "n_closed": 33,
+                "wins_net": 14,
+                "winrate_net": 42.4,
+                "ci_low": 27.2,
+                "ci_high": 59.2,
+                "gross_exp": -0.0393,
+                "net_exp": -0.0549,
+                "gross_total": -1.297,
+                "net_total": -1.813,
+                "max_drawdown_r": 8.132,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 123,
+              "test_n": 7,
+              "train_summary": {
+                "trades_total": 123,
+                "n_closed": 116,
+                "wins_net": 52,
+                "winrate_net": 44.8,
+                "ci_low": 36.1,
+                "ci_high": 53.9,
+                "gross_exp": 0.0535,
+                "net_exp": 0.0269,
+                "gross_total": 6.202,
+                "net_total": 3.122,
+                "max_drawdown_r": 14.368,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 7,
+                "n_closed": 6,
+                "wins_net": 2,
+                "winrate_net": 33.3,
+                "ci_low": 9.7,
+                "ci_high": 70.0,
+                "gross_exp": -0.2223,
+                "net_exp": -0.2368,
+                "gross_total": -1.334,
+                "net_total": -1.421,
+                "max_drawdown_r": 2.738,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 130,
+            "n_closed": 122,
+            "wins_net": 54,
+            "winrate_net": 44.3,
+            "ci_low": 35.8,
+            "ci_high": 53.1,
+            "gross_exp": 0.0399,
+            "net_exp": 0.0139,
+            "gross_total": 4.868,
+            "net_total": 1.701,
+            "max_drawdown_r": 14.368,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-18T08:00:00+00:00",
+          "end_ts": "2026-12-17T16:30:00+00:00",
+          "start_close": 20272.66016,
+          "end_close": 25175.50977,
+          "return_pct": 24.18,
+          "max_drawdown_pct": 17.34
+        },
+        "zone_count": 4536
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 17,
+          "n_closed": 15,
+          "wins_net": 3,
+          "winrate_net": 20.0,
+          "ci_low": 7.0,
+          "ci_high": 45.2,
+          "gross_exp": -0.3962,
+          "net_exp": -0.4519,
+          "gross_total": -5.943,
+          "net_total": -6.779,
+          "max_drawdown_r": 7.724,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 7.0,
+          "high": 45.2
+        },
+        "bootstrap": {
+          "mean": -0.4519,
+          "low": -1.0526,
+          "high": 0.1617,
+          "n_boot": 1000
+        },
+        "p_value": 0.94106,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.4519"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 11,
+            "n_closed": 9,
+            "wins_net": 3,
+            "winrate_net": 33.3,
+            "ci_low": 12.1,
+            "ci_high": 64.6,
+            "gross_exp": 0.0063,
+            "net_exp": -0.0507,
+            "gross_total": 0.057,
+            "net_total": -0.456,
+            "max_drawdown_r": 3.385,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 6,
+            "n_closed": 6,
+            "wins_net": 0,
+            "winrate_net": 0.0,
+            "ci_low": 0.0,
+            "ci_high": 39.0,
+            "gross_exp": -1.0,
+            "net_exp": -1.0537,
+            "gross_total": -6.0,
+            "net_total": -6.322,
+            "max_drawdown_r": 6.322,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-18T08:00:00+00:00",
+          "end_ts": "2026-12-17T16:30:00+00:00",
+          "start_close": 26068.40039,
+          "end_close": 25175.50977,
+          "return_pct": -3.43,
+          "max_drawdown_pct": 5.45
+        },
+        "zone_count": 2231
+      }
+    },
+    "BTCUSD": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 917,
+          "n_closed": 883,
+          "wins_net": 372,
+          "winrate_net": 42.1,
+          "ci_low": 38.9,
+          "ci_high": 45.4,
+          "gross_exp": -0.0235,
+          "net_exp": -0.0555,
+          "gross_total": -20.741,
+          "net_total": -48.994,
+          "max_drawdown_r": 62.358,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 38.9,
+          "high": 45.4
+        },
+        "bootstrap": {
+          "mean": -0.0555,
+          "low": -0.1357,
+          "high": 0.0205,
+          "n_boot": 1000
+        },
+        "p_value": 0.92807,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.0555"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 641,
+            "n_closed": 617,
+            "wins_net": 254,
+            "winrate_net": 41.2,
+            "ci_low": 37.3,
+            "ci_high": 45.1,
+            "gross_exp": -0.0444,
+            "net_exp": -0.077,
+            "gross_total": -27.392,
+            "net_total": -47.487,
+            "max_drawdown_r": 62.358,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 276,
+            "n_closed": 266,
+            "wins_net": 118,
+            "winrate_net": 44.4,
+            "ci_low": 38.5,
+            "ci_high": 50.4,
+            "gross_exp": 0.025,
+            "net_exp": -0.0057,
+            "gross_total": 6.651,
+            "net_total": -1.507,
+            "max_drawdown_r": 16.447,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 453,
+              "test_n": 111,
+              "train_summary": {
+                "trades_total": 453,
+                "n_closed": 436,
+                "wins_net": 175,
+                "winrate_net": 40.1,
+                "ci_low": 35.6,
+                "ci_high": 44.8,
+                "gross_exp": -0.0675,
+                "net_exp": -0.1007,
+                "gross_total": -29.431,
+                "net_total": -43.901,
+                "max_drawdown_r": 62.358,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 111,
+                "n_closed": 107,
+                "wins_net": 44,
+                "winrate_net": 41.1,
+                "ci_low": 32.3,
+                "ci_high": 50.6,
+                "gross_exp": -0.0377,
+                "net_exp": -0.0719,
+                "gross_total": -4.035,
+                "net_total": -7.697,
+                "max_drawdown_r": 19.615,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 465,
+              "test_n": 111,
+              "train_summary": {
+                "trades_total": 465,
+                "n_closed": 448,
+                "wins_net": 184,
+                "winrate_net": 41.1,
+                "ci_low": 36.6,
+                "ci_high": 45.7,
+                "gross_exp": -0.0473,
+                "net_exp": -0.082,
+                "gross_total": -21.188,
+                "net_total": -36.732,
+                "max_drawdown_r": 48.22,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 111,
+                "n_closed": 108,
+                "wins_net": 53,
+                "winrate_net": 49.1,
+                "ci_low": 39.8,
+                "ci_high": 58.4,
+                "gross_exp": 0.1243,
+                "net_exp": 0.0957,
+                "gross_total": 13.427,
+                "net_total": 10.339,
+                "max_drawdown_r": 8.63,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 458,
+              "test_n": 111,
+              "train_summary": {
+                "trades_total": 458,
+                "n_closed": 443,
+                "wins_net": 198,
+                "winrate_net": 44.7,
+                "ci_low": 40.1,
+                "ci_high": 49.4,
+                "gross_exp": 0.0343,
+                "net_exp": -0.0008,
+                "gross_total": 15.179,
+                "net_total": -0.355,
+                "max_drawdown_r": 23.442,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 111,
+                "n_closed": 110,
+                "wins_net": 50,
+                "winrate_net": 45.5,
+                "ci_low": 36.5,
+                "ci_high": 54.8,
+                "gross_exp": 0.0506,
+                "net_exp": 0.0175,
+                "gross_total": 5.563,
+                "net_total": 1.92,
+                "max_drawdown_r": 10.663,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 450,
+              "test_n": 107,
+              "train_summary": {
+                "trades_total": 450,
+                "n_closed": 440,
+                "wins_net": 198,
+                "winrate_net": 45.0,
+                "ci_low": 40.4,
+                "ci_high": 49.7,
+                "gross_exp": 0.0437,
+                "net_exp": 0.0107,
+                "gross_total": 19.239,
+                "net_total": 4.726,
+                "max_drawdown_r": 19.821,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 107,
+                "n_closed": 100,
+                "wins_net": 40,
+                "winrate_net": 40.0,
+                "ci_low": 30.9,
+                "ci_high": 49.8,
+                "gross_exp": -0.0752,
+                "net_exp": -0.1064,
+                "gross_total": -7.522,
+                "net_total": -10.636,
+                "max_drawdown_r": 13.59,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 440,
+              "test_n": 24,
+              "train_summary": {
+                "trades_total": 440,
+                "n_closed": 425,
+                "wins_net": 187,
+                "winrate_net": 44.0,
+                "ci_low": 39.4,
+                "ci_high": 48.8,
+                "gross_exp": 0.0175,
+                "net_exp": -0.0143,
+                "gross_total": 7.433,
+                "net_total": -6.073,
+                "max_drawdown_r": 19.615,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 24,
+                "n_closed": 22,
+                "wins_net": 10,
+                "winrate_net": 45.5,
+                "ci_low": 26.9,
+                "ci_high": 65.3,
+                "gross_exp": 0.0571,
+                "net_exp": 0.0446,
+                "gross_total": 1.257,
+                "net_total": 0.981,
+                "max_drawdown_r": 4.478,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 464,
+            "n_closed": 447,
+            "wins_net": 197,
+            "winrate_net": 44.1,
+            "ci_low": 39.5,
+            "ci_high": 48.7,
+            "gross_exp": 0.0194,
+            "net_exp": -0.0114,
+            "gross_total": 8.69,
+            "net_total": -5.092,
+            "max_drawdown_r": 19.615,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:37:27+00:00",
+          "start_close": 107441.65625,
+          "end_close": 46163.46094,
+          "return_pct": -57.03,
+          "max_drawdown_pct": 67.3
+        },
+        "zone_count": 17318
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 86,
+          "n_closed": 67,
+          "wins_net": 19,
+          "winrate_net": 28.4,
+          "ci_low": 19.0,
+          "ci_high": 40.1,
+          "gross_exp": -0.1493,
+          "net_exp": -0.2174,
+          "gross_total": -10.001,
+          "net_total": -14.566,
+          "max_drawdown_r": 24.62,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 19.0,
+          "high": 40.1
+        },
+        "bootstrap": {
+          "mean": -0.2174,
+          "low": -0.5163,
+          "high": 0.1144,
+          "n_boot": 1000
+        },
+        "p_value": 0.89311,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.2174"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 60,
+            "n_closed": 45,
+            "wins_net": 9,
+            "winrate_net": 20.0,
+            "ci_low": 10.9,
+            "ci_high": 33.8,
+            "gross_exp": -0.4026,
+            "net_exp": -0.4744,
+            "gross_total": -18.117,
+            "net_total": -21.348,
+            "max_drawdown_r": 24.262,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 26,
+            "n_closed": 22,
+            "wins_net": 10,
+            "winrate_net": 45.5,
+            "ci_low": 26.9,
+            "ci_high": 65.3,
+            "gross_exp": 0.3689,
+            "net_exp": 0.3083,
+            "gross_total": 8.116,
+            "net_total": 6.783,
+            "max_drawdown_r": 3.168,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:37:32+00:00",
+          "start_close": 63566.98047,
+          "end_close": 46170.35156,
+          "return_pct": -27.37,
+          "max_drawdown_pct": 36.74
+        },
+        "zone_count": 8628
+      }
+    },
+    "USDJPY": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 577,
+          "n_closed": 548,
+          "wins_net": 218,
+          "winrate_net": 39.8,
+          "ci_low": 35.8,
+          "ci_high": 43.9,
+          "gross_exp": -0.0695,
+          "net_exp": -0.1384,
+          "gross_total": -38.096,
+          "net_total": -75.856,
+          "max_drawdown_r": 80.41,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 35.8,
+          "high": 43.9
+        },
+        "bootstrap": {
+          "mean": -0.1384,
+          "low": -0.2371,
+          "high": -0.0458,
+          "n_boot": 1000
+        },
+        "p_value": 0.996,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.1384"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 403,
+            "n_closed": 382,
+            "wins_net": 157,
+            "winrate_net": 41.1,
+            "ci_low": 36.3,
+            "ci_high": 46.1,
+            "gross_exp": -0.0387,
+            "net_exp": -0.0968,
+            "gross_total": -14.78,
+            "net_total": -36.991,
+            "max_drawdown_r": 40.302,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 174,
+            "n_closed": 166,
+            "wins_net": 61,
+            "winrate_net": 36.7,
+            "ci_low": 29.8,
+            "ci_high": 44.3,
+            "gross_exp": -0.1405,
+            "net_exp": -0.2341,
+            "gross_total": -23.316,
+            "net_total": -38.865,
+            "max_drawdown_r": 43.721,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 282,
+              "test_n": 69,
+              "train_summary": {
+                "trades_total": 282,
+                "n_closed": 268,
+                "wins_net": 111,
+                "winrate_net": 41.4,
+                "ci_low": 35.7,
+                "ci_high": 47.4,
+                "gross_exp": -0.033,
+                "net_exp": -0.0873,
+                "gross_total": -8.844,
+                "net_total": -23.387,
+                "max_drawdown_r": 26.008,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 69,
+                "n_closed": 68,
+                "wins_net": 29,
+                "winrate_net": 42.6,
+                "ci_low": 31.6,
+                "ci_high": 54.5,
+                "gross_exp": -0.0077,
+                "net_exp": -0.0727,
+                "gross_total": -0.526,
+                "net_total": -4.947,
+                "max_drawdown_r": 14.028,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 296,
+              "test_n": 69,
+              "train_summary": {
+                "trades_total": 296,
+                "n_closed": 285,
+                "wins_net": 120,
+                "winrate_net": 42.1,
+                "ci_low": 36.5,
+                "ci_high": 47.9,
+                "gross_exp": -0.019,
+                "net_exp": -0.0761,
+                "gross_total": -5.402,
+                "net_total": -21.681,
+                "max_drawdown_r": 21.931,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 69,
+                "n_closed": 61,
+                "wins_net": 21,
+                "winrate_net": 34.4,
+                "ci_low": 23.7,
+                "ci_high": 47.0,
+                "gross_exp": -0.1815,
+                "net_exp": -0.2636,
+                "gross_total": -11.074,
+                "net_total": -16.079,
+                "max_drawdown_r": 18.679,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 286,
+              "test_n": 66,
+              "train_summary": {
+                "trades_total": 286,
+                "n_closed": 270,
+                "wins_net": 113,
+                "winrate_net": 41.9,
+                "ci_low": 36.1,
+                "ci_high": 47.8,
+                "gross_exp": -0.0216,
+                "net_exp": -0.0879,
+                "gross_total": -5.84,
+                "net_total": -23.738,
+                "max_drawdown_r": 30.107,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 66,
+                "n_closed": 63,
+                "wins_net": 23,
+                "winrate_net": 36.5,
+                "ci_low": 25.7,
+                "ci_high": 48.9,
+                "gross_exp": -0.1477,
+                "net_exp": -0.261,
+                "gross_total": -9.304,
+                "net_total": -16.443,
+                "max_drawdown_r": 22.502,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 277,
+              "test_n": 74,
+              "train_summary": {
+                "trades_total": 277,
+                "n_closed": 262,
+                "wins_net": 104,
+                "winrate_net": 39.7,
+                "ci_low": 34.0,
+                "ci_high": 45.7,
+                "gross_exp": -0.0715,
+                "net_exp": -0.152,
+                "gross_total": -18.739,
+                "net_total": -39.825,
+                "max_drawdown_r": 48.956,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 74,
+                "n_closed": 71,
+                "wins_net": 27,
+                "winrate_net": 38.0,
+                "ci_low": 27.6,
+                "ci_high": 49.7,
+                "gross_exp": -0.1076,
+                "net_exp": -0.1806,
+                "gross_total": -7.642,
+                "net_total": -12.819,
+                "max_drawdown_r": 22.617,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 278,
+              "test_n": 17,
+              "train_summary": {
+                "trades_total": 278,
+                "n_closed": 263,
+                "wins_net": 100,
+                "winrate_net": 38.0,
+                "ci_low": 32.4,
+                "ci_high": 44.0,
+                "gross_exp": -0.1085,
+                "net_exp": -0.1912,
+                "gross_total": -28.546,
+                "net_total": -50.288,
+                "max_drawdown_r": 63.733,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 17,
+                "n_closed": 17,
+                "wins_net": 7,
+                "winrate_net": 41.2,
+                "ci_low": 21.6,
+                "ci_high": 64.0,
+                "gross_exp": -0.0415,
+                "net_exp": -0.1283,
+                "gross_total": -0.706,
+                "net_total": -2.181,
+                "max_drawdown_r": 4.744,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 295,
+            "n_closed": 280,
+            "wins_net": 107,
+            "winrate_net": 38.2,
+            "ci_low": 32.7,
+            "ci_high": 44.0,
+            "gross_exp": -0.1045,
+            "net_exp": -0.1874,
+            "gross_total": -29.252,
+            "net_total": -52.469,
+            "max_drawdown_r": 63.733,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:38:33+00:00",
+          "start_close": 153.267,
+          "end_close": 161.526,
+          "return_pct": 5.39,
+          "max_drawdown_pct": 11.75
+        },
+        "zone_count": 12250
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 60,
+          "n_closed": 44,
+          "wins_net": 9,
+          "winrate_net": 20.5,
+          "ci_low": 11.2,
+          "ci_high": 34.5,
+          "gross_exp": -0.3479,
+          "net_exp": -0.6231,
+          "gross_total": -15.307,
+          "net_total": -27.418,
+          "max_drawdown_r": 29.393,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 11.2,
+          "high": 34.5
+        },
+        "bootstrap": {
+          "mean": -0.6231,
+          "low": -0.9577,
+          "high": -0.2571,
+          "n_boot": 1000
+        },
+        "p_value": 0.999,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.6231"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 42,
+            "n_closed": 31,
+            "wins_net": 5,
+            "winrate_net": 16.1,
+            "ci_low": 7.1,
+            "ci_high": 32.6,
+            "gross_exp": -0.4823,
+            "net_exp": -0.7439,
+            "gross_total": -14.952,
+            "net_total": -23.062,
+            "max_drawdown_r": 23.062,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 18,
+            "n_closed": 13,
+            "wins_net": 4,
+            "winrate_net": 30.8,
+            "ci_low": 12.7,
+            "ci_high": 57.6,
+            "gross_exp": -0.0274,
+            "net_exp": -0.3351,
+            "gross_total": -0.356,
+            "net_total": -4.356,
+            "max_drawdown_r": 8.105,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:38:36+00:00",
+          "start_close": 159.25301,
+          "end_close": 161.526,
+          "return_pct": 1.43,
+          "max_drawdown_pct": 0.96
+        },
+        "zone_count": 6226
+      }
+    },
+    "AUDUSD": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 646,
+          "n_closed": 632,
+          "wins_net": 260,
+          "winrate_net": 41.1,
+          "ci_low": 37.4,
+          "ci_high": 45.0,
+          "gross_exp": -0.05,
+          "net_exp": -0.1365,
+          "gross_total": -31.622,
+          "net_total": -86.279,
+          "max_drawdown_r": 102.581,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 37.4,
+          "high": 45.0
+        },
+        "bootstrap": {
+          "mean": -0.1365,
+          "low": -0.228,
+          "high": -0.0412,
+          "n_boot": 1000
+        },
+        "p_value": 0.996,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.1365"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 452,
+            "n_closed": 441,
+            "wins_net": 170,
+            "winrate_net": 38.5,
+            "ci_low": 34.1,
+            "ci_high": 43.2,
+            "gross_exp": -0.1007,
+            "net_exp": -0.1826,
+            "gross_total": -44.408,
+            "net_total": -80.519,
+            "max_drawdown_r": 84.54,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 194,
+            "n_closed": 191,
+            "wins_net": 90,
+            "winrate_net": 47.1,
+            "ci_low": 40.2,
+            "ci_high": 54.2,
+            "gross_exp": 0.0669,
+            "net_exp": -0.0302,
+            "gross_total": 12.786,
+            "net_total": -5.76,
+            "max_drawdown_r": 22.886,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 293,
+              "test_n": 87,
+              "train_summary": {
+                "trades_total": 293,
+                "n_closed": 284,
+                "wins_net": 116,
+                "winrate_net": 40.8,
+                "ci_low": 35.3,
+                "ci_high": 46.6,
+                "gross_exp": -0.0444,
+                "net_exp": -0.1289,
+                "gross_total": -12.599,
+                "net_total": -36.597,
+                "max_drawdown_r": 40.813,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 87,
+                "n_closed": 85,
+                "wins_net": 32,
+                "winrate_net": 37.6,
+                "ci_low": 28.1,
+                "ci_high": 48.3,
+                "gross_exp": -0.125,
+                "net_exp": -0.212,
+                "gross_total": -10.624,
+                "net_total": -18.019,
+                "max_drawdown_r": 19.155,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 323,
+              "test_n": 88,
+              "train_summary": {
+                "trades_total": 323,
+                "n_closed": 313,
+                "wins_net": 129,
+                "winrate_net": 41.2,
+                "ci_low": 35.9,
+                "ci_high": 46.7,
+                "gross_exp": -0.0374,
+                "net_exp": -0.1169,
+                "gross_total": -11.706,
+                "net_total": -36.597,
+                "max_drawdown_r": 36.597,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 88,
+                "n_closed": 88,
+                "wins_net": 31,
+                "winrate_net": 35.2,
+                "ci_low": 26.1,
+                "ci_high": 45.6,
+                "gross_exp": -0.1892,
+                "net_exp": -0.2584,
+                "gross_total": -16.646,
+                "net_total": -22.739,
+                "max_drawdown_r": 26.976,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 331,
+              "test_n": 77,
+              "train_summary": {
+                "trades_total": 331,
+                "n_closed": 324,
+                "wins_net": 129,
+                "winrate_net": 39.8,
+                "ci_low": 34.6,
+                "ci_high": 45.2,
+                "gross_exp": -0.0698,
+                "net_exp": -0.1522,
+                "gross_total": -22.6,
+                "net_total": -49.308,
+                "max_drawdown_r": 60.023,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 77,
+                "n_closed": 74,
+                "wins_net": 35,
+                "winrate_net": 47.3,
+                "ci_low": 36.3,
+                "ci_high": 58.5,
+                "gross_exp": 0.0962,
+                "net_exp": -0.0069,
+                "gross_total": 7.119,
+                "net_total": -0.508,
+                "max_drawdown_r": 12.798,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 335,
+              "test_n": 81,
+              "train_summary": {
+                "trades_total": 335,
+                "n_closed": 328,
+                "wins_net": 132,
+                "winrate_net": 40.2,
+                "ci_low": 35.1,
+                "ci_high": 45.6,
+                "gross_exp": -0.0645,
+                "net_exp": -0.1528,
+                "gross_total": -21.167,
+                "net_total": -50.118,
+                "max_drawdown_r": 67.235,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 81,
+                "n_closed": 81,
+                "wins_net": 37,
+                "winrate_net": 45.7,
+                "ci_low": 35.3,
+                "ci_high": 56.5,
+                "gross_exp": 0.0167,
+                "net_exp": -0.0808,
+                "gross_total": 1.351,
+                "net_total": -6.544,
+                "max_drawdown_r": 22.212,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 333,
+              "test_n": 20,
+              "train_summary": {
+                "trades_total": 333,
+                "n_closed": 328,
+                "wins_net": 135,
+                "winrate_net": 41.2,
+                "ci_low": 36.0,
+                "ci_high": 46.6,
+                "gross_exp": -0.0573,
+                "net_exp": -0.1458,
+                "gross_total": -18.799,
+                "net_total": -47.809,
+                "max_drawdown_r": 63.433,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 20,
+                "n_closed": 20,
+                "wins_net": 9,
+                "winrate_net": 45.0,
+                "ci_low": 25.8,
+                "ci_high": 65.8,
+                "gross_exp": -0.0112,
+                "net_exp": -0.0937,
+                "gross_total": -0.224,
+                "net_total": -1.874,
+                "max_drawdown_r": 7.026,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 353,
+            "n_closed": 348,
+            "wins_net": 144,
+            "winrate_net": 41.4,
+            "ci_low": 36.3,
+            "ci_high": 46.6,
+            "gross_exp": -0.0547,
+            "net_exp": -0.1428,
+            "gross_total": -19.024,
+            "net_total": -49.682,
+            "max_drawdown_r": 63.433,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:37:44+00:00",
+          "start_close": 0.63425,
+          "end_close": 0.64412,
+          "return_pct": 1.56,
+          "max_drawdown_pct": 12.29
+        },
+        "zone_count": 12403
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 34,
+          "n_closed": 31,
+          "wins_net": 8,
+          "winrate_net": 25.8,
+          "ci_low": 13.7,
+          "ci_high": 43.2,
+          "gross_exp": -0.1287,
+          "net_exp": -0.6925,
+          "gross_total": -3.99,
+          "net_total": -21.468,
+          "max_drawdown_r": 22.26,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 13.7,
+          "high": 43.2
+        },
+        "bootstrap": {
+          "mean": -0.6925,
+          "low": -1.265,
+          "high": -0.0938,
+          "n_boot": 1000
+        },
+        "p_value": 0.98501,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.6925"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 23,
+            "n_closed": 21,
+            "wins_net": 5,
+            "winrate_net": 23.8,
+            "ci_low": 10.6,
+            "ci_high": 45.1,
+            "gross_exp": -0.2022,
+            "net_exp": -0.7374,
+            "gross_total": -4.247,
+            "net_total": -15.486,
+            "max_drawdown_r": 15.486,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 11,
+            "n_closed": 10,
+            "wins_net": 3,
+            "winrate_net": 30.0,
+            "ci_low": 10.8,
+            "ci_high": 60.3,
+            "gross_exp": 0.0257,
+            "net_exp": -0.5981,
+            "gross_total": 0.257,
+            "net_total": -5.981,
+            "max_drawdown_r": 9.728,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:37:44+00:00",
+          "start_close": 0.67435,
+          "end_close": 0.64412,
+          "return_pct": -4.48,
+          "max_drawdown_pct": 5.44
+        },
+        "zone_count": 6268
+      }
+    },
+    "EURJPY": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 561,
+          "n_closed": 533,
+          "wins_net": 226,
+          "winrate_net": 42.4,
+          "ci_low": 38.3,
+          "ci_high": 46.6,
+          "gross_exp": -0.0111,
+          "net_exp": -0.1062,
+          "gross_total": -5.942,
+          "net_total": -56.603,
+          "max_drawdown_r": 60.124,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 38.3,
+          "high": 46.6
+        },
+        "bootstrap": {
+          "mean": -0.1062,
+          "low": -0.2021,
+          "high": -0.0036,
+          "n_boot": 1000
+        },
+        "p_value": 0.97702,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.1062"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 392,
+            "n_closed": 372,
+            "wins_net": 157,
+            "winrate_net": 42.2,
+            "ci_low": 37.3,
+            "ci_high": 47.3,
+            "gross_exp": -0.0161,
+            "net_exp": -0.0965,
+            "gross_total": -5.986,
+            "net_total": -35.901,
+            "max_drawdown_r": 41.026,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 169,
+            "n_closed": 161,
+            "wins_net": 69,
+            "winrate_net": 42.9,
+            "ci_low": 35.5,
+            "ci_high": 50.6,
+            "gross_exp": 0.0003,
+            "net_exp": -0.1286,
+            "gross_total": 0.044,
+            "net_total": -20.702,
+            "max_drawdown_r": 27.088,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 277,
+              "test_n": 65,
+              "train_summary": {
+                "trades_total": 277,
+                "n_closed": 265,
+                "wins_net": 113,
+                "winrate_net": 42.6,
+                "ci_low": 36.8,
+                "ci_high": 48.7,
+                "gross_exp": -0.0061,
+                "net_exp": -0.0807,
+                "gross_total": -1.606,
+                "net_total": -21.391,
+                "max_drawdown_r": 30.404,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 65,
+                "n_closed": 62,
+                "wins_net": 30,
+                "winrate_net": 48.4,
+                "ci_low": 36.4,
+                "ci_high": 60.6,
+                "gross_exp": 0.1275,
+                "net_exp": 0.0384,
+                "gross_total": 7.908,
+                "net_total": 2.378,
+                "max_drawdown_r": 5.741,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 284,
+              "test_n": 64,
+              "train_summary": {
+                "trades_total": 284,
+                "n_closed": 271,
+                "wins_net": 119,
+                "winrate_net": 43.9,
+                "ci_low": 38.1,
+                "ci_high": 49.9,
+                "gross_exp": 0.0231,
+                "net_exp": -0.0579,
+                "gross_total": 6.27,
+                "net_total": -15.703,
+                "max_drawdown_r": 30.404,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 64,
+                "n_closed": 59,
+                "wins_net": 19,
+                "winrate_net": 32.2,
+                "ci_low": 21.7,
+                "ci_high": 44.9,
+                "gross_exp": -0.248,
+                "net_exp": -0.3594,
+                "gross_total": -14.634,
+                "net_total": -21.203,
+                "max_drawdown_r": 21.318,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 277,
+              "test_n": 66,
+              "train_summary": {
+                "trades_total": 277,
+                "n_closed": 264,
+                "wins_net": 113,
+                "winrate_net": 42.8,
+                "ci_low": 37.0,
+                "ci_high": 48.8,
+                "gross_exp": -0.0022,
+                "net_exp": -0.0949,
+                "gross_total": -0.582,
+                "net_total": -25.066,
+                "max_drawdown_r": 26.551,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 66,
+                "n_closed": 61,
+                "wins_net": 29,
+                "winrate_net": 47.5,
+                "ci_low": 35.5,
+                "ci_high": 59.8,
+                "gross_exp": 0.1112,
+                "net_exp": -0.0157,
+                "gross_total": 6.784,
+                "net_total": -0.957,
+                "max_drawdown_r": 14.0,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 259,
+              "test_n": 76,
+              "train_summary": {
+                "trades_total": 259,
+                "n_closed": 243,
+                "wins_net": 108,
+                "winrate_net": 44.4,
+                "ci_low": 38.3,
+                "ci_high": 50.7,
+                "gross_exp": 0.0376,
+                "net_exp": -0.0672,
+                "gross_total": 9.137,
+                "net_total": -16.331,
+                "max_drawdown_r": 26.486,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 76,
+                "n_closed": 73,
+                "wins_net": 30,
+                "winrate_net": 41.1,
+                "ci_low": 30.5,
+                "ci_high": 52.6,
+                "gross_exp": -0.0426,
+                "net_exp": -0.1768,
+                "gross_total": -3.111,
+                "net_total": -12.904,
+                "max_drawdown_r": 18.355,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 271,
+              "test_n": 13,
+              "train_summary": {
+                "trades_total": 271,
+                "n_closed": 255,
+                "wins_net": 108,
+                "winrate_net": 42.4,
+                "ci_low": 36.4,
+                "ci_high": 48.5,
+                "gross_exp": -0.012,
+                "net_exp": -0.1282,
+                "gross_total": -3.053,
+                "net_total": -32.686,
+                "max_drawdown_r": 37.194,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 13,
+                "n_closed": 13,
+                "wins_net": 5,
+                "winrate_net": 38.5,
+                "ci_low": 17.7,
+                "ci_high": 64.5,
+                "gross_exp": -0.0987,
+                "net_exp": -0.1943,
+                "gross_total": -1.283,
+                "net_total": -2.526,
+                "max_drawdown_r": 3.933,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 284,
+            "n_closed": 268,
+            "wins_net": 113,
+            "winrate_net": 42.2,
+            "ci_low": 36.4,
+            "ci_high": 48.1,
+            "gross_exp": -0.0162,
+            "net_exp": -0.1314,
+            "gross_total": -4.336,
+            "net_total": -35.212,
+            "max_drawdown_r": 39.573,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:39:38+00:00",
+          "start_close": 160.92599,
+          "end_close": 173.05,
+          "return_pct": 7.53,
+          "max_drawdown_pct": 8.17
+        },
+        "zone_count": 12345
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 63,
+          "n_closed": 52,
+          "wins_net": 9,
+          "winrate_net": 17.3,
+          "ci_low": 9.4,
+          "ci_high": 29.7,
+          "gross_exp": -0.5282,
+          "net_exp": -0.9162,
+          "gross_total": -27.466,
+          "net_total": -47.643,
+          "max_drawdown_r": 47.643,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 9.4,
+          "high": 29.7
+        },
+        "bootstrap": {
+          "mean": -0.9162,
+          "low": -1.2213,
+          "high": -0.61,
+          "n_boot": 1000
+        },
+        "p_value": 1.0,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.9162"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 44,
+            "n_closed": 35,
+            "wins_net": 6,
+            "winrate_net": 17.1,
+            "ci_low": 8.1,
+            "ci_high": 32.7,
+            "gross_exp": -0.5314,
+            "net_exp": -0.9319,
+            "gross_total": -18.597,
+            "net_total": -32.616,
+            "max_drawdown_r": 32.616,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 19,
+            "n_closed": 17,
+            "wins_net": 3,
+            "winrate_net": 17.6,
+            "ci_low": 6.2,
+            "ci_high": 41.0,
+            "gross_exp": -0.5217,
+            "net_exp": -0.8839,
+            "gross_total": -8.868,
+            "net_total": -15.027,
+            "max_drawdown_r": 15.027,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:35:00+00:00",
+          "end_ts": "2026-12-17T17:39:41+00:00",
+          "start_close": 175.451,
+          "end_close": 173.05299,
+          "return_pct": -1.37,
+          "max_drawdown_pct": 2.02
+        },
+        "zone_count": 6249
+      }
+    },
+    "USDCHF": {
+      "breakout_h1": {
+        "summary": {
+          "trades_total": 561,
+          "n_closed": 538,
+          "wins_net": 221,
+          "winrate_net": 41.1,
+          "ci_low": 37.0,
+          "ci_high": 45.3,
+          "gross_exp": -0.0444,
+          "net_exp": -0.1252,
+          "gross_total": -23.9,
+          "net_total": -67.372,
+          "max_drawdown_r": 80.766,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 37.0,
+          "high": 45.3
+        },
+        "bootstrap": {
+          "mean": -0.1252,
+          "low": -0.222,
+          "high": -0.0259,
+          "n_boot": 1000
+        },
+        "p_value": 0.99001,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.1252"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 392,
+            "n_closed": 379,
+            "wins_net": 151,
+            "winrate_net": 39.8,
+            "ci_low": 35.0,
+            "ci_high": 44.8,
+            "gross_exp": -0.0741,
+            "net_exp": -0.1525,
+            "gross_total": -28.1,
+            "net_total": -57.8,
+            "max_drawdown_r": 61.946,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 169,
+            "n_closed": 159,
+            "wins_net": 70,
+            "winrate_net": 44.0,
+            "ci_low": 36.5,
+            "ci_high": 51.8,
+            "gross_exp": 0.0264,
+            "net_exp": -0.0602,
+            "gross_total": 4.2,
+            "net_total": -9.573,
+            "max_drawdown_r": 24.988,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [
+            {
+              "train_start": "2024-12-01T00:00:00+00:00",
+              "train_end": "2025-12-01T00:00:00+00:00",
+              "test_start": "2025-12-01T00:00:00+00:00",
+              "test_end": "2026-03-01T00:00:00+00:00",
+              "train_n": 267,
+              "test_n": 68,
+              "train_summary": {
+                "trades_total": 267,
+                "n_closed": 259,
+                "wins_net": 106,
+                "winrate_net": 40.9,
+                "ci_low": 35.1,
+                "ci_high": 47.0,
+                "gross_exp": -0.0545,
+                "net_exp": -0.1318,
+                "gross_total": -14.126,
+                "net_total": -34.132,
+                "max_drawdown_r": 38.278,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 68,
+                "n_closed": 67,
+                "wins_net": 23,
+                "winrate_net": 34.3,
+                "ci_low": 24.1,
+                "ci_high": 46.3,
+                "gross_exp": -0.1976,
+                "net_exp": -0.2833,
+                "gross_total": -13.239,
+                "net_total": -18.98,
+                "max_drawdown_r": 22.176,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-03-01T00:00:00+00:00",
+              "train_end": "2026-03-01T00:00:00+00:00",
+              "test_start": "2026-03-01T00:00:00+00:00",
+              "test_end": "2026-06-01T00:00:00+00:00",
+              "train_n": 283,
+              "test_n": 75,
+              "train_summary": {
+                "trades_total": 283,
+                "n_closed": 278,
+                "wins_net": 106,
+                "winrate_net": 38.1,
+                "ci_low": 32.6,
+                "ci_high": 44.0,
+                "gross_exp": -0.1187,
+                "net_exp": -0.1956,
+                "gross_total": -32.995,
+                "net_total": -54.367,
+                "max_drawdown_r": 59.703,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 75,
+                "n_closed": 70,
+                "wins_net": 30,
+                "winrate_net": 42.9,
+                "ci_low": 31.9,
+                "ci_high": 54.5,
+                "gross_exp": 0.015,
+                "net_exp": -0.0635,
+                "gross_total": 1.052,
+                "net_total": -4.446,
+                "max_drawdown_r": 17.119,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-06-01T00:00:00+00:00",
+              "train_end": "2026-06-01T00:00:00+00:00",
+              "test_start": "2026-06-01T00:00:00+00:00",
+              "test_end": "2026-09-01T00:00:00+00:00",
+              "train_n": 286,
+              "test_n": 77,
+              "train_summary": {
+                "trades_total": 286,
+                "n_closed": 278,
+                "wins_net": 111,
+                "winrate_net": 39.9,
+                "ci_low": 34.3,
+                "ci_high": 45.8,
+                "gross_exp": -0.0635,
+                "net_exp": -0.1456,
+                "gross_total": -17.662,
+                "net_total": -40.474,
+                "max_drawdown_r": 49.982,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 77,
+                "n_closed": 75,
+                "wins_net": 28,
+                "winrate_net": 37.3,
+                "ci_low": 27.3,
+                "ci_high": 48.6,
+                "gross_exp": -0.1308,
+                "net_exp": -0.2182,
+                "gross_total": -9.809,
+                "net_total": -16.366,
+                "max_drawdown_r": 24.935,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-09-01T00:00:00+00:00",
+              "train_end": "2026-09-01T00:00:00+00:00",
+              "test_start": "2026-09-01T00:00:00+00:00",
+              "test_end": "2026-12-01T00:00:00+00:00",
+              "train_n": 296,
+              "test_n": 61,
+              "train_summary": {
+                "trades_total": 296,
+                "n_closed": 288,
+                "wins_net": 110,
+                "winrate_net": 38.2,
+                "ci_low": 32.8,
+                "ci_high": 43.9,
+                "gross_exp": -0.1053,
+                "net_exp": -0.19,
+                "gross_total": -30.322,
+                "net_total": -54.731,
+                "max_drawdown_r": 62.585,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 61,
+                "n_closed": 55,
+                "wins_net": 28,
+                "winrate_net": 50.9,
+                "ci_low": 38.1,
+                "ci_high": 63.6,
+                "gross_exp": 0.1879,
+                "net_exp": 0.1021,
+                "gross_total": 10.335,
+                "net_total": 5.617,
+                "max_drawdown_r": 6.469,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            },
+            {
+              "train_start": "2025-12-01T00:00:00+00:00",
+              "train_end": "2026-12-01T00:00:00+00:00",
+              "test_start": "2026-12-01T00:00:00+00:00",
+              "test_end": "2027-03-01T00:00:00+00:00",
+              "train_n": 281,
+              "test_n": 13,
+              "train_summary": {
+                "trades_total": 281,
+                "n_closed": 267,
+                "wins_net": 109,
+                "winrate_net": 40.8,
+                "ci_low": 35.1,
+                "ci_high": 46.8,
+                "gross_exp": -0.0437,
+                "net_exp": -0.128,
+                "gross_total": -11.661,
+                "net_total": -34.175,
+                "max_drawdown_r": 43.239,
+                "measured": false,
+                "cost_source": "assumption"
+              },
+              "test_summary": {
+                "trades_total": 13,
+                "n_closed": 12,
+                "wins_net": 6,
+                "winrate_net": 50.0,
+                "ci_low": 25.4,
+                "ci_high": 74.6,
+                "gross_exp": 0.1572,
+                "net_exp": 0.0779,
+                "gross_total": 1.886,
+                "net_total": 0.935,
+                "max_drawdown_r": 3.231,
+                "measured": false,
+                "cost_source": "assumption"
+              }
+            }
+          ],
+          "oos_summary": {
+            "trades_total": 294,
+            "n_closed": 279,
+            "wins_net": 115,
+            "winrate_net": 41.2,
+            "ci_low": 35.6,
+            "ci_high": 47.1,
+            "gross_exp": -0.035,
+            "net_exp": -0.1191,
+            "gross_total": -9.775,
+            "net_total": -33.24,
+            "max_drawdown_r": 43.239,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2024-12-17T17:00:00+00:00",
+          "end_ts": "2026-12-17T17:40:10+00:00",
+          "start_close": 0.89192,
+          "end_close": 0.86842,
+          "return_pct": -2.63,
+          "max_drawdown_pct": 17.24
+        },
+        "zone_count": 12279
+      },
+      "reversal_m5": {
+        "summary": {
+          "trades_total": 51,
+          "n_closed": 30,
+          "wins_net": 10,
+          "winrate_net": 33.3,
+          "ci_low": 19.2,
+          "ci_high": 51.2,
+          "gross_exp": -0.0013,
+          "net_exp": -0.2855,
+          "gross_total": -0.038,
+          "net_total": -8.564,
+          "max_drawdown_r": 12.176,
+          "measured": false,
+          "cost_source": "assumption"
+        },
+        "ci_wilson": {
+          "low": 19.2,
+          "high": 51.2
+        },
+        "bootstrap": {
+          "mean": -0.2855,
+          "low": -0.7866,
+          "high": 0.2507,
+          "n_boot": 1000
+        },
+        "p_value": 0.85015,
+        "kill": {
+          "killed": true,
+          "reasons": [
+            "net-ожидание не положительно: -0.2855"
+          ],
+          "warnings": [
+            "издержки — оценка (measured=false), не измерение"
+          ]
+        },
+        "split_70_30": {
+          "train": {
+            "trades_total": 35,
+            "n_closed": 18,
+            "wins_net": 6,
+            "winrate_net": 33.3,
+            "ci_low": 16.3,
+            "ci_high": 56.3,
+            "gross_exp": 0.0102,
+            "net_exp": -0.3027,
+            "gross_total": 0.183,
+            "net_total": -5.449,
+            "max_drawdown_r": 8.727,
+            "measured": false,
+            "cost_source": "assumption"
+          },
+          "test": {
+            "trades_total": 16,
+            "n_closed": 12,
+            "wins_net": 4,
+            "winrate_net": 33.3,
+            "ci_low": 13.8,
+            "ci_high": 60.9,
+            "gross_exp": -0.0184,
+            "net_exp": -0.2596,
+            "gross_total": -0.221,
+            "net_total": -3.115,
+            "max_drawdown_r": 6.873,
+            "measured": false,
+            "cost_source": "assumption"
+          }
+        },
+        "walk_forward": {
+          "windows": [],
+          "oos_summary": {
+            "trades_total": 0,
+            "n_closed": 0,
+            "wins_net": 0,
+            "winrate_net": null,
+            "ci_low": 0.0,
+            "ci_high": 100.0,
+            "gross_exp": null,
+            "net_exp": null,
+            "gross_total": null,
+            "net_total": null,
+            "max_drawdown_r": 0.0,
+            "measured": false,
+            "cost_source": null
+          }
+        },
+        "buy_and_hold": {
+          "start_ts": "2026-11-17T17:40:00+00:00",
+          "end_ts": "2026-12-17T17:40:18+00:00",
+          "start_close": 0.83883,
+          "end_close": 0.86841,
+          "return_pct": 3.53,
+          "max_drawdown_pct": 1.84
+        },
+        "zone_count": 6226
       }
     }
   },
@@ -785,17 +3863,73 @@
         1.0,
         1.0,
         1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
         1.0
       ],
       "rejected": [
         false,
         false,
         false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         false
       ],
-      "k_tests": 4
+      "k_tests": 20
     },
     "tests": [
+      {
+        "name": "XAUUSD:breakout_h1",
+        "raw_p": 0.41459,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "XAUUSD:reversal_m5",
+        "raw_p": 0.98102,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "GBPUSD:breakout_h1",
+        "raw_p": 0.92408,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "GBPUSD:reversal_m5",
+        "raw_p": 0.87912,
+        "adj_p": 1.0,
+        "rejected": false
+      },
       {
         "name": "EURUSD:breakout_h1",
         "raw_p": 0.99301,
@@ -817,6 +3951,78 @@
       {
         "name": "GBPJPY:reversal_m5",
         "raw_p": 1.0,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "DAX:breakout_h1",
+        "raw_p": 0.66833,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "DAX:reversal_m5",
+        "raw_p": 0.94106,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "BTCUSD:breakout_h1",
+        "raw_p": 0.92807,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "BTCUSD:reversal_m5",
+        "raw_p": 0.89311,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "USDJPY:breakout_h1",
+        "raw_p": 0.996,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "USDJPY:reversal_m5",
+        "raw_p": 0.999,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "AUDUSD:breakout_h1",
+        "raw_p": 0.996,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "AUDUSD:reversal_m5",
+        "raw_p": 0.98501,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "EURJPY:breakout_h1",
+        "raw_p": 0.97702,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "EURJPY:reversal_m5",
+        "raw_p": 1.0,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "USDCHF:breakout_h1",
+        "raw_p": 0.99001,
+        "adj_p": 1.0,
+        "rejected": false
+      },
+      {
+        "name": "USDCHF:reversal_m5",
+        "raw_p": 0.85015,
         "adj_p": 1.0,
         "rejected": false
       }

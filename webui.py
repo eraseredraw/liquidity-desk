@@ -1144,6 +1144,19 @@ def assistant_forecast_latest():
     return record or {"symbols": {}, "status": "no_forecast"}
 
 
+@app.get("/api/projection")
+def projection_api():
+    """Forward scenario map: куда может уйти цена и условные точки входа.
+
+    Additive endpoint: old contracts unchanged. Projection is not an executed
+    signal; it is a forward-looking layer built from the latest forecast zones.
+    """
+    import projection
+    import verdict_log
+    record = verdict_log.latest_assistant_forecast()
+    return projection.build_projection(record)
+
+
 @app.get("/api/calibration")
 def calibration_api(include_replay: bool = True):
     """Калибровка по закрытым H1-барам: Brier, conviction-корзины, reliability, события."""

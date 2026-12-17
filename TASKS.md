@@ -59,3 +59,14 @@
 - sentinel больше не пропускает observe-символы.
 - Тесты: `tests/test_observe_mode.py` (4). Итого 244 passed.
 - `docs/CHECKLIST.md`: таблица «Честные цифры» заполнена holdout-числами вместо прочерков.
+
+## 2026-12-17 — разбор рынка + прогноз в архив
+
+- Снимок: 2026-12-17 12:59:31 UTC (Yahoo spot, 10 инструментов).
+- Запись: `538fd336339d496e8ca86fcd9cba369e`, модель DeepSeek V4.1 Flash 1214 Free
+  (OpenCode assistant), горизонт 36 ч (оценка после 2026-12-19 01:03 UTC).
+- Вердикты: short-смещение по 8 инструментам (XAUUSD, GBPUSD, EURUSD, GBPJPY,
+  DAX, AUDUSD, EURJPY — wait short; USDCHF — wait long; USDJPY — wait long,
+  observe buy 160.748; BTCUSD — skip: календарь/бэктест не покрыты).
+- Вето EUR (Main Refinancing Rate) на момент снимка: EURUSD, DAX, EURJPY.
+- Автопроверка исхода: auto-grade loop в webui (`grade_assistant` каждые 300с).

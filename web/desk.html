@@ -152,7 +152,7 @@ async function load(){
 }
 async function loadMarkers(sym){
   try{
-    const r=await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120`,{cache:"no-store"});
+    const r=await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120&source=all`,{cache:"no-store"});
     if(!r.ok)return;
     const body=await r.json();
     const keep=(ARCH_MARKERS||[]).filter(m=>m.symbol!==sym);
@@ -406,10 +406,11 @@ function drawChart(){
   (ARCH_MARKERS||[]).filter(m=>m.symbol===SELECTED&&m.time&&m.fired).slice(0,12).forEach(m=>{
     const col=m.status==="hit"?CHART_COLORS.up:m.status==="miss"?CHART_COLORS.down:m.status==="graded"?CHART_COLORS.warn:CHART_COLORS.text;
     const zone=m.marker_type==="zone";
+    const tag=m.source==="replay"?"РЕПЛЕЙ":"АРХИВ";
     const label=zone
-      ? `АРХИВ ${m.basis||"ЗОНА"} ${m.direction==="long"?"↑":"↓"} ${m.status}`+
+      ? `${tag} ${m.basis||"ЗОНА"} ${m.direction==="long"?"↑":"↓"} ${m.status}`+
         (m.probability_pct!=null?` ${m.probability_pct}%`:"")
-      : `АРХИВ ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`+
+      : `${tag} ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`+
         (m.capture_pct!=null?` · Capture ${num(m.capture_pct,0)}%`:"");
     add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",
       shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label});

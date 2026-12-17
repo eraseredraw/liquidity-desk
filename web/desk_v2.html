@@ -177,6 +177,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <button class="act" data-deep="advice">Совет</button>
         <button class="act" data-deep="pyramid">Пирамида · демо</button>
         <button class="act" data-deep="verdicts">Мои вердикты</button>
+        <button class="act" data-deep="calibration" data-i18n="v2.deep.calibration">Калибровка</button>
         <button class="act" data-deep="breaks">Пробои · H1/M15</button>
       </div>
       <div class="hint" id="deepNote"></div>
@@ -218,6 +219,16 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <span id="verdictLogStatus" class="hstat"></span>
       </div>
       <div id="verdictLogBody"></div>
+    </div>
+
+    <div class="panel" id="deepCalibration" hidden>
+      <h2 data-i18n="v2.calibration.title">Калибровка предикторов · закрытые H1-бары</h2>
+      <div class="cap" style="margin-bottom:10px" data-i18n="v2.calibration.note">
+        Brier по трём классам сценария, hit-rate по conviction 1–5, reliability «заявленная вероятность → факт»
+        и событийный драйвер отдельно от base. Живой архив и walk-forward реплей считаются раздельно.
+        Выборки меньше 10 помечены «мало данных» — это копилка, не вывод. Пороги задним числом не меняются.
+      </div>
+      <div id="calibrationBody"><div class="hstat">загрузка…</div></div>
     </div>
 
     <div class="panel" id="deepBreaks" hidden>
@@ -621,6 +632,7 @@ const DEEP_NOTES = {
   advice: "Advice-файл создается python advice.py --symbol …; без файла вкладка честно говорит, что совета нет.",
   pyramid: "Демо-механика аддонов: ничего не пишет в журнал и не ставит ордеров.",
   verdicts: "Прогноз без сохранённого исхода — мнение, не разбор. Снимок фиксирует контекст до факта.",
+  calibration: "Brier, conviction-корзины, reliability и события. Малые выборки n<10 помечены, пороги не пересматриваются.",
   breaks: "Пробой зоны = отмена разворота и продолжение. Статистика по HISTORY: без подглядывания в будущее.",
 };
 
@@ -840,8 +852,8 @@ async function showDeep(tab) {
   document.querySelectorAll("#deepTabs button").forEach(x =>
     x.style.borderColor = x.dataset.deep === tab ? "var(--dom)" : "var(--line)");
   $("#deepNote").textContent = DEEP_NOTES[tab] || "";
-  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts", "deepBreaks"].forEach(id => $("#" + id).hidden = true);
-  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts", breaks: "Breaks" }[tab]).hidden = false;
+  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts", "deepCalibration", "deepBreaks"].forEach(id => $("#" + id).hidden = true);
+  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts", calibration: "Calibration", breaks: "Breaks" }[tab]).hidden = false;
   try {
     if (tab === "validation") { await loadOverviewOnce(); renderValidation(); }
     if (tab === "advice") { await loadOverviewOnce();
@@ -860,6 +872,7 @@ async function showDeep(tab) {
       loadPyramid();
     }
     if (tab === "verdicts") loadVerdictLog();
+    if (tab === "calibration") loadCalibration();
     if (tab === "breaks") loadBreaks();
   } catch (e) {
     $("#deepNote").textContent = "Ошибка загрузки: " + e.message;
@@ -916,6 +929,145 @@ async function loadBreaks() {
     ? `PnL-проверка: ${esc(String(pnl.generated).slice(0, 19))} · Xbox ${pnl.entry_mode || "—"} · ${pnl.zones_total || 0} касаний`
     : "Нет replay_pnl_report.json — запусти replay_pnl.py --entry break";
 }
+/* ── КАЛИБРОВКА: Brier, conviction, reliability, события ── */
+function calCi(x) {
+  return (x && isNum(x.ci_low) && isNum(x.ci_high))
+    ? num(x.ci_low, 1) + "–" + num(x.ci_high, 1) + "%" : "—";
+}
+function calLow(x) {
+  return (x && x.low_data) ? " · " + T("v2.calibration.low") : "";
+}
+function calRelTable(rows) {
+  if (!rows || !rows.length) return '<div class="cap">нет закрытых наблюдений</div>';
+  const body = rows.map(r =>
+    `<tr><td>${esc(r.bin)}%</td><td class="num">${num(r.declared_mean_pct, 1)}%</td>` +
+    `<td class="num">${num(r.observed_pct, 1)}%</td><td class="num">${num(r.n, 0)}</td>` +
+    `<td class="num">${isNum(r.ci_low) ? num(r.ci_low, 1) + "–" + num(r.ci_high, 1) + "%" : "—"}</td>` +
+    `<td>${r.low_data ? T("v2.calibration.low") : ""}</td></tr>`).join("");
+  return '<div class="tblwrap" style="margin-top:8px"><table><thead><tr>' +
+    "<th>заявлено</th><th>ср. заявл.</th><th>факт</th><th>n</th><th>Wilson CI</th><th></th>" +
+    "</tr></thead><tbody>" + body + "</tbody></table></div>";
+}
+function calSourceHtml(title, c) {
+  if (!c) return "";
+  const b = c.brier || {}, d = c.direction || {}, z = c.zones || {}, meta = c.meta || {};
+  const brier = isNum(b.mean) ? num(b.mean, 4) : "—";
+  const skill = isNum(b.skill_vs_uniform)
+    ? (b.skill_vs_uniform > 0 ? "+" : "") + num(b.skill_vs_uniform, 3) : "—";
+  const dirRate = isNum(d.hit_rate_pct) ? num(d.hit_rate_pct, 1) + "%" : "—";
+  const zoneRate = isNum(z.reaction_rate_pct) ? num(z.reaction_rate_pct, 1) + "%" : "—";
+  const stats = '<div class="stats">' +
+    estat("Brier · среднее (n=" + (isNum(b.n) ? b.n : 0) + ")", brier + calLow(b)) +
+    estat("Brier skill vs uniform", skill) +
+    estat("Направление · hit (n=" + (isNum(d.n) ? d.n : 0) + ")", dirRate + " [" + calCi(d) + "]" + calLow(d)) +
+    estat("Зоны · реакция (n=" + (isNum(z.n) ? z.n : 0) + ")", zoneRate + " [" + calCi(z) + "]" + calLow(z)) +
+    "</div>";
+  const metaLine = '<div class="cap" style="margin-top:6px">записей ' +
+    esc(String(meta.records ?? "—")) + " · прогнозов " + esc(String(meta.symbol_forecasts ?? "—")) +
+    " · graded направл. " + esc(String(meta.graded_direction ?? 0)) +
+    " · pending " + esc(String(meta.pending_direction ?? 0)) +
+    " · graded сценариев " + esc(String(meta.graded_scenario ?? 0)) +
+    " · graded зон " + esc(String(meta.graded_zones ?? 0)) +
+    (meta.file ? " · файл " + esc(String(meta.file)) : "") + "</div>";
+
+  const conv = d.by_conviction || {};
+  const convRows = Object.keys(conv).sort().map(k => {
+    const v = conv[k] || {};
+    return `<tr><td>${esc(k)}</td><td class="num">${isNum(v.n) ? v.n : 0}</td>` +
+      `<td class="num">${isNum(v.hit_rate_pct) ? num(v.hit_rate_pct, 1) + "%" : "—"}</td>` +
+      `<td class="num">${calCi(v)}</td><td>${v.low_data ? T("v2.calibration.low") : ""}</td></tr>`;
+  }).join("");
+  const convTable = '<div class="cap" style="margin-top:8px"><b>Conviction 1–5</b> · hit-rate направления</div>' +
+    '<div class="tblwrap" style="margin-top:4px"><table><thead><tr><th>conviction</th><th>n</th>' +
+    "<th>hit</th><th>Wilson CI</th><th></th></tr></thead><tbody>" + convRows + "</tbody></table></div>";
+
+  const zonesLine = '<div class="cap" style="margin-top:8px">зоны: заявлено ср. ' +
+    (isNum(z.declared_mean_pct) ? num(z.declared_mean_pct, 1) + "%" : "—") +
+    " · факт " + (isNum(z.reaction_rate_pct) ? num(z.reaction_rate_pct, 1) + "%" : "—") +
+    " · Brier " + (isNum(z.brier) ? num(z.brier, 4) : "—") +
+    " · pending " + (isNum(z.pending) ? z.pending : 0) + "</div>";
+
+  const classes = c.scenario && c.scenario.classes || {};
+  const classRows = ["up", "down", "sideways"].map(k => {
+    const v = classes[k] || {};
+    return `<tr><td>${esc(k)}</td><td class="num">${isNum(v.declared_mean_pct) ? num(v.declared_mean_pct, 1) + "%" : "—"}</td>` +
+      `<td class="num">${isNum(v.observed_pct) ? num(v.observed_pct, 1) + "%" : "—"}</td>` +
+      `<td class="num">${isNum(v.observed_n) ? v.observed_n : 0}</td></tr>`;
+  }).join("");
+  const scenarioTable = '<div class="cap" style="margin-top:8px"><b>Классы сценария</b> · заявлено vs факт</div>' +
+    '<div class="tblwrap" style="margin-top:4px"><table><thead><tr><th>класс</th><th>заявлено ср.</th>' +
+    "<th>факт</th><th>n</th></tr></thead><tbody>" + classRows + "</tbody></table></div>";
+
+  const rel = c.reliability || {};
+  return '<div class="vrow"><b>' + esc(title) + "</b>" + metaLine + stats +
+    '<div class="cap" style="margin-top:8px"><b>Reliability · сценарии</b> (все 3 класса)</div>' +
+    calRelTable(rel.scenario) +
+    '<div class="cap" style="margin-top:8px"><b>Reliability · зоны</b> (reaction_probability_pct)</div>' +
+    calRelTable(rel.zones) +
+    convTable + scenarioTable + zonesLine + "</div>";
+}
+function calEventHtml(ev) {
+  if (!ev) return "";
+  const et = ev.event_tier || {}, ed = ev.event_driver || {};
+  const tierRow = (key, label) => {
+    const x = et[key] || {};
+    return `<tr><td>${label}</td><td class="num">${isNum(x.n_closed) ? x.n_closed : 0}</td>` +
+      `<td class="num">${isNum(x.winrate) ? num(x.winrate, 1) + "%" : "—"}</td>` +
+      `<td class="num">${isNum(x.ci_low) ? num(x.ci_low, 1) + "–" + num(x.ci_high, 1) + "%" : "—"}</td>` +
+      `<td>${x.low_data ? T("v2.calibration.low") : ""}</td></tr>`;
+  };
+  const tierTable = '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>сетап</th>' +
+    "<th>n</th><th>WR</th><th>Wilson CI</th><th></th></tr></thead><tbody>" +
+    tierRow("event", "event") + tierRow("base", "base") + "</tbody></table></div>";
+  const bySym = ed.by_symbol || {};
+  const symRows = Object.keys(bySym).sort().map(sym => {
+    const v = bySym[sym] || {};
+    return `<tr><td>${esc(sym)}</td><td class="num">${isNum(v.n) ? v.n : 0}</td>` +
+      `<td class="num">${isNum(v.median_mult) ? num(v.median_mult, 2) : "—"}</td>` +
+      `<td class="num">${isNum(v.expanded_share_pct) ? num(v.expanded_share_pct, 1) + "%" : "—"}</td>` +
+      `<td>${v.low_data ? T("v2.calibration.low") : ""}</td></tr>`;
+  }).join("");
+  const driverTable = symRows
+    ? '<div class="tblwrap" style="margin-top:8px"><table><thead><tr><th>символ</th><th>n</th>' +
+      "<th>медиана mult</th><th>доля расширения</th><th></th></tr></thead><tbody>" +
+      symRows + "</tbody></table></div>"
+    : '<div class="cap" style="margin-top:8px">измерений расширения ATR пока нет</div>';
+  return '<div class="vrow"><b>Событийный драйвер · ATR(d1) вокруг high-impact</b>' +
+    (et.error ? ' <span class="hstat">ошибка: ' + esc(et.error) + "</span>" : "") +
+    '<div class="cap" style="margin-top:4px">сетапы event и base считаются раздельно; ' +
+    "расширение — TR дня события / медиана TR за 14 дней до него (base = 1.0)" +
+    (isNum(ed.median_mult) ? " · общая медиана " + num(ed.median_mult, 2) + " · n=" + num(ed.n, 0) : "") +
+    "</div>" + tierTable + '<div class="cap" style="margin-top:8px"><b>ATR-расширение по символам</b></div>' +
+    driverTable + (ed.low_data ? '<div class="cap">' + T("v2.calibration.low") + "</div>" : "") + "</div>";
+}
+async function loadCalibration() {
+  const body = $("#calibrationBody");
+  body.innerHTML = '<div class="hstat">читаю калибровку…</div>';
+  try {
+    const r = await fetch("/api/calibration", { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    renderCalibration(await r.json());
+  } catch (e) {
+    body.innerHTML = '<div class="banner err">Калибровка: ' + esc(e.message) + "</div>";
+  }
+}
+function renderCalibration(data) {
+  const body = $("#calibrationBody");
+  const live = data.live || null;
+  const replay = (data.replay && data.replay.status === "ok") ? data.replay.calibration : null;
+  if (!live && !replay) {
+    body.innerHTML = '<div class="cap">Нет калибровочных данных.</div>';
+    return;
+  }
+  const replayRow = replay
+    ? calSourceHtml("Walk-forward реплей" + (replay.meta && replay.meta.file ? " · " + replay.meta.file : ""), replay)
+    : '<div class="vrow"><b>Walk-forward реплей</b><div class="cap">' +
+      esc((data.replay && (data.replay.status || data.replay.error)) || "нет данных") + "</div></div>";
+  body.innerHTML = calSourceHtml("Живой архив", live) + replayRow + calEventHtml(data.event) +
+    '<div class="cap" style="margin-top:8px">' + esc(data.note || "") +
+    " · сгенерировано " + esc(String(data.generated_at || "").replace("T", " ").slice(0, 19)) + "</div>";
+}
+
 $("#aSym").onchange = renderAdvice;
 $("#pSym").onchange = () => loadPyramid();
 $("#btnPyramid").onclick = () => loadPyramid(true);

@@ -672,7 +672,7 @@ function chartCandles(p) {
 async function loadArchiveMarkers(sym) {
   if (Object.prototype.hasOwnProperty.call(state.archiveMarkers, sym)) return state.archiveMarkers[sym];
   try {
-    const r = await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120`, { headers: { accept: "application/json" } });
+    const r = await fetch(`/api/entry-markers?symbol=${encodeURIComponent(sym)}&limit=120&source=all`, { headers: { accept: "application/json" } });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const body = await r.json();
     return state.archiveMarkers[sym] = Array.isArray(body.markers) ? body.markers : [];
@@ -702,9 +702,10 @@ function archiveChartMarkers(markers, candles, p) {
     const long = m.direction === "long";
     const color = m.status === "hit" ? p.up : m.status === "miss" ? p.down : m.status === "graded" ? p.eq : p.text;
     const zone = m.marker_type === "zone";
+    const tag = m.source === "replay" ? "РЕПЛЕЙ" : "АРХИВ";
     const text = zone
-      ? `АРХИВ ${m.basis || "ЗОНА"} ${long ? "↑" : "↓"} ${m.status || "pending"}${m.probability_pct != null ? ` ${m.probability_pct}%` : ""}`
-      : `АРХИВ ${long ? "L" : "S"} ${m.status || "pending"}`;
+      ? `${tag} ${m.basis || "ЗОНА"} ${long ? "↑" : "↓"} ${m.status || "pending"}${m.probability_pct != null ? ` ${m.probability_pct}%` : ""}`
+      : `${tag} ${long ? "L" : "S"} ${m.status || "pending"}`;
     const key = `${barTime}|${long}|${text}`;
     if (seen.has(key)) continue;
     seen.add(key);

@@ -1,0 +1,25 @@
+{
+  "_meta": {
+    "source": "assumption",
+    "measured": false,
+    "date": "2026-12-17",
+    "note": "MT5 demo export недоступен: значения — консервативные оценки (ДЕМО/НЕ ИЗМЕРЕНО), не измерения. Заменить после экспорта спредов/комиссий/свопов."
+  },
+  "defaults": {
+    "spread_pct": 0.0001,
+    "commission_pct": 0.00005,
+    "swap_pct_per_day": 0.00002
+  },
+  "symbols": {
+    "EURUSD": {"spread_pct": 0.00007, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "GBPUSD": {"spread_pct": 0.00009, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "AUDUSD": {"spread_pct": 0.00010, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "USDCHF": {"spread_pct": 0.00010, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "USDJPY": {"spread_pct": 0.00007, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "EURJPY": {"spread_pct": 0.00010, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "GBPJPY": {"spread_pct": 0.00015, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
+    "XAUUSD": {"spread_pct": 0.00008, "commission_pct": 0.0, "swap_pct_per_day": 0.00003},
+    "DAX": {"spread_pct": 0.00008, "commission_pct": 0.0, "swap_pct_per_day": 0.00002},
+    "BTCUSD": {"spread_pct": 0.00020, "commission_pct": 0.0, "swap_pct_per_day": 0.0}
+  }
+}

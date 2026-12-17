@@ -235,6 +235,7 @@ def _check_fxssi(yahoo_symbol: str, sym: str, cfg: dict,
       min_rr/max_rr: рамки по RR
     """
     try:
+        from strategy import analyze_all
         from fxssi import get as fxssi_get
         s = fxssi_get(sym)
         if not s:

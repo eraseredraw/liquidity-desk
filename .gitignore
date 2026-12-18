@@ -85,3 +85,4 @@ replay_pnl_report.json
 # runtime state (created on demand, ignored; only .gitkeep is tracked)
 var/*
 !var/.gitkeep
+agent_events.jsonl

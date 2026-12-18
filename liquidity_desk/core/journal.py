@@ -33,6 +33,66 @@ def save_journal(entries: list) -> None:
     JOURNAL.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def record_chain_leg(candidate=None, *, chain_id=None, chain_leg=None,
+                     symbol=None, side=None, entry=None, sl=None, tp=None,
+                     be_stop_on_prev=None, p_a_at_open=None,
+                     costs_source=None, costs_measured=None,
+                     sl_formula_check=None, note="", opened=None,
+                     path=None) -> dict:
+    """Manually record a confirmed chain leg (D2: user-entered fact only).
+
+    The chain engine never calls this function — it only emits candidates.
+    Adds the additive chain fields to a normal open journal entry.
+    """
+    def cv(key, default=None):
+        if candidate is None:
+            return default
+        if isinstance(candidate, dict):
+            return candidate.get(key, default)
+        return getattr(candidate, key, default)
+
+    payload = {
+        "opened": opened or datetime.now(timezone.utc).isoformat(),
+        "symbol": symbol if symbol is not None else cv("symbol", ""),
+        "side": side if side is not None else cv("side", ""),
+        "entry": entry if entry is not None else cv("entry_ref", None),
+        "sl": sl if sl is not None else cv("sl", None),
+        "tp": tp,
+        "note": note,
+        "status": "open",
+        "tag": "hedge_risk_zero",
+        "chain_id": chain_id if chain_id is not None else cv("chain_id", None),
+        "chain_leg": chain_leg if chain_leg is not None else cv("leg", None),
+        "be_stop_on_prev": (be_stop_on_prev if be_stop_on_prev is not None
+                            else cv("be_stop_on_leg_k", None)),
+        "p_a_at_open": (p_a_at_open if p_a_at_open is not None
+                        else cv("p_a", None)),
+        "costs_source": (costs_source if costs_source is not None
+                         else cv("costs_source", "assumption")),
+        "costs_measured": (bool(costs_measured) if costs_measured is not None
+                           else bool(cv("costs_measured", False))),
+        "sl_formula_check": sl_formula_check,
+    }
+    if path is not None:
+        journal_path = Path(path)
+        try:
+            entries = json.loads(journal_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            entries = []
+        payload["id"] = max((e.get("id", 0) for e in entries if isinstance(e, dict)),
+                            default=0) + 1
+        entries.append(payload)
+        journal_path.write_text(json.dumps(entries, ensure_ascii=False, indent=2),
+                                encoding="utf-8")
+        return payload
+    entries = load_journal()
+    payload["id"] = max((e.get("id", 0) for e in entries if isinstance(e, dict)),
+                        default=0) + 1
+    entries.append(payload)
+    save_journal(entries)
+    return payload
+
+
 def mem_available() -> bool:
     try:
         if not PALACE.exists():

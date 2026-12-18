@@ -116,7 +116,7 @@ python -m liquidity_desk.trading.signals_watch
 python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (321 tests — the candle transport is
+Tests are offline in both senses: `python -m pytest -q` (338 tests — the candle transport is
 replaced with fixtures via `_FETCH_OVERRIDE`, no network), and CI also runs pytest on
 3.11/3.12 plus the dashboard render test on Node.
 

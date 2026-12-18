@@ -119,6 +119,32 @@ def check_martingale(previous_risk_pct: float, new_risk_pct: float,
     return {"allowed": allowed, "reason": reason}
 
 
+def can_grow_lot(previous_lot: float, next_lot: float,
+                 growth_cap: float = 1.25) -> dict:
+    """E5c p.3 lot growth bounds: previous <= next <= previous * growth_cap.
+
+    Pure helper used by chain.py; does not change existing sizing logic.
+    """
+    try:
+        prev = float(previous_lot)
+        nxt = float(next_lot)
+        cap = float(growth_cap)
+    except (TypeError, ValueError):
+        return {"allowed": False, "reason": "lot growth invalid"}
+    if prev <= 0 or nxt <= 0 or cap < 1.0:
+        return {"allowed": False, "reason": "lot growth invalid"}
+    min_lot = prev
+    max_lot = prev * cap
+    if nxt < min_lot - 1e-9:
+        return {"allowed": False, "reason": "lot below previous",
+                "min_lot": min_lot, "max_lot": max_lot}
+    if nxt > max_lot + 1e-9:
+        return {"allowed": False, "reason": "lot growth cap exceeded",
+                "min_lot": min_lot, "max_lot": max_lot}
+    return {"allowed": True, "reason": "ok",
+            "min_lot": min_lot, "max_lot": max_lot}
+
+
 def next_risk_pct(proposed_risk_pct: float, previous_risk_pct: float | None = None,
                   consecutive_losses: int = 0, limits: dict | None = None) -> dict:
     """Apply risk limits and the anti-martingale ceiling."""

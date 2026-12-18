@@ -43,10 +43,11 @@
    - Приёмка: `pytest tests/test_observe_mode.py tests/test_trading_gates.py`
      зелёный, в UI нет вердикта «ДЕЙСТВИЕ» для observe-символов.
 
-4. **Полный прогон и гигиена.**
-   - `pytest -q`, `ruff check` на изменённых файлах, три render-теста
-     (`desk_v2`, `desk`, `screen`), `python -m py_compile`.
-   - Добавить skip-карточку BTCUSD в render-тест (нет сетки с прочерками).
+4. **Полный прогон и гигиена — сделано.**
+   - `pytest -q`, `ruff check .`, render-тесты (desk_v2/desk/b2_b3/strip/screen),
+     `py_compile` перед коммитом; сервер перезапускается `scripts/restart_webui.sh`.
+   - Skip-карточка BTCUSD добавлена в `tests/desk_v2_render_test.mjs` (нет сетки
+     с прочерками); серверный план покрывает wait-карточки.
 
 ## P1 — исследовательская петля (главная ценность)
 
@@ -94,30 +95,39 @@
 
 ## P2 — продукт, эксплуатация, безопасность
 
-9. **Единый источник параметров инструментов.**
-   - Сейчас `SYMBOL_PARAMS` в `strategy.py`, `SPECS` в `desk_v2.html`,
-     `SYMBOL_CURRENCIES` в `econ_calendar.py` — три копии.
-   - Сделать `symbols.py` (или JSON) с контрактом/валютой/буферами/фильтром;
-     импортировать в strategy/calendar/webui; отдавать в API.
-   - Приёмка: тест «один список символов во всех модулях»; добавление
-     символа в одном месте не требует правок в трёх файлах.
+9. **Единый источник параметров инструментов — сделано.**
+   - `liquidity_desk/core/symbols.py`: один список символов с тикером,
+     контрактом, валютой, буферами, параметрами грида и календаря;
+     `strategy.py`/`econ_calendar.py` реэкспортируют, `/api/symbols` отдаёт
+     таблицу, `/api/assistant-forecast/latest` отдаёт `spec` и план из буферов.
+   - Приёмка: `tests/test_symbols.py` (один список во всех модулях, SPECS в UI
+     залочены), `tests/test_conditional_plan.py` (буферы совпадают с
+     `SYMBOL_PARAMS`).
 
 10. **Безопасность и API hardening.**
     - Ключи провайдеров — в заголовки, не в query-строку (`providers.py`).
-    - Gzip для больших JSON, `Cache-Control` для `/api/entry-markers`,
-      readiness-проверки в `/api/health` (БД/кэш/провайдер/календарь).
-    - CI: `ruff` (E/F/I, line length 100) + разделить медленные тесты
-      (`pytest -m "not slow"`).
-    - Приёмка: тесты health/заголовков; CI зелёный; `grep` не находит
-      секретов/ключей в URL.
+    - Gzip для больших JSON, `Cache-Control: no-store` для `/api/entry-markers`,
+      readiness-проверки в `/api/health` (кэш тезиса, провайдер, календарь,
+      счётчики грейдера).
+    - CI: GitHub Actions `push`/`PR` → py_compile, ruff, `pytest -q`, все
+      node render-тесты (`pyproject.toml`: ruff E9/F63/F7/F82, line length 100,
+      pytest marker `slow`).
+    - Приёмка: тесты health/заголовков (`tests/test_api_hardening.py`);
+      `grep` не находит секретов/ключей в URL (`tests/test_symbols.py`).
 
-11. **Эксплуатация в облаке и Telegram.**
-    - Один способ запуска (скрипт/systemd), env-конфиг для путей и портов,
-      ротация логов, бэкап `verdict_journal.json`/`signals_log.jsonl`.
-    - Telegram-обёртка вокруг `signals_log.report_text()`: компактный отчёт
-      «тиражи + что мешает», без новой логики расчёта и без автоисполнения.
-    - Приёмка: dry-run тест формирования сообщения; запуск на чистой
-      директории без Windows-путей.
+11. **Эксплуатация в облаке и Telegram — сделано.**
+    - Один способ запуска: `scripts/restart_webui.sh` / `restart_alerts.sh`
+      (tmux-сессия `ld`, порт и креды через env); публичный экземпляр —
+      `LD_PORT=8001` + `LD_UI_USER/PASS`, Basic Auth.
+    - `scripts/backup_state.sh`: timestamped-копии `verdict_journal.json`,
+      `signals_log.jsonl`, `ui_journal.json`, `event_history.json`,
+      `journal.json` в `var/backups`, retention `LD_BACKUP_KEEP` (по умолчанию 7).
+    - Telegram-обёртка: `/stats` в `telegram_bot.py` возвращает
+      `signals_log.report_text()` с HTML-экранированием; без новой логики
+      расчёта и без автоисполнения.
+    - Приёмка: dry-run тесты `tests/test_api_hardening.py` (/stats, экранирование);
+      запуск/рестарт на текущей директории без Windows-путей (`cmd_status`
+      остаётся legacy-хвостом для Windows и не вызывается здесь).
 
 12. **Мобильный UX и ясность карточек — сделано.**
     - Для 0.01* карточка показывает строку «нужен депозит ~$X при риске Y%»

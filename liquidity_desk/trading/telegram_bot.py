@@ -32,6 +32,7 @@ COMMANDS = (
     "/market - сводка по рынку (последний общий совет)\n"
     "/advice SYM - совет по символу (см. /status: все инструменты снимка)\n"
     "/btc - статус битка\n"
+    "/stats - тиражи сигналов: WR, Wilson CI, что мешает\n"
     "/status - система: активные инструменты, процессы\n"
     "/help - это сообщение"
 )
@@ -94,6 +95,12 @@ def cmd_status() -> str:
     return "\n".join(lines)
 
 
+def cmd_stats() -> str:
+    """Компактный отчёт тиражей из signals_log.report_text(): без новой логики."""
+    import liquidity_desk.core.signals_log as signals_log
+    return html.escape(signals_log.report_text() or "нет данных")
+
+
 def handle(chat_id: int, text: str) -> None:
     parts = text.strip().split()
     cmd = parts[0].lower()
@@ -105,6 +112,8 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, cmd_status())
     elif cmd in ("/btc",):
         send(chat_id, run_advice("BTCUSD"))
+    elif cmd == "/stats":
+        send(chat_id, cmd_stats())
     elif cmd == "/advice":
         sym = (parts[1] if len(parts) > 1 else "").upper()
         from liquidity_desk.trading.strategy import YAHOO_SYMBOLS

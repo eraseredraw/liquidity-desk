@@ -14,7 +14,7 @@ import pytest
 HERE = Path(__file__).parent.parent
 sys.path.insert(0, str(HERE))
 
-import trading_gates
+import liquidity_desk.core.trading_gates as trading_gates
 
 
 @pytest.fixture
@@ -93,7 +93,7 @@ class TestStrategyIntegration:
         yield
 
     def test_disabled_symbol_short_circuits(self, gated_context, monkeypatch):
-        import strategy
+        import liquidity_desk.trading.strategy as strategy
 
         def _no_network(*a, **kw):
             raise AssertionError("disabled symbol must not fetch candles")
@@ -105,7 +105,7 @@ class TestStrategyIntegration:
         assert trading_gates.is_enabled("EURUSD") is False
 
         # signal_from_features itself must report disabled with params=None
-        from strategy_signal import signal_from_features
+        from liquidity_desk.trading.strategy_signal import signal_from_features
         sig = signal_from_features(1.0, 1.0, "bullish", "bullish", 0.99, 1.01,
                                    0.99, 1.01, None)
         assert sig["signal"] == "disabled"
@@ -113,7 +113,7 @@ class TestStrategyIntegration:
 
 class TestAlertsIntegration:
     def test_plan_skips_disabled_symbols(self, cfg_with_gates, monkeypatch):
-        import alerts
+        import liquidity_desk.trading.alerts as alerts
 
         record = {"id": "r1", "horizon_hours": 24, "symbols": {
             "EURUSD": {"reversal_zones": [
@@ -128,8 +128,8 @@ class TestAlertsIntegration:
 
 
 class TestSentinelIntegration:
-    def test_check_skips_disabled_symbols(self, cfg_with_gates, monkeypatch):
-        import sentinel
+    def test_check_skips_disabled_symbols(self, cfg_with_gates, monkeypatch, tmp_path):
+        import liquidity_desk.trading.sentinel as sentinel
 
         # replace the heavy context build with a stub: gating must happen
         # before any analysis work
@@ -141,14 +141,14 @@ class TestSentinelIntegration:
                     raise AssertionError("disabled EURUSD must not be analyzed")
                 return []
 
-        import analysis_context
+        import liquidity_desk.core.analysis_context as analysis_context
         monkeypatch.setattr(analysis_context.AnalysisContext, "build",
                             classmethod(lambda cls, force=False: Ctx()))
-        monkeypatch.setattr("assistant_forecast.record_for_context", lambda *a, **kw: None)
+        monkeypatch.setattr("liquidity_desk.llm.assistant_forecast.record_for_context", lambda *a, **kw: None)
         monkeypatch.setattr(sentinel, "load_state", dict)
         monkeypatch.setattr(sentinel, "run_loop", lambda *a, **kw: {
             "strategies_run": [], "signals": {}, "stop_reason": "stub"})
-        cfg = {"symbols": ["EURUSD", "GBPJPY"], "alerts_dir": "alerts"}
+        cfg = {"symbols": ["EURUSD", "GBPJPY"], "alerts_dir": str(tmp_path / "alerts")}
         result = sentinel.check(cfg)
         assert result["symbols"]["EURUSD"]["gate"]["enabled"] is False
         assert result["symbols"]["GBPJPY"].get("gate") is None
@@ -157,7 +157,7 @@ class TestSentinelIntegration:
 
 class TestWebuiStatus:
     def test_status_exposes_tradable_flag(self, cfg_with_gates):
-        import webui
+        import liquidity_desk.webui as webui
 
         st = webui.status()
         assert st["EURUSD"]["tradable"] is False

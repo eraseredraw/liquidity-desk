@@ -94,7 +94,7 @@ def check_render() -> dict:
 
 
 def check_compile() -> dict:
-    files = sorted(ROOT.glob("*.py")) + sorted((ROOT / "scripts").glob("*.py"))
+    files = sorted((ROOT / "liquidity_desk").rglob("*.py")) + sorted((ROOT / "scripts").glob("*.py"))
     code, out = run([str(PY), "-m", "py_compile", *map(str, files)], timeout=90)
     return result("ok" if code == 0 else "fail",
                   f"py_compile: {len(files)} files" if code == 0 else out[-300:])
@@ -148,7 +148,7 @@ def check_api() -> dict:
 def check_archive() -> dict:
     sys.path.insert(0, str(ROOT))
     try:
-        import verdict_log as vl
+        import liquidity_desk.core.verdict_log as vl
     except Exception as exc:
         return result("fail", f"import verdict_log: {exc}")
     with vl._locked():
@@ -210,8 +210,8 @@ def check_archive() -> dict:
 def check_instruments() -> dict:
     sys.path.insert(0, str(ROOT))
     try:
-        import strategy
-        import providers
+        import liquidity_desk.trading.strategy as strategy
+        import liquidity_desk.data.providers as providers
     except Exception as exc:
         return result("fail", f"import: {exc}")
     required = {"XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX", "BTCUSD",
@@ -256,9 +256,9 @@ def check_palette() -> dict:
 def check_git() -> dict:
     code, out = run(["git", "status", "--porcelain"], timeout=30)
     dirty = [ln for ln in out.splitlines() if ln.strip()]
-    ignored, out2 = run(["git", "check-ignore", "data_source.json",
-                         "verdict_journal.json"], timeout=30)
-    secrets_ok = ignored == 0 and "data_source.json" in out2 and "verdict_journal.json" in out2
+    ignored, out2 = run(["git", "check-ignore", "config/data_source.json",
+                         "var/verdict_journal.json"], timeout=30)
+    secrets_ok = ignored == 0 and "config/data_source.json" in out2 and "var/verdict_journal.json" in out2
     if dirty or not secrets_ok:
         return result("warn", f"dirty={dirty[:5]} secrets_ignored={secrets_ok}")
     return result("ok", "clean tree; secrets ignored")

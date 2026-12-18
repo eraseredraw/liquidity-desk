@@ -17,7 +17,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-import signals_log as sl  # noqa: E402
+import liquidity_desk.core.signals_log as sl  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import verdict_review as vr  # noqa: E402
+import liquidity_desk.llm.verdict_review as vr  # noqa: E402
 
 T0 = datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc)
 

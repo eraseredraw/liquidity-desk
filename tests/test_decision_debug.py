@@ -7,7 +7,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import decision_debug as dd  # noqa: E402
+import liquidity_desk.core.decision_debug as dd  # noqa: E402
 
 
 def test_abstention_reason_goes_to_debug_file(tmp_path, monkeypatch):

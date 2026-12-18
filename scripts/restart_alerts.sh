@@ -10,13 +10,13 @@ cd /root/work/liquidity-desk || exit 1
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
 
 if [ "${LD_ALERTS_LIVE:-0}" = "1" ]; then
-  /root/venvs/ld/bin/python -c "import alerts,sys; c=alerts.load_config(); c['live_send']=True; alerts.save_config(c)"
+  cd $(pwd) && /root/venvs/ld/bin/python -c "from liquidity_desk.trading import alerts; c=alerts.load_config(); c['live_send']=True; alerts.save_config(c)"
   echo "alerts: живая отправка в Telegram включена"
 fi
 
 tmux kill-session -t ld-alerts 2>/dev/null
 tmux new-session -d -s ld-alerts \
-  "cd $(pwd) && exec /root/venvs/ld/bin/python -u alerts.py --loop >> /tmp/opencode/alerts.log 2>&1"
+  "cd $(pwd) && exec /root/venvs/ld/bin/python -u -m liquidity_desk.trading.alerts --loop >> /tmp/opencode/alerts.log 2>&1"
 
 sleep 2
 if tmux ls 2>/dev/null | grep -q '^ld-alerts:'; then

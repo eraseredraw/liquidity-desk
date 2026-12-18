@@ -14,7 +14,7 @@ import pytest
 HERE = Path(__file__).parent.parent
 sys.path.insert(0, str(HERE))
 
-import advice
+import liquidity_desk.trading.advice as advice
 
 
 @pytest.fixture(autouse=True)
@@ -26,7 +26,7 @@ def test_build_advice_source_has_no_consensus_calls():
     """Source-level guard: no consensus calls survive in build_advice.
     Full build_advice needs a complete market analysis dict; its contract is
     covered by live render tests. Here we lock the removal itself."""
-    src = (HERE / "advice.py").read_text(encoding="utf-8")
+    src = (HERE / "liquidity_desk" / "trading" / "advice.py").read_text(encoding="utf-8")
     for dead in ("signals_consensus", "signals_load_cache", "signals_load_positions",
                  "consensus_boost", 'cons["direction"]'):
         assert dead not in src, f"dead consensus call remains: {dead}"
@@ -47,7 +47,7 @@ def test_no_consensus_boost_in_config():
 @pytest.mark.slow
 def test_advice_module_does_not_import_signals_watch():
     code = (
-        f"import sys; sys.path.insert(0, {str(HERE)!r}); import advice; "
+        f"import sys; sys.path.insert(0, {str(HERE)!r}); from liquidity_desk.trading import advice; "
         "print('signals_watch' in sys.modules)"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True,

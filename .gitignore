@@ -81,3 +81,7 @@ replay_journal_40d.json
 replay_journal_m15.json
 replay_report_m15.json
 replay_pnl_report.json
+
+# runtime state (created on demand, ignored; only .gitkeep is tracked)
+var/*
+!var/.gitkeep

@@ -11,7 +11,7 @@ import pytest
 HERE = Path(__file__).parent.parent
 sys.path.insert(0, str(HERE))
 
-import costs
+import liquidity_desk.core.costs as costs
 
 
 def test_defaults_cover_every_symbol_and_are_marked_unmeasured():
@@ -67,7 +67,7 @@ def test_invalid_geometry_raises():
 
 def test_costs_json_is_documented_assumption():
     import json
-    data = json.loads((HERE / "costs.json").read_text(encoding="utf-8"))
+    data = json.loads((HERE / "config" / "costs.json").read_text(encoding="utf-8"))
     assert data["_meta"]["measured"] is False
     assert data["_meta"]["source"] == "assumption"
     assert "EURUSD" in data["symbols"]

@@ -11,8 +11,8 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import verdict  # noqa: E402
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.llm.verdict as verdict  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

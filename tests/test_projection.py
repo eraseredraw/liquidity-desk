@@ -5,7 +5,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import projection
+import liquidity_desk.trading.projection as projection
 
 
 def _forecast():
@@ -105,8 +105,8 @@ def test_unknown_direction_ignored():
 
 
 def test_projection_api_route(monkeypatch):
-    import webui
-    import verdict_log
+    import liquidity_desk.webui as webui
+    import liquidity_desk.core.verdict_log as verdict_log
     monkeypatch.setattr(verdict_log, "latest_assistant_forecast", lambda: _forecast())
     out = webui.projection_api()
     assert out["status"] == "ok" and "EURUSD" in out["symbols"]

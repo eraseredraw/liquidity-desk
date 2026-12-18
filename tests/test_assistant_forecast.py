@@ -8,10 +8,10 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import analysis_context as ac  # noqa: E402
-import assistant_forecast as af  # noqa: E402
-import verdict  # noqa: E402
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.core.analysis_context as ac  # noqa: E402
+import liquidity_desk.llm.assistant_forecast as af  # noqa: E402
+import liquidity_desk.llm.verdict as verdict  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -54,7 +54,7 @@ def sample_thesis():
 
 def make_ctx(monkeypatch, override=None, force=True):
     th = override or sample_thesis()
-    monkeypatch.setattr("thesis.collect", lambda force=False: th)
+    monkeypatch.setattr("liquidity_desk.data.thesis.collect", lambda force=False: th)
     return ac.AnalysisContext.build(force=force)
 
 
@@ -99,7 +99,7 @@ def test_new_snapshot_creates_new_record(monkeypatch):
 
 
 def test_every_webui_entrypoint_records_once(monkeypatch):
-    import webui
+    import liquidity_desk.webui as webui
     make_ctx(monkeypatch)
     assert vl.list_records()["assistant_count"] == 0
     monkeypatch.setattr(verdict, "get_verdict", lambda t, force=False: {"ok": True, "symbols": {}})
@@ -111,7 +111,7 @@ def test_every_webui_entrypoint_records_once(monkeypatch):
 
 
 def test_sentinel_and_advice_entrypoints_record(monkeypatch):
-    import sentinel
+    import liquidity_desk.trading.sentinel as sentinel
     ctx = make_ctx(monkeypatch)
     monkeypatch.setattr(sentinel, "run_loop", lambda *a, **k: {
         "strategies_run": [], "signals": {}, "stop_reason": "test", "trace": [], "evaluations": []})
@@ -123,7 +123,7 @@ def test_sentinel_and_advice_entrypoints_record(monkeypatch):
 
 
 def test_grade_assistant_tests_are_unchanged():
-    from verdict_log import (ZONE_POST_TOUCH_BARS, ZONE_BAND_ATR,
+    from liquidity_desk.core.verdict_log import (ZONE_POST_TOUCH_BARS, ZONE_BAND_ATR,
                              SCENARIO_SIGMA_ATR, MIN_ZONE_BARS, SETTLE_GRACE_HOURS)
     assert (ZONE_POST_TOUCH_BARS, ZONE_BAND_ATR, SCENARIO_SIGMA_ATR,
             MIN_ZONE_BARS, SETTLE_GRACE_HOURS) == (6, 0.5, 0.5, 24, 6)

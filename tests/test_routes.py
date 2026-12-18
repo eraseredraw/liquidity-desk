@@ -10,7 +10,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import webui  # noqa: E402
+import liquidity_desk.webui as webui  # noqa: E402
 
 
 def body(resp):

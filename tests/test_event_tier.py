@@ -13,7 +13,7 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import signals_log as sl
+import liquidity_desk.core.signals_log as sl
 
 
 @pytest.fixture(autouse=True)

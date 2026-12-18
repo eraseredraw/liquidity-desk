@@ -12,8 +12,8 @@ import pandas as pd
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import providers  # noqa: E402
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.data.providers as providers  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 def test_provider_chain_falls_back_on_failure(monkeypatch):
@@ -46,7 +46,7 @@ def test_all_providers_fail_raises_not_silent_empty(monkeypatch):
     monkeypatch.setattr(providers, "finnhub", broken)
     monkeypatch.setattr(providers, "kraken", broken)
     monkeypatch.setattr("strategy.fetch_candles_yahoo", broken, raising=False)
-    import strategy
+    import liquidity_desk.trading.strategy as strategy
     monkeypatch.setattr(strategy, "fetch_candles_yahoo", broken)
     try:
         providers.fetch("EURUSD=X", "1h", "2mo")
@@ -71,7 +71,7 @@ def test_parallel_writers_do_not_corrupt(tmp_path, monkeypatch):
     script = f'''
 import pathlib, sys
 sys.path.insert(0, {str(ROOT)!r})
-import verdict_log as vl
+import liquidity_desk.core.verdict_log as vl
 vl.LOG_FILE = pathlib.Path({str(log)!r})
 for i in range(8):
     vl._save({{"schema": 1, "records": [{{"worker": i}}]}})
@@ -93,7 +93,7 @@ def test_parallel_append_under_lock_loses_no_records(tmp_path, monkeypatch):
     script = f'''
 import pathlib, sys
 sys.path.insert(0, {str(ROOT)!r})
-import verdict_log as vl
+import liquidity_desk.core.verdict_log as vl
 vl.LOG_FILE = pathlib.Path({str(log)!r})
 for i in range(8):
     with vl._locked():

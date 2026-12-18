@@ -9,9 +9,9 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import setups
-import setups_backtest as sb
-import signals_log as sl
+import liquidity_desk.trading.setups as setups
+import liquidity_desk.trading.setups_backtest as sb
+import liquidity_desk.core.signals_log as sl
 
 
 def _h1_df():

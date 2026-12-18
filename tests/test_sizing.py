@@ -9,8 +9,8 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import sizing
-import trading_gates
+import liquidity_desk.core.sizing as sizing
+import liquidity_desk.core.trading_gates as trading_gates
 
 
 def _gates(tmp_path, monkeypatch):
@@ -135,7 +135,7 @@ def test_edge_from_r_computes_kelly():
 
 def test_sizing_and_setups_api_are_wired(tmp_path, monkeypatch):
     _gates(tmp_path, monkeypatch)
-    import webui
+    import liquidity_desk.webui as webui
     veto = webui.sizing_api("EURUSD", 1.07, 1.06, 1000.0, 1.0)
     assert veto["veto"] is True and veto["lots"] is None
     rules = webui.sizing_api()

@@ -189,3 +189,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - API/UI: аддитивный `/api/indicator[?symbol=]`; панели на `desk_v2.html` и `chart.html`, i18n ru/en; рендер-тесты обновлены.
 - Честность: `verified_edge=false` на текущем снимке (издержки assumption, 19/20 конфигов kill); на снимке 0 входов, 3 watch (GBPJPY/EURJPY/USDCHF), 7 observe; новостные ленты пусты → «нет данных», не выдумывается знак.
 - Метрики: pytest 321 passed (10 новых тестов `tests/test_indicator.py`), ruff clean, node render-тесты (chart/desk_v2/desk/screen/render) OK.
+
+### R15 + R16 + repo cleanup — 2026-12-18
+- R15: все Python-модули перенесены в пакет `liquidity_desk/` (`core`, `data`, `trading`, `research`, `llm`, `webui.py`); в корне не осталось `.py`. Конфиги → `config/` (секреты игнорируются), отчёты → `reports/`, runtime state/кэши/логи → `var/` (в git только `.gitkeep`), docs → `docs/`. Обновлены импорты, CLI-команды (`python -m ...`), скрипты рестарта/Windows и тесты.
+- R15 факты: 49 роутов (45 GET + 4 POST), 40 `test_*.py` + 5 `*.mjs`, 321 тест собран; localStorage 6 ключей (`ld_journal_v2`, `ld_equity`, `ld_risk`, `ld_lang`, `ld_mode`, `ld_theme`); `i18n.js` ru/en; `lotsFor`/`tradePnl`/`tradeR`/`journalStats` в `web/desk_v2.html`; `signal_from_features` в `liquidity_desk/trading/strategy_signal.py`.
+- R16: tracked-секретов в HEAD нет; `config/data_source.json` (chmod 600) и `.auth.env` в `.gitignore`; `var/` игнорируется; `/snapshots/{filename}` whitelist; 0 HTTP-вызовов без timeout (AST); значения ключей не найдены в логах/DOM/API; `esc()` используется во всех динамических вставках, рендер-тесты OK.
+- F1: модель издержек `config/costs.json` остаётся `_meta.measured=false` (assumption). Finnhub-ключ валиден (quote 200), TwelveData-ключ — заглушка `YOUR...` (401), MT5 demo экспорта и M1/тиков нет → F1 не закрыт, нужен реальный TD-ключ и MT5-экспорт.
+- Метрики: `pytest -q` 321 passed, ruff clean, node 5/5 OK; сервер перезапущен и отвечает на `:8000` (`/api/healthz` ok, `/api/indicator` 200).

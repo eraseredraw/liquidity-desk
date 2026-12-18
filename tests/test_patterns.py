@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pandas as pd
 import pytest
 
-import patterns
+import liquidity_desk.research.patterns as patterns
 
 
 def frame(values):

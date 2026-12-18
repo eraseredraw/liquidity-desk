@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import advice  # noqa: E402
+import liquidity_desk.trading.advice as advice  # noqa: E402
 
 
 def test_long_three_r_gets_two_addons():

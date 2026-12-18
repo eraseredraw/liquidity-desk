@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 def thesis(price=1.087):

@@ -9,10 +9,10 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import calibration  # noqa: E402
-import events  # noqa: E402
-import signals_log as sl  # noqa: E402
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.trading.calibration as calibration  # noqa: E402
+import liquidity_desk.data.events as events  # noqa: E402
+import liquidity_desk.core.signals_log as sl  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 def item(*, bias="long", conviction=3, probs=None, hourly=None, scenario=None,

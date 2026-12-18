@@ -3,15 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
 <title>Liquidity Desk</title>
 <style>
-:root {
-  --bg: #0A0D12; --surface: #10151D; --raised: #161D27; --line: #202936;
-  --ink: #E6EDF6; --muted: #7C8A9C; --dim: #566373;
-  --accent: #4DA6FF; --long: #26A69A; --short: #EF5350; --warn: #E8A33D;
-  --radius: 10px;
-  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-}
+
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -344,11 +340,7 @@ details.det > .body { padding-top: 10px; }
    имени, только докрашивается. Проверено render_test: элементы и классы,
    которые ищет JS, не тронуты. */
 
-:root {
-  --glow-long: rgba(38, 166, 154, .45);
-  --glow-short: rgba(239, 83, 80, .45);
-  --glow-accent: rgba(77, 166, 255, .35);
-}
+
 
 /* атмосферный фон: два мягких свечения сверху, глубина без шума */
 body {

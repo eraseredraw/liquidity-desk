@@ -2,18 +2,12 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
 <title>Trading Dashboard</title>
 <script src="https://unpkg.com/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
 <style>
-  :root {
-    --bg: #070b0d; --surface: #0e161a; --raised: #132026; --line: #1d3038;
-    --ink: #e8f1f2; --mut: #9fb3b8; --accent: #4cc9f0;
-    --long: #3ddc84; --short: #ff3b30; --warn: #ffb703;
-    /* Единая палитра графика для всех страниц (index / dashboard / desk). */
-    --chart-bg: #0e161a; --chart-text: #9fb3b8;
-    --chart-grid: #16242a; --chart-border: #1d3038;
-    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
-  }
+  
   body { margin: 0; font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--ink); }
   .top { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
   .tabs { display: flex; gap: 6px; }

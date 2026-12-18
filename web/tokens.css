@@ -1,0 +1,109 @@
+/* LIQUIDITY DESK — design tokens. Single source of truth for the palette,
+ * radii, spacing, numeric type scale and the ten AI-desk seats.
+ *
+ * Themes: oxide (default) and fable via html[data-theme="fable"].
+ * Pages must never redeclare root variables; layout/component styles live in
+ * web/components.css and page-local rules only use these variables.
+ */
+:root {
+  color-scheme: dark;
+
+  /* oxide palette */
+  --bg: #070b0d;
+  --surface: #0e161a;
+  --surface2: #132026;
+  --line: #1d3038;
+  --dom: #4cc9f0;
+  --dom2: #7bdff2;
+  --acc: #ffb703;
+  --good: #3ddc84;
+  --short: #ff3b30;
+  --warn: #ff2e88;
+  --text: #e8f1f2;
+  --mut: #9fb3b8;
+  --dim: #6b8087;
+
+  /* compatibility aliases used by older pages (resolved from base tokens) */
+  --raised: var(--surface2);
+  --ink: var(--text);
+  --muted: var(--mut);
+  --accent: var(--dom);
+  --long: var(--good);
+  --panel: var(--surface);
+  --border: var(--line);
+  --green: var(--good);
+  --red: var(--short);
+  --amber: var(--acc);
+
+  /* chart palette */
+  --chart-bg: #0e161a;
+  --chart-text: #9fb3b8;
+  --chart-grid: #16242a;
+  --chart-border: #1d3038;
+  --glow-long: rgba(61, 220, 132, .45);
+  --glow-short: rgba(255, 59, 48, .45);
+  --glow-accent: rgba(76, 201, 240, .35);
+
+  /* AI desk seats (B5) */
+  --seat-chief: #b48cf0;
+  --seat-scout: #35d6e8;
+  --seat-signal: #f0a35e;
+  --seat-sniper: #f07a7a;
+  --seat-risk: #4ade80;
+  --seat-exit: #a78bfa;
+  --seat-whale: #e8d05e;
+  --seat-rug: #7aa2f7;
+  --seat-verify: #5eead4;
+  --seat-journal: #93c5fd;
+
+  /* radii */
+  --radius-16: 16px;
+  --radius-12: 12px;
+  --radius-10: 10px;
+  --radius: 10px;
+  --radius-pill: 999px;
+
+  /* spacing */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-14: 14px;
+
+  /* type */
+  --font-ui: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  --font-num: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  --fs-num-12: 12px;
+  --fs-num-14: 14px;
+  --fs-num-16: 16px;
+  --fs-num-24: 24px;
+  --fs-num-32: 32px;
+  --fs-label: 10.5px;
+  --fs-label-max: 11px;
+  --label-tracking: .08em;
+  --label-transform: uppercase;
+}
+
+/* fable — warm slate alternative, same semantic contract as oxide */
+[data-theme="fable"] {
+  --bg: #0a0d12;
+  --surface: #10151d;
+  --surface2: #161d27;
+  --line: #202936;
+  --dom: #4da6ff;
+  --dom2: #8cc4ff;
+  --acc: #e8a33d;
+  --good: #26a69a;
+  --short: #ef5350;
+  --warn: #e8a33d;
+  --text: #e6edf6;
+  --mut: #7c8a9c;
+  --dim: #566373;
+  --chart-bg: #10151d;
+  --chart-text: #c9d5e4;
+  --chart-grid: #1a2230;
+  --chart-border: #202936;
+  --glow-long: rgba(38, 166, 154, .45);
+  --glow-short: rgba(239, 83, 80, .45);
+  --glow-accent: rgba(77, 166, 255, .35);
+}

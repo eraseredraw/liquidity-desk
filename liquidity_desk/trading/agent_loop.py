@@ -25,6 +25,40 @@ sys.path.insert(0, str(Path(__file__).parent))
 from liquidity_desk.trading.strategy_registry import STRATEGIES, list_strategies, check_strategy
 
 
+# ── E4/F7: LLM review is a downstream reviewer, never a signal source ──────
+
+
+def _run_llm_reviews(sym: str, result: dict) -> list:
+    """Review each formed setup with bull/bear/judge; never alters signals.
+
+    With no LLM router configured ``llm_review`` emits an honest
+    ``llm_review_skipped`` event (``reason="no_llm_router"``) and returns a
+    skipped result — the trading pipeline keeps working unchanged.
+    """
+    reviews = []
+    signals = result.get("signals") or {}
+    if not signals:
+        result["llm_reviews"] = reviews
+        return reviews
+    try:
+        from liquidity_desk.llm import llm_review
+    except Exception as exc:  # pragma: no cover - import guard
+        result["llm_reviews"] = [{
+            "status": "skipped", "reason": "llm_review_import_error",
+            "error": f"{type(exc).__name__}: {exc}", "artifact": None,
+        }]
+        return result["llm_reviews"]
+    for sid, sig in signals.items():
+        try:
+            review = llm_review.review_signal(sig, symbol=sym, strategy=sid)
+        except Exception as exc:  # review must never break the loop
+            review = {"ok": False, "status": "skipped", "reason": "llm_review_error",
+                      "artifact": None, "error": f"{type(exc).__name__}: {exc}"}
+        reviews.append({"strategy": sid, **review})
+    result["llm_reviews"] = reviews
+    return reviews
+
+
 # ── Routing: применимость стратегии к символу ─────────────────────────────
 
 
@@ -99,6 +133,7 @@ def run_loop(sym: str, yahoo_symbol: str, cfg: dict,
         "stop_reason": None,
         "trace": [],
         "evaluations": [],
+        "llm_reviews": [],
     }
     if trace:
         result["trace"].append({"step": 0, "sid": None, "ok": True,
@@ -167,6 +202,7 @@ def run_loop(sym: str, yahoo_symbol: str, cfg: dict,
     if trace:
         result["trace"].append({"step": step + 1, "sid": None, "ok": bool(result["signals"]),
                                 "detail": f"синтез: {len(result['signals'])} сигналов"})
+    _run_llm_reviews(sym, result)
     return result
 
 

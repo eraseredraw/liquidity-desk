@@ -9,12 +9,12 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import analysis_context as ac  # noqa: E402
-import strategy  # noqa: E402
-import thesis  # noqa: E402
-import verdict  # noqa: E402
-import verdict_log  # noqa: E402
-import webui  # noqa: E402
+import liquidity_desk.core.analysis_context as ac  # noqa: E402
+import liquidity_desk.trading.strategy as strategy  # noqa: E402
+import liquidity_desk.data.thesis as thesis  # noqa: E402
+import liquidity_desk.llm.verdict as verdict  # noqa: E402
+import liquidity_desk.core.verdict_log as verdict_log  # noqa: E402
+import liquidity_desk.webui as webui  # noqa: E402
 
 
 @pytest.fixture(autouse=True)

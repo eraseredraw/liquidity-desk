@@ -14,9 +14,9 @@ import pandas as pd
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import signals_log as sl
-import strategy
-import trading_gates
+import liquidity_desk.core.signals_log as sl
+import liquidity_desk.trading.strategy as strategy
+import liquidity_desk.core.trading_gates as trading_gates
 
 
 def _write_cfg(tmp_path, monkeypatch, data: dict):

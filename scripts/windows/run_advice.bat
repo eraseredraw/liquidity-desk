@@ -1,5 +1,6 @@
 @echo off
 setlocal
 set PYTHONIOENCODING=utf-8
-python3.13.exe "%~dp0..\..\advice.py" %*
+cd /d "%~dp0..\.."
+python3.13.exe -m liquidity_desk.trading.advice %*
 endlocal

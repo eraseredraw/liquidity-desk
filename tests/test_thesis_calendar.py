@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import thesis  # noqa: E402
+import liquidity_desk.data.thesis as thesis  # noqa: E402
 
 
 SYMBOLS = ["EURUSD", "BTCUSD"]

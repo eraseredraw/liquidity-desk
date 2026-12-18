@@ -13,7 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import alerts  # noqa: E402
+import liquidity_desk.trading.alerts as alerts  # noqa: E402
 
 import pytest  # noqa: E402
 
@@ -23,7 +23,7 @@ def _gates_allow_all(monkeypatch):
     """Механика pre/go/cancel не зависит от торговой политики: гейты
     (trading_gates, PLAN P2.2) здесь всегда открыты, их поведение покрыто
     отдельным tests/test_trading_gates.py."""
-    import trading_gates
+    import liquidity_desk.core.trading_gates as trading_gates
     monkeypatch.setattr(trading_gates, "is_enabled", lambda sym: True)
     monkeypatch.setattr(trading_gates, "gate_reason", lambda sym: None)
 

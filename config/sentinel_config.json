@@ -1,0 +1,22 @@
+{
+  "interval_min": 5,
+  "zone_pct": 0.5,
+  "zone_pct_atr_mult": 0.5,
+  "symbols": ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX"],
+  "alerts_dir": "var/alerts",
+  "observe_all": true,
+  "symbol_gates": {
+    "XAUUSD": {"enabled": false, "reason": "holdout failed (grid overfit); включён режим наблюдения — сигнал пишется в архив, но не рекомендуется к входу"},
+    "GBPUSD": {"enabled": false, "reason": "holdout failed (grid overfit); включён режим наблюдения — сигнал пишется в архив, но не рекомендуется к входу"},
+    "EURUSD": {"enabled": false, "reason": "holdout failed (grid overfit); включён режим наблюдения — сигнал пишется в архив, но не рекомендуется к входу"},
+    "GBPJPY": {"enabled": true, "reason": "holdout passed: WR 64.4% / +1.07R, 45 deals"},
+    "DAX": {"enabled": false, "reason": "holdout failed (grid overfit); включён режим наблюдения — сигнал пишется в архив, но не рекомендуется к входу"}
+  },
+  "m5": {
+    "enabled": true,
+    "min_rr": 1.5,
+    "max_rr": 6.0,
+    "min_tp_dist": 0.0005,
+    "dedup_h": 12
+  }
+}

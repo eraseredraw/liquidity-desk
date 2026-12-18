@@ -6,9 +6,9 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import thesis  # noqa: E402
-import verdict_log  # noqa: E402
-import webui  # noqa: E402
+import liquidity_desk.data.thesis as thesis  # noqa: E402
+import liquidity_desk.core.verdict_log as verdict_log  # noqa: E402
+import liquidity_desk.webui as webui  # noqa: E402
 
 
 def test_verdict_log_routes_are_separate_from_trade_ledger(tmp_path, monkeypatch):

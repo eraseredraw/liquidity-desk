@@ -17,7 +17,7 @@ command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
 
 # старую сессию и осиротевшие процессы — вниз
 tmux kill-session -t ld 2>/dev/null
-for pid in $(pgrep -f 'ld/bin/python webui' 2>/dev/null); do
+for pid in $(pgrep -f 'ld/bin/python.*liquidity_desk\.webui|ld/bin/python.*webui\.py' 2>/dev/null); do
   cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null)
   case "$cmd" in
     *bash*|*pgrep*|*tmux*) continue ;;
@@ -27,7 +27,7 @@ done
 sleep 1
 
 tmux new-session -d -s ld \
-  "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT exec /root/venvs/ld/bin/python -u webui.py > /tmp/opencode/webui.log 2>&1"
+  "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT exec /root/venvs/ld/bin/python -u -m liquidity_desk.webui > /tmp/opencode/webui.log 2>&1"
 
 # прогрев кэша свечей занимает несколько секунд
 for _ in $(seq 1 12); do

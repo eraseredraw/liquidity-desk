@@ -58,6 +58,26 @@ Grid conclusions are sensitive to the data source and the sample.
 | `fxssi.py` | Retail current ratio, contrarian bias |
 | `providers.py` | Candle chain: TwelveData → Finnhub → Kraken → Yahoo |
 
+## Repository layout
+
+```
+liquidity_desk/       Python package
+  core/               shared primitives: costs, sizing, risk_guard, journal, logs
+  data/               market data providers, thesis, calendars, sentiment
+  trading/            strategy, setups, alerts, sentinel, indicator, advice, paper trading
+  research/           backtests, labs, pattern/lock research
+  llm/                verdict, oracle, assistant forecast, reviews
+  webui.py            FastAPI app
+web/                  HTML/JS UI pages and i18n
+config/               file-driven configs (secrets ignored)
+reports/              backtest/report artifacts
+scripts/              restart/deploy helpers and audits
+tests/                pytest + Node render smoke tests
+var/                  ignored runtime state/caches/logs
+```
+
+See `docs/LAYOUT.md` for details.
+
 ## Architecture
 
 ```
@@ -70,9 +90,11 @@ Grid conclusions are sensitive to the data source and the sample.
  outputs                   Telegram | dashboard | markdown reports | journal
 ```
 
-Config is file-driven: `risk_guard.json` (risk limits), `sentinel_config.json`
-(sentinel parameters and universe), `atr_baseline.json` (volatility baseline).
-Secrets live only in the untracked `data_source.json`, see `data_source.json.example`.
+Config is file-driven: `config/risk_guard.json` (risk limits),
+`config/sentinel_config.json` (sentinel parameters and universe),
+`config/atr_baseline.json` (volatility baseline).
+Secrets live only in the untracked `config/data_source.json`, see `config/data_source.json.example`.
+Runtime state, caches and logs live under ignored `var/`.
 
 ## Quick start
 
@@ -80,21 +102,21 @@ Secrets live only in the untracked `data_source.json`, see `data_source.json.exa
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-cp data_source.json.example data_source.json   # fill in keys
-python webui.py                      # http://localhost:8000
+cp config/data_source.json.example config/data_source.json   # fill in keys
+python -m liquidity_desk.webui         # http://localhost:8000
 ```
 
 One-shot tools:
 
 ```bash
-python advice.py --symbol XAUUSD     # full per-symbol report
-python backtest.py                   # backtest against live logic
-python grid_backtest.py              # parameter recalibration + holdout
-python signals_watch.py              # signal outcome tracking
-python journal.py stats              # journal in R
+python -m liquidity_desk.trading.advice --symbol XAUUSD
+python -m liquidity_desk.research.backtest
+python -m liquidity_desk.research.grid_backtest
+python -m liquidity_desk.trading.signals_watch
+python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (166 tests — the candle transport is
+Tests are offline in both senses: `python -m pytest -q` (321 tests — the candle transport is
 replaced with fixtures via `_FETCH_OVERRIDE`, no network), and CI also runs pytest on
 3.11/3.12 plus the dashboard render test on Node.
 
@@ -106,7 +128,7 @@ node tests/render_test.mjs           # fixtures, offline
 node tests/render_test.mjs --live    # against http://127.0.0.1:8000
 ```
 
-Background: `python sentinel.py --once` for a single check, `python sentinel.py` for the loop.
+Background: `python -m liquidity_desk.trading.sentinel --once` for a single check, `python -m liquidity_desk.trading.sentinel` for the loop.
 On Windows there are `scripts/windows/run_*.bat` wrappers; `scripts/windows/install_sentinel.bat`
 registers the sentinel with the scheduler at logon, without a console.
 

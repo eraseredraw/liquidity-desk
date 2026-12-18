@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import webui  # noqa: E402
+import liquidity_desk.webui as webui  # noqa: E402
 
 
 def test_quotes_endpoint_returns_live_bar_price():

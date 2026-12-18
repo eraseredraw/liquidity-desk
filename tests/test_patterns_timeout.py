@@ -8,8 +8,8 @@
 
 import time
 
-import patterns
-import verdict
+import liquidity_desk.research.patterns as patterns
+import liquidity_desk.llm.verdict as verdict
 
 
 def _thesis(sym="XAUUSD", yahoo="GC=F"):

@@ -8,7 +8,7 @@ from fastapi import HTTPException
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import indicator  # noqa: E402
+import liquidity_desk.trading.indicator as indicator  # noqa: E402
 
 
 def _row(**over):
@@ -250,7 +250,7 @@ def test_build_ranking_counts_and_no_snapshot():
 
 
 def test_indicator_api_live_route(monkeypatch):
-    import webui
+    import liquidity_desk.webui as webui
     proj = {"forecast_id": "f1", "status": "ok",
             "symbols": {"EURUSD": _proj_row()}}
     thesis = {"generated": "2026-12-18T08:00:00+00:00",

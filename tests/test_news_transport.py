@@ -19,8 +19,8 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-import econ_calendar  # noqa: E402
-import trade_signal as ts  # noqa: E402
+import liquidity_desk.data.econ_calendar as econ_calendar  # noqa: E402
+import liquidity_desk.trading.trade_signal as ts  # noqa: E402
 
 NOW = datetime.now(timezone.utc)
 

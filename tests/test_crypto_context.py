@@ -6,7 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import crypto_context as cc  # noqa: E402
+import liquidity_desk.data.crypto_context as cc  # noqa: E402
 
 
 def test_symbols_are_top_liquid(monkeypatch):

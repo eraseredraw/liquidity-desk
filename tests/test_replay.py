@@ -13,7 +13,7 @@ os.environ.setdefault("LD_PATTERNS", "0")
 
 from datetime import datetime, timedelta, timezone  # noqa: E402
 
-import replay  # noqa: E402
+import liquidity_desk.trading.replay as replay  # noqa: E402
 
 
 def _h1_frame(hours: int = 50, start: datetime | None = None) -> pd.DataFrame:
@@ -157,7 +157,7 @@ def test_report_counts_zone_statuses():
         os.environ["LD_VERDICT_LOG"] = str(Path(td) / "j.json")
         try:
             import importlib
-            import verdict_log
+            import liquidity_desk.core.verdict_log as verdict_log
             importlib.reload(verdict_log)
             verdict_log._save({"records": [rec]})
             import io, contextlib

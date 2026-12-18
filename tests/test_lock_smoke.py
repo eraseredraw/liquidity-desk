@@ -12,8 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import flip_lock  # noqa: E402
-import lock_grid  # noqa: E402
+import liquidity_desk.research.flip_lock as flip_lock  # noqa: E402
+import liquidity_desk.research.lock_grid as lock_grid  # noqa: E402
 
 
 def bars(n: int = 400) -> list[dict]:

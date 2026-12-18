@@ -12,11 +12,11 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import pattern_lab  # noqa: E402
-import reversion_lab  # noqa: E402
-import reversal_lab  # noqa: E402
-import trend_lab  # noqa: E402
-from flip_lock import _atr  # noqa: E402
+import liquidity_desk.research.pattern_lab as pattern_lab  # noqa: E402
+import liquidity_desk.research.reversion_lab as reversion_lab  # noqa: E402
+import liquidity_desk.research.reversal_lab as reversal_lab  # noqa: E402
+import liquidity_desk.research.trend_lab as trend_lab  # noqa: E402
+from liquidity_desk.research.flip_lock import _atr  # noqa: E402
 
 
 def bars(n: int = 900, period: int = 37) -> list[dict]:

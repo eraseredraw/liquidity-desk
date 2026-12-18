@@ -13,7 +13,7 @@ import pytest
 HERE = Path(__file__).parent.parent
 sys.path.insert(0, str(HERE))
 
-import finnhub_stocks as fs
+import liquidity_desk.data.finnhub_stocks as fs
 
 
 @pytest.fixture(autouse=True)

@@ -21,8 +21,8 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-import events  # noqa: E402
-import strategy  # noqa: E402
+import liquidity_desk.data.events as events  # noqa: E402
+import liquidity_desk.trading.strategy as strategy  # noqa: E402
 
 TODAY = datetime.now(timezone.utc).date()
 NOW = datetime.now(timezone.utc)

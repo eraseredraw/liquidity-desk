@@ -12,7 +12,7 @@ HERE = Path(__file__).parent
 ROOT = HERE.parent
 sys.path.insert(0, str(ROOT))
 
-import trade_signal as ts  # noqa: E402
+import liquidity_desk.trading.trade_signal as ts  # noqa: E402
 
 
 def N(title: str, feed: str = "F") -> dict:

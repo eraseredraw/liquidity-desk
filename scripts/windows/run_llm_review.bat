@@ -1,2 +1,3 @@
 @echo off
-python3.13.exe "%~dp0..\..\llm_review.py" %*
+cd /d "%~dp0..\.."
+python3.13.exe -m liquidity_desk.llm.llm_review %*

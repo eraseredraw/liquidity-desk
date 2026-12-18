@@ -11,9 +11,9 @@ import pytest
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
-import assistant_forecast as af  # noqa: E402
-import thesis  # noqa: E402
-import verdict_log as vl  # noqa: E402
+import liquidity_desk.llm.assistant_forecast as af  # noqa: E402
+import liquidity_desk.data.thesis as thesis  # noqa: E402
+import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
 @pytest.mark.slow
@@ -23,7 +23,7 @@ def test_concurrent_writes_from_two_processes_keep_all_records(tmp_path, monkeyp
     script = f'''
 import sys
 sys.path.insert(0, {str(ROOT)!r})
-import verdict_log as vl
+import liquidity_desk.core.verdict_log as vl
 vl.LOG_FILE = {str(log)!r}
 for i in range(12):
     vl._save({{"schema": 1, "records": [{{"id": "p%d" % i, "n": i}}]}})
@@ -42,14 +42,14 @@ def test_stale_snapshot_does_not_create_forecast(tmp_path, monkeypatch):
         "generated": "2026-12-09T00:00:00+00:00", "stale": True,
         "symbols": {},
     })
-    import analysis_context as ac
+    import liquidity_desk.core.analysis_context as ac
     ctx = ac.AnalysisContext.build(force=True)
     assert af.record_for_context(ctx, entrypoint="test") is None
     assert vl.list_records()["count"] == 0
 
 
 def test_signals_cache_missing_returns_empty_snapshot(tmp_path, monkeypatch):
-    import signals_watch as sw
+    import liquidity_desk.trading.signals_watch as sw
     monkeypatch.setattr(sw, "HERE", tmp_path)
     assert sw.load_cache() == {"signals": [], "current_positions": []}
 

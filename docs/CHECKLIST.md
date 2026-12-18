@@ -247,3 +247,13 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 356 passed (343 базовых + 13 F9), fast 352 passed / 4 deselected, collect 356, ruff clean, node render 5/5 OK; C2-контракты, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*` не тронуты.
 - Hash коммита: cb6a9ba
 - F1 остаётся BLOCKED (`measured=false`, assumption); после unblock — пересчёт F9 на measured costs и delta comparison. Следующее действие: ждать приёмки F9; следующая сессия — F11–F16 (UI), F10 только после F1.
+
+### F11 — общий UI-каркас: tokens.css, components.css, shell.js (B1 + B9)
+- Дата: 2026-12-18
+- Статус: реализовано, ожидает приёмки пользователя.
+- Артефакты: `web/tokens.css` (единый `:root`: oxide/fable, 10 мест B5, радиусы, отступы, числовая типографика), `web/components.css` (общие блоки, B1 shell bar, B9 статус-бар, адаптив `<=768px`, reduced-motion), `web/shell.js` (меню/подменю с aria и клавиатурой, темы oxide/fable, i18n, пилюля «N мест · research/demo», UTC-часы + сессия, B9 статус-бар из `/api/health` + `/api/healthz`), `tests/test_ui_shell.py` (10 тестов), `docs/SESSION_REPORT_F11.md`.
+- Страницы: `desk_v2`, `screen`, `chart`, `reviews`, `faq` и остальные HTML (включая legacy) без локальных `:root`, подключают `/tokens.css` + `/components.css`; активные — `/shell.js`.
+- API (аддитивно): `/tokens.css`, `/components.css`, `/shell.js`; `/api/health` получил `substituted_count`/`no_source_count` из fidelity кэша тезиса.
+- Метрики: `pytest -q` 366 passed (356 базовых + 10 F11), fast 362 passed / 4 deselected, collect 366, ruff clean, node render 5/5 OK; сервер перезапущен на `:8000`, все страницы/ассеты/API — 200. C2-контракты, `chain.py`, `test_hedge_zero_risk.py`, `chain_*` не тронуты.
+- Hash коммита: 763b355
+- F1 остаётся BLOCKED; F9 — NO-GO. Следующее действие: ждать приёмки F11; далее F12+.

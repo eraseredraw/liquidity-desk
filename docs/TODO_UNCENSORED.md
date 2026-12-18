@@ -73,12 +73,15 @@
    - Приёмка: отчёт в `docs/` с числами из `signals_log`/`events.py`;
      тесты на расчёт ожидания и на раздельные тиражи event/base.
 
-7. **Тиражи и статистика.**
-   - В `signals_log.stats()` и отчёте показывать n, WR, Wilson CI,
-     expectancy по setup и контекстам; предупреждать, если n<100.
-   - Проверить, что event-tier и base-tier не смешиваются в выводе.
-   - Приёмка: тесты на Wilson CI и пустую выборку; отчёт не печатает
+7. **Тиражи и статистика — сделано.**
+   - `signals_log.stats()` показывает n, WR, Wilson CI, expectancy по тиражам,
+     setup (`event|base` отдельно) и контекстам; `edge_verdict()` честно
+     помечает результат: «нет преимущества (CI накрывает 50%)» с пометкой
+     `n<100 — копим`, «измеримое преимущество» только при `ci_low > 50` и
+     `n ≥ 100`, «анти-эдж» при CI ниже 50. Отчёт и Telegram-текст не печатают
      «преимущество» при перекрывающем 50% CI.
+   - Приёмка: `tests/test_signals_log.py` — small-n, CI-overlap, n=100,
+     anti-edge; event/base не смешиваются (`tests/test_event_tier.py`).
 
 8. **Журнал сделок: planned vs actual — сделано.**
    - `liquidity_desk/core/ui_journal.py`: `var/ui_journal.json`, атомарная запись,

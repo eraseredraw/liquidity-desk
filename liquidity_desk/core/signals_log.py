@@ -490,6 +490,24 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
+def edge_verdict(wins: int, n: int, ci_low: float | None = None,
+                 ci_high: float | None = None) -> str:
+    """Honest WR verdict: no 'advantage' while CI overlaps 50% or n < 100."""
+    if not n:
+        return ""
+    if ci_low is None or ci_high is None:
+        lo, hi = wilson(wins, n)
+        lo, hi = lo * 100, hi * 100
+    else:
+        lo, hi = ci_low, ci_high
+    if lo > 50 and n >= 100:
+        return "измеримое преимущество"
+    if hi < 50:
+        return "анти-эдж"
+    tail = " · n<100 — копим" if n < 100 else ""
+    return f"нет преимущества (CI накрывает 50%){tail}"
+
+
 def stats() -> dict:
     rows = load()
     closed = [r for r in rows if r.get("status") in ("win", "loss")]
@@ -529,6 +547,9 @@ def stats() -> dict:
                 [r["rr"] for r in t if isinstance(r.get("rr"), (int, float))]),
             "expectancy_r": round(eq, 3) if eq is not None else None,
             "maxdd_r": round(dd, 2),
+            "edge": edge_verdict(wins, n,
+                                 round(lo * 100, 1) if n else None,
+                                 round(hi * 100, 1) if n else None),
             "text": TIERS[tier],
         }
     per_sym = {}
@@ -555,7 +576,10 @@ def stats() -> dict:
                 "ci_low": round(lo * 100, 1) if n else None,
                 "ci_high": round(hi * 100, 1) if n else None,
                 "expectancy_r": round(sum(rs) / len(rs), 3) if rs else None,
-                "measurable": n >= CONTEXT_MIN_N}
+                "measurable": n >= CONTEXT_MIN_N,
+                "edge": edge_verdict(wins, n,
+                                     round(lo * 100, 1) if n else None,
+                                     round(hi * 100, 1) if n else None)}
 
     def _ctx(r):
         value = r.get("ctx") or {}
@@ -632,7 +656,10 @@ def stats() -> dict:
                 "ci_low": round(lo * 100, 1) if n else None,
                 "ci_high": round(hi * 100, 1) if n else None,
                 "expectancy_r": round(sum(rs) / len(rs), 3) if rs else None,
-                "measurable": n >= CONTEXT_MIN_N}
+                "measurable": n >= CONTEXT_MIN_N,
+                "edge": edge_verdict(wins, n,
+                                     round(lo * 100, 1) if n else None,
+                                     round(hi * 100, 1) if n else None)}
     out["_event_tier"] = {
         "event": _setup_bucket(SETUP_EVENT),
         "base": _setup_bucket(SETUP_BASE),
@@ -664,8 +691,9 @@ def report_text(thesis: dict | None = None) -> str:
         ci = (f"[{s['ci_low']}–{s['ci_high']}%]"
               if s.get("ci_low") is not None and s.get("n_closed") else "")
         ex = f"{s['expectancy_r']:+.2f}R" if s.get("expectancy_r") is not None else "—"
+        edge = f" · {s['edge']}" if s.get("edge") else ""
         lines.append(f"тираж {tier}: закрыто {s.get('n_closed', 0)} | WR {wr} {ci} | "
-                     f"ожидание {ex} | просадка {s.get('maxdd_r', 0)}R")
+                     f"ожидание {ex} | просадка {s.get('maxdd_r', 0)}R{edge}")
         lines.append(f"   {TIERS[tier]}")
         lines.append("")
     # P2.3: отдельный тираж setups — WR событийных сетапов vs базовых
@@ -678,7 +706,8 @@ def report_text(thesis: dict | None = None) -> str:
             ci = (f"[{s['ci_low']}–{s['ci_high']}%]"
                   if s.get("ci_low") is not None and s.get("n_closed") else "")
             ex = f"{s['expectancy_r']:+.2f}R" if s.get("expectancy_r") is not None else "—"
-            lines.append(f"  {label}: закрыто {s.get('n_closed', 0)} | WR {wr} {ci} | {ex}")
+            edge = f" · {s['edge']}" if s.get("edge") else ""
+            lines.append(f"  {label}: закрыто {s.get('n_closed', 0)} | WR {wr} {ci} | {ex}{edge}")
         lines.append("")
     # срезы контекста: что сопутствует выигрышам. Пока n<10 на ячейку — это
     # копилка фактов, а не выводы (шаг 4 ROADMAP: multiple comparisons)

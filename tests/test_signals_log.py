@@ -159,6 +159,44 @@ def test_report_text_mentions_context_only_when_present():
     assert "КОНТЕКСТ" in txt and "пробой трендовой" in txt and "мало, копим" in txt
 
 
+def _closed_rows(tier: str, wins: int, losses: int) -> list[dict]:
+    rows = []
+    for i in range(wins + losses):
+        rows.append({"symbol": "EURUSD", "side": "long", "tier": tier,
+                     "status": "win" if i < wins else "loss",
+                     "ts": f"2026-01-{(i % 28) + 1:02d}T10:00:00+00:00",
+                     "r": 1.0 if i < wins else -1.0, "rr": 2.0})
+    return rows
+
+
+def test_edge_verdict_honest_on_small_n_and_ci_overlap():
+    # 10/10: Wilson-граница выше 50, но n<100 — преимущества не объявляем.
+    assert "нет преимущества" in sl.edge_verdict(10, 10)
+    # 100/10? корректный вызов: 100 wins на 100 закрытых — верх/низ выше 50.
+    assert sl.edge_verdict(100, 100) == "измеримое преимущество"
+    # 0/10: весь CI ниже 50 — честный анти-эдж.
+    assert sl.edge_verdict(0, 10) == "анти-эдж"
+    # 5/10: CI накрывает 50.
+    assert sl.edge_verdict(5, 10).startswith("нет преимущества")
+
+
+def test_stats_and_report_do_not_claim_advantage_on_small_n():
+    sl.save(_closed_rows("A", 10, 0))
+    st = sl.stats()
+    assert st["A"]["n_closed"] == 10
+    assert st["A"]["edge"] == "нет преимущества (CI накрывает 50%) · n<100 — копим"
+    txt = sl.report_text()
+    assert "нет преимущества" in txt
+    assert "измеримое преимущество" not in txt
+
+
+def test_stats_reports_real_advantage_only_at_n_100():
+    sl.save(_closed_rows("A", 100, 0))
+    st = sl.stats()
+    assert st["A"]["edge"] == "измеримое преимущество"
+    assert "измеримое преимущество" in sl.report_text()
+
+
 # ── ось пирамиды ────────────────────────────────────────────────────────────
 
 def test_pyramid_axis_records_what_geometry_allowed():

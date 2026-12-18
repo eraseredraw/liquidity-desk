@@ -105,12 +105,19 @@ def load_journal_stats() -> dict:
         return {"closed": 0}
     wins = sum(1 for e in closed if e["status"] == "win")
     r_total = sum(e.get("r", 0.0) for e in closed)
+    win_rs = [e.get("r", 0.0) for e in closed if e["status"] == "win" and e.get("r", 0.0) > 0]
+    loss_rs = [abs(e.get("r", 0.0)) for e in closed if e["status"] == "loss" and e.get("r", 0.0) < 0]
+    avg_win = sum(win_rs) / len(win_rs) if win_rs else None
+    avg_loss = sum(loss_rs) / len(loss_rs) if loss_rs else None
     return {
         "closed": len(closed),
         "wins": wins,
         "winrate": round(wins / len(closed) * 100, 1),
         "total_r": round(r_total, 2),
         "expectancy": round(r_total / len(closed), 3),
+        "avg_win_r": round(avg_win, 3) if avg_win else None,
+        "avg_loss_r": round(avg_loss, 3) if avg_loss else None,
+        "rr": round(avg_win / avg_loss, 3) if avg_win and avg_loss else None,
     }
 
 
@@ -579,12 +586,25 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         if base:
             risk_pct = min(rg_cfg["max_risk_pct"], max(rg_cfg["min_risk_pct"], risk_pct * factor))
             risk_note = f"волатильность {'выше' if factor < 1 else 'ниже'} базлайна (x{factor:.2f})"
+    # E5: quarter-Kelly from measured journal once there is a real sample.
+    import sizing
+    if jr.get("closed", 0) >= 10 and jr.get("rr"):
+        kelly = sizing.kelly_risk_pct(jr.get("winrate"), jr["rr"])
+        if kelly <= 0:
+            risk_pct = 0.0
+            risk_note = "Kelly 1/4 = 0%: измеренный журнал без положительного эджа"
+        else:
+            risk_pct = min(risk_pct, kelly) if risk_pct > 0 else kelly
+            note = f"Kelly 1/4 {kelly:.2f}% (cap {rg_cfg['max_risk_pct']}%)"
+            risk_note = note + (f" | {risk_note}" if risk_note else "")
     sl_dist = 0.0
     if signal == "buy" and a.get("liquidity_pool_below"):
         sl_dist = abs(a["last_price"] - a["liquidity_pool_below"])
     elif signal == "sell" and a.get("liquidity_pool_above"):
         sl_dist = abs(a["liquidity_pool_above"] - a["last_price"])
-    if sl_dist > 0:
+    if sl_dist > 0 and risk_pct <= 0:
+        lines.append(f"- Лот при балансе {balance:.0f}$: 0 (риск 0% — {risk_note})")
+    elif sl_dist > 0:
         lines.append(f"- Лот при балансе {balance:.0f}$ и риске {risk_pct:.1f}%: "
                      f"~{lot_size(balance, risk_pct, sl_dist, 10.0)} "
                      f"(оценка, проверь спецификацию у брокера)"

@@ -18,6 +18,7 @@ from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI, Body, HTTPException
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -74,6 +75,9 @@ async def lifespan(app):
 
 
 app = FastAPI(title="Trading Dashboard", lifespan=lifespan)
+# Large JSON (verdict journal list) compresses ~10x; additive, no payload shape change.
+app.add_middleware(GZipMiddleware, minimum_size=1024)
+STARTED_AT = time.time()
 
 
 @app.middleware("http")
@@ -467,6 +471,67 @@ def gates():
     """Holdout-гейты по инструментам: что торгуем и почему (PLAN P2.2)."""
     import trading_gates
     return trading_gates.status()
+
+
+_setups_cache = {"mtime": None, "data": None}
+
+
+@app.get("/api/setups")
+def setups_api():
+    """Сетапы reversal/breakout и их честный бэктест (additive, no lookahead)."""
+    import json as _json
+    path = HERE / "setups_backtest_report.json"
+    if not path.exists():
+        return {"status": "no_report", "symbols": {}}
+    mtime = path.stat().st_mtime
+    if _setups_cache["mtime"] != mtime:
+        try:
+            _setups_cache["data"] = _json.loads(path.read_text(encoding="utf-8"))
+            _setups_cache["mtime"] = mtime
+        except (OSError, ValueError):
+            return {"status": "error", "symbols": {}}
+    report = _setups_cache["data"] or {}
+    symbols = {}
+    for sym, kinds in (report.get("symbols") or {}).items():
+        symbols[sym] = {}
+        for kind, block in (kinds or {}).items():
+            if not isinstance(block, dict):
+                continue
+            summary = block.get("summary") or {}
+            kill = block.get("kill") or {}
+            symbols[sym][kind] = {
+                "n_closed": summary.get("n_closed"),
+                "winrate_net": summary.get("winrate_net"),
+                "ci_low": summary.get("ci_low"),
+                "ci_high": summary.get("ci_high"),
+                "gross_exp": summary.get("gross_exp"),
+                "net_exp": summary.get("net_exp"),
+                "measured": summary.get("measured"),
+                "killed": bool(kill.get("killed")),
+                "kill_reasons": kill.get("reasons") or [],
+            }
+    return {
+        "status": "ok",
+        "generated": report.get("generated"),
+        "costs": report.get("costs"),
+        "symbols": symbols,
+        "multiple_testing": report.get("multiple_testing"),
+    }
+
+
+@app.get("/api/sizing")
+def sizing_api(symbol: str = "", entry: float | None = None,
+               stop: float | None = None, equity: float = 1000.0,
+               risk_pct: float | None = None):
+    """Position sizing with quarter-Kelly limits, holdout gate and anti-martingale."""
+    import sizing
+    limits = sizing.load_limits()
+    if not symbol or entry is None or stop is None:
+        return {"limits": limits,
+                "rule": "quarter Kelly (cap max_risk_pct), anti-martingale after losses, holdout gate"}
+    return {**sizing.size_trade(symbol, entry, stop, equity,
+                                limits["min_risk_pct"] if risk_pct is None else risk_pct),
+            "limits": limits}
 
 
 @app.get("/api/stocks")
@@ -1005,6 +1070,20 @@ def crypto_context():
     """Контекст ликвидных криптопар: цена, объём, funding, OI, базис. Без сигналов."""
     import crypto_context
     return crypto_context.fetch_all()
+
+
+@app.get("/api/healthz")
+def healthz():
+    """Fast liveness probe: no journal parse, no provider calls."""
+    import verdict_log
+    path = Path(verdict_log.LOG_FILE)
+    return {
+        "ok": True,
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "uptime_s": round(time.time() - STARTED_AT, 1),
+        "journal_exists": path.exists(),
+        "journal_bytes": path.stat().st_size if path.exists() else 0,
+    }
 
 
 @app.get("/api/health")

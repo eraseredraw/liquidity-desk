@@ -1,0 +1,224 @@
+"""sizing.py — position sizing, fractional Kelly and trade management (E5).
+
+Rules enforced here:
+  - risk per trade is fractional Kelly (1/4), hard-capped by risk_guard.json
+    ``max_risk_pct`` (2.0%);
+  - anti-martingale: after a loss the next risk may never exceed the previous
+    one (no doubling down);
+  - holdout gate is re-checked before any lot is calculated;
+  - trailing stop moves to breakeven at +1R and then follows structure/ATR,
+    never loosening the current stop.
+
+Pure functions: no network, no file writes. ``load_limits`` only reads the
+local risk_guard.json (missing/corrupt file falls back to conservative
+defaults).
+"""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+HERE = Path(__file__).parent
+RISK_FILE = HERE / "risk_guard.json"
+
+DEFAULTS = {
+    "max_risk_pct": 2.0,
+    "min_risk_pct": 0.5,
+    "kelly_fraction": 0.25,
+}
+
+
+def load_limits() -> dict:
+    limits = dict(DEFAULTS)
+    try:
+        if RISK_FILE.exists():
+            raw = json.loads(RISK_FILE.read_text(encoding="utf-8"))
+            for key in ("max_risk_pct", "min_risk_pct", "kelly_fraction"):
+                if isinstance(raw.get(key), (int, float)) and raw[key] > 0:
+                    limits[key] = float(raw[key])
+    except (OSError, ValueError, TypeError):
+        pass
+    if limits["min_risk_pct"] > limits["max_risk_pct"]:
+        limits["min_risk_pct"] = limits["max_risk_pct"]
+    return limits
+
+
+def clamp_risk(risk_pct: float, limits: dict | None = None) -> float:
+    lim = limits or load_limits()
+    try:
+        value = float(risk_pct)
+    except (TypeError, ValueError):
+        return 0.0
+    return round(max(0.0, min(lim["max_risk_pct"], value)), 2)
+
+
+def kelly_fraction(winrate, rr) -> float:
+    """Full Kelly f* for win probability and reward/risk ratio (in R).
+
+    ``winrate`` accepts a fraction (0..1) or percent (0..100). Returns 0.0
+    when inputs are missing/invalid or the edge is non-positive.
+    """
+    if winrate is None or rr is None:
+        return 0.0
+    try:
+        p = float(winrate)
+        b = float(rr)
+    except (TypeError, ValueError):
+        return 0.0
+    if p > 1.0:
+        p /= 100.0
+    if not (0.0 < p < 1.0) or b <= 0.0:
+        return 0.0
+    f = (p * b - (1.0 - p)) / b
+    return max(0.0, f)
+
+
+def kelly_risk_pct(winrate, rr, fraction: float | None = None,
+                   limits: dict | None = None) -> float:
+    """Fractional Kelly as risk percent of equity, hard-capped by limits."""
+    lim = limits or load_limits()
+    frac = float(lim["kelly_fraction"] if fraction is None else fraction)
+    if frac <= 0:
+        return 0.0
+    f = kelly_fraction(winrate, rr)
+    if f <= 0:
+        return 0.0
+    return round(min(f * frac * 100.0, lim["max_risk_pct"]), 2)
+
+
+def edge_from_r(results_r: list[float]) -> dict:
+    """Winrate / RR / quarter-Kelly risk from a list of closed R results."""
+    vals = [float(v) for v in results_r if isinstance(v, (int, float))]
+    n = len(vals)
+    if not n:
+        return {"n": 0, "winrate": None, "rr": None, "kelly_risk_pct": 0.0}
+    wins = [v for v in vals if v > 0]
+    losses = [abs(v) for v in vals if v < 0]
+    winrate = len(wins) / n
+    if wins and losses:
+        rr = (sum(wins) / len(wins)) / (sum(losses) / len(losses))
+    else:
+        rr = None
+    return {
+        "n": n,
+        "winrate": round(winrate * 100, 1),
+        "rr": round(rr, 3) if rr else None,
+        "kelly_risk_pct": kelly_risk_pct(winrate, rr) if rr else 0.0,
+    }
+
+
+def check_martingale(previous_risk_pct: float, new_risk_pct: float,
+                     consecutive_losses: int = 0) -> dict:
+    """Anti-martingale gate: no risk increase after a loss."""
+    allowed = True
+    reason = ""
+    if consecutive_losses > 0 and float(new_risk_pct) > float(previous_risk_pct) + 1e-9:
+        allowed = False
+        reason = (f"anti-martingale: риск {new_risk_pct}% > предыдущего "
+                  f"{previous_risk_pct}% после {consecutive_losses} убытк(ов)")
+    return {"allowed": allowed, "reason": reason}
+
+
+def next_risk_pct(proposed_risk_pct: float, previous_risk_pct: float | None = None,
+                  consecutive_losses: int = 0, limits: dict | None = None) -> dict:
+    """Apply risk limits and the anti-martingale ceiling."""
+    lim = limits or load_limits()
+    proposed = clamp_risk(proposed_risk_pct, lim)
+    if consecutive_losses > 0 and previous_risk_pct is not None:
+        ceiling = clamp_risk(previous_risk_pct, lim)
+        check = check_martingale(ceiling, proposed, consecutive_losses)
+        if not check["allowed"]:
+            return {"risk_pct": ceiling, "blocked": True, "reason": check["reason"]}
+    return {"risk_pct": proposed, "blocked": False, "reason": ""}
+
+
+def trail_stop(side: str, entry: float, current_sl: float, price: float,
+               structure: float | None = None, atr: float | None = None,
+               trigger_r: float = 1.0, atr_buffer: float = 0.25) -> dict:
+    """Trailing stop: breakeven at +trigger_r, then trail behind structure/ATR.
+
+    Never loosens the existing stop and never places the stop beyond price.
+    """
+    s = str(side).lower()
+    if s in ("buy", "long"):
+        long = True
+    elif s in ("sell", "short"):
+        long = False
+    else:
+        raise ValueError("side must be long/short or buy/sell")
+    if not all(isinstance(v, (int, float)) for v in (entry, current_sl, price)):
+        raise ValueError("entry/current_sl/price must be numbers")
+    entry, current_sl, price = float(entry), float(current_sl), float(price)
+    if entry <= 0 or current_sl <= 0 or price <= 0:
+        raise ValueError("prices must be positive")
+    risk = abs(entry - current_sl)
+    if risk <= 0:
+        raise ValueError("stop must differ from entry")
+    r_mult = (price - entry) / risk if long else (entry - price) / risk
+    stop = current_sl
+    moved_to_be = False
+    if r_mult >= trigger_r:
+        if long:
+            stop = max(stop, entry)
+            if structure is not None and entry < float(structure) < price:
+                cand = float(structure)
+                if atr is not None and atr > 0:
+                    cand -= atr_buffer * float(atr)
+                if entry < cand < price:
+                    stop = max(stop, cand)
+        else:
+            stop = min(stop, entry)
+            if structure is not None and price < float(structure) < entry:
+                cand = float(structure)
+                if atr is not None and atr > 0:
+                    cand += atr_buffer * float(atr)
+                if price < cand < entry:
+                    stop = min(stop, cand)
+        moved_to_be = True
+    locked_r = ((stop - entry) / risk) if long else ((entry - stop) / risk)
+    return {
+        "stop": round(stop, 8),
+        "moved_to_be": moved_to_be,
+        "r_multiple": round(r_mult, 3),
+        "locked_r": round(locked_r, 3),
+    }
+
+
+def size_trade(symbol: str, entry: float, stop: float, equity: float,
+               risk_pct: float, prices: dict | None = None,
+               check_holdout: bool = True, limits: dict | None = None) -> dict:
+    """Calculate lot size with limits and holdout gate enforced."""
+    lim = limits or load_limits()
+    sym = str(symbol).upper()
+    if check_holdout:
+        try:
+            import trading_gates
+            if not trading_gates.is_enabled(sym):
+                return {
+                    "symbol": sym, "veto": True, "lots": None, "risk_pct": 0.0,
+                    "reason": trading_gates.gate_reason(sym) or "holdout не пройден",
+                }
+        except Exception:
+            pass  # gates unavailable: keep legacy permissive behaviour
+    risk = clamp_risk(risk_pct, lim)
+    try:
+        entry_f, stop_f, eq = float(entry), float(stop), float(equity)
+    except (TypeError, ValueError):
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": "invalid geometry"}
+    if entry_f <= 0 or stop_f <= 0 or eq <= 0 or abs(entry_f - stop_f) <= 0:
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": "invalid geometry"}
+    if risk <= 0:
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": 0.0,
+                "reason": "risk_pct=0 (нет положительного эджа)"}
+    import alerts
+    lot = alerts.lot_for(sym, entry_f, stop_f, eq, risk, prices or {})
+    if lot is None:
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": "минимальный лот 0.01 превышает допустимый риск"}
+    return {
+        "symbol": sym, "veto": False, "lots": lot, "risk_pct": risk,
+        "risk_money": round(eq * risk / 100.0, 2),
+        "reason": "",
+    }

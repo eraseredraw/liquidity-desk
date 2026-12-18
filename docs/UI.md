@@ -19,7 +19,8 @@
 
 Страницы не объявляют собственных `:root`-переменных (проверяется тестом) и
 подключают общие ассеты: `/tokens.css`, `/components.css`, затем
-`/i18n.js`, `/mode.js`, `/shell.js` (активные страницы).
+`/i18n.js`, `/mode.js`, `/shell.js` (активные страницы); кроме `/screen`
+(лента встроена) — ещё `/strip.js`.
 
 ## 2. Дизайн-система
 
@@ -75,12 +76,33 @@ hover/focus/open; на узких экранах `display: contents` с полн
 `mode.js` определяет режим отображения (research/demo vs живой), `i18n.js` —
 словари. `shell.js` не инжектит CSS-правила и не объявляет переменных.
 
+### Мобильная версия (≤640px)
+
+- Одна колонка: `.grid`/`.stats` → 2 колонки, `.two`/`.grid2` → 1; панели
+  и карточки с меньшими отступами.
+- Шапка: меню-бар на всю ширину, пилюля «N мест» скрыта, часы прижаты
+  вправо; хлебные крошки и источник/счётчики статус-бара скрыты, остаются
+  свежесть и время сервера.
+- Лента B2: карточки 148px (136px на ≤380px), горизонтальный scroll-snap,
+  фильтры — отдельная прокручиваемая строка.
+- `/screen`: таблица не форсирует 980px; скрыты ATR%, VS РЫНОК, ТРЕНД,
+  ВХОД и ЛОТ, остаются символ, цена, Δ24Ч, сигнал, R:R и sparkline.
+- `/chart`: график 52vh (min 300px), селектор символа на всю ширину,
+  легенда компактнее; `/reviews` — таблица в горизонтальном скролле внутри
+  панели; `/faq` — hero в одну колонку, широкие таблицы скроллятся.
+
 ## 4. Блоки B2/B3 (F12)
 
-- **B2 — лента инструментов (`/screen`).** `#strip`: карточка на символ с
-  бейджем валидации (`HOLDOUT OK` / `ПЕРЕОБУЧЕН` / `НЕТ ДАННЫХ`),
-  SVG-sparkline по 48 H1-свечам, Δ24Ч; клик вызывает
-  `LD_SHELL.focusSym` и ведёт на `/chart?symbol=...`.
+- **B2 — лента инструментов (`/screen` и общая `web/strip.js`).** На
+  `/screen` — `#strip`: карточка на символ с бейджем валидации
+  (`HOLDOUT OK` / `ПЕРЕОБУЧЕН` / `НЕТ ДАННЫХ`), SVG-sparkline по 48
+  H1-свечам, Δ24Ч. На `/`, `/chart`, `/reviews`, `/faq` та же лента
+  монтируется в `[data-ld-strip]` скриптом `web/strip.js`: фильтры по
+  классу (`ВСЕ/FX/JPY/МЕТАЛЛ/ИНДЕКС/КРИПТА`), live-цена из
+  `/api/market/quotes`, автообновление 120 с, сохранение горизонтального
+  скролла, скелетон при загрузке. Клик по карточке вызывает
+  `LD_SHELL.focusSym` и ведёт на `/chart?symbol=...`. Контракт проверяют
+  `tests/test_ui_shell.py` и `tests/strip_render_test.mjs`.
 - **B3 — события графика (`/chart`).** Маркеры из
   `/api/entry-markers?source=all&limit=120`, `/api/alerts`,
   `/api/desk/events`; клик по маркеру открывает `#markerPopover`; панель
@@ -116,9 +138,10 @@ hover/focus/open; на узких экранах `display: contents` с полн
 ```bash
 pytest -q tests/test_ui_shell.py tests/test_ui_modes.py tests/test_symbols.py
 node tests/b2_b3_render_test.mjs
+node tests/strip_render_test.mjs
 node tests/desk_v2_render_test.mjs
 ```
 
 Live: `bash scripts/restart_webui.sh` → `http://localhost:8000`
 (`/`, `/screen`, `/chart`, `/reviews`, `/faq`, `/tokens.css`,
-`/components.css`, `/shell.js`).
+`/components.css`, `/shell.js`, `/strip.js`).

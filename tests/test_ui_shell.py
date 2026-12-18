@@ -87,8 +87,37 @@ def test_no_page_declares_root_and_all_link_shared_css():
 def test_active_pages_include_shell_stack():
     for name in ACTIVE_PAGES:
         html = read(name)
-        for asset in ("/tokens.css", "/components.css", "/i18n.js", "/mode.js", "/shell.js"):
+        assets = ["/tokens.css", "/components.css", "/i18n.js", "/mode.js", "/shell.js"]
+        if name != "screen.html":
+            assets.append("/strip.js")
+        for asset in assets:
             assert asset in html, f"{name} не подключает {asset}"
+
+
+def test_mobile_polish_rules():
+    css = read("components.css")
+    for needle in ("@media (max-width: 640px)", "overflow-x: clip",
+                   "scroll-snap-type: x mandatory", ".ld-strip-chip { flex: none; }",
+                   ".ld-statusbar .ld-status-item:nth-child(2)",
+                   ".ld-crumbs { display: none; }"):
+        assert needle in css, f"components.css без мобильного правила {needle}"
+    # Screener hides low-priority columns on phones instead of forcing a
+    # 980px-wide table into a 390px viewport.
+    screen = read("screen.html")
+    assert "thead th:nth-child(4),tbody td:nth-child(4)" in screen
+    assert "table{min-width:0}" in screen
+
+
+def test_active_pages_mount_shared_strip():
+    for name in ACTIVE_PAGES:
+        html = read(name)
+        if name == "screen.html":
+            assert 'id="strip"' in html
+        else:
+            assert "data-ld-strip" in html, f"{name} не монтирует общую ленту B2"
+    css = read("components.css")
+    for cls in (".ld-strip-head", ".ld-icard", ".ld-strip-chip", ".ld-sig"):
+        assert cls in css, f"components.css без {cls}"
 
 
 def test_asset_routes_serve_f11_files():
@@ -98,6 +127,7 @@ def test_asset_routes_serve_f11_files():
         (webui.tokens_css, "tokens.css", "text/css"),
         (webui.components_css, "components.css", "text/css"),
         (webui.shell_js, "shell.js", "application/javascript"),
+        (webui.strip_js, "strip.js", "application/javascript"),
     ):
         resp = fn()
         assert resp.status_code == 200

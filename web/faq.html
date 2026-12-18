@@ -10,6 +10,7 @@
 <script src="/i18n.js"></script>
 <script src="/mode.js"></script>
 <script src="/shell.js"></script>
+<script src="/strip.js"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -57,6 +58,15 @@ details>div{padding:0 0 14px 18px;border-left:1px dashed var(--line)}
   border:1px solid var(--dom);color:var(--dom);text-align:center;line-height:20px;font-size:11px}
 footer{color:var(--dim);font-size:11px;padding:0 2px;text-align:center}
 @media(max-width:860px){.hero{grid-template-columns:1fr}main{padding:14px 12px 40px}header{padding:10px 12px}}
+@media(max-width:640px){
+  main{padding:10px 10px 32px;gap:10px}
+  .panel{padding:12px;border-radius:14px;overflow-x:auto}
+  h1{font-size:19px}
+  table{min-width:520px;font-size:11px}
+  details{padding:0 12px}
+  details>div{padding-left:10px}
+  header .badge{display:none}
+}
 </style>
 </head>
 <body>
@@ -67,6 +77,7 @@ footer{color:var(--dim);font-size:11px;padding:0 2px;text-align:center}
 </header>
 
 <main>
+<section class="ld-strip-host" data-ld-strip></section>
 <section class="hero">
   <article class="panel lead">
     <h1>Коротко: что происходит на экране</h1>

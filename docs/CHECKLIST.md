@@ -235,3 +235,15 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 343 passed (338 базовых + 5 F7), collect 343, ruff clean, node render 5/5 OK; E5c `test_hedge_zero_risk.py` 17/17 зелёные; `chain.py` и `chain_*`-ключи не тронуты; C2-контракты не изменены.
 - Hash коммита: ba86c03
 - Следующее действие: ждать «F7 принято» → следующая сессия F9; F1 остаётся BLOCKED (отложен пользователем).
+
+### F9 — валидация сетапов: H70, DEV/OOS/HOLDOUT, kill/GO
+- Дата: 2026-12-18
+- Фаза: F9 (валидация сетапов/бэктестов против H70 и holdout-гейта)
+- Вердикт: **NO-GO** (H70 rejected; 18/20 kill; 0 GO-кандидатов; все издержки — assumption, `costs_measured=false`)
+- Артефакты: `liquidity_desk/trading/validation_f9.py` (DEV/OOS/HOLDOUT 50/25/25, per-tier таблицы, bootstrap 1000 CI на expR/WR, walk-forward 12×3м, B&H, Bonferroni/Holm/BH, kill/oracle n/a, H70, lookahead, schema validation, событие `validation_f9` в `var/agent_events.jsonl`), `tests/test_f9_validation.py` (13 тестов), `reports/f9_validation_report.json` (`schema_version=f9.validation.v1`), `docs/SESSION_REPORT_F9.md`.
+- Изменения `setups_backtest.py` (аддитивно): `profit_factor`, `required_win_rate`, `bootstrap_stats`, `go_criteria`, `bonferroni_adjust`, `bh_adjust`, Wilson-kill в `kill_criteria`, флаги `costs_source`/`costs_measured` в `summary`.
+- Живой прогон: 20 клеток (10 символов × breakout_h1/reversal_m5); закрытых сделок DEV 3035 / OOS 1523 / HOLDOUT 1543; holdout средний expR breakout −0.1062R, reversal −0.7067R; 2 живых клетки (XAUUSD reversal_m5 n=11 exp +0.0681R; BTCUSD reversal_m5 n=18 exp +0.4019R) не прошли GO (n<20); max holdout WR 50.0% (<70%); MT (20 клеток, Bonferroni/Holm/BH) — 0 отклонений; lookahead 20/20 passed (358 сделок); survivorship 10/10.
+- H70 fallback shape: stop 1 ATR, target 3–4 ATR, ожидаемый WR 30–45%, условие — положительное net-ожидание на holdout после разблокировки F1.
+- Метрики: `pytest -q` 356 passed (343 базовых + 13 F9), fast 352 passed / 4 deselected, collect 356, ruff clean, node render 5/5 OK; C2-контракты, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*` не тронуты.
+- Hash коммита: cb6a9ba
+- F1 остаётся BLOCKED (`measured=false`, assumption); после unblock — пересчёт F9 на measured costs и delta comparison. Следующее действие: ждать приёмки F9; следующая сессия — F11–F16 (UI), F10 только после F1.

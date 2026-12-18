@@ -182,3 +182,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `sizing.py` (quarter-Kelly с cap из `risk_guard.json`, антимартингейл после убытков, трейлинг SL: безубыток на +1R и далее по структуре/ATR, holdout-гейт в `size_trade`), `tests/test_sizing.py` (12 тестов).
 - Интеграция: `advice.py` при закрытом журнале ≥10 сделок режет риск по quarter-Kelly (cap 2%), при неположительном эдже — 0%; `webui.py` — аддитивные `/api/sizing`, `/api/setups`, `/api/healthz`, GZip для тяжёлых JSON (verdict-log list).
 - Метрики: pytest 311 passed, ruff clean; holdout enforce покрыт тестом, мартингейл заблокирован тестом; `lotsFor`/`SPECS` не менялись.
+
+### F6 — Композитный индикатор входа (торговые данные + новости)
+- Дата: 2026-12-18
+- Артефакты: `indicator.py` — прозрачный скор 0–100 из трендов W1/D1/H4/H1 (25), холдаута (25), сигнала движка и RR (20), близости зоны ATR (15), сессии/вето (10), контекста ±5 (сентимент, новости, RSI, близкое событие). Жёсткие гейты входа + `entry_ready`, условный план из движка/`projection.py` (уровень, SL/TP, RR), исторический блок из `setups_backtest_report.json` с `verified_edge` только при measured-издержках и положительном net.
+- API/UI: аддитивный `/api/indicator[?symbol=]`; панели на `desk_v2.html` и `chart.html`, i18n ru/en; рендер-тесты обновлены.
+- Честность: `verified_edge=false` на текущем снимке (издержки assumption, 19/20 конфигов kill); на снимке 0 входов, 3 watch (GBPJPY/EURJPY/USDCHF), 7 observe; новостные ленты пусты → «нет данных», не выдумывается знак.
+- Метрики: pytest 321 passed (10 новых тестов `tests/test_indicator.py`), ruff clean, node render-тесты (chart/desk_v2/desk/screen/render) OK.

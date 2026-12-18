@@ -100,6 +100,8 @@ tr:last-child td{border-bottom:0}
     <div class="panel"><h2 data-i18n="chart.outcome.title">Что вышло</h2><div id="outcome">—</div></div>
     <div class="panel detail-only"><h2 data-i18n="chart.review.title">Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
     <div class="panel"><h2 data-i18n="chart.zones.title">Зоны разворота</h2><div id="zones">—</div></div>
+    <div class="panel" id="indPanel"><h2 data-i18n="chart.ind.title">Индикатор входа</h2><div id="indicator">—</div>
+      <div class="note" data-i18n="chart.ind.note">Скор — сходимость сигналов, не вероятность. Сначала демо и риск ≤ 0.5–2% на сделку.</div></div>
     <div class="panel" id="projPanel"><h2 data-i18n="chart.proj.title">Условные сценарии (УСЛ)</h2><div id="projection">—</div>
       <div class="note" data-i18n="chart.proj.note">Взгляд вперёд: не сработавший сигнал и не ордер. УСЛ — уровень, где сценарий станет входом.</div></div>
   </aside>
@@ -108,6 +110,7 @@ tr:last-child td{border-bottom:0}
 <script>
 "use strict";
 const $=s=>document.querySelector(s);
+const T=(k,v)=>typeof window!=="undefined"&&window.LD_I18N?window.LD_I18N.t(k,v):k;
 const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const num=(v,d=5)=>typeof v==="number"&&isFinite(v)?v.toFixed(d):"—";
 const pct=(v,d=2)=>typeof v==="number"&&isFinite(v)?(v>=0?"+":"")+v.toFixed(d)+"%":"—";
@@ -117,7 +120,7 @@ const C={bg:cssVar("--chart-bg","#0e161a"),text:cssVar("--chart-text","#9fb3b8")
 const params=new URLSearchParams(location.search);
 const SYM=params.get("symbol")||"EURUSD";
 let RECORD_ID=params.get("record")||"";
-let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,TV=null,TVS=null,TVLINES=[];
+let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,IND=null,TV=null,TVS=null,TVLINES=[];
 function precision(p){
   const a=Math.abs(Number(p)||0);
   if(a>=1000)return 1; if(a>=100)return 2; if(a>=10)return 3; if(a>=1)return 4; return 5;
@@ -198,6 +201,59 @@ function activeProjection(){
   const row=(PROJECTION.symbols||{})[SYM];
   return row?{...row,forecast_id:PROJECTION.forecast_id,horizon_at:row.horizon_at||PROJECTION.horizon_at}:null;
 }
+function renderIndicator(){
+  const el=$("#indicator");if(!el)return;
+  const r=IND;
+  if(!r||!r.symbol||r.ok===false||r.status==="no_snapshot"){
+    el.innerHTML=`<div class="sub">${esc(T("chart.ind.none"))}</div>`;return;
+  }
+  const comps=Object.entries(r.components||{}).map(([k,c])=>{
+    const label=T("chart.ind.comp."+k);
+    return `<div class="kv"><span class="m">${esc(label)}</span><b>${num(c&&c.value,1)} / ${num(c&&c.max,0)}</b></div>`;
+  }).join("");
+  const barW=Math.max(0,Math.min(100,Number(r.score)||0));
+  const p=r.plan;
+  const planLine=p
+    ? `<div class="kv"><span class="m">${esc(T("chart.ind.trigger"))}</span><b>${fmtPrice(p.trigger)}</b></div>
+       <div class="kv"><span class="m">SL / TP / RR</span><b>${fmtPrice(p.sl)} / ${fmtPrice(p.tp)} / ${p.rr!=null?"1:"+num(p.rr,2):"—"}</b></div>
+       <div class="sub">${esc(p.conditional?T("chart.ind.conditional"):T("chart.ind.actionable"))}${p.condition?" · "+esc(p.condition):""}</div>`
+    : `<div class="sub">${esc(T("chart.ind.noPlan"))}</div>`;
+  const reasons=(r.reasons||[]).map(x=>{
+    const d=Number(x.delta)||0;
+    return `<div class="kv"><span class="m">${d>0?"+":""}${num(d,1)}</span><b>${esc(x.text)}</b></div>`;
+  }).join("");
+  const missing=(r.missing_gates||[]).map(g=>esc(T("chart.ind.gate."+g))).join(" · ")||"—";
+  const ev=r.event||{},news=r.news||{};
+  let evTxt=T("chart.ind.eventNone");
+  if(ev.status==="ok"&&ev.mins_until!=null)evTxt=T("chart.ind.eventSoon",{title:ev.title||"?",n:ev.mins_until});
+  else if(ev.past&&ev.past.title)evTxt=T("chart.ind.eventPast",{title:ev.past.title});
+  const head=(news.headlines||[]).slice(0,3).map(h=>`<div class="sub">• ${esc(h)}</div>`).join("");
+  const hist=r.historical||{},best=hist.best_setup;
+  const histBits=[];
+  if(hist.holdout_ok===true)histBits.push(T("chart.ind.holdoutOk"));
+  else if(hist.holdout_ok===false)histBits.push(T("chart.ind.holdoutFail"));
+  if(hist.holdout&&hist.holdout.winrate!=null)histBits.push(`WR ${num(hist.holdout.winrate,1)}% (n=${num(hist.holdout.n,0)})`);
+  if(best)histBits.push(`${esc(best.setup)}: net ${num(best.net_exp,4)}R · WR ${num(best.winrate_net,1)}% (n=${num(best.n_closed,0)})${best.killed?" · kill":""}`);
+  histBits.push(hist.verified_edge?T("v2.ind.verified"):T("v2.ind.unverified"));
+  histBits.push(hist.costs_measured?T("chart.ind.costsMeasured"):T("chart.ind.costsAssumption"));
+  const sideTxt=r.side==="long"?T("v2.proj.long"):r.side==="short"?T("v2.proj.short"):"—";
+  el.innerHTML=`
+    <div class="kv"><span class="m">${esc(T("chart.ind.score"))}</span><b>${num(r.score,1)}/100 · ${esc(T("v2.ind.action."+r.action))}</b></div>
+    <div class="bar"><i class="u" style="width:${barW}%"></i></div>
+    <div class="kv"><span class="m">${esc(T("chart.ind.side"))}</span><b>${esc(sideTxt)} · ${esc(String(r.engine_signal||"—").toUpperCase())} · ${esc(String(r.tier||"—"))}</b></div>
+    <div class="kv"><span class="m">${esc(T("chart.ind.plan"))}</span><b></b></div>
+    ${planLine}
+    <h2 style="margin-top:12px;font-size:13px">${esc(T("chart.ind.gates"))}</h2>
+    <div class="sub">${esc(T("chart.ind.missing"))}: ${missing}</div>
+    <h2 style="margin-top:12px;font-size:13px">${esc(T("chart.ind.why"))}</h2>
+    ${comps}${reasons}
+    <h2 style="margin-top:12px;font-size:13px">${esc(T("chart.ind.news"))}</h2>
+    <div class="sub">${esc(news.line||"—")} · ${esc(evTxt)}</div>${head}
+    <h2 style="margin-top:12px;font-size:13px">${esc(T("chart.ind.history"))}</h2>
+    <div class="sub">${esc(histBits.join(" · "))}</div>
+    <div class="note">${esc(r.disclaimer||"")}</div>`;
+}
+
 function renderProjection(){
   const p=activeProjection();
   if(!p){
@@ -351,14 +407,15 @@ async function load(){
   $("#symSel").innerHTML=syms.map(s=>`<option ${s===SYM?"selected":""}>${esc(s)}</option>`).join("");
   $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
   const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
-  const [chart,mk,rev,hist,proj]=await Promise.all([
+  const [chart,mk,rev,hist,proj,ind]=await Promise.all([
     jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`),
     jget(`/api/entry-markers?symbol=${encodeURIComponent(SYM)}&limit=120&source=all`).catch(()=>({markers:[]})),
     jget(revUrl),
     jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]})),
-    jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}}))
+    jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}})),
+    jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null)
   ]);
-  CANDLES=chart.candles||[];MARKERS=mk.markers||[];REVIEW=rev;HISTORY=hist.reviews||[];PROJECTION=proj;
+  CANDLES=chart.candles||[];MARKERS=mk.markers||[];REVIEW=rev;HISTORY=hist.reviews||[];PROJECTION=proj;IND=ind;
   const a=rev.actual||{},th=rev.thesis||{};
   const last=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
   $("#status").textContent=`${SYM} · ${CANDLES.length} свечей H1 · запись ${String(rev.record_id||"").slice(0,8)}`;
@@ -367,7 +424,7 @@ async function load(){
   $("#hDelta").innerHTML=`факт горизонта: <b class="${(a.delta_pct||0)>=0?"up":"dn"}">${pct(a.delta_pct)}</b>`;
   $("#hVerdict").outerHTML=verdictBadge(rev.verdict).replace('class="badge','id="hVerdict" class="badge');
   $("#hTime").textContent="снимок "+String(rev.snapshot_at||"").slice(0,16).replace("T"," ")+" UTC";
-  renderWhy(rev,latest);renderOutcome(rev,latest);renderReview(rev);renderZones(rev);
+  renderWhy(rev,latest);renderOutcome(rev,latest);renderReview(rev);renderZones(rev);renderIndicator();
   $("#histBody").innerHTML=HISTORY.map(r=>{
     const d=r.actual||{};
     return `<tr data-id="${esc(r.record_id)}"><td>${esc(String(r.created_at||"").slice(0,16).replace("T"," "))}</td>

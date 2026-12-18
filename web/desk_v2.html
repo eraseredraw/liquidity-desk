@@ -161,6 +161,11 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       <div id="projList" class="row"></div>
       <div class="hint" data-i18n="v2.proj.hint">Взгляд вперёд: это не сработавший сигнал и не ордер. Метка УСЛ показывает уровень, где сценарий станет входом.</div>
     </div>
+    <div class="panel" id="indP">
+      <h2 data-i18n="v2.ind.title">Индикатор входа</h2>
+      <div id="indList"></div>
+      <div class="hint" data-i18n="v2.ind.hint">Скор 0–100 — эвристическая сходимость тренда, холдаута, сигнала движка, близости зоны, сессии и новостей. Это не вероятность прибыли и не ордер: подтверждённого net-эджа по истории нет, издержки — оценка. Сначала демо и риск ≤ 0.5–2% на сделку.</div>
+    </div>
     <div class="panel detail-only" id="alertP">
       <h2 data-i18n="v2.alerts.title">Уведомления в Telegram</h2>
       <div class="whyline" id="alertNext"></div>
@@ -296,6 +301,7 @@ const SPECS = {
 let DATA = null, QUOTES = {}, EQUITY = 1000, RISK = 0.5;
 let ALERTS = { events: [], config: {} };
 let PROJECTION = null;
+let IND = null;
 let JOURNAL = storeGet("ld_journal_v2", []);
 try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
 try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
@@ -486,6 +492,39 @@ function renderProjection() {
   box.innerHTML = rows.length ? rows.join("") : `<div class="empty">${esc(T("v2.proj.empty"))}</div>`;
 }
 
+function renderIndicator() {
+  const box = $("#indList");
+  if (!box) return;
+  const d = IND;
+  if (!d || d.status !== "ok" || !d.symbols || !Object.keys(d.symbols).length) {
+    box.innerHTML = `<div class="empty">${esc(T("v2.ind.empty"))}</div>`;
+    return;
+  }
+  const order = (d.summary && d.summary.order) || Object.keys(d.symbols);
+  box.innerHTML = order.map(sym => {
+    const r = d.symbols[sym];
+    if (!r) return "";
+    const actTxt = T("v2.ind.action." + r.action);
+    const cls = r.action === "entry" ? "long" : r.action === "watch" ? "wait" : "";
+    const sideTxt = r.side === "long" ? T("v2.proj.long") : r.side === "short" ? T("v2.proj.short") : "—";
+    const p = r.plan;
+    const trigger = p
+      ? `<div class="cond">${esc(T("v2.ind.planLine", {
+          trigger: num(p.trigger, 5), sl: num(p.sl, 5), tp: num(p.tp, 5),
+          rr: p.rr != null ? num(p.rr, 2) : "—"}))}${p.conditional ? " · " + esc(T("v2.ind.conditional")) : ""}</div>`
+      : "";
+    const why = (r.reasons || []).filter(x => x.delta > 0).slice(0, 5)
+      .map(x => `+${num(x.delta, 0)} ${esc(x.text)}`).join(" · ");
+    const hist = r.historical || {};
+    return `<div class="proj"><div class="hdr"><span>` +
+      `<a href="/chart?symbol=${encodeURIComponent(sym)}"><b>${esc(sym)}</b></a> ` +
+      `<span class="tag ${cls}">${esc(actTxt)}</span> ` +
+      `<span class="sub">${esc(sideTxt)} · ${esc(T("v2.ind.scoreShort", { score: num(r.score, 0) }))}</span></span>` +
+      `<span class="sub">${hist.verified_edge ? esc(T("v2.ind.verified")) : esc(T("v2.ind.unverified"))}</span></div>` +
+      trigger + (why ? `<div class="cond">${why}</div>` : "") + `</div>`;
+  }).join("") + `<div class="cap" style="margin-top:8px">${esc(d.disclaimer || "")}</div>`;
+}
+
 function render() {
   if (!DATA) return;
   const syms = Object.keys(DATA.symbols || {});
@@ -512,6 +551,7 @@ function render() {
   renderJournal();
   renderAlerts();
   renderProjection();
+  renderIndicator();
 }
 
 function addJournal(sym) {
@@ -662,12 +702,14 @@ async function load() {
   render();
   loadAlerts();
   try {
-    const [q, pj] = await Promise.all([
+    const [q, pj, ind] = await Promise.all([
       fetch("/api/market/quotes", { cache: "no-store" }),
-      fetch("/api/projection", { cache: "no-store" })
+      fetch("/api/projection", { cache: "no-store" }),
+      fetch("/api/indicator", { cache: "no-store" })
     ]);
     if (q.ok) QUOTES = (await q.json()).quotes || {};
     if (pj.ok) PROJECTION = await pj.json();
+    if (ind.ok) IND = await ind.json();
     render();
   } catch (e) {}
 }

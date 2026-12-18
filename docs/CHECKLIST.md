@@ -265,3 +265,14 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 366 passed, ruff clean, node render 6/6 OK (включая новый `b2_b3_render_test.mjs`); сервер перезапущен, `/api/overview` отдаёт заполненный `validation`, страницы/ассеты 200.
 - Hash коммита: 6317402
 - Замечание: `config/costs.json` остаётся `measured=false`, F1 BLOCKED.
+
+### F16 — документация UI (`docs/UI.md`)
+- Дата: 2026-12-18
+- Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.
+- Статус: закрыто.
+
+### F17 — документация движка и конфигов (`docs/ENGINE.md`, `docs/CONFIG.md`, `docs/SIGNALS_UPDATE.md`)
+- Дата: 2026-12-18
+- Артефакты: `docs/ENGINE.md` (поток данных, `signal_from_features`, протокол DEV/OOS/HOLDOUT, F9 NO-GO, издержки/сайзинг, сигналы/вердикты/цепочки/LLM-ревью, инварианты); `docs/CONFIG.md` (все `config/*.json`, env-переменные, единый источник `core/symbols.py`); `docs/SIGNALS_UPDATE.md` (состояние валидации и следующие шаги).
+- Код-долги: ключи провайдеров переведены в заголовки (`Authorization: apikey` для TwelveData, `X-Finnhub-Token` для Finnhub — `providers.py`, `finnhub_stocks.py`); добавлен единый источник `liquidity_desk/core/symbols.py` + `/api/symbols`; `strategy.py` и `econ_calendar.py` реэкспортируют его; `tests/test_symbols.py` (7 тестов) фиксирует совпадение `SPECS` и отсутствие ключей в query string.
+- Статус: закрыто.

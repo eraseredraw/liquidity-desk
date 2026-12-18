@@ -481,6 +481,13 @@ def reviews_page():
     return _page("reviews.html")
 
 
+@app.get("/api/symbols")
+def symbols_api():
+    """Единый источник инструментов: Yahoo-тикер, геометрия, параметры, валюты."""
+    from liquidity_desk.core.symbols import SYMBOLS
+    return {"count": len(SYMBOLS), "symbols": SYMBOLS}
+
+
 @app.get("/api/status")
 def status():
     import liquidity_desk.core.trading_gates as trading_gates

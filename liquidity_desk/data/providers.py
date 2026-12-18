@@ -91,8 +91,10 @@ def twelvedata(symbol: str, interval: str, range_: str) -> pd.DataFrame:
         raise RuntimeError(f"twelvedata: no mapping for {symbol}")
     url = ("https://api.twelvedata.com/time_series"
            f"?symbol={td_sym}&interval={TD_INTERVAL[interval]}"
-           f"&outputsize={_td_outputsize(interval, range_)}&timezone=UTC&apikey={key}")
-    data = requests.get(url, headers=HEADERS, timeout=15).json()
+           f"&outputsize={_td_outputsize(interval, range_)}&timezone=UTC")
+    # Ключ только в заголовке: в query он утекает в логи прокси/ошибок.
+    headers = {**HEADERS, "Authorization": f"apikey {key}"}
+    data = requests.get(url, headers=headers, timeout=15).json()
     if data.get("status") != "ok":
         raise RuntimeError(f"twelvedata: {data.get('message', data.get('code', 'fail'))}")
     rows = [{
@@ -116,8 +118,9 @@ def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     to = int(time.time())
     frm = to - fh_days * 86400
     url = (f"https://finnhub.io/api/v1/forex/candle?symbol={fh_sym}"
-           f"&resolution={fh_res}&from={frm}&to={to}&token={key}")
-    data = requests.get(url, headers=HEADERS, timeout=15).json()
+           f"&resolution={fh_res}&from={frm}&to={to}")
+    headers = {**HEADERS, "X-Finnhub-Token": key}
+    data = requests.get(url, headers=headers, timeout=15).json()
     if data.get("s") != "ok":
         raise RuntimeError(f"finnhub: {data.get('s', 'fail')}")
     rows = [{

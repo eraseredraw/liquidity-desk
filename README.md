@@ -41,6 +41,7 @@ Grid conclusions are sensitive to the data source and the sample.
 | `advice.py` / `chart.py` | Per-symbol report on demand: signal, score, risk levels, chart rendering |
 | `oracle.py` | Multi-TF consensus: compares past advice with the fact 24 h later, for score calibration |
 | `journal.py` | Trade journal with risk in R; `check` reminds the safe rule, `trail` trails by H4 |
+| `chain.py` | E5b/E5c zero-risk hedge chain candidate generator: `chain_candidate` events, positive-lock SL, chain limits (`chain_max_depth`, `growth_cap`, `chain_margin_reserve`); `docs/SESSION_REPORT_F8.md` |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |

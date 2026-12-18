@@ -25,6 +25,9 @@ const document = {
   querySelector: (s) => (s.startsWith("#") ? get(s.slice(1)) : el("anon")),
   querySelectorAll: () => [],
   documentElement: {},
+  // SVG-оверлей условных входов (drawProjectionOverlay) создаёт узлы через
+  // createElementNS; заглушке достаточно молчаливых методов.
+  createElementNS: () => ({ setAttribute() {}, appendChild() {}, textContent: "" }),
 };
 const getComputedStyle = () => ({ getPropertyValue: () => "#0e161a" });
 
@@ -75,14 +78,18 @@ const chartStub = {
       setData() {}, setMarkers() {}, applyOptions() {},
       createPriceLine() { return {}; }, removePriceLine() {},
     }),
-    applyOptions() {}, timeScale: () => ({ fitContent() {} }),
+    applyOptions() {}, timeScale: () => ({ fitContent() {}, subscribeVisibleLogicalRangeChange() {} }),
   }),
 };
 const location = { search: "?symbol=EURUSD", href: "" };
 
 const html = readFileSync(path.join(ROOT, "web", "chart.html"), "utf8");
 const code = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]).join("\n");
+// rAF-колбэк оверлея рисует SVG по координатам графика; в тесте графика нет,
+// поэтому ошибки внутри колбэка глотаем — как браузер, не роняя renderLevels.
+const requestAnimationFrame = (cb) => { try { cb(); } catch (e) {} };
 const sandbox = { document, fetch, LightweightCharts: chartStub, location, URLSearchParams,
+  requestAnimationFrame,
   getComputedStyle, ResizeObserver: class { observe() {} }, console, Date, Math, JSON, Number, String, isFinite, parseFloat, parseInt };
 vm.createContext(sandbox);
 vm.runInContext(code, sandbox, { filename: "chart.html" });

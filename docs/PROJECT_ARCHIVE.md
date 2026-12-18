@@ -99,7 +99,7 @@ outputs:
 ## 💻 6. Development Conventions & Runbooks
 - **Tests:** `pytest tests/` (216 cases). Node render tests: `node tests/*.mjs`.
 - **Git:** Feature branches → squash merge to `main`. Commit msgs follow conventional style. Signed/annotated preferred.
-- **Pricing/Providers:** Main provider `neuroapi` (Optimal tariff, RUB billing). Cheap chat <100₽/1M out: `qwen3.7-flash` (4.26₽ in / 18.47₽ out), `hy4-flash` (7.65/30.60), `claude-haiku-5-5` (10.93/54.64), `gpt-6-luna` (10.93/54.64), `qwen3.8-flash` (16.39/51.36), `glm-5.3-flash` (16.39/54.64). Uncensored tariff models exist in catalog but backend temporarily unavailable.
+- **Pricing/Providers:** Main provider `neuroapi` (Optimal tariff, RUB billing). Cheap chat <100₽/1M out: `hy4-flash` (7.65/30.60), `claude-haiku-5-5` (10.93/54.64), `gpt-6-luna` (10.93/54.64), `qwen3.8-flash` (16.39/51.36), `glm-5.3-flash` (16.39/54.64). Uncensored tariff models exist in catalog but backend temporarily unavailable.
 - **Secrets:** `.auth.env`, `data_source.json` → `.gitignore`. Provider cascade order locked by owner consent.
 - **Language:** Code/commits/PRs in English. Chat/notes in Russian. Archival docs bilingual where useful.
 

@@ -114,6 +114,8 @@ def _event_info(row: dict) -> dict:
         "title": up.get("title"),
         "date": up.get("date"),
         "mins_until": mins,
+        "expected_range": ev.get("expected_range"),
+        "expected_pct": ev.get("expected_pct"),
     }
     past = ev.get("past") if isinstance(ev.get("past"), dict) else {}
     if past:

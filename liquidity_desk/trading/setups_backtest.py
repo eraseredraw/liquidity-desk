@@ -175,6 +175,45 @@ def run_event_backtest(df: pd.DataFrame, kind: str, symbol: str,
 
 
 # ── метрики ─────────────────────────────────────────────────────────────────
+def _net_values(items) -> list[float]:
+    """Extract finite net-R values from trade dicts or plain numbers."""
+    out: list[float] = []
+    for item in items or []:
+        value = item.get("net_r") if isinstance(item, dict) else item
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            out.append(float(value))
+    return out
+
+
+def profit_factor(trades_or_values) -> float | None:
+    """Gross net-R profit / gross net-R loss (None when no losses)."""
+    vals = _net_values(trades_or_values)
+    if not vals:
+        return None
+    gross_profit = sum(v for v in vals if v > 0)
+    gross_loss = abs(sum(v for v in vals if v < 0))
+    if gross_loss <= 0:
+        return None
+    return round(gross_profit / gross_loss, 3)
+
+
+def required_win_rate(trades_or_values) -> float | None:
+    """Break-even WR (%) from realised avg win / avg loss in net R."""
+    vals = _net_values(trades_or_values)
+    if not vals:
+        return None
+    wins = [v for v in vals if v > 0]
+    losses = [-v for v in vals if v < 0]
+    if not wins and not losses:
+        return None
+    avg_win = sum(wins) / len(wins) if wins else 0.0
+    avg_loss = sum(losses) / len(losses) if losses else 0.0
+    denom = avg_win + avg_loss
+    if denom <= 0:
+        return None
+    return round(avg_loss / denom * 100, 1)
+
+
 def summarize(trades: list[dict]) -> dict:
     closed = [t for t in trades if t.get("result") in ("win", "loss")]
     n = len(closed)
@@ -182,11 +221,15 @@ def summarize(trades: list[dict]) -> dict:
     lo, hi = wilson(wins, n)
     gross = [float(t["gross_r"]) for t in closed if "gross_r" in t]
     net = [float(t["net_r"]) for t in closed if "net_r" in t]
+    win_rs = [v for v in net if v > 0]
+    loss_rs = [v for v in net if v < 0]
     equity = peak = max_dd = 0.0
     for t in sorted(closed, key=lambda x: str(x.get("entry_ts") or "")):
         equity += float(t["net_r"])
         peak = max(peak, equity)
         max_dd = max(max_dd, peak - equity)
+    measured = all(bool(t.get("measured")) for t in closed) if closed else False
+    cost_source = closed[0].get("cost_source") if closed else None
     return {
         "trades_total": len(trades),
         "n_closed": n,
@@ -198,9 +241,15 @@ def summarize(trades: list[dict]) -> dict:
         "net_exp": round(sum(net) / len(net), 4) if net else None,
         "gross_total": round(sum(gross), 3) if gross else None,
         "net_total": round(sum(net), 3) if net else None,
+        "avg_win_r": round(sum(win_rs) / len(win_rs), 4) if win_rs else None,
+        "avg_loss_r": round(-sum(loss_rs) / len(loss_rs), 4) if loss_rs else None,
+        "profit_factor": profit_factor(closed),
+        "required_win_rate": required_win_rate(closed),
         "max_drawdown_r": round(max_dd, 3),
-        "measured": all(bool(t.get("measured")) for t in closed) if closed else False,
-        "cost_source": (closed[0].get("cost_source") if closed else None),
+        "measured": measured,
+        "cost_source": cost_source,
+        "costs_source": cost_source,
+        "costs_measured": measured,
     }
 
 
@@ -236,6 +285,28 @@ def bootstrap_p_value(values: list[float], n_boot: int | None = None,
         if mean <= 0:
             hits += 1
     return round((hits + 1) / (nb + 1), 5)
+
+
+def bootstrap_stats(trades: list[dict], n_boot: int | None = None,
+                    seed: int | None = None) -> dict:
+    """Bootstrap CI (default 1000) for net expectancy and win rate."""
+    closed = [t for t in trades if t.get("result") in ("win", "loss")]
+    nb = int(n_boot if n_boot is not None else DEFAULTS["bootstrap_n"])
+    sd = int(DEFAULTS["bootstrap_seed"] if seed is None else seed)
+    net = [float(t.get("net_r") or 0.0) for t in closed]
+    win = [1.0 if v > 0 else 0.0 for v in net]
+    exp = bootstrap_ci(net, n_boot=nb, seed=sd)
+    wr = bootstrap_ci(win, n_boot=nb, seed=sd)
+    return {
+        "n_boot": nb,
+        "seed": sd,
+        "exp_r": exp,
+        "winrate_pct": {
+            "mean": round(wr["mean"] * 100, 2) if wr["mean"] is not None else None,
+            "low": round(wr["low"] * 100, 2) if wr["low"] is not None else None,
+            "high": round(wr["high"] * 100, 2) if wr["high"] is not None else None,
+        },
+    }
 
 
 def split_70_30(trades: list[dict]) -> tuple[list[dict], list[dict]]:
@@ -297,9 +368,50 @@ def kill_criteria(summary: dict, min_trades: int | None = None,
         reasons.append(f"мало закрытых сделок: {n} < {min_n}")
     if exp is None or float(exp) <= min_net_exp:
         reasons.append(f"net-ожидание не положительно: {exp}")
+    ci_high = summary.get("ci_high")
+    req_wr = summary.get("required_win_rate")
+    wilson_kill = False
+    if (isinstance(ci_high, (int, float)) and isinstance(req_wr, (int, float))
+            and not isinstance(ci_high, bool) and not isinstance(req_wr, bool)):
+        wilson_kill = float(ci_high) < float(req_wr)
+        if wilson_kill:
+            reasons.append(
+                f"Wilson-верх WR {float(ci_high):.1f}% < required {float(req_wr):.1f}%")
     if summary.get("measured") is False:
         warnings.append("издержки — оценка (measured=false), не измерение")
-    return {"killed": bool(reasons), "reasons": reasons, "warnings": warnings}
+    return {"killed": bool(reasons), "reasons": reasons, "warnings": warnings,
+            "wilson_upper": ci_high, "required_win_rate": req_wr,
+            "wilson_kill": wilson_kill}
+
+
+def go_criteria(summary: dict, claim_wr70: bool = False,
+                min_n: int = 20, min_net_exp: float = 0.3) -> dict:
+    """F9 GO gate on HOLDOUT: exp>=+0.3R & n>=20; WR70 claim additionally
+    needs n>=50 and Wilson-low>=60%."""
+    n = int(summary.get("n_closed") or 0)
+    exp = summary.get("net_exp")
+    checks = {
+        "n_ge_20": n >= min_n,
+        "exp_ge_0_3": exp is not None and float(exp) >= min_net_exp,
+    }
+    reasons: list[str] = []
+    if not checks["n_ge_20"]:
+        reasons.append(f"n={n} < {min_n}")
+    if not checks["exp_ge_0_3"]:
+        reasons.append(f"net_exp={exp} < {min_net_exp}")
+    if claim_wr70:
+        wr = summary.get("winrate_net")
+        low = summary.get("ci_low")
+        checks["n_ge_50"] = n >= 50
+        checks["wr_ge_70"] = wr is not None and float(wr) >= 70.0
+        checks["wilson_low_ge_60"] = low is not None and float(low) >= 60.0
+        if not checks["n_ge_50"]:
+            reasons.append(f"n={n} < 50 for WR>=70% claim")
+        if not checks["wr_ge_70"]:
+            reasons.append(f"WR={wr}% < 70%")
+        if not checks["wilson_low_ge_60"]:
+            reasons.append(f"Wilson-низ={low}% < 60%")
+    return {"go": all(checks.values()), "checks": checks, "reasons": reasons}
 
 
 def buy_and_hold(df: pd.DataFrame) -> dict:
@@ -341,6 +453,33 @@ def holm_adjust(p_values: list[float], alpha: float = 0.05) -> dict:
             "adjusted": adjusted,
             "rejected": rejected,
             "k_tests": m}
+
+
+def bonferroni_adjust(p_values: list[float], alpha: float = 0.05) -> dict:
+    """Bonferroni correction: p * m capped at 1."""
+    m = len(p_values)
+    if not m:
+        return {"alpha": alpha, "adjusted": [], "rejected": [], "k_tests": 0}
+    adjusted = [round(min(1.0, float(p) * m), 5) for p in p_values]
+    return {"alpha": alpha, "adjusted": adjusted,
+            "rejected": [a <= alpha for a in adjusted], "k_tests": m}
+
+
+def bh_adjust(p_values: list[float], alpha: float = 0.05) -> dict:
+    """Benjamini-Hochberg step-up FDR correction."""
+    m = len(p_values)
+    if not m:
+        return {"alpha": alpha, "adjusted": [], "rejected": [], "k_tests": 0}
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adjusted = [1.0] * m
+    running = 1.0
+    for rank in range(m - 1, -1, -1):
+        idx = order[rank]
+        val = min(1.0, float(p_values[idx]) * m / (rank + 1))
+        running = min(running, val)
+        adjusted[idx] = round(running, 5)
+    return {"alpha": alpha, "adjusted": adjusted,
+            "rejected": [a <= alpha for a in adjusted], "k_tests": m}
 
 
 def multiple_testing(tests: dict[str, list[float]],

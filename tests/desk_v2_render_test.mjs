@@ -65,6 +65,10 @@ const forecast = {
       conditional_plan: { entry: 196.0, stop: 197.085, tp: 193.5, dir: "short",
         conditional: true, actionable: false, source: "zone" },
     }),
+    USDJPY: sym("short", "sell", { price: 150, entry: 150, sl: 140, tp: 170,
+      entry_rule: { level: 150, direction: "short" } }),
+    BTCUSD: sym("none", "neutral", { ai_verdict: "skip", price: 50000,
+      ai_reason: "нет данных для плана" }),
   },
 };
 
@@ -89,7 +93,9 @@ const routes = {
     config: { live_send: false },
   },
 };
-const fetch = async (url) => {
+const calls = [];
+const fetch = async (url, opts) => {
+  calls.push({ url: String(url), method: (opts && opts.method) || "GET" });
   const clean = String(url).split("?")[0];
   return routes[clean]
     ? { ok: true, status: 200, json: async () => routes[clean] }
@@ -119,6 +125,12 @@ chk(/условный план/.test(text("planList")), "wait-карточка �
 chk(/196\.00000/.test(text("planList")) && /197\.08500/.test(text("planList")),
     "карточка не использует серверный conditional_plan");
 chk(!/лот<\/div><b>—<\/b>/.test(text("planList")), "прочерк в лоте при наличии плана");
+const cards = text("planList").split('<div class="card').slice(1);
+const cardOf = (s) => cards.find(c => c.includes(">" + s + "<")) || "";
+chk(/0\.01\*/.test(cardOf("USDJPY")) && /нужен депозит ~\$\d+/.test(cardOf("USDJPY")),
+    "для 0.01* не показан необходимый депозит");
+chk(/пропуск/.test(cardOf("BTCUSD")) && !/<div class="grid">/.test(cardOf("BTCUSD")),
+    "skip-карточка BTCUSD рисует пустую сетку");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
@@ -133,6 +145,8 @@ chk(/100%/.test(text("stats")), "статистика журнала не пос
 chk(/Закрыть/.test(text("jlist")), "нет кнопки закрытия открытой сделки");
 sandbox.closeJournal("o1");
 chk(/выход/.test(text("jlist")) && /\+120/.test(text("jlist")) && /2 записей/.test(text("jcount")), "сделка не закрылась");
+chk(calls.some(c => c.url === "/api/ui-journal" && c.method === "PUT"),
+    "журнал не синхронизируется с сервером после закрытия");
 chk(/через \d+ мин/.test(text("alertNext")), "нет обратного отсчёта до закрытия H1");
 chk(/близко/.test(text("alertList")), "лента уведомлений пуста");
 

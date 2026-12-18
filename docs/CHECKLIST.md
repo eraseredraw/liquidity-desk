@@ -278,6 +278,16 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `liquidity_desk/trading/conditional_plan.py` (`plan_for_symbol`, `attach_plans`; буферы из `core/symbols`, формула как в `strategy_signal.signal_from_features`), `/api/assistant-forecast/latest` возвращает `conditional_plan` + `spec` на символ без мутации записи; `web/desk_v2.html` (`planFor` берёт серверный план, `specFor` — серверный spec, fallback на C2 `SPECS` сохранён), `tests/test_conditional_plan.py` (7 тестов), `tests/desk_v2_render_test.mjs` проверяет серверные уровни в карточке.
 - Метрики: pytest 382 passed, ruff clean, node render 4/4 OK (desk_v2/b2_b3/strip/screen).
 
+### P0 #12 — ясность карточек и мобильный UX
+- Дата: 2026-12-18
+- Артефакты: `web/desk_v2.html` (строка необходимого депозита для `0.01*`, skip-карточка без пустой сетки), `web/i18n.js` (`v2.card.minLotDeposit`, «условный план (не сигнал)»), `tests/desk_v2_render_test.mjs` (проверки депозита, skip-карточки, серверного плана).
+- Метрики: node render 4/4 OK; полный pytest — см. итог сессии.
+
+### P1 #8 — журнал сделок синхронизирован с сервером
+- Дата: 2026-12-18
+- Артефакты: `liquidity_desk/core/ui_journal.py` (`var/ui_journal.json`, `GET/PUT /api/ui-journal`, `POST /api/ui-journal/import`, сводка `stats` по символам и setup, `trade_r` / `trade_pnl_usd`), `liquidity_desk/webui.py`, `web/desk_v2.html` (зеркалирование `ld_journal_v2`, загрузка с сервера, экспорт/импорт JSON, поля `setup`, `comment`, `forecast_id`), `web/i18n.js`, `tests/test_ui_journal.py` (7 тестов), проверка PUT в `tests/desk_v2_render_test.mjs`.
+- Метрики: 7 новых тестов; R/PnL совпадают с UI-кейсом (+200 / R+2); полный pytest — см. итог сессии.
+
 ### F16 — документация UI (`docs/UI.md`)
 - Дата: 2026-12-18
 - Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.

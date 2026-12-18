@@ -1285,6 +1285,45 @@ def assistant_forecast_latest():
     return attach_plans(record)
 
 
+@app.get("/api/ui-journal")
+def ui_journal_get():
+    """Server sync for the DECISION page trade journal (C2 localStorage stays)."""
+    import liquidity_desk.core.ui_journal as ui_journal
+    return ui_journal.payload()
+
+
+@app.put("/api/ui-journal")
+def ui_journal_put(body: object = Body(...)):
+    """Replace (default) or merge the UI journal; returns normalized list + stats."""
+    import liquidity_desk.core.ui_journal as ui_journal
+    if isinstance(body, dict):
+        entries = body.get("entries")
+        mode = str(body.get("mode") or "replace")
+    else:
+        entries, mode = body, "replace"
+    try:
+        ui_journal.save_entries(entries, mode=mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return ui_journal.payload()
+
+
+@app.post("/api/ui-journal/import")
+def ui_journal_import(body: object = Body(...)):
+    """Import JSON entries (merge by id by default)."""
+    import liquidity_desk.core.ui_journal as ui_journal
+    if isinstance(body, dict):
+        entries = body.get("entries")
+        mode = str(body.get("mode") or "merge")
+    else:
+        entries, mode = body, "merge"
+    try:
+        ui_journal.save_entries(entries, mode=mode)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return ui_journal.payload()
+
+
 @app.get("/api/projection")
 def projection_api():
     """Forward scenario map: куда может уйти цена и условные точки входа.

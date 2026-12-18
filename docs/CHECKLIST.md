@@ -298,6 +298,11 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `liquidity_desk/core/signals_log.py` (`edge_verdict`, поле `edge` в тиражах/контекстах/событийных сетапах, вывод в `report_text`), `tests/test_signals_log.py` (+3 теста: small-n не объявляет преимущество, CI-overlap, «измеримое преимущество» только при n≥100 и ci_low>50, анти-эдж).
 - Метрики: signals/event/calibration 24 passed; полный pytest — см. итог сессии.
 
+### P2 #10/#11 — API hardening, CI, бэкапы, Telegram /stats
+- Дата: 2026-12-18
+- Артефакты: `liquidity_desk/webui.py` (`Cache-Control: no-store` для `/api/entry-markers`), `.github/workflows/ci.yml` (py_compile, ruff, pytest, node render), `scripts/backup_state.sh` (timestamped-копии состояния в `var/backups`, retention `LD_BACKUP_KEEP`), `liquidity_desk/trading/telegram_bot.py` (команда `/stats` = экранированный `signals_log.report_text()`), `tests/test_api_hardening.py` (заголовок кэша, dry-run `/stats`).
+- Метрики: полный pytest — см. итог сессии; бэкап-скрипт проверен живым прогоном (4 файла, retention 7).
+
 ### F16 — документация UI (`docs/UI.md`)
 - Дата: 2026-12-18
 - Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.

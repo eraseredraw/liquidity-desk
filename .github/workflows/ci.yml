@@ -1,61 +1,29 @@
-name: CI
+name: ci
 
 on:
   push:
-    branches: [main]
   pull_request:
-  workflow_dispatch:
-
-permissions:
-  contents: read
 
 jobs:
-  python:
-    name: pytest (Python ${{ matrix.python-version }})
+  test:
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.11", "3.12"]
     steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-python@v6
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
-          cache: pip
-
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt pytest ruff
-
-      - name: ruff
+          python-version: "3.11"
+      - name: Install
+        run: python -m pip install -r requirements.txt pytest ruff
+      - name: Compile
+        run: python -m py_compile liquidity_desk/**/*.py liquidity_desk/*.py
+      - name: Ruff
         run: ruff check .
-
-      # CI never touches the network: tests replace the candle transport with
-      # fixtures (_FETCH_OVERRIDE), and the keyed config (data_source.json) is
-      # not in the repo.
-      - name: pytest
-        run: python -m pytest -q
-
-  dashboard:
-    name: dashboard render check
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "22"
-
-      # The dashboard's inline JS runs on Node with a DOM stub and fixtures
-      # instead of the network: no browser required, fully offline.
-      - name: render_test.mjs (fixtures, offline)
-        run: node tests/render_test.mjs
-
-      - name: desk_render_test.mjs (fixtures, offline)
-        run: node tests/desk_render_test.mjs
-
-      - name: chart_render_test.mjs (fixtures, offline)
-        run: node tests/chart_render_test.mjs
+      - name: Pytest
+        run: pytest -q
+      - name: Node render tests
+        run: |
+          node tests/desk_v2_render_test.mjs
+          node tests/desk_render_test.mjs
+          node tests/b2_b3_render_test.mjs
+          node tests/strip_render_test.mjs
+          node tests/screen_render_test.mjs

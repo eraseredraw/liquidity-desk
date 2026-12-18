@@ -1533,7 +1533,9 @@ def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str =
         markers.extend(replay)
     markers.sort(key=lambda m: (m.get("time") or 0, str(m.get("record_id") or "")),
                  reverse=True)
-    return {"markers": markers[:limit], "sources": counts}
+    # Live markers change with every new H1 bar/grade; never let a proxy cache them.
+    return JSONResponse({"markers": markers[:limit], "sources": counts},
+                        headers={"Cache-Control": "no-store"})
 
 
 @app.post("/api/verdict-log")

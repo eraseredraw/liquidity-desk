@@ -309,6 +309,51 @@ FEEDBACK_PROMPT_HEAD = (
 )
 
 
+PATTERNS_TIMEOUT_S = 8.0  # жёсткий бюджет на слой фигур в снимке
+
+
+def _patterns_timeout() -> float:
+    raw = os.environ.get("LD_PATTERNS_TIMEOUT_S")
+    if raw is None:
+        return PATTERNS_TIMEOUT_S
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return PATTERNS_TIMEOUT_S
+
+
+def _attach_patterns_bounded(snapshot: dict, thesis: dict) -> dict:
+    """Attach chart patterns without letting a slow feed hang the snapshot.
+
+    The worker gets a deadline so it stops between symbols, and the caller
+    waits at most the same budget. On timeout the original snapshot is
+    returned: no patterns is an honest state, a hung request is not.
+    """
+    import concurrent.futures
+    import copy
+
+    budget = _patterns_timeout()
+    if budget <= 0:
+        return snapshot
+    try:
+        import patterns
+        import providers
+    except Exception:  # a chart feed must never break the market snapshot
+        return snapshot
+    work = copy.deepcopy(snapshot)
+    pool = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    try:
+        future = pool.submit(patterns.attach_patterns, work, thesis,
+                             fetcher=providers.fetch,
+                             deadline=time.time() + budget)
+        try:
+            return future.result(timeout=budget)
+        except Exception:  # таймаут или падение фигур — снимок без них
+            return snapshot
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
 def market_snapshot(thesis: dict) -> dict:
     """Exact JSON-safe market payload supplied to the model."""
     packed = {s: _pack_symbol(s, t) for s, t in thesis.get("symbols", {}).items()}
@@ -325,14 +370,11 @@ def market_snapshot(thesis: dict) -> dict:
     snapshot = {"market_meta": meta, "symbols": packed}
 
     # Figurt ': closed H1 patterns become ordinary candidate levels, so the
-    # same validator checks them as engine levels.
+    # same validator checks them as engine levels. Network on a cold cache can
+    # take minutes, so the attach runs under a hard time budget: patterns are
+    # context, not a reason to hang /api/thesis.
     if os.environ.get("LD_PATTERNS", "1") != "0":
-        try:
-            import patterns
-            import providers
-            patterns.attach_patterns(snapshot, thesis, fetcher=providers.fetch)
-        except Exception:  # a chart feed must never break the market snapshot
-            pass
+        snapshot = _attach_patterns_bounded(snapshot, thesis)
 
     def clean(value):
         if isinstance(value, dict):

@@ -5,6 +5,24 @@
 
 ## СДЕЛАНО
 
+- **Бюджет слоя фигур + исключение модели + зелёный chart-рендер (18.12.2026).**
+  `verdict.market_snapshot` больше не виснет на холодном кэше паттернов:
+  `_attach_patterns_bounded` запускает `patterns.attach_patterns` в отдельном
+  потоке с дедлайном (`LD_PATTERNS_TIMEOUT_S`, дефолт 8 с), по таймауту снимок
+  возвращается без слоя, недособранный `deepcopy` выбрасывается. В
+  `attach_patterns` добавлен `deadline`: воркер прекращает обход символов.
+  Тесты `tests/test_patterns_timeout.py` (4): медленный слой не блокирует,
+  быстрый сохраняется, дедлайн режет сеть, битый env → дефолт.
+  `assistant_forecast`: идентичность модели можно переопределить через
+  `LD_ASSISTANT_MODEL` (дефолт прежний, qwen3.8-omni-flash); текущая сессия
+  пишет `DeepSeek V4.1 Flash (OpenCode assistant)` как явное исключение.
+  Прогноз `9a0f038111ea4d9a9f493c389377bee7`, снимок 2026-12-18 06:56 UTC,
+  горизонт 36 ч, 10 инструментов.
+  Попутно: `tests/chart_render_test.mjs` падал после коммита слоя УСЛ
+  (`a1e55f4`) — заглушка не давала `requestAnimationFrame`, `createElementNS`
+  и `timeScale().subscribeVisibleLogicalRangeChange`; добавлены в стенд,
+  рендер `CHART RENDER OK`.
+
 - **Двухстадийные уведомления (15.12.2026).** `alerts.py`: за 3 минуты до
   закрытия H1 приходит «будь готов» с условием зоны, после закрытия — точный
   вход (цена, рамка 1×ATR/3×ATR, лот из риска) или «отбой». Касание уровня
@@ -365,7 +383,7 @@ neutral → wait, зоны из снимка, оценка ~к 17.12 12:40 UTC.
 web/legacy/dashboard.html без изменения API. dashboard.html в репо остался
 (история/старые тесты), но в роутах больше не используется.
 
-**Баг производительности (обход сделан, фикс — задача):**
+**Баг производительности (ФИКС 18.12.2026 — см. запись вверху: бюджет 8 с).**
 `verdict.market_snapshot()` при `LD_PATTERNS≠0` зовёт
 `patterns.attach_patterns(fetcher=providers.fetch)` → на холодном кэше это
 сеть TD→Finnhub→Yahoo на каждый символ: /api/verdict и первая запись

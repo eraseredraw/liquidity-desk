@@ -253,17 +253,23 @@ _CACHE_LOCK = threading.Lock()
 _CACHE_TTL = 600.0
 
 
-def attach_patterns(snapshot, thesis, fetcher=None, ttl=_CACHE_TTL):
+def attach_patterns(snapshot, thesis, fetcher=None, ttl=_CACHE_TTL, deadline=None):
     """Add pattern facts and pattern-derived candidate levels to a snapshot.
 
     Network is opt-in via ``fetcher``; tests pass synthetic bars directly.
     The forming bar is excluded so a pattern is never confirmed by an open bar.
+
+    ``deadline`` (unix ts) bounds the total time spent: once it passes, the
+    remaining symbols are skipped. A single slow fetch can still overrun it,
+    so callers that need a hard bound must also wrap this in a timeout.
     """
     if not fetcher or not isinstance(snapshot, dict):
         return snapshot
     symbols = snapshot.get("symbols") or {}
     thesis_symbols = (thesis or {}).get("symbols") or {}
     for sym, packed in symbols.items():
+        if deadline is not None and time.time() >= deadline:
+            break
         if not isinstance(packed, dict) or packed.get("ok") is False:
             continue
         yahoo = (thesis_symbols.get(sym) or {}).get("yahoo")

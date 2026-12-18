@@ -7,12 +7,16 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime, timezone
 
 import verdict_log
 
 # Фактическая идентичность ассистента, формирующего текст/оценки.
-ASSISTANT_MODEL = "qwen3.8-omni-flash (OpenCode assistant)"
+# Дефолт — историческая модель; сессия может подставить свою через
+# LD_ASSISTANT_MODEL, не меняя дефолт для остальных (явное исключение).
+ASSISTANT_MODEL = (os.environ.get("LD_ASSISTANT_MODEL")
+                   or "qwen3.8-omni-flash (OpenCode assistant)")
 PROVIDER = "OpenCode assistant (not verdict cascade)"
 HORIZON_HOURS = 36
 

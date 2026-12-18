@@ -160,6 +160,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
 <header>
   <div><div class="title"><span data-i18n="brand">ОКСИД</span> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
+  <span class="badge" id="feeds">фиды</span>
   <span class="badge" id="sess">сессия</span>
   <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
 </header>
@@ -610,8 +611,31 @@ function renderIndicator() {
   }).join("") + `<div class="cap" style="margin-top:8px">${esc(d.disclaimer || "")}</div>`;
 }
 
+let FEEDS_STATE = null;
+function paintFeeds() {
+  const el = $("#feeds");
+  const st = FEEDS_STATE;
+  if (!el || !st) return;
+  const alerts = Array.isArray(st.alerts) ? st.alerts : [];
+  const bad = st.ok === false || alerts.length > 0;
+  el.textContent = bad ? T("v2.feeds.bad", { n: alerts.length }) : T("v2.feeds.ok");
+  el.className = "badge " + (bad ? "stale" : "ok");
+  el.title = alerts.length ? alerts.map(x => String(x)).join(" · ") : T("v2.feeds.ok");
+}
+
+async function loadFeeds() {
+  try {
+    const r = await fetch("/api/health", { headers: { accept: "application/json" } });
+    if (!r.ok) return;
+    const d = await r.json();
+    FEEDS_STATE = d.feeds || {};
+    paintFeeds();
+  } catch (e) { /* статус фидов не должен ломать страницу */ }
+}
+
 function render() {
   if (!DATA) return;
+  paintFeeds();
   const syms = Object.keys(DATA.symbols || {});
   const f = freshness();
   $("#fresh").textContent = f.label;
@@ -1317,10 +1341,11 @@ $("#jImportFile").onchange = e => {
 };
 loadJournalFromServer();
 
-document.addEventListener("ld:lang", () => { if (DATA) render(); else renderJournal(); });
+document.addEventListener("ld:lang", () => { if (DATA) render(); else renderJournal(); loadFeeds(); });
 
+loadFeeds();
 load().catch(e => { $("#status").textContent = T("v2.error", { msg: e.message }); });
-setInterval(() => load().catch(() => {}), 60000);
+setInterval(() => { loadFeeds(); load().catch(() => {}); }, 60000);
 </script>
 </body>
 </html>

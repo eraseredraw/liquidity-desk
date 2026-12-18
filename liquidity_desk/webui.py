@@ -1138,6 +1138,86 @@ def _thesis_cache_fidelity(raw):
             sum(1 for v in fidelity.values() if v == "none"))
 
 
+def _feed_status(raw_cache, cal, yahoo_alive, now, cache_ttl_s=900):
+    """Наблюдаемость фидов для /api/health: только факты, без новых порогов входа.
+
+    `alerts` — человекочитаемые причины тревоги; их нет, пока все фиды живы.
+    Битый фид не выдумывается: статус берётся из кэша тезиса и
+    результат последнего пробника Yahoo.
+    """
+    data = (raw_cache or {}).get("data") if isinstance(raw_cache, dict) else None
+    data = data if isinstance(data, dict) else {}
+    ts = 0.0
+    try:
+        ts = float(raw_cache.get("ts") or 0) if isinstance(raw_cache, dict) else 0.0
+    except (TypeError, ValueError):
+        ts = 0.0
+    age_s = round(max(0.0, now - ts), 1) if ts > 0 else None
+    stale = age_s is None or age_s > cache_ttl_s
+
+    news = {}
+    raw_news = data.get("news_feeds")
+    if isinstance(raw_news, dict):
+        for name, value in sorted(raw_news.items()):
+            if not isinstance(value, dict):
+                continue
+            news[name] = {
+                "status": value.get("status"),
+                "n_items": value.get("n_items"),
+                "cached": bool(value.get("cached")),
+            }
+
+    feeds = {
+        "yahoo": {"alive": bool(yahoo_alive)},
+        "calendar": {"status": (cal or {}).get("status"),
+                     "age_s": (cal or {}).get("age_s"),
+                     "stale": bool((cal or {}).get("stale"))},
+        "thesis": {"age_s": age_s, "stale": stale,
+                   "source": data.get("source"),
+                   "symbols_ok": sum(1 for v in (data.get("symbols") or {}).values()
+                                     if isinstance(v, dict) and v.get("ok"))},
+        "news": news,
+    }
+
+    alerts = []
+    if not yahoo_alive:
+        alerts.append("yahoo: пробник не отвечает")
+    if (cal or {}).get("status") == "error" or (cal or {}).get("stale"):
+        alerts.append(f"calendar: {(cal or {}).get('status')}")
+    if stale:
+        alerts.append(f"thesis cache: {age_s if age_s is not None else 'нет'} s")
+    dead = [name for name, v in news.items()
+            if v["status"] == "dead" and not v["cached"]]
+    if dead:
+        alerts.append("news dead: " + ", ".join(dead))
+    return {"feeds": feeds, "alerts": alerts, "ok": not alerts}
+
+
+def _last_alert_event():
+    """Последняя строка alerts_log.jsonl — без чтения всего файла в память."""
+    path = HERE / "var" / "alerts_log.jsonl"
+    if not path.is_file():
+        return None
+    try:
+        with path.open("rb") as fh:
+            fh.seek(0, 2)
+            size = fh.tell()
+            if not size:
+                return None
+            fh.seek(max(0, size - 8192))
+            tail = fh.read().decode("utf-8", "replace").splitlines()
+        for line in reversed(tail):
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            return {"kind": row.get("kind"), "sym": row.get("sym"),
+                    "sent": row.get("sent"), "ts": row.get("ts")}
+    except OSError:
+        return None
+    return None
+
+
 @app.get("/api/health")
 def health():
     """Диагностика: провайдер, кэши, календарь, журнал, последний грейдинг."""
@@ -1150,8 +1230,10 @@ def health():
     thesis_cache_age_s = None
     substituted_count = None
     no_source_count = None
+    raw_cache = None
     try:
-        raw = json.loads(Path(thesis_mod.CACHE_FILE).read_text(encoding="utf-8"))
+        raw_cache = json.loads(Path(thesis_mod.CACHE_FILE).read_text(encoding="utf-8"))
+        raw = raw_cache
         ts = float(raw.get("ts") or 0)
         if ts > 0:
             thesis_cache_age_s = round(max(0.0, now - ts), 1)
@@ -1181,10 +1263,13 @@ def health():
     pending_scenario = sum(1 for x in symbols if not x.get("scenario_outcome"))
     journal = Path(verdict_log.LOG_FILE)
     cal = econ_calendar.cache_status()
+    yahoo = thesis_mod.yahoo_alive()
     return {
         "ok": True,
         "provider": thesis_mod.pick_source()[1],
-        "yahoo_alive": thesis_mod.yahoo_alive(),
+        "yahoo_alive": yahoo,
+        "feeds": _feed_status(raw_cache, cal, yahoo, now, thesis_mod.CACHE_TTL),
+        "last_alert_event": _last_alert_event(),
         "thesis_cache_age_s": thesis_cache_age_s,
         "substituted_count": substituted_count,
         "no_source_count": no_source_count,

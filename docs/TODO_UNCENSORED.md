@@ -30,12 +30,16 @@
    - Приёмка: тест на запись с истёкшим горизонтом и синтетическими барами;
      ручной `grade_assistant(force=True)` не оставляет вечный `pending`.
 
-3. **Проверить observe-режим во всех поверхностях.**
+3. **Проверить observe-режим во всех поверхностях — сделано.**
    - `/api/status` → `mode: trade|observe`; `signals_log` → поле `tradable`;
      `advice.py` → «НАБЛЮДЕНИЕ» для непрошедших holdout; sentinel пишет
      сигналы всех наблюдаемых.
-   - Добавить тест, что observe-сигнал не попадает в торговый план алертов и
-     не может включить live-отправку; проверить README/PLAN.
+   - `alerts.py`: observe-символ не попадает в торговый план (`plan_from`
+     через `trading_gates.is_enabled`), а `dispatch()` повторно проверяет гейт
+     на линии отправки — stale-событие observe-символа не уходит в Telegram
+     даже при `live_send=true`, помечается `blocked: observe`.
+   - Тесты: `tests/test_observe_mode.py` (7 тестов) — план алертов и live-send
+     блокировка; README/PLAN упоминания на месте.
    - Приёмка: `pytest tests/test_observe_mode.py tests/test_trading_gates.py`
      зелёный, в UI нет вердикта «ДЕЙСТВИЕ» для observe-символов.
 

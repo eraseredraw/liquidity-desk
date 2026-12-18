@@ -38,6 +38,7 @@ Grid conclusions are sensitive to the data source and the sample.
 | `backtest.py` / `grid_backtest.py` | Event-driven backtest on the same signal logic; grid search with DEV→OOS→HOLDOUT |
 | `sentinel.py` | Background watcher: adaptive ATR zones, M5 BOS confirmation, kill-zone and news filters, Telegram alerts |
 | `agent_loop.py` / `strategy_registry.py` | Sentinel strategy routing: routing → planner → step → evaluator → stop → synthesis |
+| `llm_review.py` | E4/F7 bull/bear/judge review of setup structure in `agent_loop`; `llm_review` / `llm_review_skipped` events in `agent_events.jsonl`; quality checked against `verdict_log` oracle |
 | `advice.py` / `chart.py` | Per-symbol report on demand: signal, score, risk levels, chart rendering |
 | `oracle.py` | Multi-TF consensus: compares past advice with the fact 24 h later, for score calibration |
 | `journal.py` | Trade journal with risk in R; `check` reminds the safe rule, `trail` trails by H4 |

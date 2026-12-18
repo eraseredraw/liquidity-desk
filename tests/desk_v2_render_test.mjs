@@ -92,6 +92,11 @@ const routes = {
       text: "⏳ <b>XAUUSD</b> — близко, жди подтверждения" }],
     config: { live_send: false },
   },
+  "/api/health": {
+    ok: true,
+    feeds: { ok: false, alerts: ["yahoo: пробник не отвечает"],
+      feeds: { yahoo: { alive: false }, calendar: { status: "ok" } } },
+  },
 };
 const calls = [];
 const fetch = async (url, opts) => {
@@ -132,6 +137,8 @@ chk(/0\.01\*/.test(cardOf("USDJPY")) && /нужен депозит ~\$\d+/.test(
 chk(/пропуск/.test(cardOf("BTCUSD")) && !/<div class="grid">/.test(cardOf("BTCUSD")),
     "skip-карточка BTCUSD рисует пустую сетку");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
+chk(/фиды: 1 пробл\./.test(text("feeds")), "статус фидов из /api/health не показан");
+chk(calls.some(c => c.url === "/api/health"), "страница не спросила /api/health");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
     "индикатор входа не отрисован на дашборде");
@@ -157,6 +164,7 @@ chk(document.documentElement.getAttribute("data-lang") === "en", "data-lang не
 chk(/Can enter|Nothing to enter/.test(text("heroBig")), "hero не переведён на английский");
 chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "карточки не переведены");
 chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
+chk(/feeds: 1 issues/.test(text("feeds")), "статус фидов не переведён");
 chk(/profit factor/.test(text("stats")) && /closed/.test(text("stats")), "статистика не переведена");
 chk(/exit/.test(text("jlist")), "факт закрытия не переведён");
 chk(/in \d+ min/.test(text("alertNext")), "обратный отсчёт не переведён");

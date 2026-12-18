@@ -196,3 +196,8 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - R16: tracked-секретов в HEAD нет; `config/data_source.json` (chmod 600) и `.auth.env` в `.gitignore`; `var/` игнорируется; `/snapshots/{filename}` whitelist; 0 HTTP-вызовов без timeout (AST); значения ключей не найдены в логах/DOM/API; `esc()` используется во всех динамических вставках, рендер-тесты OK.
 - F1: модель издержек `config/costs.json` остаётся `_meta.measured=false` (assumption). Finnhub-ключ валиден (quote 200), TwelveData-ключ — заглушка `YOUR...` (401), MT5 demo экспорта и M1/тиков нет → F1 не закрыт, нужен реальный TD-ключ и MT5-экспорт.
 - Метрики: `pytest -q` 321 passed, ruff clean, node 5/5 OK; сервер перезапущен и отвечает на `:8000` (`/api/healthz` ok, `/api/indicator` 200).
+
+### Статус-сверка перед F1 — 2026-12-18
+- R15: WARN по числу тестов снят. `pytest --collect-only -q` → 321 tests collected; `pytest -q` → 321 passed; быстрый цикл → 317 passed, 4 deselected. README уже указывает 321 тест.
+- R16: `ruff check .` — clean; node render-тесты (`desk_v2`, `screen`, `chart`, `render`) — OK; `esc()` присутствует во всех шаблонных вставках (chart 46, dashboard 144, desk 20, desk_v2 82, reviews 6, screen 5); HTTP-таймауты в `liquidity_desk/data/providers.py` (timeout=15) и join timeout в `liquidity_desk/webui.py`; guard-мидлвары на месте. R15/R16 закрыты.
+- F1 (проба): `finnhub_key` — валиден (`/quote` HTTP 200); `twelvedata_key` — заглушка `YOUR_...` (не вызывался, ранее 401); MT5 demo экспорта M1/тиков нет; M1 история отсутствует; H1 ≥2y есть в `var/cache/lock/*_1h_2y.json` для всех 10 символов universe. `config/costs.json` остаётся `_meta.measured=false` (assumption). F1 BLOCKED до реального TD-ключа и MT5-экспорта.

@@ -591,12 +591,22 @@ function renderIndicator() {
     const why = (r.reasons || []).filter(x => x.delta > 0).slice(0, 5)
       .map(x => `+${num(x.delta, 0)} ${esc(x.text)}`).join(" · ");
     const hist = r.historical || {};
+    const ev = r.event || {};
+    const evRange = (typeof ev.expected_range === "number")
+      ? "±" + num(ev.expected_range, 5)
+      : (typeof ev.expected_pct === "number" ? "±" + num(ev.expected_pct, 2) + "%" : "—");
+    const evLine = (ev.title || ev.past)
+      ? `<div class="cond">${esc(T("v2.ind.event", {
+          title: ev.title || "—", mins: typeof ev.mins_until === "number" ? ev.mins_until : "—",
+          range: evRange, src: ev.mult_source || "—",
+          n: typeof ev.n_measured === "number" ? ev.n_measured : 0 }))}</div>`
+      : "";
     return `<div class="proj"><div class="hdr"><span>` +
       `<a href="/chart?symbol=${encodeURIComponent(sym)}"><b>${esc(sym)}</b></a> ` +
       `<span class="tag ${cls}">${esc(actTxt)}</span> ` +
       `<span class="sub">${esc(sideTxt)} · ${esc(T("v2.ind.scoreShort", { score: num(r.score, 0) }))}</span></span>` +
       `<span class="sub">${hist.verified_edge ? esc(T("v2.ind.verified")) : esc(T("v2.ind.unverified"))}</span></div>` +
-      trigger + (why ? `<div class="cond">${why}</div>` : "") + `</div>`;
+      trigger + evLine + (why ? `<div class="cond">${why}</div>` : "") + `</div>`;
   }).join("") + `<div class="cap" style="margin-top:8px">${esc(d.disclaimer || "")}</div>`;
 }
 

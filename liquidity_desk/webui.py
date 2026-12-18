@@ -398,6 +398,33 @@ def i18n_js():
                     headers={"Cache-Control": "no-store"})
 
 
+def _web_static(name: str, media_type: str):
+    """Общий статический ресурс web/ (F11 tokens/components/shell) без кэша."""
+    path = HERE / "web" / name
+    if not path.is_file():
+        raise HTTPException(404, f"missing {name}")
+    return Response(content=path.read_bytes(), media_type=media_type,
+                    headers={"Cache-Control": "no-store"})
+
+
+@app.get("/tokens.css", include_in_schema=False)
+def tokens_css():
+    """F11: единый источник палитры, радиусов, отступов, типа и мест B5."""
+    return _web_static("tokens.css", "text/css")
+
+
+@app.get("/components.css", include_in_schema=False)
+def components_css():
+    """F11: общие блоки, B1 shell bar и B9 статус-бар."""
+    return _web_static("components.css", "text/css")
+
+
+@app.get("/shell.js", include_in_schema=False)
+def shell_js():
+    """F11: меню/подменю, темы, язык, B9 статус-бар (без :root)."""
+    return _web_static("shell.js", "application/javascript")
+
+
 @app.get("/v2", response_class=HTMLResponse)
 def desk_v2():
     """Старый адрес решения: теперь главная живёт на /."""
@@ -1086,6 +1113,18 @@ def healthz():
     }
 
 
+def _thesis_cache_fidelity(raw):
+    """(proxy_count, no_source_count) из fidelity кэша тезиса; None если нет."""
+    try:
+        fidelity = ((raw or {}).get("data") or {}).get("fidelity")
+    except AttributeError:
+        return None, None
+    if not isinstance(fidelity, dict) or not fidelity:
+        return None, None
+    return (sum(1 for v in fidelity.values() if v == "proxy"),
+            sum(1 for v in fidelity.values() if v == "none"))
+
+
 @app.get("/api/health")
 def health():
     """Диагностика: провайдер, кэши, календарь, журнал, последний грейдинг."""
@@ -1096,13 +1135,18 @@ def health():
     # Возраст кэша тезиса читаем из файла даже протухшим: иначе «кэш есть, но
     # просрочен» выглядел бы как None и скрывал причину деградации.
     thesis_cache_age_s = None
+    substituted_count = None
+    no_source_count = None
     try:
         raw = json.loads(Path(thesis_mod.CACHE_FILE).read_text(encoding="utf-8"))
         ts = float(raw.get("ts") or 0)
         if ts > 0:
             thesis_cache_age_s = round(max(0.0, now - ts), 1)
+        substituted_count, no_source_count = _thesis_cache_fidelity(raw)
     except (OSError, ValueError, TypeError):
         thesis_cache_age_s = None
+        substituted_count = None
+        no_source_count = None
     log = verdict_log._load()
     recs = log.get("records") or []
     last = max((r.get("created_at", "") for r in recs), default="")
@@ -1129,6 +1173,8 @@ def health():
         "provider": thesis_mod.pick_source()[1],
         "yahoo_alive": thesis_mod.yahoo_alive(),
         "thesis_cache_age_s": thesis_cache_age_s,
+        "substituted_count": substituted_count,
+        "no_source_count": no_source_count,
         "calendar_status": cal["status"],
         "calendar_cache_age_s": cal["age_s"],
         "calendar_stale": cal["stale"],

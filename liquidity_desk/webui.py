@@ -1354,6 +1354,14 @@ def alerts_api(limit: int = 20):
     }
 
 
+@app.get("/api/desk/events")
+def desk_events(limit: int = 100, kind: str | None = None):
+    """Additive B6в: recent agent events (chain_candidate / expired / blocked)."""
+    import liquidity_desk.trading.chain as chain
+    events = chain.load_events(limit=limit, kind=kind)
+    return {"events": events, "count": len(events), "source": "agent_events.jsonl"}
+
+
 _replay_records_cache: dict = {"key": None, "records": []}
 _replay_records_lock = threading.Lock()
 

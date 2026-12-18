@@ -5,5 +5,9 @@
   "min_risk_pct": 0.5,
   "entry_score_min": 60,
   "max_concurrent": 2,
-  "atr_pause_limit": 2.5
+  "atr_pause_limit": 2.5,
+  "chain_max_depth": 10,
+  "growth_cap": 1.25,
+  "chain_margin_reserve": 0.25,
+  "chain_brier_gate": false
 }

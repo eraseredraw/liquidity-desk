@@ -201,3 +201,25 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - R15: WARN по числу тестов снят. `pytest --collect-only -q` → 321 tests collected; `pytest -q` → 321 passed; быстрый цикл → 317 passed, 4 deselected. README уже указывает 321 тест.
 - R16: `ruff check .` — clean; node render-тесты (`desk_v2`, `screen`, `chart`, `render`) — OK; `esc()` присутствует во всех шаблонных вставках (chart 46, dashboard 144, desk 20, desk_v2 82, reviews 6, screen 5); HTTP-таймауты в `liquidity_desk/data/providers.py` (timeout=15) и join timeout в `liquidity_desk/webui.py`; guard-мидлвары на месте. R15/R16 закрыты.
 - F1 (проба): `finnhub_key` — валиден (`/quote` HTTP 200); `twelvedata_key` — заглушка `YOUR_...` (не вызывался, ранее 401); MT5 demo экспорта M1/тиков нет; M1 история отсутствует; H1 ≥2y есть в `var/cache/lock/*_1h_2y.json` для всех 10 символов universe. `config/costs.json` остаётся `_meta.measured=false` (assumption). F1 BLOCKED до реального TD-ключа и MT5-экспорта.
+
+### F6 — приёмка (постфактум) — 2026-12-18
+- Фаза: F6 (композитный индикатор входа)
+- Вердикт: принята
+- Метрики: 321 тест зелёный, ruff clean, node 4/4 OK, fast cycle 317 passed / 4 deselected
+- Hash коммита: 141df25
+- Примечание: приёмка зафиксирована постфактум по запросу пользователя
+
+### F1 — BLOCKED (ожидание данных) — 2026-12-18
+- Статус: F1 не закрыт; `config/costs.json` остаётся `_meta.measured=false` (assumption), `twelvedata_key` — заглушка, MT5 M1/тикового экспорта нет.
+- expected_unblock: пользователь даст реальный TwelveData key + MT5 M1 export (spread/commission/swap).
+- после unblock: `config/costs.json` `measured=true`, пересчёт SL_B в F8 unit-тестах с measured costs, delta comparison, приёмка F1.
+
+### F8 — E5b + E5c: zero-risk hedge / positive lock (реализация)
+- Дата: 2026-12-18
+- Статус: реализовано, ожидает приёмки пользователя; финальная приёмка условна до пересчёта на measured costs после разблокировки F1.
+- Артефакты: `liquidity_desk/trading/chain.py` (генератор кандидатов E5c, события `chain_candidate` / `chain_candidate_blocked` / `chain_candidate_expired` в `var/agent_events.jsonl`, `chainStats`), `tests/test_hedge_zero_risk.py` (17 тестов).
+- Конфиг (аддитивно): `chain_max_depth=10`, `growth_cap=1.25`, `chain_margin_reserve=0.25`, `chain_brier_gate=false` в `config/risk_guard.json`; дефолты также в `risk_guard.py`.
+- Интеграция (аддитивно): `sizing.can_grow_lot`, `risk_guard.enforce_holdout`/`pre_trade_check`, `journal.record_chain_leg`, `GET /api/desk/events`.
+- Решения: D1 — внутри цепочки 1 активный хедж на ногу, BE-переход продолжает цепочку (leg k+1 становится новым A), SL(k+1) завершает цепочку; D2 — движок только генерирует кандидатов и не открывает позиции/не пишет журнал; D3 — Brier-гейт опционален и выключен по умолчанию.
+- Формула SL: для кандидата используется точное решение zero-P&L (note 10a) с издержками из `costs.py`; E5b p.2 приближение сохранено для сравнения. Влияние assumption-издержек: exact SL delta 0,127%, approx delta 0,032% (оба ≤1% F8-гейта). На всех кандидатах `costs_source="assumption"`, `costs_measured=false`.
+- Метрики: `pytest -q` 338 passed; fast 334 passed / 4 deselected; ruff clean; node render 5/5 OK; 50 GET + 4 POST роутов. C2-контракты не изменены.

@@ -293,6 +293,11 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `liquidity_desk/trading/alerts.py` (`dispatch` повторно проверяет `trading_gates.is_enabled`; observe-событие не отправляется, помечается `blocked: observe`), `tests/test_observe_mode.py` (+2 теста: `plan_from` не включает observe-символ; `live_send=true` не отправляет stale-событие observe-символа).
 - Метрики: observe/alerts/gates 29 passed; полный pytest — см. итог сессии.
 
+### P1 #7 — честные тиражи и статистика
+- Дата: 2026-12-18
+- Артефакты: `liquidity_desk/core/signals_log.py` (`edge_verdict`, поле `edge` в тиражах/контекстах/событийных сетапах, вывод в `report_text`), `tests/test_signals_log.py` (+3 теста: small-n не объявляет преимущество, CI-overlap, «измеримое преимущество» только при n≥100 и ci_low>50, анти-эдж).
+- Метрики: signals/event/calibration 24 passed; полный pytest — см. итог сессии.
+
 ### F16 — документация UI (`docs/UI.md`)
 - Дата: 2026-12-18
 - Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.

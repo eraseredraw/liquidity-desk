@@ -307,7 +307,7 @@ def _validation_table() -> dict:
     holdout_ok — решение протокола, оно важнее dev-expectancy: конфиг,
     не прошедший холдаут, переобучен. Сюда не добавляем свои выводы.
     """
-    grid = _read_json("backtest_grid.json")
+    grid = _read_json("reports/backtest_grid.json")
     out = {}
     for sym, d in (grid.get("symbols") or {}).items() if isinstance(grid, dict) else []:
         def cell(key):

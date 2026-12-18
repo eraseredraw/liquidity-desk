@@ -288,6 +288,11 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `liquidity_desk/core/ui_journal.py` (`var/ui_journal.json`, `GET/PUT /api/ui-journal`, `POST /api/ui-journal/import`, сводка `stats` по символам и setup, `trade_r` / `trade_pnl_usd`), `liquidity_desk/webui.py`, `web/desk_v2.html` (зеркалирование `ld_journal_v2`, загрузка с сервера, экспорт/импорт JSON, поля `setup`, `comment`, `forecast_id`), `web/i18n.js`, `tests/test_ui_journal.py` (7 тестов), проверка PUT в `tests/desk_v2_render_test.mjs`.
 - Метрики: 7 новых тестов; R/PnL совпадают с UI-кейсом (+200 / R+2); полный pytest — см. итог сессии.
 
+### P0 #3 — observe-режим в алертах (поверхности)
+- Дата: 2026-12-18
+- Артефакты: `liquidity_desk/trading/alerts.py` (`dispatch` повторно проверяет `trading_gates.is_enabled`; observe-событие не отправляется, помечается `blocked: observe`), `tests/test_observe_mode.py` (+2 теста: `plan_from` не включает observe-символ; `live_send=true` не отправляет stale-событие observe-символа).
+- Метрики: observe/alerts/gates 29 passed; полный pytest — см. итог сессии.
+
 ### F16 — документация UI (`docs/UI.md`)
 - Дата: 2026-12-18
 - Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.

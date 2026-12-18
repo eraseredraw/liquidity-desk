@@ -530,8 +530,18 @@ def render(event: dict, cfg: dict) -> str:
 
 
 def dispatch(events: list[dict], cfg: dict) -> list[dict]:
+    import liquidity_desk.core.trading_gates as trading_gates
     import liquidity_desk.trading.telegram_alert as telegram_alert
     for ev in events:
+        # Observe/disabled symbols never reach Telegram, even if a stale plan
+        # produced an event for them: gate is checked again at the send line.
+        if not trading_gates.is_enabled(str(ev.get("sym") or "")):
+            ev["sent"] = False
+            ev["blocked"] = trading_gates.gate_mode(str(ev.get("sym") or "")) or "gate"
+            log_event({"kind": ev["kind"], "sym": ev["sym"], "sent": False,
+                       "blocked": ev["blocked"], "text": "blocked by trading gate"})
+            print(f"[blocked] {ev.get('sym', ''):8} gate={ev['blocked']}")
+            continue
         text = render(ev, cfg)
         ev["text"] = text
         if cfg.get("live_send"):

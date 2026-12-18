@@ -97,3 +97,62 @@ def test_signals_log_keeps_observed_rows(tmp_path, monkeypatch):
     sl.record(thesis)
     rows = sl.load()
     assert len(rows) == 1 and rows[0]["tradable"] is False
+
+
+def _zone(level: float, side: str) -> dict:
+    return {"basis": "zone_below" if side == "up" else "zone_above", "level": level,
+            "direction_after_touch": side, "reaction_probability_pct": 70,
+            "condition": "test zone"}
+
+
+def _alert_record():
+    return {
+        "id": "rec-observe", "horizon_hours": 36,
+        "snapshot_at": "2026-12-18T08:00:00+00:00",
+        "symbols": {
+            "EURUSD": {"price": 1.0760, "reversal_zones": [_zone(1.0750, "up")]},
+            "GBPJPY": {"price": 195.10, "reversal_zones": [_zone(195.00, "up")]},
+        },
+    }
+
+
+def test_alert_plan_skips_observed_symbol(tmp_path, monkeypatch):
+    """Observe-символ не попадает в торговый план алертов."""
+    import liquidity_desk.trading.alerts as alerts
+
+    _write_cfg(tmp_path, monkeypatch, {
+        "observe_all": True,
+        "symbol_gates": {"EURUSD": {"enabled": False, "reason": "overfit"},
+                         "GBPJPY": {"enabled": True, "reason": "ok"}},
+    })
+    cfg = dict(alerts.DEFAULT_CONFIG, symbols=["EURUSD", "GBPJPY"])
+    plan = alerts.plan_from(_alert_record(), cfg)
+    assert "EURUSD" not in plan["zones"]
+    assert "GBPJPY" in plan["zones"]
+
+
+def test_dispatch_blocks_observed_symbol_even_with_live_send(tmp_path, monkeypatch):
+    """Stale-событие observe-символа не уходит в Telegram при live_send=true."""
+    import liquidity_desk.trading.alerts as alerts
+    import liquidity_desk.trading.telegram_alert as telegram_alert
+
+    _write_cfg(tmp_path, monkeypatch, {
+        "observe_all": True,
+        "symbol_gates": {"EURUSD": {"enabled": False, "reason": "overfit"},
+                         "GBPJPY": {"enabled": True, "reason": "ok"}},
+    })
+    monkeypatch.setattr(alerts, "LOG_PATH", tmp_path / "alerts_log.jsonl")
+    sent = []
+    monkeypatch.setattr(telegram_alert, "send", lambda text: sent.append(text) or True)
+    monkeypatch.setattr(telegram_alert, "dry_run", lambda text: sent.append("dry:" + text))
+    events = [{"kind": "pre", "sym": "EURUSD", "price": 1.0760,
+               "minutes_left": 2, "zone": {"level": 1.0750, "side": "long",
+                                           "condition": "test zone", "probability": 70}},
+              {"kind": "pre", "sym": "GBPJPY", "price": 195.10,
+               "bar": 1766000000, "minutes_left": 2,
+               "zone": {"level": 195.00, "side": "long",
+                        "condition": "test zone", "probability": 70}}]
+    out = alerts.dispatch(events, {"live_send": True})
+    assert out[0]["sent"] is False and out[0]["blocked"] == "observe"
+    assert out[1]["sent"] is True
+    assert len(sent) == 1 and "EURUSD" not in sent[0]

@@ -66,6 +66,7 @@
   };
 
   var theme = "oxide";
+  var focusedSymbol = null;
   var lastStatus = null;
 
   function t(key, vars) {
@@ -447,6 +448,41 @@
     }
   }
 
+  /* ── global symbol selection (B2/B3) ─────────────────────────────── */
+  function focusSym(sym) {
+    var s = String(sym == null ? "" : sym).trim().toUpperCase();
+    if (!s) return null;
+    focusedSymbol = s;
+    try {
+      var search = "?symbol=" + encodeURIComponent(s);
+      var win = typeof window !== "undefined" ? window : null;
+      if (win && win.location && typeof URL === "function") {
+        var u = new URL(win.location.href);
+        u.searchParams.set("symbol", s);
+        search = "?" + u.searchParams.toString();
+        if (win.history && typeof win.history.replaceState === "function") {
+          win.history.replaceState(null, "", u.pathname + search + u.hash);
+        }
+      } else if (typeof location !== "undefined" && typeof history !== "undefined" &&
+                 history && typeof history.replaceState === "function") {
+        history.replaceState(null, "", location.pathname + search + (location.hash || ""));
+      }
+    } catch (e) {}
+    try {
+      document.dispatchEvent(new CustomEvent("ld:focus-symbol", { detail: { symbol: s } }));
+    } catch (e) {}
+    var cards = document.querySelectorAll ? document.querySelectorAll("[data-symbol]") : [];
+    Array.prototype.forEach.call(cards, function (el) {
+      setClass(el, "sel", el && el.getAttribute && el.getAttribute("data-symbol") === s);
+    });
+    return s;
+  }
+
+  try {
+    var qsSym = new URLSearchParams(location.search).get("symbol");
+    if (qsSym) focusedSymbol = String(qsSym).trim().toUpperCase();
+  } catch (e) {}
+
   function init() {
     if (!document.body) return;
     mountShellBar();
@@ -504,6 +540,8 @@
       statusSnapshot: statusSnapshot,
       getTheme: function () { return theme; },
       setTheme: setTheme,
+      focusSym: focusSym,
+      getFocusSym: function () { return focusedSymbol; },
       refreshStatus: loadStatus
     };
   }

@@ -76,7 +76,7 @@ tr:last-child td{border-bottom:0}
         <span class="sub" id="hDelta"></span><span class="badge" id="hVerdict">—</span>
         <span class="sub" id="hTime"></span>
       </div>
-      <div class="chart-wrap"><div id="chart"></div><svg id="projLayer" aria-hidden="true"></svg></div>
+      <div class="chart-wrap"><div id="chart"></div><svg id="projLayer" aria-hidden="true"></svg><div id="markerPopover" class="event-popover" hidden role="dialog" aria-label="Детали события" data-i18n-aria="chart.events.popoverAria"></div></div>
       <div class="legend">
         <span><i style="background:#3ddc84"></i><span data-i18n="chart.legend.entry">вход / цель</span></span>
         <span><i style="background:#ff3b30"></i><span data-i18n="chart.legend.stop">стоп / шорт-зона</span></span>
@@ -98,6 +98,7 @@ tr:last-child td{border-bottom:0}
     <div class="panel"><h2 data-i18n="chart.outcome.title">Что вышло</h2><div id="outcome">—</div></div>
     <div class="panel detail-only"><h2 data-i18n="chart.review.title">Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
     <div class="panel"><h2 data-i18n="chart.zones.title">Зоны разворота</h2><div id="zones">—</div></div>
+    <div class="panel" id="eventsPanel"><h2 data-i18n="chart.events.title">События на графике</h2><div id="eventsList">—</div></div>
     <div class="panel" id="indPanel"><h2 data-i18n="chart.ind.title">Индикатор входа</h2><div id="indicator">—</div>
       <div class="note" data-i18n="chart.ind.note">Скор — сходимость сигналов, не вероятность. Сначала демо и риск ≤ 0.5–2% на сделку.</div></div>
     <div class="panel" id="projPanel"><h2 data-i18n="chart.proj.title">Условные сценарии (УСЛ)</h2><div id="projection">—</div>
@@ -119,6 +120,7 @@ const params=new URLSearchParams(location.search);
 const SYM=params.get("symbol")||"EURUSD";
 let RECORD_ID=params.get("record")||"";
 let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,IND=null,TV=null,TVS=null,TVLINES=[];
+let ALERT_EVENTS=[],DESK_EVENTS=[],MARKER_META={},MARKER_CUR_KEY=null,CHART_MARKERS_LAST=[];
 function precision(p){
   const a=Math.abs(Number(p)||0);
   if(a>=1000)return 1; if(a>=100)return 2; if(a>=10)return 3; if(a>=1)return 4; return 5;
@@ -324,6 +326,137 @@ function renderLevels(rev,price){
     rows.map(r=>`<tr><td><span style="color:${r.color}">■</span> ${esc(r.name)}</td><td>${fmtPrice(r.value)}</td>
       <td class="${price?(r.value>=price?"up":"dn"):""}">${price?pct((r.value-price)/price*100):"—"}</td><td class="sub">${esc(r.note)}</td></tr>`).join("")}</tbody></table>`:"";
 }
+function isNum(v){return typeof v==="number"&&isFinite(v)}
+function markerKey(m){return String(m&&m.time)+"|"+String(m&&m.shape)+"|"+String(m&&m.text)}
+function isoUtc(value){
+  const ms=typeof value==="number"?value*1000:Date.parse(value);
+  if(!isFinite(ms))return "—";
+  return new Date(ms).toISOString().slice(0,19).replace("T"," ")+" UTC";
+}
+function cleanEventText(s){return String(s==null?"":s).replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim()}
+function buildEventMarkers(){
+  const out=[];
+  ALERT_EVENTS.forEach(a=>{
+    if(String(a.sym||"").toUpperCase()!==SYM)return;
+    const ms=Date.parse(a.ts);if(!isFinite(ms))return;
+    const kind=String(a.kind||"alert");
+    const shape=kind==="go"?"arrowUp":kind==="cancel"?"arrowDown":"circle";
+    const position=kind==="go"?"belowBar":"aboveBar";
+    const color=kind==="go"?C.up:kind==="cancel"?C.down:C.warn;
+    const meta={source:"alert",seat:String(a.seat||"SIGNAL"),kind,ts:a.ts,utc:isoUtc(ms/1000),
+      text:cleanEventText(a.text)||"—"};
+    out.push({time:Math.floor(ms/1000),position,shape,color,
+      text:`${kind.toUpperCase()} · ${SYM}`,meta});
+  });
+  DESK_EVENTS.forEach(e=>{
+    const ms=Date.parse(e.ts);if(!isFinite(ms))return;
+    const sym=String(e.symbol||e.sym||"").toUpperCase();
+    if(sym&&sym!==SYM)return;
+    const kind=String(e.kind||"event");
+    const meta={source:"desk",seat:String(e.seat||"—"),kind,ts:e.ts,utc:isoUtc(ms/1000),
+      text:cleanEventText(e.text)||"—"};
+    out.push({time:Math.floor(ms/1000),position:"aboveBar",shape:"square",color:C.eq,
+      text:`${meta.seat} · ${kind}`,meta});
+  });
+  return out;
+}
+function eventListItems(){
+  const items=[];
+  ALERT_EVENTS.forEach(a=>{
+    if(String(a.sym||"").toUpperCase()!==SYM)return;
+    const ms=Date.parse(a.ts);if(!isFinite(ms))return;
+    items.push({ms,source:"alert",seat:String(a.seat||"SIGNAL"),kind:String(a.kind||"alert"),
+      utc:isoUtc(ms/1000),text:cleanEventText(a.text)||"—"});
+  });
+  DESK_EVENTS.forEach(e=>{
+    const ms=Date.parse(e.ts);if(!isFinite(ms))return;
+    const sym=String(e.symbol||e.sym||"").toUpperCase();
+    if(sym&&sym!==SYM)return;
+    items.push({ms,source:"desk",seat:String(e.seat||"—"),kind:String(e.kind||"event"),
+      utc:isoUtc(ms/1000),text:cleanEventText(e.text)||"—"});
+  });
+  MARKERS.filter(m=>m.symbol===SYM&&m.time&&m.fired).slice(0,120).forEach(m=>{
+    const details=[
+      m.note||"",
+      m.basis?`основание: ${m.basis}`:"",
+      m.price!=null?`цена: ${fmtPrice(m.price)}`:"",
+      m.level!=null?`уровень: ${fmtPrice(m.level)}`:""
+    ].filter(Boolean).join(" · ");
+    const label=m.marker_type==="zone"
+      ? `ЗОНА ${m.direction==="long"?"↑":"↓"} ${m.status}${m.probability_pct!=null?" "+m.probability_pct+"%":""}`
+      : `${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`;
+    items.push({ms:m.time*1000,source:"entry",seat:m.source==="replay"?"REPLAY":"JOURNAL",
+      kind:m.marker_type||"entry",utc:isoUtc(m.time),text:details||label});
+  });
+  return items.sort((a,b)=>b.ms-a.ms);
+}
+function renderEventsList(){
+  const el=$("#eventsList");if(!el)return;
+  const items=eventListItems();
+  if(!items.length){
+    el.innerHTML=`<div class="sub">${esc(T("chart.events.empty"))}</div>`;
+    return;
+  }
+  el.innerHTML=items.slice(0,20).map(it=>{
+    const src=T(it.source==="alert"?"chart.events.source.alert":it.source==="desk"?"chart.events.source.desk":"chart.events.source.entry");
+    return `<div class="kv evrow"><span class="m">${esc(src)} · ${esc(it.seat)} · ${esc(it.kind)}</span>
+      <b>${esc(it.utc)}</b><div class="sub">${esc(it.text)}</div></div>`;
+  }).join("");
+}
+function markerPopoverHtml(meta){
+  const src=T(meta.source==="alert"?"chart.events.source.alert":meta.source==="desk"?"chart.events.source.desk":"chart.events.source.entry");
+  return `<div class="ep-head">${esc(src)} · ${esc(meta.kind||"—")}</div>`+
+    `<div class="ep-row"><span class="m">${esc(T("chart.events.seat"))}</span><b>${esc(meta.seat||"—")}</b></div>`+
+    `<div class="ep-row"><span class="m">${esc(T("chart.events.kind"))}</span><b>${esc(meta.kind||"—")}</b></div>`+
+    `<div class="ep-row"><span class="m">${esc(T("chart.events.time"))}</span><b>${esc(meta.utc||"—")}</b></div>`+
+    `<div class="ep-text">${esc(meta.text||"—")}</div>`;
+}
+function toggleMarkerPopover(meta,x,y){
+  const pop=$("#markerPopover");if(!pop)return;
+  if(!meta){pop.hidden=true;pop.innerHTML="";MARKER_CUR_KEY=null;return;}
+  const key=[meta.source,meta.kind,meta.ts,meta.text].join("|");
+  if(!pop.hidden&&MARKER_CUR_KEY===key){
+    pop.hidden=true;pop.innerHTML="";MARKER_CUR_KEY=null;return;
+  }
+  MARKER_CUR_KEY=key;
+  pop.innerHTML=markerPopoverHtml(meta);
+  pop.hidden=false;
+  if(pop.style&&isNum(x)&&isNum(y)){
+    const cw=($("#chart")&&$("#chart").clientWidth)||600;
+    pop.style.left=Math.max(8,Math.min(cw-310,x+10))+"px";
+    pop.style.top=Math.max(8,y+10)+"px";
+  }
+}
+function findMarkerAtTime(t){
+  if(!CHART_MARKERS_LAST.length)return null;
+  let best=null,diff=Infinity;
+  CHART_MARKERS_LAST.forEach(m=>{
+    const d=Math.abs(Number(m.time)-t);
+    if(isFinite(d)&&d<diff){diff=d;best=m;}
+  });
+  if(!best||diff>3600)return null;
+  const meta=MARKER_META[markerKey(best)];
+  return meta?{marker:best,meta}:null;
+}
+function onChartClick(param){
+  if(!param){toggleMarkerPopover(null);return;}
+  let t=isNum(param.time)?param.time:null;
+  if(t==null&&param.point&&TV&&TV.timeScale){
+    try{
+      const ts=TV.timeScale();
+      if(ts&&typeof ts.coordinateToTime==="function"){
+        const ct=ts.coordinateToTime(param.point.x);
+        if(isNum(ct))t=ct;
+      }
+    }catch(e){}
+  }
+  if(t==null){toggleMarkerPopover(null);return;}
+  const hit=findMarkerAtTime(t);
+  if(!hit){toggleMarkerPopover(null);return;}
+  const pt=param.point||{};
+  toggleMarkerPopover(hit.meta,pt.x,pt.y);
+}
+
 function ensureChart(){
   if(TV)return;
   TV=LightweightCharts.createChart($("#chart"),{
@@ -336,6 +469,7 @@ function ensureChart(){
   });
   TVS=TV.addCandlestickSeries({upColor:C.up,downColor:C.down,borderUpColor:C.up,borderDownColor:C.down,
     wickUpColor:C.up,wickDownColor:C.down,priceFormat:{type:"price",precision:5,minMove:0.00001}});
+  if(typeof TV.subscribeClick==="function")TV.subscribeClick(onChartClick);
   new ResizeObserver(()=>{TV.applyOptions({width:$("#chart").clientWidth,height:Math.max(420,$("#chart").clientHeight)});drawProjectionOverlay();}).observe($("#chart"));
   TV.timeScale().subscribeVisibleLogicalRangeChange(()=>drawProjectionOverlay());
 }
@@ -355,6 +489,7 @@ function draw(){
   });
   TVS.setData(bars);
   TVLINES.forEach(l=>TVS.removePriceLine(l));TVLINES=[];
+  renderEventsList();
   if(!REVIEW)return;
   const th=REVIEW.thesis||{},price=bars.length?bars[bars.length-1].close:null;
   if(price!=null){
@@ -370,7 +505,8 @@ function draw(){
   });
   priceLine(price,"СЕЙЧАС",C.eq,false);
   const markers=[],seenM=new Set();
-  const add=m=>{const k=m.time+"|"+m.shape+"|"+m.text;if(seenM.has(k))return;seenM.add(k);markers.push(m)};
+  MARKER_META={};MARKER_CUR_KEY=null;CHART_MARKERS_LAST=[];
+  const add=(m,meta)=>{const k=markerKey(m);if(seenM.has(k))return;seenM.add(k);if(meta)MARKER_META[k]=meta;markers.push(m)};
   const t0=Date.parse(REVIEW.snapshot_at||REVIEW.created_at||0)/1000;
   const dir=th.bias==="long"||th.signal==="buy"?"long":th.bias==="short"||th.signal==="sell"?"short":null;
   const level=th.entry;
@@ -378,20 +514,34 @@ function draw(){
     for(const b of bars){
       if(b.time<t0)continue;
       if(dir==="long"?b.close>=level:b.close<=level){
+        const txt=`ВХОД ${fmtPrice(b.close)} · ${esc(String(th.conviction||""))}/5`;
         add({time:b.time,position:dir==="long"?"belowBar":"aboveBar",shape:dir==="long"?"arrowUp":"arrowDown",
-          color:C.up,text:`ВХОД ${fmtPrice(b.close)} · ${esc(String(th.conviction||""))}/5`});
+          color:C.up,text:txt},{source:"entry",seat:"JOURNAL",kind:"entry",ts:new Date(b.time*1000).toISOString(),
+          utc:isoUtc(b.time),text:txt});
         break;
       }
     }
   }
-  MARKERS.filter(m=>m.symbol===SYM&&m.time&&m.fired).slice(0,15).forEach(m=>{
+  MARKERS.filter(m=>m.symbol===SYM&&m.time&&m.fired).slice(0,120).forEach(m=>{
     const col=m.status==="hit"?C.up:m.status==="miss"?C.down:m.status==="graded"?C.warn:C.text;
     const tag=m.source==="replay"?"РЕПЛЕЙ":"АРХИВ";
     const label=m.marker_type==="zone"
       ? `${tag} ЗОНА ${m.direction==="long"?"↑":"↓"} ${m.status}${m.probability_pct!=null?" "+m.probability_pct+"%":""}`
       : `${tag} ${m.direction==="long"?"L":"S"} ${m.size_pct!=null?m.size_pct+"%":""} ${m.status}`;
-    add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label});
+    const details=[
+      m.note||"",
+      m.basis?`основание: ${m.basis}`:"",
+      m.price!=null?`цена: ${fmtPrice(m.price)}`:"",
+      m.level!=null?`уровень: ${fmtPrice(m.level)}`:""
+    ].filter(Boolean).join(" · ");
+    add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label},
+      {source:"entry",seat:m.source==="replay"?"REPLAY":"JOURNAL",kind:m.marker_type||"entry",
+       ts:m.forecast_at||new Date(m.time*1000).toISOString(),utc:isoUtc(m.time),text:details||label});
   });
+  buildEventMarkers().forEach(em=>{
+    add({time:em.time,position:em.position,shape:em.shape,color:em.color,text:em.text},em.meta);
+  });
+  CHART_MARKERS_LAST=markers.slice();
   TVS.setMarkers(markers.sort((a,b)=>a.time-b.time));
   TV.timeScale().fitContent();
   requestAnimationFrame(drawProjectionOverlay);
@@ -405,15 +555,18 @@ async function load(){
   $("#symSel").innerHTML=syms.map(s=>`<option ${s===SYM?"selected":""}>${esc(s)}</option>`).join("");
   $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
   const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
-  const [chart,mk,rev,hist,proj,ind]=await Promise.all([
+  const [chart,mk,rev,hist,proj,ind,alerts,events]=await Promise.all([
     jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`),
-    jget(`/api/entry-markers?symbol=${encodeURIComponent(SYM)}&limit=120&source=all`).catch(()=>({markers:[]})),
+    jget("/api/entry-markers?source=all&limit=120").catch(()=>({markers:[]})),
     jget(revUrl),
     jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]})),
     jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}})),
-    jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null)
+    jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null),
+    jget("/api/alerts?limit=20").catch(()=>({events:[]})),
+    jget("/api/desk/events?limit=50").catch(()=>({events:[]}))
   ]);
   CANDLES=chart.candles||[];MARKERS=mk.markers||[];REVIEW=rev;HISTORY=hist.reviews||[];PROJECTION=proj;IND=ind;
+  ALERT_EVENTS=(alerts&&alerts.events)||[];DESK_EVENTS=(events&&events.events)||[];
   const a=rev.actual||{},th=rev.thesis||{};
   const last=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
   $("#status").textContent=`${SYM} · ${CANDLES.length} свечей H1 · запись ${String(rev.record_id||"").slice(0,8)}`;

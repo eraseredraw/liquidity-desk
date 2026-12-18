@@ -60,6 +60,7 @@ td.sym .cls{color:var(--dim);font-size:9px;font-weight:400;margin-left:6px;lette
 .tag.short{border-color:var(--short);color:var(--short)}
 .tag.wait{border-color:var(--acc);color:var(--acc)}
 .spark{display:block;width:90px;height:26px;margin-left:auto}
+td.sym .badge{display:inline-flex;margin-top:3px}
 .entry small{display:block;color:var(--dim);font-size:9.5px;margin-top:1px}
 .empty{color:var(--dim);text-align:center;padding:28px 10px;font-size:13px}
 footer{padding:10px 14px;color:var(--dim);font-size:11px;display:flex;gap:12px;flex-wrap:wrap}
@@ -93,6 +94,8 @@ footer{padding:10px 14px;color:var(--dim);font-size:11px;display:flex;gap:12px;f
 </div>
 
 <main>
+  <h2 class="sub" style="margin:2px 0 6px;font-weight:600" data-i18n="screen.strip.title">Инструменты</h2>
+  <section id="strip" class="strip" aria-label="Лента инструментов" data-i18n-aria="screen.strip.aria"></section>
   <div class="wrap">
     <table id="table">
       <thead><tr>
@@ -138,7 +141,8 @@ const CLASS = {
 };
 const CLASSES = ["all", "fx", "jpy", "metal", "index", "crypto"];
 
-let DATA = null, QUOTES = {}, CANDLES = {}, LOADING = 0;
+let DATA = null, OVERVIEW = null, QUOTES = {}, CANDLES = {}, LOADING = 0;
+let SELECTED = new URLSearchParams(location.search).get("symbol") || "";
 let TAB = "overview", CLS = "all", SORT = { key: null, dir: -1 }, Q = "";
 let EQUITY = 1000, RISK = 0.5;
 try { EQUITY = Number(localStorage.getItem("ld_equity")) || 1000; } catch (e) {}
@@ -180,8 +184,47 @@ function atr14(cs) {
   return tail.length ? tail.reduce((a, b) => a + b, 0) / tail.length : null;
 }
 
+function holdoutBadge(sym) {
+  const ov = OVERVIEW || {};
+  const val = (ov.validation || {})[sym];
+  const adv = ((ov.advice || {})[sym]) || {};
+  if (!val || val.holdout_ok == null) {
+    return { cls: "no-data", key: "screen.badge.noData" };
+  }
+  if (val.holdout_ok === true) {
+    return { cls: "holdout-ok", key: "screen.badge.holdoutOk" };
+  }
+  if (val.holdout_ok === false) {
+    const cellHasData = c => !!c && typeof c === "object" && (
+      (typeof c.trades === "number" && c.trades > 0) ||
+      (typeof c.exp === "number" && isFinite(c.exp))
+    );
+    const hasBacktest = !!adv.backtest || cellHasData(val.dev) ||
+      cellHasData(val.oos) || cellHasData(val.holdout);
+    return hasBacktest
+      ? { cls: "overfitted", key: "screen.badge.overfitted" }
+      : { cls: "no-data", key: "screen.badge.noData" };
+  }
+  return { cls: "no-data", key: "screen.badge.noData" };
+}
+
+function badgeHtml(sym) {
+  const b = holdoutBadge(sym);
+  return `<span class="badge ${b.cls}" data-badge="${b.cls}">${esc(T(b.key))}</span>`;
+}
+
+function allSymbols() {
+  const seen = new Set();
+  const out = [];
+  const add = s => { if (s && !seen.has(s)) { seen.add(s); out.push(s); } };
+  if (DATA && DATA.symbols) Object.keys(DATA.symbols).forEach(add);
+  if (OVERVIEW && Array.isArray(OVERVIEW.symbols)) OVERVIEW.symbols.forEach(add);
+  return out;
+}
+
 function metrics(sym, x) {
   const cs = CANDLES[sym] || [];
+  x = x || {};
   const closes = cs.map(c => Number(c.close)).filter(isFinite);
   const live = (QUOTES[sym] && typeof QUOTES[sym].price === "number") ? QUOTES[sym].price : x.price;
   const price = isFinite(live) ? live : (closes.length ? closes[closes.length - 1] : null);
@@ -285,6 +328,45 @@ function defaultSort() {
   return { key: "chg", dir: -1 };
 }
 
+function openSymbol(sym) {
+  SELECTED = String(sym || "").toUpperCase();
+  if (window.LD_SHELL && typeof window.LD_SHELL.focusSym === "function") {
+    try { window.LD_SHELL.focusSym(SELECTED); } catch (e) {}
+  }
+  location.href = "/chart?symbol=" + encodeURIComponent(SELECTED);
+}
+
+function renderStrip() {
+  const el = $("#strip");
+  if (!el) return;
+  if (!OVERVIEW) { el.innerHTML = ""; return; }
+  const syms = Array.isArray(OVERVIEW.symbols) ? OVERVIEW.symbols : [];
+  el.innerHTML = syms.map(sym => {
+    const x = (DATA && DATA.symbols && DATA.symbols[sym]) || {};
+    const m = metrics(sym, x);
+    const chgCls = m.chg == null ? "mut" : (m.chg >= 0 ? "up" : "dn");
+    const chgTxt = m.chg == null ? "—" : (m.chg >= 0 ? "+" : "") + num(m.chg, 2) + "%";
+    const sel = SELECTED === sym ? " sel" : "";
+    return `<article class="icard${sel}" data-symbol="${esc(sym)}" tabindex="0" role="button" aria-label="${esc(sym)}">
+      <div class="iname"><span>${esc(sym)}</span><span class="cls dim">${esc(T("screen.class." + (CLASS[sym] || "fx")).toUpperCase())}</span></div>
+      <div class="iprice">${num(m.price, 5)}</div>
+      <div class="ichg ${chgCls}">Δ24Ч ${chgTxt}</div>
+      ${sparkline(m.cs, (m.chg == null ? 1 : m.chg) >= 0)}
+      <div class="badges">${badgeHtml(sym)}</div>
+    </article>`;
+  }).join("");
+  document.querySelectorAll("#strip [data-symbol]").forEach(card => {
+    const sym = card.dataset.symbol;
+    card.onclick = () => openSymbol(sym);
+    card.onkeydown = e => {
+      if (e && (e.key === "Enter" || e.key === " ")) {
+        if (e.preventDefault) e.preventDefault();
+        openSymbol(sym);
+      }
+    };
+  });
+}
+
 function render() {
   if (!DATA) return;
   const { bySym } = enrich();
@@ -314,7 +396,7 @@ function render() {
       ? `${num(m.entry, 5)}${m.dist != null ? `<small>${m.dist >= 0 ? "+" : ""}${num(m.dist, 2)}%</small>` : ""}`
       : `<span class="dim">—</span>`;
     return `<tr data-s="${esc(s)}">
-      <td class="sym">${esc(s)}<span class="cls">${T("screen.class." + (CLASS[s] || "fx")).toUpperCase()}</span></td>
+      <td class="sym">${esc(s)}<span class="cls">${T("screen.class." + (CLASS[s] || "fx")).toUpperCase()}</span><br>${badgeHtml(s)}</td>
       <td>${num(m.price, 5)}</td>
       <td class="${chgCls}">${m.chg == null ? "—" : (m.chg >= 0 ? "+" : "") + num(m.chg, 2) + "%"}</td>
       <td class="${atrCls}">${m.atrPct == null ? "—" : num(m.atrPct, 2) + "%"}</td>
@@ -329,7 +411,7 @@ function render() {
   }).join("");
 
   document.querySelectorAll("#rows tr").forEach(tr => {
-    tr.onclick = () => { location.href = "/chart?symbol=" + encodeURIComponent(tr.dataset.s); };
+    tr.onclick = () => openSymbol(tr.dataset.s);
   });
 
   $("#empty").style.display = rows.length ? "none" : "block";
@@ -368,7 +450,7 @@ function statusText() {
 }
 
 async function loadCandles() {
-  const syms = Object.keys(DATA.symbols || {});
+  const syms = allSymbols();
   const queue = syms.slice();
   async function worker() {
     while (queue.length) {
@@ -393,20 +475,37 @@ async function loadCandles() {
 }
 
 async function load() {
-  const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
-  if (!r.ok) throw new Error("API " + r.status);
-  DATA = await r.json();
+  const [ovR, fcR, qR] = await Promise.all([
+    fetch("/api/overview", { cache: "no-store" }).catch(() => null),
+    fetch("/api/assistant-forecast/latest", { cache: "no-store" }).catch(() => null),
+    fetch("/api/market/quotes", { cache: "no-store" }).catch(() => null)
+  ]);
+  if (ovR && ovR.ok) { try { OVERVIEW = await ovR.json(); } catch (e) {} }
+  if (qR && qR.ok) { try { QUOTES = (await qR.json()).quotes || {}; } catch (e) {} }
+  if (fcR && fcR.ok) {
+    DATA = await fcR.json();
+  } else if (OVERVIEW) {
+    const sy = {};
+    (OVERVIEW.symbols || []).forEach(s => {
+      sy[s] = { price: (QUOTES[s] && QUOTES[s].price) || null };
+    });
+    const gen = Number(OVERVIEW.generated);
+    DATA = {
+      snapshot_at: isFinite(gen) ? new Date(gen * 1000).toISOString() : new Date().toISOString(),
+      symbols: sy
+    };
+  } else {
+    throw new Error("API " + (fcR ? fcR.status : "?"));
+  }
   const f = freshness();
   $("#fresh").textContent = f.label;
   $("#fresh").className = "badge " + f.cls;
   renderClasses();
   render();
+  renderStrip();
   statusText();
-  try {
-    const q = await fetch("/api/market/quotes", { cache: "no-store" });
-    if (q.ok) { QUOTES = (await q.json()).quotes || {}; render(); }
-  } catch (e) {}
   await loadCandles();
+  renderStrip();
 }
 
 document.querySelectorAll("#tabs button").forEach(b => {
@@ -423,7 +522,13 @@ document.querySelectorAll("#table th").forEach(th => {
   };
 });
 $("#q").oninput = e => { Q = e.target.value.trim().toLowerCase(); render(); };
-document.addEventListener("ld:lang", () => { renderClasses(); render(); statusText(); });
+document.addEventListener("ld:lang", () => { renderClasses(); render(); renderStrip(); statusText(); });
+document.addEventListener("ld:focus-symbol", e => {
+  if (e && e.detail && e.detail.symbol) {
+    SELECTED = String(e.detail.symbol).toUpperCase();
+    renderStrip();
+  }
+});
 
 load().catch(e => { $("#status").textContent = T("screen.error", { msg: e.message }); });
 setInterval(() => load().catch(() => {}), 120000);

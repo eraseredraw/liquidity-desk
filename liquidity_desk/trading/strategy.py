@@ -10,36 +10,9 @@ import time
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
 
-YAHOO_SYMBOLS = {
-    "XAUUSD": "GC=F",
-    "GBPUSD": "GBPUSD=X",
-    "EURUSD": "EURUSD=X",
-    "GBPJPY": "GBPJPY=X",
-    "DAX": "^GDAXI",
-    "BTCUSD": "BTC-USD",
-    "USDJPY": "USDJPY=X",
-    "AUDUSD": "AUDUSD=X",
-    "EURJPY": "EURJPY=X",
-    "USDCHF": "USDCHF=X",
-}
-
-SYMBOL_PARAMS = {
-    "XAUUSD": {"zone": 1.015, "sl_buf": 0.993, "tp_buf": 1.008, "hold": 5, "k": 2, "filter": "d1"},
-    "GBPUSD": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.008, "hold": 20, "k": 1, "filter": "d1"},
-    "EURUSD": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.008, "hold": 20, "k": 1, "filter": "d1"},
-    "GBPJPY": {"zone": 1.005, "sl_buf": 0.995, "tp_buf": 1.008, "hold": 20, "k": 1, "filter": "w1"},
-    "DAX":    {"zone": 1.01, "sl_buf": 0.99, "tp_buf": 1.015, "hold": 10, "k": 2, "filter": "d1"},
-    "BTCUSD": {"zone": 1.01, "sl_buf": 0.995, "tp_buf": 1.005, "hold": 5, "k": 2, "filter": "d1", "crypto": True},
-    # Четыре инструмента добавлены 10.12.2026. Конфиг — лучшая клетка сетки
-    # grid_backtest.py на D1 2y (Kraken, 721 бар), не «на глаз». Оговорки
-    # честно видны в валидации: у USDJPY и AUDUSD нет холдаута ≥0.3R,
-    # EURJPY провалил OOS, USDCHF не набрал сделок в OOS. Уровни и сигналы
-    # есть, доказанного тиража нет — в карточке это видно без домыслов.
-    "USDJPY": {"zone": 1.005, "sl_buf": 0.993, "tp_buf": 1.005, "hold": 20, "k": 1, "filter": "w1"},
-    "AUDUSD": {"zone": 1.005, "sl_buf": 0.995, "tp_buf": 1.008, "hold": 20, "k": 2, "filter": "w1"},
-    "EURJPY": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.005, "hold": 20, "k": 1, "filter": "w1"},
-    "USDCHF": {"zone": 1.005, "sl_buf": 0.998, "tp_buf": 1.008, "hold": 10, "k": 2, "filter": "h4"},
-}
+# Единый источник — liquidity_desk/core/symbols.py; имена оставлены для
+# совместимости импортов (strategy.YAHOO_SYMBOLS / strategy.SYMBOL_PARAMS).
+from liquidity_desk.core.symbols import SYMBOL_PARAMS, YAHOO_SYMBOLS  # noqa: E402,F401
 
 MTF_GROUPS = [
     ("intraday", [("5m", "1mo"), ("1h", "2mo")]),

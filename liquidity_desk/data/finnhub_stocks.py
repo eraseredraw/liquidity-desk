@@ -42,8 +42,10 @@ def _get(path: str, params: dict) -> dict | list:
     key = cfg.get("finnhub_key", "")
     if not key:
         raise RuntimeError("finnhub: no API key")
-    r = requests.get(f"{BASE}/{path}", headers=HEADERS,
-                     params={**params, "token": key}, timeout=TIMEOUT)
+    # Ключ в заголовке, не в query: URL не попадает в логи и тексты ошибок.
+    headers = {**HEADERS, "X-Finnhub-Token": key}
+    r = requests.get(f"{BASE}/{path}", headers=headers,
+                     params=params, timeout=TIMEOUT)
     if r.status_code != 200 or "json" not in r.headers.get("content-type", ""):
         raise RuntimeError(f"finnhub {path}: HTTP {r.status_code}")
     return r.json()

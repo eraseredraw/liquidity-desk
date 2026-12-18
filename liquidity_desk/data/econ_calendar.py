@@ -16,17 +16,9 @@ HERE = Path(__file__).resolve().parents[2]
 CACHE_FILE = HERE / "var" / "calendar_cache.json"
 CACHE_TTL = 3600
 
-SYMBOL_CURRENCIES = {
-    "EURUSD": ["EUR", "USD"],
-    "GBPUSD": ["GBP", "USD"],
-    "GBPJPY": ["GBP", "JPY"],
-    "XAUUSD": ["USD", "XAU"],
-    "DAX":    ["EUR"],
-    "USDJPY": ["USD", "JPY"],
-    "AUDUSD": ["AUD", "USD"],
-    "EURJPY": ["EUR", "JPY"],
-    "USDCHF": ["USD", "CHF"],
-}
+# Единый источник — liquidity_desk/core/symbols.py; имя оставлено для
+# совместимости импортов (econ_calendar.SYMBOL_CURRENCIES).
+from liquidity_desk.core.symbols import SYMBOL_CURRENCIES  # noqa: E402,F401
 
 RELEVANT_COUNTRIES = {"EUR": "EU", "USD": "US", "GBP": "UK", "JPY": "JP",
                       "AUD": "AU", "CHF": "CH"}

@@ -58,7 +58,8 @@ Grid conclusions are sensitive to the data source and the sample.
 | `verdict_log.py` | Verdict archive: market snapshot with SHA-256, outcomes by 1/3/5 daily closes, a separate `assistant_forecast` record type graded on elapsed hourly bars |
 | `econ_calendar.py` | Veto 30 minutes before high-impact events |
 | `fxssi.py` | Retail current ratio, contrarian bias |
-| `providers.py` | Candle chain: TwelveData → Finnhub → Kraken → Yahoo |
+| `providers.py` | Candle chain: TwelveData → Finnhub → Kraken → Yahoo (API keys sent in headers, never query strings) |
+| `core/symbols.py` | Single source of truth for the 10-instrument universe: Yahoo tickers, contract/quote specs, strategy params, calendar currencies; served at `/api/symbols` |
 
 ## Repository layout
 
@@ -78,7 +79,7 @@ tests/                pytest + Node render smoke tests
 var/                  ignored runtime state/caches/logs
 ```
 
-See `docs/LAYOUT.md` for details.
+See `docs/LAYOUT.md` for details; UI contracts — `docs/UI.md`, engine — `docs/ENGINE.md`, configs — `docs/CONFIG.md`, validation state — `docs/SIGNALS_UPDATE.md`.
 
 ## Architecture
 

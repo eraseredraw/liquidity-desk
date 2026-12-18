@@ -205,11 +205,13 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       <h2><span data-i18n="v2.journal.title">Журнал планов</span> <span class="sub" id="jcount"></span></h2>
       <div id="jlist"></div>
       <div class="grid" id="stats" style="margin-top:12px"></div>
-      <div class="two" style="margin-top:12px">
+      <div class="toolbar" style="margin-top:12px">
         <button class="act" id="jExport" data-i18n="v2.journal.export">Экспорт JSON</button>
+        <button class="act" id="jImport" data-i18n="v2.journal.import">Импорт JSON</button>
+        <input type="file" id="jImportFile" accept="application/json" hidden>
         <button class="act" id="jClear" data-i18n="v2.journal.clear">Очистить</button>
       </div>
-      <div class="hint" data-i18n="v2.journal.hint">Запись хранится на этом телефоне. Экспорт — файл, который можно отдать в разбор.</div>
+      <div class="hint" data-i18n="v2.journal.hint">Журнал синхронизируется с сервером и доступен с телефона. Экспорт/импорт — JSON-файл.</div>
     </div>
   </section>
 
@@ -335,6 +337,34 @@ try { RISK = Number(localStorage.getItem("ld_risk")) || 0.5; } catch (e) {}
 
 function storeGet(k, fb) { try { return JSON.parse(localStorage.getItem(k)) || fb; } catch (e) { return fb; } }
 function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+
+function saveJournalLocal() { save("ld_journal_v2", JOURNAL); }
+async function syncJournalToServer() {
+  saveJournalLocal();
+  try {
+    const r = await fetch("/api/ui-journal", {
+      method: "PUT", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ entries: JOURNAL })
+    });
+    if (r.ok) {
+      const d = await r.json();
+      if (d && Array.isArray(d.entries)) { JOURNAL = d.entries; saveJournalLocal(); renderJournal(); }
+    }
+  } catch (e) {}
+}
+async function loadJournalFromServer() {
+  try {
+    const r = await fetch("/api/ui-journal", { cache: "no-store" });
+    if (!r.ok) return;
+    const d = await r.json();
+    const remote = (d && Array.isArray(d.entries)) ? d.entries : [];
+    if (remote.length) {
+      JOURNAL = remote; saveJournalLocal(); renderJournal();
+    } else if (JOURNAL.length) {
+      syncJournalToServer();
+    }
+  } catch (e) {}
+}
 
 function quoteToUsd(sym) {
   const p = s => (QUOTES[s] && QUOTES[s].price) || (DATA && DATA.symbols[s] && DATA.symbols[s].price) || 1;
@@ -469,6 +499,13 @@ function cardHtml(sym, x) {
                   : `<span class="tag wait">${T("tag.wait")}</span>`;
   const lotTxt = lots != null ? num(lots, 2) + (overBudget ? "*" : "") : "—";
   const lotTitle = overBudget ? ` title="${esc(T("v2.card.minLot"))}"` : "";
+  const perLotRisk = (overBudget && typeof entry === "number" && typeof stop === "number")
+    ? Math.abs(entry - stop) * sp.contract * quoteToUsd(sym) : null;
+  const depositNeed = (perLotRisk && RISK > 0) ? perLotRisk * 0.01 / (RISK / 100) : null;
+  const minLotLine = overBudget
+    ? `<div class="whyline">${esc(T("v2.card.minLotDeposit", {
+        deposit: num(depositNeed, 0), risk: num(RISK, 1) }))}</div>`
+    : "";
   const pj = PROJECTION && PROJECTION.symbols ? PROJECTION.symbols[sym] : null;
   const pjEntries = (pj && pj.conditional_entries) || [];
   const projLine = pjEntries.length ? pjEntries.slice(0, 2).map(e => {
@@ -488,6 +525,7 @@ function cardHtml(sym, x) {
   return `<div class="card ${can ? "act" : ""}">
     <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>
     <div class="whyline">${esc(trigger)}</div>
+    ${minLotLine}
     ${grid}
     ${projLine}
     ${why ? `<div class="whyline">${esc(why)}</div>` : ""}
@@ -600,8 +638,11 @@ function addJournal(sym) {
     side: plan.dir,
     entry: plan.entry, stop: plan.stop, tp: plan.tp,
     lots: lotsFor(sym, plan.entry, plan.stop), status: "open",
+    setup: (x.conditional_plan && x.conditional_plan.source) || (x.ai_verdict || "conditional"),
+    comment: "", forecast_id: (DATA && DATA.id) || null,
   });
-  save("ld_journal_v2", JOURNAL);
+  saveJournalLocal();
+  syncJournalToServer();
   renderJournal();
   document.querySelector('nav button[data-tab="journal"]').click();
 }
@@ -665,7 +706,8 @@ function closeJournal(id) {
   j.closed_at = new Date().toISOString();
   j.pnl = tradePnl(j, exit);
   j.r = tradeR(j, exit);
-  save("ld_journal_v2", JOURNAL);
+  saveJournalLocal();
+  syncJournalToServer();
   renderJournal();
 }
 
@@ -690,9 +732,12 @@ function renderJournal() {
         });
     const canClose = !closed && (j.side === "long" || j.side === "short") &&
       typeof j.entry === "number" && typeof j.stop === "number";
+    const extra = [j.setup ? T("v2.journal.setup", { setup: j.setup }) : "",
+      j.comment ? String(j.comment) : ""].filter(Boolean).join(" · ");
     return `<div class="jrow">
       <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
-        <div class="meta">${esc(meta)}</div></div>
+        <div class="meta">${esc(meta)}</div>
+        ${extra ? `<div class="meta">${esc(extra)}</div>` : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
         ${canClose ? `<button class="act" data-close="${esc(j.id)}">${T("v2.journal.close")}</button>` : ""}
         <button class="act" data-del="${esc(j.id)}">${T("v2.journal.delete")}</button>
@@ -701,7 +746,7 @@ function renderJournal() {
   }).join("") : `<div class="empty">${T("v2.journal.empty")}</div>`;
   document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeJournal(b.dataset.close));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
-    JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); save("ld_journal_v2", JOURNAL); renderJournal();
+    JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); saveJournalLocal(); syncJournalToServer(); renderJournal();
   });
   $("#stats").innerHTML = statsHtml();
 }
@@ -1243,7 +1288,24 @@ $("#jExport").onclick = () => {
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
   a.download = "journal-" + new Date().toISOString().slice(0, 10) + ".json"; a.click();
 };
-$("#jClear").onclick = () => { if (confirm(T("v2.journal.confirm"))) { JOURNAL = []; save("ld_journal_v2", JOURNAL); renderJournal(); } };
+$("#jClear").onclick = () => { if (confirm(T("v2.journal.confirm"))) { JOURNAL = []; saveJournalLocal(); syncJournalToServer(); renderJournal(); } };
+$("#jImport").onclick = () => { const f = $("#jImportFile"); if (f) { f.value = ""; f.click(); } };
+$("#jImportFile").onchange = e => {
+  const file = e.target && e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    try {
+      const raw = JSON.parse(String(reader.result || "[]"));
+      const rows = Array.isArray(raw) ? raw : (raw && Array.isArray(raw.entries) ? raw.entries : null);
+      if (!rows) throw new Error("bad shape");
+      JOURNAL = rows.filter(x => x && typeof x === "object");
+      saveJournalLocal(); syncJournalToServer(); renderJournal();
+    } catch (err) { alert(T("v2.journal.importBad")); }
+  };
+  reader.readAsText(file);
+};
+loadJournalFromServer();
 
 document.addEventListener("ld:lang", () => { if (DATA) render(); else renderJournal(); });
 

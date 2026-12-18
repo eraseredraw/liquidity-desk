@@ -1236,6 +1236,66 @@ def projection_api():
     return projection.build_projection(record)
 
 
+_projection_cache = {"mtime_ns": None, "data": None}
+
+
+def _latest_projection_cached():
+    """Проекция последнего прогноза с кэшем по mtime журнала вердиктов."""
+    import projection
+    import verdict_log
+    path = Path(verdict_log.LOG_FILE)
+    try:
+        mtime = path.stat().st_mtime_ns
+    except OSError:
+        mtime = None
+    if _projection_cache["mtime_ns"] != mtime or _projection_cache["data"] is None:
+        data = projection.build_projection(verdict_log.latest_assistant_forecast())
+        _projection_cache.update({"mtime_ns": mtime, "data": data})
+    return _projection_cache["data"]
+
+
+def _indicator_snapshot() -> dict | None:
+    """Тезис для индикатора без лишнего похода к провайдеру: свежий кэш,
+    иначе обычный AnalysisContext (как /api/thesis)."""
+    import thesis
+    cached = thesis.read_cache()
+    if cached:
+        return cached
+    try:
+        import analysis_context as ac
+        with _thesis_lock:
+            return ac.request_context().thesis
+    except Exception:
+        return None
+
+
+@app.get("/api/indicator")
+def indicator_api(symbol: str | None = None):
+    """Композитный индикатор входа: скор сходимости + условный план + честная
+    историческая статистика. Эвристика, не вероятность и не ордер."""
+    import indicator
+    thesis_data = _indicator_snapshot()
+    proj = _latest_projection_cached()
+    report = indicator.load_report()
+    payload = indicator.build(thesis_data, proj, report)
+    if symbol:
+        sym = str(symbol).upper()
+        row = (payload.get("symbols") or {}).get(sym)
+        if row is None:
+            raise HTTPException(404, f"no such symbol in indicator: {sym}")
+        return {
+            **row,
+            "kind": "indicator",
+            "status": payload.get("status"),
+            "generated": payload.get("generated"),
+            "snapshot_at": payload.get("snapshot_at"),
+            "forecast_id": payload.get("forecast_id"),
+            "disclaimer": payload["disclaimer"],
+            "weights": payload["weights"],
+        }
+    return payload
+
+
 @app.get("/api/calibration")
 def calibration_api(include_replay: bool = True):
     """Калибровка по закрытым H1-барам: Brier, conviction-корзины, reliability, события."""

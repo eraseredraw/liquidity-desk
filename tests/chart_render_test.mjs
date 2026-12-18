@@ -64,6 +64,22 @@ const routes = {
   "/api/entry-markers": { markers: [] },
   "/api/verdict-review": review,
   "/api/verdict-reviews": { count: 2, reviews: [review, review2] },
+  "/api/indicator": {
+    symbol: "EURUSD", ok: true, action: "watch", side: "short", score: 60,
+    engine_signal: "neutral", tier: "C",
+    plan: { trigger: 1.105, sl: 1.11, tp: 1.095, rr: 2, conditional: true,
+      condition: "касание и закрытие H1" },
+    components: { trend: { value: 25, max: 25, note: "4/4" },
+      validation: { value: 25, max: 25, note: "holdout" } },
+    reasons: [{ delta: 25, text: "тренды 4/4" }],
+    missing_gates: ["engine", "holdout"],
+    historical: { holdout_ok: false, verified_edge: false, costs_measured: false,
+      best_setup: { setup: "breakout_h1", net_exp: -0.109, winrate_net: 41.7,
+        n_closed: 643, killed: true } },
+    event: { status: "no_upcoming" },
+    news: { line: "нет новостей", headlines: [] },
+    disclaimer: "не вероятность",
+  },
 };
 const fetch = async (url) => {
   const clean = String(url).split("?")[0];
@@ -106,6 +122,10 @@ chk(/продать и держать/.test(text("review")), "альтернат
 chk(/ВХОД/.test(text("levels")), "таблица уровней без входа");
 chk(!/undefined|NaN/.test(text("levels") + text("outcome") + text("why")), "в разметке undefined/NaN");
 chk(/support 1\.1/.test(text("zones")) || /support/.test(text("zones")), "зоны не отрисованы");
+chk(/60\.0\/100/.test(text("indicator")) && /1\.105/.test(text("indicator")),
+    "индикатор входа не отрисован");
+chk(/breakout_h1/.test(text("indicator")), "история индикатора без статистики");
+chk(!/undefined|NaN/.test(text("indicator")), "undefined/NaN в индикаторе");
 
 if (failures.length) {
   console.error("FAIL:");

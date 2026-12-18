@@ -66,6 +66,18 @@ const forecast = {
 const routes = {
   "/api/assistant-forecast/latest": forecast,
   "/api/market/quotes": { quotes: { EURUSD: { price: 1.101 }, XAUUSD: { price: 3733 }, GBPJPY: { price: 195.1 } } },
+  "/api/indicator": {
+    status: "ok", disclaimer: "не вероятность",
+    summary: { order: ["EURUSD", "GBPJPY"] },
+    symbols: {
+      EURUSD: { action: "watch", side: "short", score: 60,
+        plan: { trigger: 1.105, sl: 1.11, tp: 1.095, rr: 2, conditional: true },
+        reasons: [{ delta: 25, text: "тренды 4/4" }],
+        historical: { verified_edge: false } },
+      GBPJPY: { action: "observe", side: "short", score: 35, plan: null,
+        reasons: [], historical: { verified_edge: false } },
+    },
+  },
   "/api/alerts": {
     events: [{ kind: "pre", sym: "XAUUSD", ts: "2026-12-15T23:58:30+00:00",
       text: "⏳ <b>XAUUSD</b> — близко, жди подтверждения" }],
@@ -102,6 +114,9 @@ chk(/условный план/.test(text("planList")), "wait-карточка �
 chk(!/лот<\/div><b>—<\/b>/.test(text("planList")), "прочерк в лоте при наличии плана");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
+chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
+    "индикатор входа не отрисован на дашборде");
+chk(!/undefined|NaN/.test(text("indList")), "undefined/NaN в индикаторе дашборда");
 
 // journal: closed trade shows the fact (R and money), stats are computed,
 // an open trade offers to close at the real exit price

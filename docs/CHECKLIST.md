@@ -257,3 +257,11 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 366 passed (356 базовых + 10 F11), fast 362 passed / 4 deselected, collect 366, ruff clean, node render 5/5 OK; сервер перезапущен на `:8000`, все страницы/ассеты/API — 200. C2-контракты, `chain.py`, `test_hedge_zero_risk.py`, `chain_*` не тронуты.
 - Hash коммита: 763b355
 - F1 остаётся BLOCKED; F9 — NO-GO. Следующее действие: ждать приёмки F11; далее F12+.
+
+### F12 — B2 лента инструментов + B3 события графика + кнопка меню
+- Дата: 2026-12-18
+- Статус: реализовано, ожидает приёмки пользователя.
+- Артефакты: `web/screen.html` (лента `#strip`, бейджи валидации HOLDOUT OK / ПЕРЕОБУЧЕН / НЕТ ДАННЫХ, SVG-sparkline по 48 H1-свечам, Δ24Ч, клик → `focusSym` + `/chart?symbol=`), `web/chart.html` (маркеры `/api/entry-markers?source=all&limit=120` + `/api/alerts` + `/api/desk/events`, поповер `#markerPopover`, панель «События на графике» с пустым состоянием), `web/shell.js` (`LD_SHELL.focusSym` + событие `ld:focus-symbol`), `web/components.css` (бейджи, лента, поповер, **кнопка меню**: pill + hamburger/шеврон + open/hover/focus, мобильный `display: contents` с полноширинной панелью), `web/i18n.js` (ru+en ключи B2/B3), `liquidity_desk/webui.py` (путь `reports/backtest_grid.json` в `_validation_table`), `tests/b2_b3_render_test.mjs`.
+- Метрики: `pytest -q` 366 passed, ruff clean, node render 6/6 OK (включая новый `b2_b3_render_test.mjs`); сервер перезапущен, `/api/overview` отдаёт заполненный `validation`, страницы/ассеты 200.
+- Hash коммита: 6317402
+- Замечание: `config/costs.json` остаётся `measured=false`, F1 BLOCKED.

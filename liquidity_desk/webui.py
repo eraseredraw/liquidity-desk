@@ -425,6 +425,12 @@ def shell_js():
     return _web_static("shell.js", "application/javascript")
 
 
+@app.get("/strip.js", include_in_schema=False)
+def strip_js():
+    """B2: общая лента инструментов (sparkline 48 H1, Δ24Ч, бейджи) на всех страницах."""
+    return _web_static("strip.js", "application/javascript")
+
+
 @app.get("/v2", response_class=HTMLResponse)
 def desk_v2():
     """Старый адрес решения: теперь главная живёт на /."""

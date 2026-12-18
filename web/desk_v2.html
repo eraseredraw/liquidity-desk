@@ -17,6 +17,7 @@
 <script src="/i18n.js"></script>
 <script src="/mode.js"></script>
 <script src="/shell.js"></script>
+<script src="/strip.js"></script>
 <title data-i18n="v2.title">ОКСИД // решение</title>
 <style>
 
@@ -127,6 +128,32 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
 .vrow{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-top:10px;font-size:12.5px}
 .vrow table{margin-top:6px}
 @media(max-width:520px){.two{grid-template-columns:1fr}.hero .big{font-size:21px}}
+@media(max-width:640px){
+  header{padding:8px 10px;gap:6px}
+  header .title{font-size:15px}
+  header .sub{font-size:10.5px;max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header .badge{font-size:9px;padding:2px 7px}
+  header a[href="/screen"]{font-size:10px;padding:3px 8px;border:1px solid var(--line);border-radius:999px}
+  main{padding:10px;gap:10px}
+  .panel{padding:12px;border-radius:14px}
+  .hero .big{font-size:18px;line-height:1.35}
+  .hero .why{font-size:11.5px}
+  .card{padding:10px;gap:7px}
+  .card .top{display:grid;grid-template-columns:1fr auto;row-gap:2px}
+  .card .top .px{grid-column:1/-1;margin-left:0;font-size:16px}
+  .card .sym{font-size:15px}
+  .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+  .kv{padding:6px 8px}
+  .kv b{font-size:13px}
+  .toolbar{gap:6px}
+  select{max-width:100%;flex:1 1 140px}
+  .pyr-unit{gap:8px}
+  .pyr-unit .u-n{min-width:0}
+  .jrow{grid-template-columns:1fr;gap:2px}
+  .jrow > *:last-child{justify-self:start}
+  .two{grid-template-columns:1fr}
+  .tblwrap{border-radius:10px}
+}
 </style>
 </head>
 <body>
@@ -145,6 +172,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
 </nav>
 
 <main>
+  <section class="ld-strip-host" data-ld-strip></section>
   <section class="panel hero no" id="hero">
     <div class="big" id="heroBig">…</div>
     <div class="why" id="heroWhy">читаю снимок</div>

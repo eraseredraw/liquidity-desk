@@ -9,6 +9,7 @@
 <script src="/i18n.js"></script>
 <script src="/mode.js"></script>
 <script src="/shell.js"></script>
+<script src="/strip.js"></script>
 <style>
 
 *{box-sizing:border-box;margin:0;padding:0}
@@ -32,6 +33,15 @@ tr.row{cursor:pointer}tr.row:hover td{background:rgba(76,201,240,.06)}
 .badge.pending{border-color:var(--acc);color:var(--acc)}.badge.abstained{border-color:var(--dom);color:var(--dom)}
 .up{color:var(--good)}.dn{color:var(--short)}.warnc{color:var(--acc)}
 .cause{color:var(--mut);font-size:12px;max-width:520px}
+@media(max-width:700px){
+  header{padding:8px 10px;gap:8px}
+  main{padding:10px 10px 32px}
+  .panel{padding:10px;overflow-x:auto}
+  table{min-width:680px;font-size:11.5px}
+  th,td{padding:7px 6px}
+  .filters{gap:5px}
+  .filters button{font-size:11px;padding:4px 8px}
+}
 </style>
 </head>
 <body>
@@ -41,6 +51,7 @@ tr.row{cursor:pointer}tr.row:hover td{background:rgba(76,201,240,.06)}
   <a href="/">← Деск</a><a href="/chart">График</a>
 </header>
 <main>
+  <section class="ld-strip-host" data-ld-strip></section>
   <div class="panel">
     <div class="filters" id="filters">
       <button class="on" data-f="all">все</button>

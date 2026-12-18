@@ -107,7 +107,7 @@ GBPJPY — dev-прогон (все 45 сделок), остальные — hol
 | Проект | Что берём | Как в нашей системе |
 |---|---|---|
 | **AIMM** (github.com/olaxbt/ai-market-maker, 2.1k⭐) | Risk Guard с правом ВЕТО + бенчмарк против buy-and-hold | [x] ВЕТО внедрено (advice.py risk_guard): недельный DD <= -5R → стоп-торговля; |корр|>0.7 с открытой позицией → блок; консенсус против → блок. Бенчмарк vs B&H — бэклог |
-| **TradingAgents** (github.com/TauricResearch/TradingAgents, 94k⭐, arxiv 2412.20138) | Дебат бык/медведь → риск-судья выдаёт структурированное решение | [x] llm_review.py готов (БЫК/МЕДВЕДЬ/СУДЬЯ, вердикт в advices/llm_reviews + mempalace). Ждёт LiteLLM-роутер: LLM_BASE/LLM_MODEL/LLM_API_KEY, default http://localhost:4000/v1. Ревьюер структуры, НЕ источник сигнала |
+| **TradingAgents** (github.com/TauricResearch/TradingAgents, 94k⭐, arxiv 2412.20138) | Дебат бык/медведь → риск-судья выдаёт структурированное решение | [x] llm_review.py готов (БЫК/МЕДВЕДЬ/СУДЬЯ, вердикт в advices/llm_reviews + mempalace). Ждёт LiteLLM-роутер: LLM_BASE/LLM_MODEL/LLM_API_KEY, default http://localhost:4000/v1. Ревьюер структуры, НЕ источник сигнала. F7: интегрирован в `agent_loop` (события `llm_review` / `llm_review_skipped` в `agent_events.jsonl`), качество голосов сверяется с `verdict_log` |
 | **AutoHypothesis** (github.com/arteemg/AutoHypothesis) | Протокол DEV → one-shot HOLD BACK gate → WALK-FORWARD → HOLDOUT + авто-реверт | [x] Внедрено в grid_backtest.py: DEV(train 2y-365d) → OOS 6м → HOLDOUT 6м; holdout_ok = exp>=0.3 и n>=5. 18.08: все 4 пары прошли, DAX нет (подтверждено отключение) |
 | **thumber-trader / VPIN_HFT** | VPIN (токсичность потока) + Quote Imbalance | НЕ внедрено: нужны тики — Yahoo-FX объёмы мусор. Источник: MT5-экспорт. Ресерч-пункт |
 | **Mean-Reversion-Gap-Strategy-Bot** | Вторая стратегия: возврат к среднему | [x] Контекст добавлен: RSI H1 + дист до равновесия D1 в каждом совете. Отдельная стратегия — бэклог |
@@ -224,3 +224,14 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Формула SL: для кандидата используется точное решение zero-P&L (note 10a) с издержками из `costs.py`; E5b p.2 приближение сохранено для сравнения. Влияние assumption-издержек: exact SL delta 0,127%, approx delta 0,032% (оба ≤1% F8-гейта). На всех кандидатах `costs_source="assumption"`, `costs_measured=false`.
 - Метрики: `pytest -q` 338 passed; fast 334 passed / 4 deselected; ruff clean; node render 5/5 OK; 50 GET + 4 POST роутов. C2-контракты не изменены.
 - Внешняя проверка: F8-коммиты в `origin/main` (`5153a5f` — реализация, `ef3ad75` — отчёт F8).
+
+### F7 — E4: LLM review в пайплайне (бык/медведь/судья)
+- Дата: 2026-12-18
+- Фаза: F7 (E4 LLM review в `agent_loop`, E3 пайплайн)
+- Вердикт: GO (реализовано, ожидает приёмки пользователя)
+- Артефакты: `liquidity_desk/llm/llm_review.py` (`router_configured`, `review_setup`, `review_signal`, `emit_llm_review`, `emit_llm_review_skipped`, `parse_judge_stance`, `extract_oracle_outcome`, `compare_with_oracle`), `liquidity_desk/trading/agent_loop.py` (`_run_llm_reviews` после SYNTHESIS), `tests/test_llm_review_pipeline.py` (5 тестов: 4 обязательных + 1 интеграционный), отчёт `docs/SESSION_REPORT_F7.md`.
+- События: `var/agent_events.jsonl` — `kind="llm_review"` с `seat="CHIEF"`, `text`, `artifact={bull, bear, judge}`; при отсутствии роутера — `kind="llm_review_skipped"`, `reason="no_llm_router"` (честный пропуск, не краш). Ревью — только анализ структуры сетапа, НЕ источник сигнала; сигналы не изменяются.
+- Качество: голоса быка/медведя/судьи сравниваются с фактическим исходом из `verdict_log` (`compare_with_oracle`: `bull_correct`, `bear_correct`, `judge_correct`; `NEUTRAL` — abstention).
+- Метрики: `pytest -q` 343 passed (338 базовых + 5 F7), collect 343, ruff clean, node render 5/5 OK; E5c `test_hedge_zero_risk.py` 17/17 зелёные; `chain.py` и `chain_*`-ключи не тронуты; C2-контракты не изменены.
+- Hash коммита: ba86c03
+- Следующее действие: ждать «F7 принято» → следующая сессия F9; F1 остаётся BLOCKED (отложен пользователем).

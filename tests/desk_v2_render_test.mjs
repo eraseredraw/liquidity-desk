@@ -59,7 +59,12 @@ const forecast = {
   symbols: {
     EURUSD: sym("short", "sell", { entry: 1.105, sl: 1.095, tp: 1.135, holdout_ok: true, veto: false, price: 1.1 }),
     XAUUSD: sym("none", "neutral", {}),
-    GBPJPY: sym("short", "sell", { entry_rule: { level: 195.4, direction: "short" } }),
+    GBPJPY: sym("short", "sell", {
+      entry_rule: { level: 195.4, direction: "short" },
+      spec: { contract: 100000, quote: "JPY", sl_buf: 0.995, tp_buf: 1.008 },
+      conditional_plan: { entry: 196.0, stop: 197.085, tp: 193.5, dir: "short",
+        conditional: true, actionable: false, source: "zone" },
+    }),
   },
 };
 
@@ -111,6 +116,8 @@ chk(/EURUSD/.test(text("planList")) && /XAUUSD/.test(text("planList")), "спи�
 chk(/лот/.test(text("planList")), "нет размера лота");
 chk(/1:/.test(text("planList")), "нет R:R");
 chk(/условный план/.test(text("planList")), "wait-карточка без условного плана");
+chk(/196\.00000/.test(text("planList")) && /197\.08500/.test(text("planList")),
+    "карточка не использует серверный conditional_plan");
 chk(!/лот<\/div><b>—<\/b>/.test(text("planList")), "прочерк в лоте при наличии плана");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");

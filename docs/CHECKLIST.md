@@ -273,6 +273,11 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Мобильная полировка (≤640px): одна колонка карточек, scroll-snap ленты, компактная шапка/статус-бар (крошки и лишние поля скрыты), таблица скринера без форсированных 980px (скрыты второстепенные столбцы), график 52vh, таблицы reviews/faq в горизонтальном скролле.
 - Метрики: `node tests/strip_render_test.mjs` OK; `tests/test_ui_shell.py` включает проверки мобильных правил.
 
+### P0 #1 — серверный условный план карточек
+- Дата: 2026-12-18
+- Артефакты: `liquidity_desk/trading/conditional_plan.py` (`plan_for_symbol`, `attach_plans`; буферы из `core/symbols`, формула как в `strategy_signal.signal_from_features`), `/api/assistant-forecast/latest` возвращает `conditional_plan` + `spec` на символ без мутации записи; `web/desk_v2.html` (`planFor` берёт серверный план, `specFor` — серверный spec, fallback на C2 `SPECS` сохранён), `tests/test_conditional_plan.py` (7 тестов), `tests/desk_v2_render_test.mjs` проверяет серверные уровни в карточке.
+- Метрики: pytest 382 passed, ruff clean, node render 4/4 OK (desk_v2/b2_b3/strip/screen).
+
 ### F16 — документация UI (`docs/UI.md`)
 - Дата: 2026-12-18
 - Артефакт: `docs/UI.md` — страницы/маршруты, токены (`tokens.css` — единственный `:root`, oxide/fable, 10 мест B5), компоненты (`components.css`), оболочка B1+B9 (`shell.js`: меню, темы, i18n, пилюля, UTC/сессия, статус-бар), блоки B2/B3, аддитивные API, C2-контракты и команды проверки.

@@ -13,12 +13,13 @@
      для wait-карточек от зон разворота по конвенции `strategy_signal.py`;
      `minLot` показывает 0.01* с пометкой, если минимальный лот не влезает в
      лимит риска; skip-карточки не рисуют пустую сетку.
-   - Доделать: вынести `SPECS` (`contract`, `quote`, `sl_buf`, `tp_buf`) и
-     расчёт условного плана на сервер (один источник правды с `strategy.py`
-     и `strategy_signal.py`), отдавать в `/api/assistant-forecast/latest`.
-     Приёмка: pytest проверяет совпадение буферов с `SYMBOL_PARAMS`;
-     render-тест `tests/desk_v2_render_test.mjs` зелёный; в карточках
-     направленных инструментов нет прочерков в лоте/риске/R:R.
+   - Сделано: `liquidity_desk/trading/conditional_plan.py` считает `conditional_plan`
+     и отдаёт `spec` на сервере (буферы из `core/symbols.SYMBOL_PARAMS/SYMBOL_SPECS`,
+     один источник с `strategy_signal.py`), `/api/assistant-forecast/latest`
+     обогащает ответ без мутации журнала; `planFor` в UI использует серверный
+     план с локальным fallback. `tests/test_conditional_plan.py` (7 тестов)
+     ловит совпадение буферов с `SYMBOL_PARAMS` и формулу как в
+     `signal_from_features`; render-тест проверяет серверный план в карточке.
 
 2. **Проверить авто-грейд прогноза 538fd33.**
    - `webui.py` крутит `grade_assistant(force=True)` каждые 300 с

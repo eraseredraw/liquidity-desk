@@ -1276,10 +1276,13 @@ def verdict_log_api(limit: int = 100):
 
 @app.get("/api/assistant-forecast/latest")
 def assistant_forecast_latest():
-    """Latest assistant-authored forecast for the separate chart tab."""
+    """Latest assistant forecast with server-side spec + conditional plan."""
     import liquidity_desk.core.verdict_log as verdict_log
+    from liquidity_desk.trading.conditional_plan import attach_plans
     record = verdict_log.latest_assistant_forecast()
-    return record or {"symbols": {}, "status": "no_forecast"}
+    if not record:
+        return {"symbols": {}, "status": "no_forecast"}
+    return attach_plans(record)
 
 
 @app.get("/api/projection")

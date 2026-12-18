@@ -407,9 +407,18 @@ function zoneLevel(x, dir) {
    конвенции буферов, что и signal_from_features (zone*sl_buf / zone/tp_buf).
    Это сценарий «если дойдёт до уровня», а не рекомендация входа: гейт
    holdout остаётся на actionable(). */
+function specFor(sym, x) {
+  return (x && x.spec && typeof x.spec.contract === "number") ? x.spec : (SPECS[sym] || {});
+}
+
 function planFor(sym, x) {
   const can = actionable(x);
   const sigDir = x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : null;
+  const srv = x.conditional_plan;
+  if (srv && typeof srv.entry === "number" && typeof srv.stop === "number" && typeof srv.tp === "number") {
+    return { entry: srv.entry, stop: srv.stop, tp: srv.tp, dir: srv.dir || sigDir || "long",
+      conditional: srv.conditional !== false };
+  }
   if (typeof x.entry === "number" && typeof x.sl === "number" && typeof x.tp === "number") {
     const dir = sigDir || (trendOf(x) > 0 ? "long" : "short");
     return { entry: x.entry, stop: x.sl, tp: x.tp, dir, conditional: !can };
@@ -417,7 +426,7 @@ function planFor(sym, x) {
   const trend = trendOf(x);
   const dir = sigDir || (trend > 0 ? "long" : trend < 0 ? "short" : null);
   if (!dir) return null;
-  const sp = SPECS[sym] || {}, z = x.zones || {}, er = x.entry_rule || {};
+  const sp = specFor(sym, x), z = x.zones || {}, er = x.entry_rule || {};
   if (dir === "short") {
     let entry = typeof z.above === "number" ? z.above : zoneLevel(x, "short");
     if (entry == null && typeof er.level === "number") entry = er.level;
@@ -439,16 +448,17 @@ function planFor(sym, x) {
 function cardHtml(sym, x) {
   const can = actionable(x), dir = x.engine_signal === "sell" ? "short" : x.engine_signal === "buy" ? "long" : "wait";
   const plan = planFor(sym, x);
+  const sp = specFor(sym, x);
   const live = priceOf(sym, x);
   const entry = plan ? plan.entry : null, stop = plan ? plan.stop : null, tp = plan ? plan.tp : null;
   let lots = lotsFor(sym, entry, stop);
-  const overBudget = lots == null && typeof entry === "number" && typeof stop === "number" && !!SPECS[sym];
+  const overBudget = lots == null && typeof entry === "number" && typeof stop === "number" && !!sp.contract;
   if (overBudget) lots = 0.01; // показываем цену минимального лота, не выдавая за допустимый размер
   const dist = (typeof entry === "number" && live) ? (entry - live) / live * 100 : null;
   const rr = (typeof entry === "number" && typeof stop === "number" && typeof tp === "number" && Math.abs(entry - stop) > 0)
     ? Math.abs(tp - entry) / Math.abs(entry - stop) : null;
-  const riskUsd = (lots && typeof stop === "number") ? Math.abs(entry - stop) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
-  const rewUsd = (lots && typeof tp === "number") ? Math.abs(tp - entry) * SPECS[sym].contract * quoteToUsd(sym) * lots : null;
+  const riskUsd = (lots && typeof stop === "number") ? Math.abs(entry - stop) * sp.contract * quoteToUsd(sym) * lots : null;
+  const rewUsd = (lots && typeof tp === "number") ? Math.abs(tp - entry) * sp.contract * quoteToUsd(sym) * lots : null;
   const trigger = can
     ? T("v2.card.entry", { entry: num(entry, 5), stop: num(stop, 5), target: num(tp, 5) })
     : plan
@@ -473,7 +483,7 @@ function cardHtml(sym, x) {
       <div class="kv"><div class="m">${T("v2.kv.reward")}</div><b class="up">${rewUsd != null ? num(rewUsd, 2) : "—"}</b></div>
       <div class="kv"><div class="m">${T("v2.kv.rr")}</div><b>${rr != null ? "1:" + num(rr, 1) : "—"}</b></div>
       <div class="kv detail-only"><div class="m">${T("v2.kv.dist")}</div><b>${dist != null ? num(dist, 2) + "%" : "—"}</b></div>
-      <div class="kv detail-only"><div class="m">${T("v2.kv.contract")}</div><b>${SPECS[sym] ? SPECS[sym].contract : "—"}</b></div>
+      <div class="kv detail-only"><div class="m">${T("v2.kv.contract")}</div><b>${sp.contract || "—"}</b></div>
     </div>` : "";
   return `<div class="card ${can ? "act" : ""}">
     <div class="top"><a class="sym" href="/chart?symbol=${encodeURIComponent(sym)}">${esc(sym)}</a>${tag}<span class="px">${num(live, 5)}</span></div>

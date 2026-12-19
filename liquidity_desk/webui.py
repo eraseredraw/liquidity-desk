@@ -1678,6 +1678,55 @@ def alerts_api(limit: int = 20):
     }
 
 
+AGENT_SEATS = (
+    "CHIEF", "SCOUT", "SIGNAL", "SNIPER", "RISK",
+    "EXIT", "WHALE", "RUG", "VERIFY", "JOURNAL",
+)
+
+
+@app.get("/api/agents")
+def agents_api():
+    """Additive B5: read-only 10-seat roster with activity from agent events.
+
+    A seat is never reported as online or profitable: only the number of
+    recorded events and the latest event are returned. Seats without events
+    stay ``state="no_events"`` and ``last_event=None``.
+    """
+    import liquidity_desk.trading.chain as chain
+    events = chain.load_events(limit=1000)
+    by_seat: dict[str, list[dict]] = {seat: [] for seat in AGENT_SEATS}
+    for ev in events:
+        seat = str(ev.get("seat") or "").upper()
+        if seat in by_seat:
+            by_seat[seat].append(ev)
+    seats = []
+    for seat in AGENT_SEATS:
+        rows = by_seat[seat]
+        last = rows[0] if rows else None
+        seats.append({
+            "seat": seat,
+            "events_count": len(rows),
+            "state": "events_recorded" if rows else "no_events",
+            "last_event": None if last is None else {
+                "ts": last.get("ts"),
+                "kind": last.get("kind"),
+                "text": last.get("text"),
+            },
+        })
+    return {
+        "ok": True,
+        "mode": "research/demo",
+        "read_only": True,
+        "orders_sent": False,
+        "count": len(seats),
+        "events_total": len(events),
+        "seats_with_events": sum(1 for s in seats if s["events_count"]),
+        "seats": seats,
+        "source": "agent_events.jsonl",
+        "note": "Seat activity is derived only from recorded agent events; no orders are placed.",
+    }
+
+
 @app.get("/api/desk/events")
 def desk_events(limit: int = 100, kind: str | None = None):
     """Additive B6в: recent agent events (chain_candidate / expired / blocked)."""

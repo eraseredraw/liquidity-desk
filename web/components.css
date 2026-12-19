@@ -149,6 +149,21 @@
 }
 .toast.ok { border-color: var(--good); }
 .toast.err { border-color: var(--short); }
+.ld-toasts {
+  position: fixed;
+  right: var(--space-14);
+  bottom: var(--space-14);
+  z-index: 90;
+  display: grid;
+  gap: var(--space-8);
+  justify-items: end;
+  pointer-events: none;
+}
+.ld-toasts .toast {
+  position: static;
+  max-width: min(360px, calc(100vw - 28px));
+  pointer-events: auto;
+}
 
 .tabbar {
   display: flex;
@@ -617,6 +632,7 @@
   .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hero .big { font-size: 19px; }
   .toast { left: 10px; right: 10px; bottom: 10px; max-width: none; }
+  .ld-toasts { left: 10px; right: 10px; bottom: 10px; justify-items: stretch; }
 }
 @media (max-width: 380px) {
   .icard, .ld-icard { min-width: 136px; }
@@ -640,6 +656,48 @@
 .pf-pt:focus-visible .pf-hit { stroke: var(--acc); fill: none; }
 .pf-detail { color: var(--mut); font-size: 12px; min-height: 18px; margin-top: var(--space-4); }
 .pf-detail b { color: var(--text); }
+
+/* ── B5 seats + B6в event stream ───────────────────────────────────── */
+.seats-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-8);
+}
+.seat-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-12);
+  padding: var(--space-8) var(--space-12);
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.seat-card.off { opacity: .78; }
+.seat-card .seat-meta {
+  color: var(--mut);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.seat-card .seat-last { color: var(--dim); font-size: 11px; }
+.evstream { display: grid; gap: var(--space-4); }
+.evitem {
+  display: grid;
+  grid-template-columns: auto auto auto 1fr;
+  gap: var(--space-8);
+  align-items: baseline;
+  border-bottom: 1px dashed var(--line);
+  padding: 6px 0;
+  font-size: 12px;
+  min-width: 0;
+}
+.evitem:last-child { border-bottom: 0; }
+.evitem .evtime { color: var(--dim); font-size: 11px; white-space: nowrap; }
+.evitem .evkind { color: var(--dom); font-size: 11px; overflow-wrap: anywhere; }
+.evitem .evtext { color: var(--mut); overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .evitem { grid-template-columns: auto 1fr; gap: 4px 8px; }
+  .evitem .evtext { grid-column: 1 / -1; }
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

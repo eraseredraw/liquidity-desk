@@ -32,7 +32,7 @@
       { key: "shell.nav.breakouts" }
     ] },
     { key: "shell.nav.agents", items: [
-      { key: "shell.nav.seats" },
+      { key: "shell.nav.seats", href: "/#desk" },
       { key: "shell.nav.pipeline" },
       { key: "shell.nav.llmReview" },
       { key: "shell.nav.oracle" }
@@ -448,6 +448,34 @@
     }
   }
 
+  /* ── B8 toasts ────────────────────────────────────────────────────── */
+  function ensureToastHost() {
+    var host = byId("ldToasts");
+    if (host) return host;
+    host = document.createElement("div");
+    host.id = "ldToasts";
+    host.className = "ld-toasts";
+    if (document.body && document.body.appendChild) document.body.appendChild(host);
+    return host;
+  }
+
+  function toast(msg, kind, ttl) {
+    var host = ensureToastHost();
+    if (!host || !host.appendChild) return null;
+    var el = document.createElement("div");
+    el.className = "toast" + (kind === "ok" ? " ok" : kind === "err" ? " err" : "");
+    el.textContent = String(msg == null ? "" : msg);
+    if (el.setAttribute) el.setAttribute("role", kind === "err" ? "alert" : "status");
+    host.appendChild(el);
+    var wait = (typeof ttl === "number" && ttl >= 0) ? ttl : 4200;
+    if (typeof setTimeout === "function") {
+      setTimeout(function () {
+        if (el.parentNode && el.parentNode.removeChild) el.parentNode.removeChild(el);
+      }, wait);
+    }
+    return el;
+  }
+
   /* ── global symbol selection (B2/B3) ─────────────────────────────── */
   function focusSym(sym) {
     var s = String(sym == null ? "" : sym).trim().toUpperCase();
@@ -540,6 +568,7 @@
       statusSnapshot: statusSnapshot,
       getTheme: function () { return theme; },
       setTheme: setTheme,
+      toast: toast,
       focusSym: focusSym,
       getFocusSym: function () { return focusedSymbol; },
       refreshStatus: loadStatus

@@ -169,6 +169,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <button class="on" data-tab="plan" data-i18n="v2.tab.plan">ПЛАН</button>
   <button data-tab="journal" data-i18n="v2.tab.journal">ЖУРНАЛ</button>
   <button data-tab="deep" data-i18n="v2.tab.deep">ГЛУБЖЕ</button>
+  <button data-tab="desk" data-i18n="v2.tab.desk">ДЕСК</button>
   <button data-tab="set" data-i18n="v2.tab.settings">НАСТРОЙКИ</button>
 </nav>
 
@@ -293,6 +294,24 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       <div id="breakSummary" class="toolbar" style="margin:8px 0"></div>
       <div class="tblwrap"><table id="breakTbl"></table></div>
       <div class="cap" style="margin-top:8px" id="breakCap"></div>
+    </div>
+  </section>
+
+  <section id="tabDesk" class="row" style="display:none">
+    <div class="panel" id="agentsP">
+      <h2 data-i18n="v2.agents.title">Совет мест · 10 мест AI-деска</h2>
+      <div class="cap" data-i18n="v2.agents.note">Статус мест строится только по фактическим событиям agent_events.jsonl: места без событий помечены «нет событий». Это research/demo, ордера не отправляются.</div>
+      <div class="sub" id="agentsSummary" style="margin-top:8px"></div>
+      <div id="agentsList" class="seats-grid" style="margin-top:8px"><div class="empty" data-i18n="v2.agents.wait">читаю события мест…</div></div>
+    </div>
+    <div class="panel" id="eventsP">
+      <h2 data-i18n="v2.events.title">Поток событий деска</h2>
+      <div class="cap" data-i18n="v2.events.note">Последние записи agent_events.jsonl (только чтение, без ордеров).</div>
+      <div class="toolbar" style="margin-top:8px">
+        <button class="act" id="eventsRefresh" data-i18n="v2.events.refresh">Обновить</button>
+        <span class="sub" id="eventsSummary"></span>
+      </div>
+      <div id="eventsList" class="evstream"><div class="empty" data-i18n="v2.events.wait">читаю поток событий…</div></div>
     </div>
   </section>
 
@@ -1016,12 +1035,128 @@ async function load() {
   } catch (e) {}
 }
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  const map = { plan: "#tabPlan", journal: "#tabJournal", deep: "#tabDeep", set: "#tabSet" };
-  Object.entries(map).forEach(([k, sel]) => $(sel).style.display = k === b.dataset.tab ? "grid" : "none");
-  if (b.dataset.tab === "deep") showDeep(DEEP_TAB || "validation");
-});
+function activateTab(name) {
+  const btn = document.querySelector(`nav button[data-tab="${name}"]`);
+  if (!btn) return;
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === btn));
+  const map = { plan: "#tabPlan", journal: "#tabJournal", deep: "#tabDeep", desk: "#tabDesk", set: "#tabSet" };
+  Object.entries(map).forEach(([k, sel]) => {
+    const el = $(sel);
+    if (el) el.style.display = k === name ? "grid" : "none";
+  });
+  if (name === "deep") showDeep(DEEP_TAB || "validation");
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => activateTab(b.dataset.tab));
+
+/* ── B5 места + B6в поток событий + B8 тосты ─────────────────────── */
+const SEAT_NAMES = (window.LD_SHELL && Array.isArray(window.LD_SHELL.seats))
+  ? window.LD_SHELL.seats.slice()
+  : ["CHIEF", "SCOUT", "SIGNAL", "SNIPER", "RISK", "EXIT", "WHALE", "RUG", "VERIFY", "JOURNAL"];
+let AGENTS = null, DESK_EVENTS = null, DESK_EVENTS_SEEN = null;
+
+function seatChip(seat, off) {
+  const s = String(seat == null ? "" : seat).toUpperCase();
+  if (SEAT_NAMES.includes(s))
+    return `<span class="seat${off ? " off" : ""}" data-seat="${esc(s)}">${esc(s)}</span>`;
+  return `<span class="tag">${esc(seat == null || seat === "" ? "—" : seat)}</span>`;
+}
+
+function renderAgents(d) {
+  const list = $("#agentsList"), sum = $("#agentsSummary");
+  if (!list) return;
+  const seats = (d && Array.isArray(d.seats)) ? d.seats : [];
+  if (!seats.length) {
+    if (sum) sum.textContent = "";
+    list.innerHTML = `<div class="empty">${esc(T("v2.agents.noEvents"))}</div>`;
+    return;
+  }
+  if (sum) sum.textContent = T("v2.agents.summary", {
+    withEvents: Number(d.seats_with_events) || 0,
+    n: Number(d.count) || seats.length,
+    total: Number(d.events_total) || 0,
+  });
+  list.innerHTML = seats.map(x => {
+    const seat = String(x.seat || "").toUpperCase();
+    const n = Number(x.events_count) || 0;
+    const last = x.last_event || null;
+    const has = n > 0 && !!last;
+    const ts = has ? String(last.ts || "").replace("T", " ").slice(0, 19) : "";
+    const meta = has
+      ? esc(T("v2.agents.last", { kind: String(last.kind || "—"), ts })) +
+        (last.text ? ` · ${esc(String(last.text).slice(0, 160))}` : "")
+      : esc(T("v2.agents.noEvents"));
+    return `<div class="seat-card${has ? "" : " off"}" data-seat-card="${esc(seat)}">` +
+      `<div class="top" style="display:flex;gap:8px;align-items:center;justify-content:space-between">` +
+      seatChip(seat, !has) + `<span class="sub">${esc(has ? T("v2.agents.eventsN", { n }) : T("v2.agents.noEvents"))}</span></div>` +
+      `<div class="seat-meta">${meta}</div></div>`;
+  }).join("");
+}
+
+function renderAgentsError(e) {
+  const list = $("#agentsList"), sum = $("#agentsSummary");
+  if (sum) sum.textContent = "";
+  if (list) list.innerHTML = `<div class="banner err">${esc(T("v2.agents.error", { msg: e && e.message ? e.message : String(e || "") }))}</div>`;
+}
+
+async function loadAgents() {
+  try {
+    const r = await fetch("/api/agents", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    AGENTS = d;
+    renderAgents(d);
+  } catch (e) { renderAgentsError(e); }
+}
+
+function evKey(ev) {
+  return [ev && ev.ts, ev && ev.seat, ev && ev.kind, ev && ev.text].join("|");
+}
+
+function eventRowHtml(ev) {
+  const ts = String((ev && ev.ts) || "").replace("T", " ").slice(0, 19);
+  return `<div class="evitem">` + seatChip(ev && ev.seat, false) +
+    `<span class="evtime">${esc(ts)} UTC</span>` +
+    `<span class="evkind">${esc((ev && ev.kind) || "—")}</span>` +
+    `<span class="evtext">${esc((ev && ev.text) || "")}</span></div>`;
+}
+
+function renderDeskEvents(d, notify) {
+  const list = $("#eventsList"), sum = $("#eventsSummary");
+  if (!list) return;
+  const evs = (d && Array.isArray(d.events)) ? d.events.slice(0, 30) : [];
+  const total = Number(d && d.count) || evs.length;
+  if (sum) sum.textContent = evs.length ? T("v2.events.count", { n: evs.length, total }) : "";
+  if (!evs.length) {
+    list.innerHTML = `<div class="empty">${esc(T("v2.events.empty"))}</div>`;
+    if (notify || DESK_EVENTS_SEEN === null) DESK_EVENTS_SEEN = new Set();
+    return;
+  }
+  const keys = evs.map(evKey);
+  let fresh = 0;
+  if (notify && DESK_EVENTS_SEEN) fresh = keys.filter(k => !DESK_EVENTS_SEEN.has(k)).length;
+  DESK_EVENTS_SEEN = new Set(keys);
+  list.innerHTML = evs.map(eventRowHtml).join("");
+  if (notify && fresh > 0 && window.LD_SHELL && typeof window.LD_SHELL.toast === "function")
+    window.LD_SHELL.toast(T("v2.toast.newEvents", { n: fresh }), "ok");
+}
+
+function renderDeskEventsError(e) {
+  const list = $("#eventsList"), sum = $("#eventsSummary");
+  if (sum) sum.textContent = "";
+  if (list) list.innerHTML = `<div class="banner err">${esc(T("v2.events.error", { msg: e && e.message ? e.message : String(e || "") }))}</div>`;
+}
+
+async function loadDeskEvents(notify) {
+  try {
+    const r = await fetch("/api/desk/events?limit=30", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    DESK_EVENTS = d;
+    renderDeskEvents(d, notify);
+  } catch (e) { renderDeskEventsError(e); }
+}
+
+$("#eventsRefresh").onclick = () => { loadAgents(); loadDeskEvents(true); };
 
 /* ── ГЛУБЖЕ: валидация / совет / пирамида / вердикты (из /classic) ── */
 let DEEP_TAB = null, OV = null;
@@ -1527,11 +1662,27 @@ $("#jImportFile").onchange = e => {
 };
 loadJournalFromServer();
 
-document.addEventListener("ld:lang", () => { if (DATA) render(); else renderJournal(); loadFeeds(); });
+document.addEventListener("ld:lang", () => {
+  if (DATA) render(); else renderJournal();
+  loadFeeds();
+  if (AGENTS) renderAgents(AGENTS);
+  if (DESK_EVENTS) renderDeskEvents(DESK_EVENTS, false);
+});
 
 loadFeeds();
+loadAgents();
+loadDeskEvents(false);
+if (location.hash === "#desk") activateTab("desk");
+if (window.addEventListener) window.addEventListener("hashchange", () => {
+  if (location.hash === "#desk") activateTab("desk");
+});
 load().catch(e => { $("#status").textContent = T("v2.error", { msg: e.message }); });
-setInterval(() => { loadFeeds(); load().catch(() => {}); }, 60000);
+setInterval(() => {
+  loadFeeds();
+  load().catch(() => {});
+  loadAgents();
+  loadDeskEvents(true);
+}, 60000);
 </script>
 </body>
 </html>

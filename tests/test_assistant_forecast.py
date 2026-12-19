@@ -110,12 +110,17 @@ def test_every_webui_entrypoint_records_once(monkeypatch):
     assert set(vl.get_record(vl.list_records()["records"][0]["id"])["confirmed_entrypoints"]) == {"webui"}
 
 
-def test_sentinel_and_advice_entrypoints_record(monkeypatch):
+def test_sentinel_and_advice_entrypoints_record(monkeypatch, tmp_path):
+    import liquidity_desk.core.signals_log as signals_log
     import liquidity_desk.trading.sentinel as sentinel
     ctx = make_ctx(monkeypatch)
     monkeypatch.setattr(sentinel, "run_loop", lambda *a, **k: {
         "strategies_run": [], "signals": {}, "stop_reason": "test", "trace": [], "evaluations": []})
-    sentinel.check({"symbols": ["EURUSD"]})
+    # Автозапись signals_log/state/log не должна трогать боевые var/ при тесте.
+    monkeypatch.setattr(signals_log, "LOG_FILE", tmp_path / "signals_log.json")
+    monkeypatch.setattr(sentinel, "STATE", tmp_path / "sentinel_state.json")
+    monkeypatch.setattr(sentinel, "log", lambda _msg: None)
+    sentinel.check({"symbols": ["EURUSD"], "alerts_dir": str(tmp_path / "alerts")})
     assert vl.list_records()["assistant_count"] == 1
     rec = vl.list_records()["records"][0]
     assert rec["entrypoint"] == "sentinel"

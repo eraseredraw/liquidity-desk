@@ -40,19 +40,24 @@ async def lifespan(app):
 
     stop = threading.Event()
 
+    def grade_once():
+        try:
+            import liquidity_desk.core.verdict_log as verdict_log
+            r = verdict_log.grade_assistant(force=True)
+            _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0),
+                                    error=None)
+        except Exception as exc:  # noqa: BLE001 — петля не должна умирать
+            _last_auto_grade.update(at=time.time(), error=f"{type(exc).__name__}: {exc}")
+            logging.getLogger("webui.autograde").warning(
+                "auto-grade failed: %s: %s", type(exc).__name__, exc)
+
     def loop():
-        # Event.wait вместо sleep: shutdown не ждёт конца интервала, а
-        # повторный вход в lifespan не оставляет за собой живой поток.
+        # Первый проход сразу на старте: иначе после рестарта просроченные
+        # исходы висят ещё GRADE_INTERVAL_S секунд, а health показывает
+        # last_auto_grade_count=0. Event.wait — чтобы shutdown не ждал интервал.
+        grade_once()
         while not stop.wait(GRADE_INTERVAL_S):
-            try:
-                import liquidity_desk.core.verdict_log as verdict_log
-                r = verdict_log.grade_assistant(force=True)
-                _last_auto_grade.update(at=time.time(), graded=r.get("graded", 0),
-                                        error=None)
-            except Exception as exc:  # noqa: BLE001 — петля не должна умирать
-                _last_auto_grade.update(at=time.time(), error=f"{type(exc).__name__}: {exc}")
-                logging.getLogger("webui.autograde").warning(
-                    "auto-grade failed: %s: %s", type(exc).__name__, exc)
+            grade_once()
 
     thread = threading.Thread(target=loop, daemon=True, name="auto-grade")
     thread.start()
@@ -1240,6 +1245,69 @@ def _attach_signal_status(feeds, rows, now):
     return feeds
 
 
+def _service_status(now=None):
+    """Heartbeat фоновых демонов (sentinel, alerts) для /api/health.
+
+    Мёртвый процесс не должен выглядеть как «всё ок»: отсутствующий или
+    протухший heartbeat даёт тревогу в feeds.alerts, не влияя на вход.
+    """
+    import liquidity_desk.core.heartbeat as heartbeat
+    now = time.time() if now is None else float(now)
+    services, alerts = {}, []
+    for name in ("sentinel", "alerts"):
+        st = heartbeat.status(name, now=now)
+        services[name] = st
+        if not st.get("alive"):
+            if st.get("age_s") is None:
+                reason = st.get("error") or "heartbeat не найден (демон не запущен?)"
+                alerts.append(f"{name}: {reason}")
+            else:
+                alerts.append(f"{name}: heartbeat устарел {st['age_s']:g} с "
+                              f"(порог {st.get('max_age_s')} с)")
+    return {"ok": not alerts, "services": services, "alerts": alerts}
+
+
+def _attach_service_status(feeds, now=None, status_data=None):
+    """Влить heartbeat сервисов в feeds для /api/health."""
+    svc = status_data if status_data is not None else _service_status(now)
+    feeds.setdefault("feeds", {})["services"] = svc["services"]
+    if svc["alerts"]:
+        feeds.setdefault("alerts", []).extend(svc["alerts"])
+        feeds["ok"] = False
+    return feeds
+
+
+def _overdue_pending_counts(recs, now):
+    """Просроченные (now >= target_at) pending-исходы assistant_forecast."""
+    from datetime import timedelta
+    now_dt = datetime.fromtimestamp(float(now), timezone.utc)
+    out = {"symbol": 0, "zone": 0, "scenario": 0}
+    for rec in recs:
+        if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
+            continue
+        try:
+            forecast_at = rec.get("forecast_at") or rec.get("response_at") or rec["snapshot_at"]
+            snap = datetime.fromisoformat(str(forecast_at).replace("Z", "+00:00"))
+            if snap.tzinfo is None:
+                snap = snap.replace(tzinfo=timezone.utc)
+            hours = int(rec.get("forecast_horizon_hours") or 36)
+            target_at = snap.astimezone(timezone.utc) + timedelta(hours=hours)
+        except (KeyError, TypeError, ValueError):
+            continue
+        if now_dt < target_at:
+            continue
+        for item in (rec.get("symbols") or {}).values():
+            if (item.get("hourly_outcome") or {}).get("status") == "pending":
+                out["symbol"] += 1
+            for zone in item.get("reversal_zones") or []:
+                if (zone.get("outcome") or {}).get("status") in ("pending", "pending_post_touch"):
+                    out["zone"] += 1
+            scenario = item.get("scenario_outcome") or {}
+            if not scenario or scenario.get("status") == "pending":
+                out["scenario"] += 1
+    return out
+
+
 def _last_alert_event():
     """Последняя строка alerts_log.jsonl — без чтения всего файла в память."""
     path = HERE / "var" / "alerts_log.jsonl"
@@ -1307,7 +1375,11 @@ def health():
                         ("pending", "pending_post_touch"))
     graded_scenario = sum(1 for x in symbols
                           if (x.get("scenario_outcome") or {}).get("status") == "graded")
-    pending_scenario = sum(1 for x in symbols if not x.get("scenario_outcome"))
+    pending_scenario = sum(
+        1 for x in symbols
+        if not x.get("scenario_outcome")
+        or (x.get("scenario_outcome") or {}).get("status") == "pending")
+    overdue = _overdue_pending_counts(recs, now)
     journal = Path(verdict_log.LOG_FILE)
     cal = econ_calendar.cache_status()
     yahoo = thesis_mod.yahoo_alive()
@@ -1316,13 +1388,16 @@ def health():
         sig_rows = slog.load()
     except Exception:
         sig_rows = []
+    svc = _service_status(now)
     feeds = _attach_signal_status(
         _feed_status(raw_cache, cal, yahoo, now, thesis_mod.CACHE_TTL), sig_rows, now)
+    feeds = _attach_service_status(feeds, status_data=svc)
     return {
         "ok": True,
         "provider": thesis_mod.pick_source()[1],
         "yahoo_alive": yahoo,
         "feeds": feeds,
+        "services": svc["services"],
         "last_alert_event": _last_alert_event(),
         "thesis_cache_age_s": thesis_cache_age_s,
         "substituted_count": substituted_count,
@@ -1338,6 +1413,9 @@ def health():
         "pending_zone_outcomes": pending_zones,
         "graded_scenario_outcomes": graded_scenario,
         "pending_scenario_outcomes": pending_scenario,
+        "overdue_pending_symbol_outcomes": overdue["symbol"],
+        "overdue_pending_zone_outcomes": overdue["zone"],
+        "overdue_pending_scenario_outcomes": overdue["scenario"],
         "last_record_at": last,
         "journal_bytes": journal.stat().st_size if journal.exists() else 0,
         "context_ttl_s": 300,

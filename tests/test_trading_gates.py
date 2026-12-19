@@ -129,6 +129,7 @@ class TestAlertsIntegration:
 
 class TestSentinelIntegration:
     def test_check_skips_disabled_symbols(self, cfg_with_gates, monkeypatch, tmp_path):
+        import liquidity_desk.core.signals_log as signals_log
         import liquidity_desk.trading.sentinel as sentinel
 
         # replace the heavy context build with a stub: gating must happen
@@ -146,6 +147,9 @@ class TestSentinelIntegration:
                             classmethod(lambda cls, force=False: Ctx()))
         monkeypatch.setattr("liquidity_desk.llm.assistant_forecast.record_for_context", lambda *a, **kw: None)
         monkeypatch.setattr(sentinel, "load_state", dict)
+        monkeypatch.setattr(sentinel, "STATE", tmp_path / "sentinel_state.json")
+        monkeypatch.setattr(signals_log, "LOG_FILE", tmp_path / "signals_log.json")
+        monkeypatch.setattr(sentinel, "log", lambda _msg: None)
         monkeypatch.setattr(sentinel, "run_loop", lambda *a, **kw: {
             "strategies_run": [], "signals": {}, "stop_reason": "stub"})
         cfg = {"symbols": ["EURUSD", "GBPJPY"], "alerts_dir": str(tmp_path / "alerts")}

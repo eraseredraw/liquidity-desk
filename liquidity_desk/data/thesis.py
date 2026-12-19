@@ -252,6 +252,10 @@ def read_good() -> dict:
     дал ноль живых символов, который записался в кэш как «свежий» на 15 минут.
     Страница показывала пустой тезис вместо последних хороших уровней. Здесь
     хранятся только ok=True срезы и каждый со своим сроком.
+
+    Банк — только страховка на случай сбоя свежего сбора, а не подмена ему:
+    возраст лежит в ``_ts`` (старые записи могли писать ``ts`` или обёртку
+    ``{"data": ...}`` — читаем оба формата).
     """
     if not CACHE_FILE.is_file():
         return {}
@@ -260,10 +264,18 @@ def read_good() -> dict:
     except Exception:
         return {}
     out = {}
-    for sym, rec in (blob.get("good") or {}).items():
+    now = time.time()
+    for sym, raw in (blob.get("good") or {}).items():
         try:
-            if time.time() - float(rec.get("ts", 0)) <= CACHE_TTL_LONG:
-                out[sym] = rec.get("data")
+            rec = dict(raw)
+            if isinstance(rec.get("data"), dict):
+                rec = dict(rec["data"], _ts=rec.get("_ts", rec.get("ts", 0)))
+            stamp = float(rec.get("_ts", rec.get("ts", 0)) or 0)
+            if not rec.get("ok") or now - stamp > CACHE_TTL_LONG:
+                continue
+            rec["_ts"] = stamp
+            rec.pop("ts", None)
+            out[sym] = rec
         except Exception:
             continue
     return out
@@ -685,9 +697,10 @@ def collect(force: bool = False, workers: int = 2) -> dict:
     # прогон потерял все шесть символов разом.
     analysis, errors = {}, {}
     # банк хранит уже собранный тезис-объект символа, не сырой анализ: свежий
-    # срез по нему не строится, а используется прошлый, с честной пометкой возраста
+    # срез по нему не строится, а используется прошлый, с честной пометкой возраста.
+    # Но банк — только фолбэк для символа, который не удалось собрать сейчас, а
+    # не замена свежему сбору: иначе 90 минут показывались бы старые уровни.
     bank = read_good()
-    reuse = {sym: rec for sym, rec in bank.items() if rec.get("ok")}
 
     fetcher, source_label, suggested_workers, fidelity = pick_source()
 
@@ -710,40 +723,23 @@ def collect(force: bool = False, workers: int = 2) -> dict:
         except Exception as exc:
             return s, None, f"{type(exc).__name__}: {str(exc)[:160]}"
 
-    need = [s for s in YAHOO_SYMBOLS if s not in reuse]
-    if need:
-        # платный источник не разрешаем ускорять: лимит жёсткий
-        nw = suggested_workers if suggested_workers < workers else workers
-        with ThreadPoolExecutor(max_workers=max(1, nw)) as ex:
-            for s, ana, err in ex.map(one, need):
-                if ana is not None:
-                    analysis[s] = ana
-                else:
-                    errors[s] = err
+    # свежий сбор пробуем по всем символам; force=True тоже обязан обновлять
+    # уровни, а не отдавать банк. Платный источник не разрешаем ускорять:
+    # лимит жёсткий.
+    nw = suggested_workers if suggested_workers < workers else workers
+    with ThreadPoolExecutor(max_workers=max(1, nw)) as ex:
+        for s, ana, err in ex.map(one, YAHOO_SYMBOLS):
+            if ana is not None:
+                analysis[s] = ana
+            else:
+                errors[s] = err
 
     ctx = {"analysis": analysis, "errors": errors, "grid": grid,
            "sentiment": {k: v for k, v in sentiment.items() if not k.startswith("_")},
            "news": news_line, "headlines": headlines, "veto": veto, "cal": cal,
            "events": exp}
 
-    symbols = {}
-    for sym in YAHOO_SYMBOLS:
-        if sym in reuse:
-            prev = dict(reuse[sym])
-            # свежие недешёвые слои подставляем всегда: сентимент, новости и
-            # вето дёшевы и должны быть текущими, а не из прошлого прогона
-            prev["sentiment"] = (ctx["sentiment"] or {}).get(sym) or prev.get("sentiment") or {}
-            prev["news"] = ctx["news"].get(sym, prev.get("news", "новостей нет"))
-            prev["headlines"] = ctx["headlines"].get(sym, prev.get("headlines") or [])
-            prev["event"] = ctx["events"].get(sym, prev.get("event"))
-            prev["timing"] = _timing(ctx["veto"].get(sym) or {})
-            prev["stale"] = True
-            prev["stale_age_min"] = round((time.time() - float(prev.pop("_ts", 0) or 0)) / 60)
-            symbols[sym] = prev
-        else:
-            symbols[sym] = build_thesis(sym, ctx)
-
-    if not any(t.get("ok") for t in symbols.values()):
+    if not analysis:
         # полный провал: отдаём прошлый хороший срез, а не пустую страницу,
         # и не пишем его в кэш — следующий запуск обязан повториться
         if bank:
@@ -761,6 +757,27 @@ def collect(force: bool = False, workers: int = 2) -> dict:
             return data
         raise RuntimeError("Yahoo не дал ни одного символа: " +
                            "; ".join(f"{k}: {v[:60]}" for k, v in list(errors.items())[:3]))
+
+    symbols = {}
+    for sym in YAHOO_SYMBOLS:
+        if sym in analysis:
+            symbols[sym] = build_thesis(sym, ctx)
+        elif sym in bank:
+            prev = dict(bank[sym])
+            # свежие недешёвые слои подставляем всегда: сентимент, новости и
+            # вето дёшевы и должны быть текущими, а не из прошлого прогона
+            prev["sentiment"] = (ctx["sentiment"] or {}).get(sym) or prev.get("sentiment") or {}
+            prev["news"] = ctx["news"].get(sym, prev.get("news", "новостей нет"))
+            prev["headlines"] = ctx["headlines"].get(sym, prev.get("headlines") or [])
+            prev["event"] = ctx["events"].get(sym, prev.get("event"))
+            prev["timing"] = _timing(ctx["veto"].get(sym) or {})
+            prev["stale"] = True
+            prev["stale_age_min"] = round(
+                (time.time() - float(prev.pop("_ts", 0) or 0)) / 60)
+            prev["error"] = prev.get("error") or errors.get(sym)
+            symbols[sym] = prev
+        else:
+            symbols[sym] = build_thesis(sym, ctx)
 
     # замещение должно быть видно в самом символе, а не только в подписи прогона:
     # человек смотрит карточку, а не шапку
@@ -797,12 +814,16 @@ def collect(force: bool = False, workers: int = 2) -> dict:
                            "error": sentiment.get("_error")},
         "calendar": cal,
     }
-    # банк пополняем только успешными символами этого прогона; возраст пишем
-    # в _ts, чтобы read_good мог отфильтровать протухшее
-    good = dict(reuse)
+    # банк пополняем только успешными символами; неудачный свежий символ
+    # сохраняет старую запись с её сроком, а не получает _ts=сейчас
+    good = {}
+    for sym, rec in bank.items():
+        if sym not in analysis:
+            good[sym] = dict(rec)
+    now_ts = time.time()
     for sym, t in symbols.items():
-        if t.get("ok") and sym not in reuse:
-            good[sym] = dict(t, _ts=time.time())
+        if sym in analysis and t.get("ok"):
+            good[sym] = dict(t, _ts=now_ts)
     write_cache(data, good)
     data["cached"] = False
     return data

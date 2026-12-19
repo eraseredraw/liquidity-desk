@@ -9,6 +9,7 @@
 
 import json
 import re
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -26,17 +27,48 @@ def _config() -> dict:
         return {}
 
 
-def send(message: str) -> bool:
+def _credentials():
+    """(token, chat_id) только для настоящей настройки, иначе None.
+
+    Заглушки ``YOUR_BOT_TOKEN...`` и ``000000000`` раньше уходили в
+    requests.post с таймаутом 10 с: каждый новый сигнал sentinel ждал сеть
+    (а в блокирующей сети — десятки секунд), хотя отправлять было некуда.
+    """
     cfg = _config()
-    token, chat_id = cfg.get("token"), cfg.get("chat_id")
+    token = str(cfg.get("token") or "").strip()
+    chat_id = str(cfg.get("chat_id") or "").strip()
     if not token or not chat_id:
+        return None
+    if token.upper().startswith("YOUR") or "BOT_TOKEN" in token.upper():
+        return None
+    if not chat_id.strip("-").strip("0"):
+        return None
+    return token, chat_id
+
+
+def configured() -> bool:
+    return _credentials() is not None
+
+
+def send(message: str) -> bool:
+    creds = _credentials()
+    if not creds:
         return False
+    token, chat_id = creds
     try:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
         resp = requests.post(url, json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"}, timeout=10)
         return resp.status_code == 200
     except Exception:
         return False
+
+
+def send_async(message: str) -> None:
+    """Не блокировать фоновый цикл сетевым запросом в Telegram."""
+    if not configured():
+        return
+    threading.Thread(target=send, args=(message,), daemon=True,
+                     name="telegram-send").start()
 
 
 def alert_zone(symbol: str, price: float, zone: str, signal: str, score: int) -> bool:

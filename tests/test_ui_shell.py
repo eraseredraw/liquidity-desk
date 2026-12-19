@@ -212,6 +212,26 @@ def test_shell_two_level_menu_and_lang_toggle():
         assert needle in i18n, f"i18n.js: нет {needle}"
 
 
+def test_b2_b3_labels_escaped_and_i18n():
+    """B2 Δ24Ч label comes from i18n; B3 popover/list escape event text."""
+    strip = read("strip.js")
+    assert 't("screen.th.chg")' in strip
+    assert 'esc(t("strip.empty"))' in strip
+    assert 'esc(sym)' in strip
+    screen = read("screen.html")
+    assert 'T("screen.th.chg")' in screen
+    for call in ('esc(sym)', 'esc(T("screen.th.chg"))', 'badgeHtml(sym)'):
+        assert call in screen, f"screen.html: нет {call}"
+    chart = read("chart.html")
+    for call in ("cleanEventText", "esc(meta.text", "esc(it.text)",
+                 "esc(T(\"chart.events.empty\"))"):
+        assert call in chart, f"chart.html: нет {call}"
+    i18n = read("i18n.js")
+    assert i18n.count('"screen.th.chg"') == 2
+    assert i18n.count('"strip.empty"') == 2
+    assert i18n.count('"chart.events.empty"') == 2
+
+
 def test_health_fidelity_counts_helper():
     import liquidity_desk.webui as webui
 

@@ -361,7 +361,7 @@ function renderStrip() {
     return `<article class="icard${sel}" data-symbol="${esc(sym)}" tabindex="0" role="button" aria-label="${esc(sym)}">
       <div class="iname"><span>${esc(sym)}</span><span class="cls dim">${esc(T("screen.class." + (CLASS[sym] || "fx")).toUpperCase())}</span></div>
       <div class="iprice">${num(m.price, 5)}</div>
-      <div class="ichg ${chgCls}">Δ24Ч ${chgTxt}</div>
+      <div class="ichg ${chgCls}">${esc(T("screen.th.chg"))} ${chgTxt}</div>
       ${sparkline(m.cs, (m.chg == null ? 1 : m.chg) >= 0)}
       <div class="badges">${badgeHtml(sym)}</div>
     </article>`;

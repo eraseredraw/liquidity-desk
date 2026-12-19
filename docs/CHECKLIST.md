@@ -374,3 +374,14 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Запретные зоны не тронуты: C2, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*`, UI, `costs.json`, формулы/пороги; секретов нет. F1 BLOCKED (`costs_measured=false`); F10/F18 не начинались.
 - Hash коммита мержа: c516d97
 - Статус: закрыто. Дальше — по решению пользователя (F1 unblock → F10 → F18).
+
+### merge f1-unblock-guide — MT5 guide + check_f1_ready (2026-12-19)
+- Дата: 2026-12-19
+- Фаза: merge f1-unblock-guide (MT5 guide + check_f1_ready)
+- Вердикт: **merged** — `chore/f1-unblock-guide` (`8e72092`) в main (`ab90bd3`) через `git merge --no-ff`, конфликтов нет (`0 5` до мержа); ветка уже смержила main.
+- Артефакты из ветки: `docs/MT5_EXPORT_GUIDE.md` (154 строки), `docs/SESSION_REPORT_F1_UNBLOCK.md`, `scripts/check_f1_ready.py`, `tests/test_check_f1_ready.py`, `.gitignore` (`data/`), `docs/STATE_SNAPSHOT.md` (ссылка на `MT5_EXPORT_GUIDE.md`); отчёт `docs/SESSION_REPORT_MERGE_F1_UNBLOCK.md`.
+- Проверки после мержа: `tests.yml` — DEPRECATED (только `workflow_dispatch`), `ci.yml` — канонический (`push`→main + `pull_request`), `STATE_SNAPSHOT.md` содержит ссылку на MT5-гайд, `data/` в `.gitignore`; `git diff --check` clean.
+- Метрики (финальный прогон на main после мержа): `pytest -q` **442 passed**; `pytest --collect-only -q` **442 tests collected**; `ruff check .` clean; `for f in tests/*.mjs; do node "$f"; done` **10/10 OK**; `pytest tests/test_hedge_zero_risk.py -q` **17/17**; `python scripts/check_f1_ready.py` → **1/5 OK, exit 1** (`data_source.json` найден; provider keys / costs measured / costs schema / MT5 M1 exports — FAIL). F1 остаётся BLOCKED; в чистом CI без локального `data_source.json` ожидается 0/5.
+- Запретные зоны не тронуты: C2, E5c (`chain.py`, `test_hedge_zero_risk.py`, `chain_*`), UI, `config/costs.json`, формулы/пороги; `tests.yml` deprecate сохранён; секретов нет. F1 BLOCKED; F10/F18 не начинались.
+- Hash коммита мержа: 8651aa1
+- Статус: закрыто. main содержит F1-unblock guide; ждёт F1 unblock от пользователя.

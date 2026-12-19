@@ -246,7 +246,8 @@ def buy_and_hold_benchmark(trades: list[dict], df: pd.DataFrame | None = None,
 
 def lookahead_audit(df: pd.DataFrame, kind: str, symbol: str,
                     hold_bars: int = 24, bars_per_day: float = 24.0,
-                    k: int = 2, cutoff_idx: int | None = None) -> dict:
+                    k: int = 2, cutoff_idx: int | None = None,
+                    exit_shape: dict | None = None) -> dict:
     """Causality audit: truncation + future perturbation must not alter past.
 
     Also checks that every simulated entry is the open of the bar at entry_ts.
@@ -265,10 +266,12 @@ def lookahead_audit(df: pd.DataFrame, kind: str, symbol: str,
 
     full_trades = sb.run_event_backtest(
         df, kind, symbol, lambda ts: zones_full.get(ts, []),
-        hold_bars=hold_bars, bars_per_day=bars_per_day)
+        hold_bars=hold_bars, bars_per_day=bars_per_day,
+        exit_shape=exit_shape)
     pref_trades = sb.run_event_backtest(
         prefix, kind, symbol, lambda ts: zones_prefix.get(ts, []),
-        hold_bars=hold_bars, bars_per_day=bars_per_day)
+        hold_bars=hold_bars, bars_per_day=bars_per_day,
+        exit_shape=exit_shape)
     idx_of = {ts: i for i, ts in enumerate(df.index)}
 
     def _comparable(rows: list[dict]) -> dict[str, dict]:
@@ -295,7 +298,8 @@ def lookahead_audit(df: pd.DataFrame, kind: str, symbol: str,
     zones_future = sb.build_swing_zones(df_future, k=k)
     fut_trades = sb.run_event_backtest(
         df_future, kind, symbol, lambda ts: zones_future.get(ts, []),
-        hold_bars=hold_bars, bars_per_day=bars_per_day)
+        hold_bars=hold_bars, bars_per_day=bars_per_day,
+        exit_shape=exit_shape)
     fut_cmp = _comparable(fut_trades)
     future_match = (set(full_cmp) == set(fut_cmp)
                     and all(full_cmp[key] == fut_cmp[key] for key in full_cmp))

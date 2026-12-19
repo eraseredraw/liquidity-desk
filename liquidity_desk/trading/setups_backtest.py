@@ -114,11 +114,15 @@ def _atr_period(kind: str, cfg: dict | None) -> int:
 def run_event_backtest(df: pd.DataFrame, kind: str, symbol: str,
                        zone_provider, cfg: dict | None = None,
                        hold_bars: int | None = None,
-                       bars_per_day: float | None = None) -> list[dict]:
+                       bars_per_day: float | None = None,
+                       exit_shape: dict | None = None) -> list[dict]:
     """Event-driven прогон одного сетапа на исторических барах.
 
     ``kind``: ``"reversal"`` (M5 df) или ``"breakout"`` (H1 df).
     ``zone_provider(ts) -> list[dict]`` — зоны, известные на момент ts.
+    ``exit_shape`` (аддитивно, для F9b): ``{"stop_atr": 1.0,
+    "target_atr": 3.0}`` переопределяет SL/TP от фактического входа
+    следующим открытием; детектор входа и его формулы не меняются.
     """
     if kind not in ("reversal", "breakout"):
         raise ValueError("kind должен быть 'reversal' или 'breakout'")
@@ -161,6 +165,21 @@ def run_event_backtest(df: pd.DataFrame, kind: str, symbol: str,
         if not setup:
             continue
         entry = float(df["open"].iloc[i + 1])
+        if exit_shape is not None:
+            stop_atr = float(exit_shape["stop_atr"])
+            target_atr = float(exit_shape["target_atr"])
+            if stop_atr <= 0 or target_atr <= 0:
+                raise ValueError("exit_shape ATR multipliers must be positive")
+            stop_dist = stop_atr * float(atr_i)
+            target_dist = target_atr * float(atr_i)
+            if setup["side"] == "long":
+                sl = entry - stop_dist
+                tp = entry + target_dist
+            else:
+                sl = entry + stop_dist
+                tp = entry - target_dist
+            setup = {**setup, "sl": sl, "tp": tp,
+                     "rr": round(target_atr / stop_atr, 2)}
         if not _validate_geometry(setup["side"], entry, setup["sl"], setup["tp"]):
             continue
         future = df.iloc[i + 1: i + 1 + hold]

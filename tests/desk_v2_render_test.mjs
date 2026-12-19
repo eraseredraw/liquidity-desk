@@ -37,7 +37,8 @@ store.set("ld_journal_v2", JSON.stringify([
     entry: 1.1, stop: 1.09, tp: 1.13, lots: 0.1, status: "closed",
     exit: 1.12, closed_at: new Date().toISOString(), pnl: 200, r: 2 },
   { id: "o1", at: new Date().toISOString(), symbol: "XAUUSD", side: "short",
-    entry: 3700, stop: 3720, tp: 3640, lots: 0.02, status: "open" },
+    entry: 3700, stop: 3720, tp: 3640, lots: 0.02, status: "open",
+    addons_planned: 2, addons_actual: 0 },
 ]));
 const localStorage = {
   getItem: (k) => (store.has(k) ? store.get(k) : null),
@@ -94,8 +95,10 @@ const routes = {
   },
   "/api/health": {
     ok: true,
-    feeds: { ok: false, alerts: ["yahoo: пробник не отвечает"],
-      feeds: { yahoo: { alive: false }, calendar: { status: "ok" } } },
+    feeds: { ok: false, alerts: ["yahoo: пробник не отвечает",
+      "signals_log: сигналов нет 240 ч"],
+      feeds: { yahoo: { alive: false }, calendar: { status: "ok" },
+        signals: { age_h: 240, stale: true } } },
   },
 };
 const calls = [];
@@ -137,7 +140,8 @@ chk(/0\.01\*/.test(cardOf("USDJPY")) && /нужен депозит ~\$\d+/.test(
 chk(/пропуск/.test(cardOf("BTCUSD")) && !/<div class="grid">/.test(cardOf("BTCUSD")),
     "skip-карточка BTCUSD рисует пустую сетку");
 chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "свежесть не показана");
-chk(/фиды: 1 пробл\./.test(text("feeds")), "статус фидов из /api/health не показан");
+chk(/фиды: 2 пробл\./.test(text("feeds")), "статус фидов из /api/health не показан");
+chk(/signals_log/.test(get("feeds").title), "причина тревоги (нет сигналов) не в подсказке бейджа");
 chk(calls.some(c => c.url === "/api/health"), "страница не спросила /api/health");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
@@ -149,6 +153,12 @@ chk(!/undefined|NaN/.test(text("indList")), "undefined/NaN в индикатор
 chk(/R \+2/.test(text("jlist")), "закрытая сделка без R");
 chk(/\+200/.test(text("jlist")), "закрытая сделка без денег");
 chk(/100%/.test(text("stats")), "статистика журнала не посчитана");
+chk(/аддоны: план 2 · факт 0/.test(text("jlist")), "план/факт аддонов не показаны");
+chk(/\+ аддон/.test(text("jlist")), "нет кнопки ручного аддона");
+sandbox.bumpAddon("o1", 1);
+chk(/аддоны: план 2 · факт 1/.test(text("jlist")), "ручной аддон не записался");
+sandbox.bumpAddon("o1", -1);
+chk(/аддоны: план 2 · факт 0/.test(text("jlist")), "уменьшение аддона не записалось");
 chk(/Закрыть/.test(text("jlist")), "нет кнопки закрытия открытой сделки");
 sandbox.closeJournal("o1");
 chk(/выход/.test(text("jlist")) && /\+120/.test(text("jlist")) && /2 записей/.test(text("jcount")), "сделка не закрылась");
@@ -164,9 +174,10 @@ chk(document.documentElement.getAttribute("data-lang") === "en", "data-lang не
 chk(/Can enter|Nothing to enter/.test(text("heroBig")), "hero не переведён на английский");
 chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "карточки не переведены");
 chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
-chk(/feeds: 1 issues/.test(text("feeds")), "статус фидов не переведён");
+chk(/feeds: 2 issues/.test(text("feeds")), "статус фидов не переведён");
 chk(/profit factor/.test(text("stats")) && /closed/.test(text("stats")), "статистика не переведена");
 chk(/exit/.test(text("jlist")), "факт закрытия не переведён");
+chk(/add-ons: planned 2 · actual 0/.test(text("jlist")), "аддоны не переведены");
 chk(/in \d+ min/.test(text("alertNext")), "обратный отсчёт не переведён");
 chk(/heads-up/.test(text("alertList")), "лента уведомлений не переведена");
 sandbox.window.LD_I18N.setLang("ru");

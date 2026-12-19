@@ -99,6 +99,16 @@ def test_latest_endpoint_attaches_plan_and_spec_without_mutating_record(monkeypa
     assert "spec" not in record["symbols"]["EURUSD"]
 
 
+def test_attach_plans_exposes_addons_allowed_from_geometry():
+    from liquidity_desk.trading.advice import addon_plan
+    item = {"engine_signal": "buy", "bias": "long", "holdout_ok": True, "veto": False,
+            "entry": 1.10, "sl": 1.09, "tp": 1.13}
+    out = cp.attach_plans({"symbols": {"EURUSD": item}})
+    got = out["symbols"]["EURUSD"]["addons_allowed"]
+    assert got == addon_plan(1.10, 1.09, 1.13, "long", risk_pct=1.0)["n_addons"]
+    assert "addons_allowed" not in item
+
+
 def test_latest_endpoint_no_forecast_shape(monkeypatch):
     import liquidity_desk.core.verdict_log as verdict_log
     import liquidity_desk.webui as webui

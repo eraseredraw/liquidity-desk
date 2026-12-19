@@ -60,6 +60,49 @@ def test_feed_status_marks_only_real_failures():
     assert good["feeds"]["thesis"]["stale"] is False
 
 
+def test_signal_status_flags_stale_or_empty_journal():
+    from datetime import datetime, timezone
+    import liquidity_desk.webui as webui
+
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc).timestamp()
+    fresh = [{"ts": "2026-12-19T10:00:00+00:00"}]
+    ok = webui._signal_status(fresh, now, max_age_h=48)
+    assert ok["stale"] is False
+    assert ok["alerts"] == []
+    assert ok["age_h"] == 2.0
+    assert ok["last_signal_at"] == "2026-12-19T10:00:00+00:00"
+
+    stale = [{"ts": "2026-12-09T01:31:03.153046+00:00"},
+             {"ts": "not-a-date"}, {"bad": 1}]
+    bad = webui._signal_status(stale, now, max_age_h=48)
+    assert bad["stale"] is True
+    assert bad["age_h"] > 48
+    assert any("signals_log" in a and "сигналов нет" in a for a in bad["alerts"])
+
+    empty = webui._signal_status([], now)
+    assert empty["stale"] is True and empty["age_h"] is None
+    assert any("signals_log" in a for a in empty["alerts"])
+
+
+def test_attach_signal_status_turns_feeds_bad_and_keeps_reason():
+    from datetime import datetime, timezone
+    import liquidity_desk.webui as webui
+
+    now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc).timestamp()
+    feeds = {"feeds": {"thesis": {"stale": False}}, "alerts": [], "ok": True}
+    out = webui._attach_signal_status(feeds, [], now)
+    assert out["ok"] is False
+    assert out["feeds"]["signals"]["stale"] is True
+    assert any("signals_log" in a for a in out["alerts"])
+
+    fresh = [{"ts": "2026-12-19T11:00:00+00:00"}]
+    ok = webui._attach_signal_status(
+        {"feeds": {}, "alerts": [], "ok": True}, fresh, now)
+    assert ok["ok"] is True
+    assert ok["feeds"]["signals"]["age_h"] == 1.0
+    assert "alerts" not in ok["feeds"]["signals"]
+
+
 def test_last_alert_event_reads_only_the_tail(tmp_path, monkeypatch):
     import liquidity_desk.webui as webui
 

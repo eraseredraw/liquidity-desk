@@ -300,7 +300,7 @@ function trendCell(score) {
 function signalCell(sym, x, m) {
   if (actionable(x)) {
     const long = x.engine_signal === "buy";
-    return `<span class="tag ${long ? "long" : "short"}">${T(long ? "tag.long" : "tag.short")}</span>`;
+    return `<span class="tag ${long ? "long" : "short"}" title="${esc(T("v2.help.side"))}">${T(long ? "tag.long" : "tag.short")}</span>`;
   }
   if (x.engine_signal === "buy" || x.engine_signal === "sell") {
     return `<span class="tag wait">${T("tag.wait")}</span>`;

@@ -496,7 +496,7 @@ function cardHtml(sym, x) {
       ? T("v2.card.condEntry", { entry: num(entry, 5), stop: num(stop, 5), target: num(tp, 5) })
       : x.ai_verdict === "skip" ? T("v2.card.skip") : T("v2.card.noLevel");
   const why = String(x.ai_plan || x.ai_reason || "").replace(/\s+/g, " ").slice(0, 140);
-  const tag = can ? `<span class="tag ${dir}">${T(dir === "long" ? "tag.long" : "tag.short")}</span>`
+  const tag = can ? `<span class="tag ${dir}" title="${esc(T("v2.help.side"))}">${T(dir === "long" ? "tag.long" : "tag.short")}</span>`
                   : `<span class="tag wait">${T("tag.wait")}</span>`;
   const lotTxt = lots != null ? num(lots, 2) + (overBudget ? "*" : "") : "—";
   const lotTitle = overBudget ? ` title="${esc(T("v2.card.minLot"))}"` : "";
@@ -674,6 +674,8 @@ function addJournal(sym) {
     lots: lotsFor(sym, plan.entry, plan.stop), status: "open",
     setup: (x.conditional_plan && x.conditional_plan.source) || (x.ai_verdict || "conditional"),
     comment: "", forecast_id: (DATA && DATA.id) || null,
+    addons_planned: (typeof x.addons_allowed === "number") ? x.addons_allowed : null,
+    addons_actual: 0,
   });
   saveJournalLocal();
   syncJournalToServer();
@@ -728,6 +730,15 @@ function statsHtml() {
     <div class="kv"><div class="m">${T("v2.stats.pnl")}</div><b class="${s.pnl > 0 ? "up" : s.pnl < 0 ? "dn" : ""}">${sign(s.pnl)}</b></div>`;
 }
 
+function bumpAddon(id, delta) {
+  const j = JOURNAL.find(x => x.id === id);
+  if (!j || j.status === "closed") return;
+  j.addons_actual = Math.max(0, (Number(j.addons_actual) || 0) + delta);
+  saveJournalLocal();
+  syncJournalToServer();
+  renderJournal();
+}
+
 function closeJournal(id) {
   const j = JOURNAL.find(x => x.id === id);
   if (!j) return;
@@ -766,19 +777,29 @@ function renderJournal() {
         });
     const canClose = !closed && (j.side === "long" || j.side === "short") &&
       typeof j.entry === "number" && typeof j.stop === "number";
+    const planned = (typeof j.addons_planned === "number") ? j.addons_planned : null;
+    const actual = (typeof j.addons_actual === "number") ? j.addons_actual : 0;
     const extra = [j.setup ? T("v2.journal.setup", { setup: j.setup }) : "",
+      (planned != null || actual > 0)
+        ? T("v2.journal.addons", { planned: planned == null ? "—" : planned, actual }) : "",
       j.comment ? String(j.comment) : ""].filter(Boolean).join(" · ");
     return `<div class="jrow">
-      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}">${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
+      <div><b>${esc(j.symbol)}</b> <span class="tag ${j.side}"${(j.side === "long" || j.side === "short") ? ` title="${esc(T("v2.help.side"))}"` : ""}>${T(j.side === "long" ? "tag.long" : j.side === "short" ? "tag.short" : "tag.wait")}</span>
         <div class="meta">${esc(meta)}</div>
         ${extra ? `<div class="meta">${esc(extra)}</div>` : ""}</div>
       <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end">
+        ${canClose ? `<button class="act" data-addon-add="${esc(j.id)}">${T("v2.journal.addonPlus")}</button>` : ""}
+        ${canClose && ((Number(j.addons_actual) || 0) > 0) ? `<button class="act" data-addon-sub="${esc(j.id)}">${T("v2.journal.addonMinus")}</button>` : ""}
         ${canClose ? `<button class="act" data-close="${esc(j.id)}">${T("v2.journal.close")}</button>` : ""}
         <button class="act" data-del="${esc(j.id)}">${T("v2.journal.delete")}</button>
       </div>
     </div>`;
   }).join("") : `<div class="empty">${T("v2.journal.empty")}</div>`;
   document.querySelectorAll("[data-close]").forEach(b => b.onclick = () => closeJournal(b.dataset.close));
+  document.querySelectorAll("[data-addon-add]").forEach(b =>
+    b.onclick = () => bumpAddon(b.dataset.addonAdd, 1));
+  document.querySelectorAll("[data-addon-sub]").forEach(b =>
+    b.onclick = () => bumpAddon(b.dataset.addonSub, -1));
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); saveJournalLocal(); syncJournalToServer(); renderJournal();
   });

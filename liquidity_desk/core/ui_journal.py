@@ -146,6 +146,12 @@ def _agg(rows: list[dict]) -> dict:
     losses = [p for p in pnls if p < 0]
     gross = sum(wins)
     bad = abs(sum(losses))
+    planned_rows = [r for r in rows if _num(r.get("addons_planned"))]
+    actual_rows = [r for r in rows if _num(r.get("addons_actual"))]
+    planned_total = (int(round(sum(float(r["addons_planned"]) for r in planned_rows)))
+                     if planned_rows else None)
+    actual_total = (int(round(sum(float(r["addons_actual"]) for r in actual_rows)))
+                    if actual_rows else None)
     return {
         "n": len(rows),
         "open": sum(1 for r in rows if r.get("status") != "closed"),
@@ -157,6 +163,8 @@ def _agg(rows: list[dict]) -> dict:
         "avg_r": round(sum(rs) / len(rs), 3) if rs else None,
         "profit_factor": (round(gross / bad, 2) if bad > 0
                           else None if gross <= 0 else None),
+        "addons_planned_total": planned_total,
+        "addons_actual_total": actual_total,
     }
 
 

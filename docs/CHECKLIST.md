@@ -363,3 +363,14 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 10/10 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; секретов нет.
 - Hash коммита: fc3bf8d
 - F15+F16 закрыты. F10 ждёт F1, F18 ждёт F10.
+
+### merge parallel — CI + F1-скрипты + post-F9b research (2026-12-19)
+- Дата: 2026-12-19
+- Фаза: merge parallel (CI + F1-скрипты + post-F9b research)
+- Вердикт: **merged** — `chore/ci-and-research` (`3a71b1d`) в main (`7dca9a6`) через `git merge --no-ff`, конфликтов нет (ветка не трогала UI/README/CHECKLIST/costs).
+- Артефакты: `.github/workflows/tests.yml` (новый), `.github/workflows/ci.yml` (синхронизирован с tests.yml: Python 3.13, setup-node 20, timeout 15, stub `data_source.json`, `pytest -q -m "not slow" --ignore=tests/test_market_quotes_api.py`, цикл по `tests/*.mjs`), `docs/SESSION_REPORT_PARALLEL.md`, `liquidity_desk/data/import_mt5.py`, `liquidity_desk/data/validate_costs.py`, `tests/test_import_mt5.py`, `tests/test_validate_costs.py`, `reports/research/post_f9b/analysis.md`; отчёт `docs/SESSION_REPORT_MERGE_PARALLEL.md`.
+- Решение по дублирующимся CI: оба workflow имели одинаковый конфиг и триггеры (push→main, PR) → прогоны дублировались. Оставлен **один канонический `ci.yml`**; `tests.yml` **deprecate, не удалён молча**: добавлен баннер, автоматические триггеры заменены на `workflow_dispatch` (только ручной запуск), файл сохранён для истории.
+- Метрики (финальный прогон на main после мержа): `pytest -q` **439 passed**; `ruff check .` clean; `for f in tests/*.mjs; do node "$f"; done` **10/10 OK**; `pytest tests/test_hedge_zero_risk.py -q` **17/17**; `pytest tests/test_routes.py -q` **5/5**; `git diff --check` clean; `ld_*`-ключи без изменений.
+- Запретные зоны не тронуты: C2, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*`, UI, `costs.json`, формулы/пороги; секретов нет. F1 BLOCKED (`costs_measured=false`); F10/F18 не начинались.
+- Hash коммита мержа: c516d97
+- Статус: закрыто. Дальше — по решению пользователя (F1 unblock → F10 → F18).

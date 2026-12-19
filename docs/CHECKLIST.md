@@ -265,6 +265,7 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `web/screen.html` (лента `#strip`, бейджи валидации HOLDOUT OK / ПЕРЕОБУЧЕН / НЕТ ДАННЫХ, SVG-sparkline по 48 H1-свечам, Δ24Ч, клик → `focusSym` + `/chart?symbol=`), `web/chart.html` (маркеры `/api/entry-markers?source=all&limit=120` + `/api/alerts` + `/api/desk/events`, поповер `#markerPopover`, панель «События на графике» с пустым состоянием), `web/shell.js` (`LD_SHELL.focusSym` + событие `ld:focus-symbol`), `web/components.css` (бейджи, лента, поповер, **кнопка меню**: pill + hamburger/шеврон + open/hover/focus, мобильный `display: contents` с полноширинной панелью), `web/i18n.js` (ru+en ключи B2/B3), `liquidity_desk/webui.py` (путь `reports/backtest_grid.json` в `_validation_table`), `tests/b2_b3_render_test.mjs`.
 - Метрики: `pytest -q` 366 passed, ruff clean, node render 6/6 OK (включая новый `b2_b3_render_test.mjs`); сервер перезапущен, `/api/overview` отдаёт заполненный `validation`, страницы/ассеты 200.
 - Hash коммита: 6317402
+- Верификация 2026-12-19: B2/B3-контракт подтверждён; подпись `Δ24Ч` в `web/strip.js` и `web/screen.html` переведена на i18n-ключ `screen.th.chg` (ru/en); добавлены API-down сценарий в `tests/strip_render_test.mjs` (карточки «НЕТ ДАННЫХ», без выдуманных чисел) и тест `test_b2_b3_labels_escaped_and_i18n`; `pytest -q` 428 passed, ruff clean, node 7/7, E5c 17/17.
 - Замечание: `config/costs.json` остаётся `measured=false`, F1 BLOCKED.
 
 ### B2 shared — лента инструментов на всех страницах

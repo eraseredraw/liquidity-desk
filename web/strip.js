@@ -31,6 +31,7 @@
     "screen.class.crypto": "КРИПТА",
     "strip.hint": "48 H1 · Δ24Ч",
     "strip.empty": "нет данных",
+    "screen.th.chg": "Δ24Ч",
     "tag.long": "ЛОНГ", "tag.short": "ШОРТ", "tag.wait": "ЖДАТЬ"
   };
 
@@ -176,7 +177,7 @@
       '<div class="iname"><span class="isym">' + esc(sym) + '</span>' +
       '<span class="cls">' + esc(String(t("screen.class." + cls)).toUpperCase()) + "</span></div>" +
       '<div class="iprice">' + esc(fmtPrice(m.price)) + "</div>" +
-      '<div class="irow"><span class="ichg ' + chgCls + '">Δ24Ч ' + esc(chgTxt) + "</span>" +
+      '<div class="irow"><span class="ichg ' + chgCls + '">' + esc(t("screen.th.chg")) + " " + esc(chgTxt) + "</span>" +
       '<span class="itrend ' + trendCls + '">' + esc(trendTxt) + "</span></div>" +
       sparkline(m.closes, (m.chg == null ? 1 : m.chg) >= 0, sym) +
       '<div class="badges"><span class="badge ' + b.cls + '" data-badge="' + b.cls + '">' +

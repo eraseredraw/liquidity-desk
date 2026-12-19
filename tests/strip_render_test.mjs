@@ -173,6 +173,39 @@ if (cryptoChip && cryptoChip.onclick) {
   chk(host.innerHTML.includes("ld-strip-chip on"), "active filter chip not marked");
 }
 
+/* ── B2 empty/API-down state: no invented prices, no-data badges ────── */
+async function testStripApiDown() {
+  const errHost = makeHost();
+  const errDocument = {
+    readyState: "complete",
+    hidden: false,
+    addEventListener() {},
+    querySelectorAll(sel) { return sel === "[data-ld-strip]" ? [errHost] : []; },
+  };
+  const errWin = { location: { search: "", href: "http://127.0.0.1:8000/" } };
+  const failingFetch = async () => ({ ok: false, status: 503, json: async () => ({}) });
+  const errCtx = vm.createContext({
+    window: errWin, document: errDocument, fetch: failingFetch, URLSearchParams, console,
+    setInterval: () => 0, clearInterval: () => {},
+    Math, Date, Number, String, Array, Object, Promise, isFinite,
+  });
+  errWin.document = errDocument;
+  vm.runInContext(read("web/strip.js"), errCtx, { filename: "strip.js" });
+
+  await waitFor(() => errHost._cards().length === 10 &&
+    /ld-spark-empty/.test(errHost.innerHTML));
+  const html = errHost.innerHTML;
+  chk(errHost._cards().length === 10, "API-down strip should still list 10 instruments");
+  chk(!/undefined|NaN|null/.test(html), "API-down strip leaked undefined/NaN/null");
+  chk((html.match(/badge no-data/g) || []).length === 10,
+    "API-down strip must mark every card НЕТ ДАННЫХ");
+  chk(/<div class="iprice">—<\/div>/.test(html), "API-down strip invented a price");
+  chk(/ld-spark-empty/.test(html), "API-down strip has no explicit empty spark state");
+  chk(/Δ24Ч —/.test(html) || /Δ24H —/.test(html), "API-down strip invented Δ24Ч");
+}
+
+await testStripApiDown();
+
 if (failures.length) {
   console.error("STRIP RENDER FAIL:\n - " + failures.join("\n - "));
   process.exit(1);

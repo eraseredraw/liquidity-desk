@@ -78,3 +78,30 @@ ruff check . -> All checks passed!
 
 ## 5. Следующее действие
 - Проверить визуально кнопку меню/ленту на телефоне; после приёмки F12 переходить к следующей фазе UI по контракту.
+
+## 6. Верификация и доработки 2026-12-19 (фоновая сессия)
+
+- Проверен контракт B2/B3 на текущем HEAD:
+  - B2: `web/strip.js` монтирует `[data-ld-strip]` на `/`, `/chart`,
+    `/reviews`, `/faq`; бейджи `holdout-ok` / `overfitted` / `no-data`
+    выводятся по `validation.holdout_ok`; 48-H1 sparkline, Δ24h, фильтры
+    6 классов, клик/Enter/Space → `focusSym` + `/chart?symbol=`;
+    `esc()` на всех вставках; пустой ответ API → карточки «НЕТ ДАННЫХ»
+    без выдуманных цен (прочерк, пустой spark).
+  - B3: `web/chart.html` маркеры архива/replay (`/api/entry-markers`),
+    алертов (`/api/alerts`) и деска (`/api/desk/events`), поповер
+    `#markerPopover` с `esc()` (seat/kind/UTC/текст), панель «События на
+    графике» с пустым состоянием «Событий нет» и `cleanEventText`
+    против HTML из текста алертов.
+- Исправлено: жёстко зашитая подпись `Δ24Ч` в `web/strip.js` и
+  `web/screen.html` заменена на i18n-ключ `screen.th.chg`
+  (ru `Δ24Ч` / en `Δ24H`).
+- Тесты:
+  - `tests/strip_render_test.mjs` — добавлен сценарий API-down: 10 карточек,
+    все `no-data`, цена/Δ24Ч — «—», пустой spark, нет undefined/NaN/null.
+  - `tests/test_ui_shell.py` — `test_b2_b3_labels_escaped_and_i18n`
+    (i18n метки Δ24Ч, `esc()` в B2/B3, пустые состояния в i18n ru+en).
+- Прогоны: `pytest -q` **428 passed** (427 + 1), `ruff check .` clean,
+  node render **7/7 OK**, E5c **17/17**.
+- Код B3/поповера не менялся; коммит — `fix(ui): localize B2 strip
+  Δ24Ч label and cover API-down state`.

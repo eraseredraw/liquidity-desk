@@ -214,6 +214,14 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       </div>
       <div class="hint" data-i18n="v2.journal.hint">Журнал синхронизируется с сервером и доступен с телефона. Экспорт/импорт — JSON-файл.</div>
     </div>
+    <div class="panel" id="portfolioP">
+      <h2 data-i18n="v2.pf.title">Портфель по закрытым сделкам</h2>
+      <div class="cap" style="margin-bottom:8px" data-i18n="v2.pf.note">Только закрытые сделки журнала: открытые позиции не входят. Кривая — накопленный P&amp;L в $, каждая точка — одна сделка.</div>
+      <div class="grid" id="pfStats"></div>
+      <div id="pfChart" class="pf-chart"></div>
+      <div id="pfDetail" class="pf-detail" aria-live="polite"></div>
+      <div class="hint" data-i18n="v2.pf.hint">Это факт закрытых сделок из журнала, не бэктест и не гарантия результата. Точка кривой кликабельна.</div>
+    </div>
   </section>
 
   <section id="tabDeep" class="row" style="display:none">
@@ -756,6 +764,162 @@ function closeJournal(id) {
   renderJournal();
 }
 
+/* B4 — портфель только из закрытых сделок журнала. Открытые позиции
+   не входят; если нет ни одной закрытой сделки с посчитанным P&L,
+   возвращается null и UI показывает пустое состояние без чисел. */
+function portfolioTrades() {
+  const out = [];
+  JOURNAL.forEach(j => {
+    if (!j || j.status !== "closed" || typeof j.exit !== "number" || !isFinite(j.exit)) return;
+    const pnl = (typeof j.pnl === "number" && isFinite(j.pnl)) ? j.pnl : tradePnl(j, j.exit);
+    if (typeof pnl !== "number" || !isFinite(pnl)) return;
+    const r = (typeof j.r === "number" && isFinite(j.r)) ? j.r : tradeR(j, j.exit);
+    const at = j.closed_at || j.at || "";
+    const ts = Date.parse(at);
+    out.push({
+      id: String(j.id == null ? "" : j.id),
+      symbol: String(j.symbol || "—"),
+      side: j.side === "short" ? "short" : "long",
+      at,
+      ts: isFinite(ts) ? ts : 0,
+      exit: j.exit,
+      pnl,
+      r: (typeof r === "number" && isFinite(r)) ? r : null,
+    });
+  });
+  out.sort((a, b) => (a.ts - b.ts) || a.id.localeCompare(b.id));
+  return out;
+}
+
+function portfolioData() {
+  const trades = portfolioTrades();
+  if (!trades.length) return null;
+  let cum = 0, peak = 0, maxDD = 0;
+  const points = trades.map((tr, i) => {
+    cum += tr.pnl;
+    if (cum > peak) peak = cum;
+    const dd = peak - cum;
+    if (dd > maxDD) maxDD = dd;
+    return {
+      i, id: tr.id, symbol: tr.symbol, side: tr.side, at: tr.at,
+      exit: tr.exit, pnl: tr.pnl, r: tr.r, equity: cum, drawdown: dd,
+    };
+  });
+  const wins = trades.filter(t => t.pnl > 0);
+  const losses = trades.filter(t => t.pnl < 0);
+  const gross = wins.reduce((a, t) => a + t.pnl, 0);
+  const bad = Math.abs(losses.reduce((a, t) => a + t.pnl, 0));
+  const rs = trades.map(t => t.r).filter(v => typeof v === "number" && isFinite(v));
+  return {
+    n: trades.length,
+    wins: wins.length,
+    losses: losses.length,
+    winrate: Math.round(wins.length / trades.length * 1000) / 10,
+    pnl: cum,
+    avgR: rs.length ? rs.reduce((a, b) => a + b, 0) / rs.length : null,
+    pf: bad > 0 ? gross / bad : (gross > 0 ? Infinity : null),
+    maxDD,
+    points,
+  };
+}
+
+function pfStatsHtml(d) {
+  const signed = v => (v >= 0 ? "+" : "") + num(v, 2);
+  const avgR = d.avgR == null ? "—" : signed(d.avgR) + "R";
+  const pf = d.pf == null ? "—" : (d.pf === Infinity ? "∞" : num(d.pf, 2));
+  const dd = d.maxDD > 0 ? "-" + num(d.maxDD, 2) + " $" : "0.00 $";
+  return `<div class="kv"><div class="m">${T("v2.pf.closed")}</div><b>${d.n}</b></div>
+    <div class="kv"><div class="m">${T("v2.pf.win")}</div><b>${num(d.winrate, 1)}%</b></div>
+    <div class="kv"><div class="m">${T("v2.pf.avgR")}</div><b class="${d.avgR == null ? "" : d.avgR > 0 ? "up" : d.avgR < 0 ? "dn" : ""}">${avgR}</b></div>
+    <div class="kv"><div class="m">${T("v2.pf.pf")}</div><b>${pf}</b></div>
+    <div class="kv"><div class="m">${T("v2.pf.pnl")}</div><b class="${d.pnl > 0 ? "up" : d.pnl < 0 ? "dn" : ""}">${signed(d.pnl)} $</b></div>
+    <div class="kv"><div class="m">${T("v2.pf.maxdd")}</div><b class="${d.maxDD > 0 ? "dn" : ""}">${dd}</b></div>`;
+}
+
+function pfChartHtml(d) {
+  const W = 600, H = 190, padL = 16, padR = 16, padT = 18, padB = 22;
+  const vals = [0].concat(d.points.map(p => p.equity));
+  let lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  if (lo === hi) { lo -= 1; hi += 1; }
+  const span = hi - lo, innerW = W - padL - padR, innerH = H - padT - padB;
+  const xFor = i => d.points.length <= 1
+    ? padL + innerW / 2
+    : padL + (i / (d.points.length - 1)) * innerW;
+  const yFor = v => padT + (hi - v) / span * innerH;
+  const baseY = yFor(0);
+  const pts = d.points.map((p, i) => ({
+    x: xFor(i), y: yFor(p.equity), p,
+  }));
+  const poly = pts.map(q => q.x.toFixed(1) + "," + q.y.toFixed(1)).join(" ");
+  const area = pts.length
+    ? xFor(0).toFixed(1) + "," + baseY.toFixed(1) + " " + poly + " " +
+      xFor(pts.length - 1).toFixed(1) + "," + baseY.toFixed(1)
+    : "";
+  const dots = pts.map(q => {
+    const p = q.p;
+    const sign = p.pnl >= 0 ? "+" : "";
+    const label = T("v2.pf.ptAria", {
+      n: p.i + 1, sym: p.symbol, pnl: sign + num(p.pnl, 2),
+    });
+    return `<g class="pf-pt" data-pf-i="${p.i}" tabindex="0" role="button" aria-label="${esc(label)}">` +
+      `<circle class="pf-hit" cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="11"/>` +
+      `<circle class="pf-dot ${p.pnl > 0 ? "up" : p.pnl < 0 ? "dn" : ""}" cx="${q.x.toFixed(1)}" cy="${q.y.toFixed(1)}" r="4.5"/></g>`;
+  }).join("");
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(T("v2.pf.chartAria"))}">` +
+    `<line class="pf-zero" x1="${padL}" y1="${baseY.toFixed(1)}" x2="${W - padR}" y2="${baseY.toFixed(1)}"/>` +
+    `<polygon class="pf-area" points="${area}"/>` +
+    `<polyline class="pf-line" points="${poly}"/>` + dots + "</svg>";
+}
+
+function pfDetailHtml(tr) {
+  const sign = tr.pnl >= 0 ? "+" : "";
+  const rTxt = tr.r == null ? "—" : (tr.r >= 0 ? "+" : "") + num(tr.r, 2);
+  const txt = T("v2.pf.detail", {
+    n: tr.i + 1, sym: tr.symbol,
+    side: T(tr.side === "short" ? "tag.short" : "tag.long"),
+    at: String(tr.at || "").replace("T", " ").slice(0, 19),
+    pnl: sign + num(tr.pnl, 2), r: rTxt,
+  });
+  return `<span class="pf-sel">${esc(txt)}</span>`;
+}
+
+function pfSelect(i) {
+  const d = portfolioData();
+  if (!d || !d.points[i]) return;
+  const box = $("#pfDetail");
+  if (box) box.innerHTML = pfDetailHtml(d.points[i]);
+  document.querySelectorAll("[data-pf-i]").forEach(el => {
+    const on = Number(el.getAttribute("data-pf-i")) === i;
+    if (el.classList && el.classList.toggle) el.classList.toggle("on", on);
+    if (el.setAttribute) el.setAttribute("aria-pressed", on ? "true" : "false");
+  });
+}
+
+function renderPortfolio() {
+  const stats = $("#pfStats"), chart = $("#pfChart"), detail = $("#pfDetail");
+  if (!stats || !chart) return;
+  const d = portfolioData();
+  if (!d) {
+    stats.innerHTML = "";
+    chart.innerHTML = `<div class="empty">${esc(T("v2.pf.empty"))}</div>`;
+    if (detail) detail.innerHTML = "";
+    return;
+  }
+  stats.innerHTML = pfStatsHtml(d);
+  chart.innerHTML = pfChartHtml(d);
+  if (detail) detail.innerHTML = `<span class="sub">${esc(T("v2.pf.pick"))}</span>`;
+  document.querySelectorAll("[data-pf-i]").forEach(el => {
+    const idx = Number(el.getAttribute("data-pf-i"));
+    el.onclick = () => pfSelect(idx);
+    el.onkeydown = e => {
+      if (e && (e.key === "Enter" || e.key === " ")) {
+        if (e.preventDefault) e.preventDefault();
+        pfSelect(idx);
+      }
+    };
+  });
+}
+
 function renderJournal() {
   $("#jcount").textContent = JOURNAL.length ? T("v2.journal.count", { n: JOURNAL.length }) : "";
   const locale = (window.LD_I18N && window.LD_I18N.lang === "en") ? "en-GB" : "ru-RU";
@@ -804,6 +968,7 @@ function renderJournal() {
     JOURNAL = JOURNAL.filter(j => j.id !== b.dataset.del); saveJournalLocal(); syncJournalToServer(); renderJournal();
   });
   $("#stats").innerHTML = statsHtml();
+  renderPortfolio();
 }
 
 function nextCloseText() {

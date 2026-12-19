@@ -623,6 +623,24 @@
   .ld-clock { display: none; }
 }
 
+/* ── B4 portfolio: closed-journal equity curve ─────────────────────── */
+.pf-chart { margin: 8px 0 4px; min-height: 90px; }
+.pf-chart svg { display: block; width: 100%; height: auto; max-height: 230px; color: var(--dom); }
+.pf-line { fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.pf-area { fill: currentColor; opacity: .12; }
+.pf-zero { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 4; }
+.pf-pt { cursor: pointer; outline: none; }
+.pf-pt .pf-hit { fill: transparent; stroke: transparent; stroke-width: 1.5; }
+.pf-pt .pf-dot { fill: var(--surface2); stroke: currentColor; stroke-width: 2; }
+.pf-pt .pf-dot.up { stroke: var(--good); fill: var(--good); }
+.pf-pt .pf-dot.dn { stroke: var(--short); fill: var(--short); }
+.pf-pt:hover .pf-dot, .pf-pt:focus-visible .pf-dot, .pf-pt.on .pf-dot {
+  stroke: var(--acc); fill: var(--acc); stroke-width: 2.5;
+}
+.pf-pt:focus-visible .pf-hit { stroke: var(--acc); fill: none; }
+.pf-detail { color: var(--mut); font-size: 12px; min-height: 18px; margin-top: var(--space-4); }
+.pf-detail b { color: var(--text); }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

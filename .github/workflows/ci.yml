@@ -27,3 +27,6 @@ jobs:
           node tests/b2_b3_render_test.mjs
           node tests/strip_render_test.mjs
           node tests/screen_render_test.mjs
+          node tests/portfolio_render_test.mjs
+          node tests/chart_render_test.mjs
+          node tests/render_test.mjs

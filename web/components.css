@@ -5,6 +5,20 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* ── F16 accessibility: visible keyboard focus + skip link ──────────── */
+button:focus-visible, select:focus-visible, a:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--dom);
+  outline-offset: 2px;
+}
+.ld-skip {
+  position: fixed; left: -9999px; top: 8px; z-index: 100;
+  background: var(--surface2); color: var(--text);
+  border: 1px solid var(--dom); border-radius: var(--radius-10);
+  padding: 8px 12px; font-size: 12px; text-decoration: none;
+}
+.ld-skip:focus { left: 8px; }
+
 /* ── core blocks ─────────────────────────────────────────────────────── */
 .panel {
   background: linear-gradient(180deg, var(--surface), var(--surface2));
@@ -697,6 +711,83 @@
 @media (max-width: 640px) {
   .evitem { grid-template-columns: auto 1fr; gap: 4px 8px; }
   .evitem .evtext { grid-column: 1 / -1; }
+}
+
+/* ── B6а zone ladder + B6б signals feed + B7 desk portfolio ─────────── */
+.zladder { display: grid; gap: var(--space-4); margin-top: var(--space-8); }
+.zrow {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: var(--space-8);
+  align-items: baseline;
+  padding: 6px 8px;
+  border-left: 2px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  min-width: 0;
+}
+.zrow.up { border-left-color: var(--good); }
+.zrow.down { border-left-color: var(--short); }
+.zrow.price { border-left-color: var(--dom); background: var(--surface2); }
+.zrow .zlvl { font-family: var(--font-num); font-size: var(--fs-num-14); color: var(--text); }
+.zrow.price .zlvl { color: var(--dom); }
+.zrow .zmeta { min-width: 0; overflow-wrap: anywhere; }
+.zrow .zprob { color: var(--mut); }
+.sigfeed { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
+.sigitem {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-12);
+  padding: var(--space-8) var(--space-12);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.sigitem.can { border-color: var(--good); }
+.sighead { display: flex; gap: var(--space-8); align-items: baseline; flex-wrap: wrap; }
+.sighead a { color: var(--dom); }
+.sigchips { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.sigitem .cap { overflow-wrap: anywhere; }
+.b7tabs { gap: 6px; }
+.b7pane { display: grid; gap: var(--space-8); }
+.b7row {
+  border-bottom: 1px dashed var(--line);
+  padding: 8px 0;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.b7row:last-child { border-bottom: 0; }
+.b7row .cap { overflow-wrap: anywhere; }
+.b7risk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-8);
+}
+@media (max-width: 640px) {
+  .zrow { grid-template-columns: 1fr; gap: 2px; }
+  .sighead { gap: var(--space-4); }
+}
+
+/* ── F16 first paint: offscreen panels + 360px polish ──────────────── */
+#tabDeep, #zonesP, #signalsP, #deskPortfolioP {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+@media (max-width: 360px) {
+  .b7tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .b7tabs button { flex: none; padding: 5px 9px; font-size: 10.5px; }
+  .zrow { padding: 5px 6px; }
+  .sigitem { padding: 6px 8px; }
+  .b7row { padding: 6px 0; font-size: 12px; }
+  .b7risk-grid { grid-template-columns: 1fr; }
+  .grid { gap: 5px; }
+  .kv { padding: 6px; }
+  .panel { padding: 10px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

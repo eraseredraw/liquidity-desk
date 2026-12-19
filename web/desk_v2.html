@@ -157,6 +157,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
 </style>
 </head>
 <body>
+<a class="ld-skip" href="#main" data-i18n="v2.a11y.skip">К содержимому</a>
 <header>
   <div><div class="title"><span data-i18n="brand">ОКСИД</span> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
@@ -173,7 +174,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <button data-tab="set" data-i18n="v2.tab.settings">НАСТРОЙКИ</button>
 </nav>
 
-<main>
+<main id="main">
   <section class="ld-strip-host" data-ld-strip></section>
   <section class="panel hero no" id="hero">
     <div class="big" id="heroBig">…</div>
@@ -312,6 +313,36 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <span class="sub" id="eventsSummary"></span>
       </div>
       <div id="eventsList" class="evstream"><div class="empty" data-i18n="v2.events.wait">читаю поток событий…</div></div>
+    </div>
+    <div class="panel" id="zonesP">
+      <h2 data-i18n="v2.zones.title">Лестница зон</h2>
+      <div class="cap" data-i18n="v2.zones.note">Уровни из последнего прогноза и рыночного снимка. Вероятность реакции — условная оценка после касания, не ордер.</div>
+      <div class="toolbar" style="margin-top:8px">
+        <select id="zoneSym" aria-label="Символ" data-i18n-aria="v2.zones.select"></select>
+        <span class="sub" id="zonesMeta"></span>
+      </div>
+      <div id="zonesLadder" class="zladder" aria-busy="true"><div class="empty" data-i18n="v2.zones.wait">читаю уровни…</div></div>
+    </div>
+    <div class="panel" id="signalsP">
+      <h2 data-i18n="v2.signals.title">Лента сигналов</h2>
+      <div class="cap" data-i18n="v2.signals.note">Только фактические сигналы движка и индикатора входа из снимка. Это не ордера; holdout и вето показаны явно.</div>
+      <div id="signalsFeed" class="sigfeed" aria-busy="true"><div class="empty" data-i18n="v2.signals.loading">читаю сигналы…</div></div>
+    </div>
+    <div class="panel" id="deskPortfolioP">
+      <h2 data-i18n="v2.b7.title">Портфель деска</h2>
+      <div class="cap" data-i18n="v2.b7.note">Только фактические данные журнала и лимитов; ордера не отправляются.</div>
+      <div class="toolbar b7tabs" style="margin-top:8px" role="tablist" id="b7Tabs" aria-label="Разделы портфеля" data-i18n-aria="v2.b7.tablist.aria">
+        <button class="act on" id="b7tab-positions" data-b7="positions" role="tab" aria-selected="true" aria-controls="b7Positions" tabindex="0" data-i18n="v2.b7.tab.positions">ПОЗИЦИИ</button>
+        <button class="act" id="b7tab-risk-limits" data-b7="risk-limits" role="tab" aria-selected="false" aria-controls="b7RiskLimits" tabindex="-1" data-i18n="v2.b7.tab.risk">РИСК-ЛИМИТЫ</button>
+        <button class="act" id="b7tab-trade-history" data-b7="trade-history" role="tab" aria-selected="false" aria-controls="b7TradeHistory" tabindex="-1" data-i18n="v2.b7.tab.history">ИСТОРИЯ СДЕЛОК</button>
+        <button class="act" id="b7tab-capital-flow" data-b7="capital-flow" role="tab" aria-selected="false" aria-controls="b7CapitalFlow" tabindex="-1" data-i18n="v2.b7.tab.capital">ПОТОК КАПИТАЛА</button>
+      </div>
+      <div id="b7Body" style="margin-top:8px">
+        <div id="b7Positions" class="b7pane" role="tabpanel" aria-labelledby="b7tab-positions" tabindex="0"></div>
+        <div id="b7RiskLimits" class="b7pane" role="tabpanel" aria-labelledby="b7tab-risk-limits" tabindex="0" aria-busy="true" hidden></div>
+        <div id="b7TradeHistory" class="b7pane" role="tabpanel" aria-labelledby="b7tab-trade-history" tabindex="0" hidden></div>
+        <div id="b7CapitalFlow" class="b7pane" role="tabpanel" aria-labelledby="b7tab-capital-flow" tabindex="0" hidden></div>
+      </div>
     </div>
   </section>
 
@@ -688,6 +719,8 @@ function render() {
   renderAlerts();
   renderProjection();
   renderIndicator();
+  renderZones();
+  renderSignals();
 }
 
 function addJournal(sym) {
@@ -988,6 +1021,7 @@ function renderJournal() {
   });
   $("#stats").innerHTML = statsHtml();
   renderPortfolio();
+  renderB7();
 }
 
 function nextCloseText() {
@@ -1035,7 +1069,7 @@ async function load() {
   } catch (e) {}
 }
 
-function activateTab(name) {
+function activateTab(name, opts) {
   const btn = document.querySelector(`nav button[data-tab="${name}"]`);
   if (!btn) return;
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === btn));
@@ -1044,6 +1078,10 @@ function activateTab(name) {
     const el = $(sel);
     if (el) el.style.display = k === name ? "grid" : "none";
   });
+  if (name === "desk") {
+    const want = opts && B7_TABS.includes(opts.b7) ? opts.b7 : (B7_TAB || "positions");
+    selectB7(want, { fromHash: true });
+  }
   if (name === "deep") showDeep(DEEP_TAB || "validation");
 }
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => activateTab(b.dataset.tab));
@@ -1157,6 +1195,307 @@ async function loadDeskEvents(notify) {
 }
 
 $("#eventsRefresh").onclick = () => { loadAgents(); loadDeskEvents(true); };
+
+/* ── F15: B6а лестница зон + B6б лента сигналов + B7 портфель/хэши ── */
+const B7_TABS = ["positions", "risk-limits", "trade-history", "capital-flow"];
+const B7_PANES = {
+  "positions": "#b7Positions", "risk-limits": "#b7RiskLimits",
+  "trade-history": "#b7TradeHistory", "capital-flow": "#b7CapitalFlow",
+};
+let ZONE_SYM = null, B7_TAB = "positions", B7_SIZING = null,
+  B7_SIZING_RULE = "", B7_SIZING_ERR = null, B7_SIZING_DONE = false;
+
+function signedMoney(v, d) {
+  if (typeof v !== "number" || !isFinite(v)) return "—";
+  return (v >= 0 ? "+" : "") + num(v, d == null ? 2 : d);
+}
+
+function renderZones() {
+  const sel = $("#zoneSym"), ladder = $("#zonesLadder"), meta = $("#zonesMeta");
+  if (!sel || !ladder) return;
+  const symbols = (DATA && DATA.symbols && typeof DATA.symbols === "object") ? DATA.symbols : {};
+  const syms = Object.keys(symbols);
+  if (!syms.length) {
+    ZONE_SYM = null;
+    sel.innerHTML = "";
+    if (meta) meta.textContent = "";
+    ladder.innerHTML = `<div class="empty">${esc(T("v2.zones.empty"))}</div>`;
+    ladder.setAttribute("aria-busy", "false");
+    return;
+  }
+  if (!ZONE_SYM || !syms.includes(ZONE_SYM)) ZONE_SYM = syms[0];
+  sel.innerHTML = syms.map(s => `<option value="${esc(s)}"${s === ZONE_SYM ? " selected" : ""}>${esc(s)}</option>`).join("");
+  sel.value = ZONE_SYM;
+  const x = symbols[ZONE_SYM] || {};
+  const zones = (Array.isArray(x.reversal_zones) ? x.reversal_zones : [])
+    .filter(z => z && typeof z.level === "number" && isFinite(z.level));
+  if (meta) meta.textContent = T("v2.zones.meta", { n: zones.length, sym: ZONE_SYM });
+  if (!zones.length) {
+    ladder.innerHTML = `<div class="empty">${esc(T("v2.zones.empty"))}</div>`;
+    ladder.setAttribute("aria-busy", "false");
+    return;
+  }
+  const price = priceOf(ZONE_SYM, x);
+  const rows = zones.map(z => {
+    const up = z.direction_after_touch === "up";
+    const dir = up ? T("v2.zones.up") : z.direction_after_touch === "down" ? T("v2.zones.down") : "—";
+    const p = (typeof z.reaction_probability_pct === "number" && isFinite(z.reaction_probability_pct))
+      ? num(z.reaction_probability_pct, 0) : "—";
+    const cond = z.condition ? `<div class="cap">${esc(T("v2.zones.cond", { c: z.condition }))}</div>` : "";
+    return `<div class="zrow ${up ? "up" : z.direction_after_touch === "down" ? "down" : ""}" data-zone-level="${esc(num(z.level, 5))}">` +
+      `<div class="zlvl">${esc(num(z.level, 5))}</div>` +
+      `<div class="zmeta"><span class="tag">${esc(z.basis || "zone")}</span> ` +
+      `<span class="zprob">${esc(T("v2.zones.zone", { p, dir }))}</span>${cond}</div></div>`;
+  });
+  if (typeof price === "number" && isFinite(price)) {
+    rows.push(`<div class="zrow price" data-zone-price="${esc(num(price, 5))}">` +
+      `<div class="zlvl">${esc(num(price, 5))}</div>` +
+      `<div class="zmeta"><b>${esc(T("v2.zones.price"))}</b></div></div>`);
+  }
+  rows.sort((a, b) => {
+    const la = Number((/data-zone-(?:price|level)="([^"]+)"/.exec(a) || [])[1]);
+    const lb = Number((/data-zone-(?:price|level)="([^"]+)"/.exec(b) || [])[1]);
+    return (isFinite(lb) ? lb : 0) - (isFinite(la) ? la : 0);
+  });
+  ladder.innerHTML = rows.join("");
+  ladder.setAttribute("aria-busy", "false");
+}
+
+function indicatorSymbols() {
+  return (IND && IND.status === "ok" && IND.symbols && typeof IND.symbols === "object")
+    ? IND.symbols : {};
+}
+
+function signalPlanFor(sym, x, ind) {
+  if (x) {
+    const p = planFor(sym, x);
+    if (p) return p;
+  }
+  const ip = ind && ind.plan;
+  if (ip && typeof ip.trigger === "number" && typeof ip.sl === "number" && typeof ip.tp === "number") {
+    return {
+      entry: ip.trigger, stop: ip.sl, tp: ip.tp,
+      dir: ip.side || (ind.side === "long" || ind.side === "short" ? ind.side : null),
+    };
+  }
+  return null;
+}
+
+function signalEntries() {
+  const ds = (DATA && DATA.symbols && typeof DATA.symbols === "object") ? DATA.symbols : {};
+  const inds = indicatorSymbols();
+  const syms = Array.from(new Set([].concat(Object.keys(ds), Object.keys(inds))));
+  const out = [];
+  syms.forEach(sym => {
+    const x = ds[sym] || null;
+    const ind = inds[sym] || null;
+    const xSig = x && (x.engine_signal === "buy" || x.engine_signal === "sell") ? x.engine_signal : null;
+    const indSig = ind && (ind.engine_signal === "buy" || ind.engine_signal === "sell") ? ind.engine_signal : null;
+    const sig = xSig || indSig;
+    const indAct = ind && (ind.action === "entry" || ind.action === "watch") ? ind.action : null;
+    if (!sig && !indAct) return;
+    const engineDir = sig === "buy" ? "long" : sig === "sell" ? "short" : null;
+    const side = engineDir || (ind && (ind.side === "long" || ind.side === "short") ? ind.side : null);
+    const plan = signalPlanFor(sym, x, ind);
+    const holdout = x && x.holdout_ok !== undefined ? x.holdout_ok : (ind ? ind.holdout_ok : null);
+    const veto = (x && x.veto === true) || !!(ind && ind.gates && ind.gates.no_veto === false);
+    const kill = (x && x.kill_zone === true) || !!(ind && ind.gates && ind.gates.kill_zone === true);
+    const can = ((x && actionable(x)) || (ind && ind.action === "entry")) && !!plan;
+    const reasons = [];
+    if (!can) {
+      if (holdout !== true) reasons.push(T("v2.signals.reason.holdout"));
+      if (veto) reasons.push(T("v2.signals.reason.veto"));
+      if (kill) reasons.push(T("v2.signals.reason.kill"));
+      if (!plan) reasons.push(T("v2.signals.reason.entry"));
+    }
+    out.push({ sym, sig, ind, indAct, side, plan, can, reasons });
+  });
+  return out;
+}
+
+function renderSignals() {
+  const box = $("#signalsFeed");
+  if (!box) return;
+  const entries = signalEntries();
+  if (!entries.length) {
+    box.innerHTML = `<div class="empty">${esc(T("v2.signals.empty"))}</div>`;
+    box.setAttribute("aria-busy", "false");
+    return;
+  }
+  box.setAttribute("aria-busy", "false");
+  box.innerHTML = entries.map(e => {
+    const sideCls = e.side === "long" ? "tag long" : e.side === "short" ? "tag short" : "tag wait";
+    const sideTxt = e.side === "long" ? T("tag.long") : e.side === "short" ? T("tag.short") : "—";
+    const chips = [];
+    if (e.sig) chips.push(`<span class="tag">${esc(T("v2.signals.signal"))}: ${esc(e.sig)}</span>`);
+    if (e.indAct) {
+      const actTxt = T("v2.ind.action." + e.indAct);
+      const score = e.ind && typeof e.ind.score === "number" && isFinite(e.ind.score) ? " · " + num(e.ind.score, 0) + "/100" : "";
+      chips.push(`<span class="tag">${esc(T("v2.signals.indicator"))}: ${esc(actTxt)}${esc(score)}</span>`);
+    }
+    let planHtml = `<div class="cap">${esc(T("v2.signals.noPlan"))}</div>`;
+    if (e.plan) {
+      const risk = Math.abs(e.plan.entry - e.plan.stop);
+      const reward = Math.abs(e.plan.tp - e.plan.entry);
+      const rr = risk > 0 && reward > 0 ? num(reward / risk, 2) : "—";
+      planHtml = `<div class="cap">${esc(T("v2.signals.plan", {
+        entry: num(e.plan.entry, 5), sl: num(e.plan.stop, 5), tp: num(e.plan.tp, 5), rr,
+      }))} · <span class="tag wait">${esc(T("v2.signals.conditional"))}</span></div>`;
+    }
+    const state = e.can
+      ? `<span class="tag long">${esc(T("v2.signals.can"))}</span>`
+      : `<span class="tag wait">${esc(T("v2.signals.blocked"))}</span>`;
+    const blockers = !e.can && e.reasons.length
+      ? `<div class="cap">${esc(T("v2.signals.blockers", { list: e.reasons.join(", ") }))}</div>` : "";
+    return `<div class="sigitem${e.can ? " can" : ""}" data-signal-sym="${esc(e.sym)}">` +
+      `<div class="sighead"><a href="/chart?symbol=${encodeURIComponent(e.sym)}"><b>${esc(e.sym)}</b></a> ` +
+      `<span class="${sideCls}">${esc(sideTxt)}</span> ${state}</div>` +
+      `<div class="sigchips">${chips.join(" ")}</div>` + planHtml + blockers + "</div>";
+  }).join("");
+}
+
+function b7SideTxt(side) {
+  return side === "long" ? T("tag.long") : side === "short" ? T("tag.short") : T("tag.wait");
+}
+
+function renderB7() {
+  const pos = $("#b7Positions"), hist = $("#b7TradeHistory"),
+    cap = $("#b7CapitalFlow"), risk = $("#b7RiskLimits");
+  const journal = Array.isArray(JOURNAL) ? JOURNAL : [];
+  if (pos) {
+    const open = journal.filter(j => j && j.status !== "closed");
+    pos.innerHTML = open.length ? open.map(j => {
+      const cls = j.side === "long" ? "tag long" : j.side === "short" ? "tag short" : "tag wait";
+      const meta = T("v2.b7.positions.meta", {
+        side: b7SideTxt(j.side), entry: num(j.entry, 5), stop: num(j.stop, 5),
+        tp: num(j.tp, 5), lots: num(j.lots, 2), status: statusLabel(j.status),
+      });
+      return `<div class="b7row" data-b7-position="${esc(j.id)}">` +
+        `<b>${esc(j.symbol || "—")}</b> <span class="${cls}">${esc(b7SideTxt(j.side))}</span>` +
+        `<div class="cap">${esc(meta)}</div></div>`;
+    }).join("") : `<div class="empty">${esc(T("v2.b7.positions.empty"))}</div>`;
+  }
+  const trades = portfolioTrades();
+  if (hist) {
+    hist.innerHTML = trades.length ? trades.slice().reverse().map(tr => {
+      const cls = tr.side === "long" ? "tag long" : "tag short";
+      const rTxt = tr.r == null ? "—" : signedMoney(tr.r, 2);
+      const meta = T("v2.b7.history.meta", {
+        exit: num(tr.exit, 5), pnl: signedMoney(tr.pnl, 2), r: rTxt,
+      });
+      return `<div class="b7row" data-b7-history="${esc(tr.id)}">` +
+        `<b>${esc(tr.symbol)}</b> <span class="${cls}">${esc(b7SideTxt(tr.side))}</span>` +
+        `<div class="cap">${esc(meta)}</div></div>`;
+    }).join("") : `<div class="empty">${esc(T("v2.b7.history.empty"))}</div>`;
+  }
+  const pf = portfolioData();
+  if (cap) {
+    cap.innerHTML = (pf && pf.points.length) ? (
+      `<div class="b7row"><b>${esc(T("v2.b7.capital.total", { v: signedMoney(pf.pnl, 2) }))}</b></div>` +
+      pf.points.map(p => {
+        const row = T("v2.b7.capital.row", {
+          n: p.i + 1, sym: p.symbol, flow: signedMoney(p.pnl, 2), cum: signedMoney(p.equity, 2),
+        });
+        return `<div class="b7row" data-b7-flow="${p.i}">${esc(row)}</div>`;
+      }).join("") +
+      `<div class="cap">${esc(T("v2.b7.capital.note"))}</div>`
+    ) : `<div class="empty">${esc(T("v2.b7.capital.empty"))}</div>`;
+  }
+  if (risk) {
+    risk.setAttribute("aria-busy", B7_SIZING_DONE ? "false" : "true");
+    if (!B7_SIZING_DONE) {
+      risk.innerHTML = `<div class="empty">${esc(T("v2.b7.risk.loading"))}</div>`;
+    } else if (B7_SIZING_ERR) {
+      risk.innerHTML = `<div class="banner err">${esc(T("v2.b7.risk.error", { msg: B7_SIZING_ERR }))}</div>`;
+    } else if (!B7_SIZING || !Object.keys(B7_SIZING).length) {
+      risk.innerHTML = `<div class="empty">${esc(T("v2.b7.risk.empty"))}</div>`;
+    } else {
+      const vNum = v => (typeof v === "number" && isFinite(v)) ? v : null;
+      const max = vNum(B7_SIZING.max_risk_pct), min = vNum(B7_SIZING.min_risk_pct);
+      const kelly = vNum(B7_SIZING.kelly_fraction);
+      const cell = (labelKey, val, suffix) => `<div class="kv"><div class="m">${esc(T(labelKey))}</div>` +
+        `<b>${esc(val == null ? "—" : num(val, 2) + suffix)}</b></div>`;
+      const over = max != null && RISK > max;
+      const under = min != null && RISK < min;
+      risk.innerHTML =
+        `<div class="cap">${esc(T("v2.b7.risk.current"))}: ${esc(T("v2.b7.risk.currentVal", {
+          equity: num(EQUITY, 0), risk: num(RISK, 2),
+        }))}</div>` +
+        `<div class="b7risk-grid" style="margin-top:8px">` +
+        cell("v2.b7.risk.max", max, "%") + cell("v2.b7.risk.min", min, "%") +
+        cell("v2.b7.risk.kelly", kelly, "") + `</div>` +
+        (over ? `<div class="banner note" style="margin-top:8px">${esc(T("v2.b7.risk.over", {
+          risk: num(RISK, 2), max: num(max, 2),
+        }))}</div>` : "") +
+        (under ? `<div class="banner note" style="margin-top:8px">${esc(T("v2.b7.risk.under", {
+          risk: num(RISK, 2), min: num(min, 2),
+        }))}</div>` : "") +
+        (B7_SIZING_RULE ? `<div class="cap" style="margin-top:8px"><b>${esc(T("v2.b7.risk.rule"))}:</b> ${esc(B7_SIZING_RULE)}</div>` : "") +
+        `<div class="cap" style="margin-top:8px">${esc(T("v2.b7.risk.note"))}</div>`;
+    }
+  }
+}
+
+async function loadSizing(force) {
+  if (B7_SIZING_DONE && !force) return;
+  try {
+    const r = await fetch("/api/sizing", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const d = await r.json();
+    if (d && d.limits && typeof d.limits === "object") {
+      B7_SIZING = d.limits;
+      B7_SIZING_RULE = typeof d.rule === "string" ? d.rule : "";
+      B7_SIZING_ERR = null;
+    } else {
+      B7_SIZING = null;
+      B7_SIZING_RULE = "";
+      B7_SIZING_ERR = null;
+    }
+  } catch (e) {
+    B7_SIZING = null;
+    B7_SIZING_RULE = "";
+    B7_SIZING_ERR = e && e.message ? e.message : String(e || "");
+  }
+  B7_SIZING_DONE = true;
+  renderB7();
+}
+
+function selectB7(slug, opts) {
+  if (!B7_TABS.includes(slug)) return false;
+  B7_TAB = slug;
+  Object.entries(B7_PANES).forEach(([key, sel]) => {
+    const pane = $(sel);
+    if (!pane) return;
+    pane.hidden = key !== slug;
+    if (pane.style) pane.style.display = key === slug ? "" : "none";
+  });
+  document.querySelectorAll("#b7Tabs button").forEach(b => {
+    const on = b.dataset && b.dataset.b7 === slug;
+    if (b.classList) b.classList.toggle("on", on);
+    if (b.setAttribute) {
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.setAttribute("tabindex", on ? "0" : "-1");
+    }
+  });
+  if (slug === "risk-limits" && (!B7_SIZING_DONE || B7_SIZING_ERR)) loadSizing(!!B7_SIZING_ERR);
+  if (!(opts && opts.fromHash)) {
+    const want = "#desk/" + slug;
+    if (location.hash !== want) { try { location.hash = want; } catch (e) {} }
+  }
+  renderB7();
+  return true;
+}
+
+function applyHash() {
+  const raw = String(location.hash || "").replace(/^#/, "");
+  if (!raw) return false;
+  const parts = raw.split("/");
+  const tab = parts[0];
+  if (!["plan", "journal", "deep", "desk", "set"].includes(tab)) return false;
+  const b7 = B7_TABS.includes(parts[1]) ? parts[1] : null;
+  activateTab(tab, { b7, fromHash: true });
+  return true;
+}
 
 /* ── ГЛУБЖЕ: валидация / совет / пирамида / вердикты (из /classic) ── */
 let DEEP_TAB = null, OV = null;
@@ -1660,6 +1999,23 @@ $("#jImportFile").onchange = e => {
   };
   reader.readAsText(file);
 };
+$("#zoneSym").onchange = e => {
+  if (e && e.target && e.target.value) ZONE_SYM = e.target.value;
+  renderZones();
+};
+const B7_BTNS = document.querySelectorAll("#b7Tabs button");
+B7_BTNS.forEach((b, i) => {
+  b.onclick = () => selectB7(b.dataset && b.dataset.b7);
+  b.onkeydown = e => {
+    if (!e || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    if (e.preventDefault) e.preventDefault();
+    const j = e.key === "Home" ? 0 : e.key === "End" ? B7_TABS.length - 1
+      : (i + (e.key === "ArrowRight" ? 1 : -1) + B7_TABS.length) % B7_TABS.length;
+    selectB7(B7_TABS[j]);
+    const next = B7_BTNS[j];
+    if (next && next.focus) next.focus();
+  };
+});
 loadJournalFromServer();
 
 document.addEventListener("ld:lang", () => {
@@ -1667,15 +2023,17 @@ document.addEventListener("ld:lang", () => {
   loadFeeds();
   if (AGENTS) renderAgents(AGENTS);
   if (DESK_EVENTS) renderDeskEvents(DESK_EVENTS, false);
+  renderZones();
+  renderSignals();
+  renderB7();
 });
 
 loadFeeds();
 loadAgents();
 loadDeskEvents(false);
-if (location.hash === "#desk") activateTab("desk");
-if (window.addEventListener) window.addEventListener("hashchange", () => {
-  if (location.hash === "#desk") activateTab("desk");
-});
+loadSizing();
+applyHash();
+if (window.addEventListener) window.addEventListener("hashchange", () => { applyHash(); });
 load().catch(e => { $("#status").textContent = T("v2.error", { msg: e.message }); });
 setInterval(() => {
   loadFeeds();

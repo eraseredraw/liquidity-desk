@@ -313,3 +313,15 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Артефакты: `docs/ENGINE.md` (поток данных, `signal_from_features`, протокол DEV/OOS/HOLDOUT, F9 NO-GO, издержки/сайзинг, сигналы/вердикты/цепочки/LLM-ревью, инварианты); `docs/CONFIG.md` (все `config/*.json`, env-переменные, единый источник `core/symbols.py`); `docs/SIGNALS_UPDATE.md` (состояние валидации и следующие шаги).
 - Код-долги: ключи провайдеров переведены в заголовки (`Authorization: apikey` для TwelveData, `X-Finnhub-Token` для Finnhub — `providers.py`, `finnhub_stocks.py`); добавлен единый источник `liquidity_desk/core/symbols.py` + `/api/symbols`; `strategy.py` и `econ_calendar.py` реэкспортируют его; `tests/test_symbols.py` (7 тестов) фиксирует совпадение `SPECS` и отсутствие ключей в query string.
 - Статус: закрыто.
+
+### F9b — fallback-валидация H70: stop 1 ATR / target 3–4 ATR
+- Дата: 2026-12-19
+- Фаза: F9b (fallback-валидация после F9 NO-GO)
+- Вердикт: **NO-GO** (36/40 kill; 4 alive, 0 GO; 0/40 WR в 30–45%; combined MT 60 тестов F9+F9b — 0 отклонений; все издержки — assumption, `costs_measured=false`)
+- Артефакты: `liquidity_desk/trading/validation_f9b.py` (fallback stop 1.0 ATR / targets 3.0 и 4.0 ATR от фактического входа, DEV/OOS/HOLDOUT 50/25/25, bootstrap 1000 seed 42, WF 12×3м, B&H, combined F9+F9b multiple-testing, Wilson-kill, GO `exp>=+0.3R & n>=20`, lookahead, schema `f9b.validation.v1`, событие `validation_f9b` в `var/agent_events.jsonl`); `tests/test_f9b_validation.py` (11 тестов); `reports/f9b_validation_report.json`; `docs/SESSION_REPORT_F9b.md`.
+- Изменения аддитивно: `setups_backtest.run_event_backtest(..., exit_shape=None)` — переопределение SL/TP после входа без изменения детекторов и C2-формул; `validation_f9.lookahead_audit(..., exit_shape=None)`.
+- Живой прогон: 40 клеток (10 символов × breakout_h1/reversal_m5 × targets 3/4 ATR); закрытых сделок DEV 6162 / OOS 3074 / HOLDOUT 3091; средний holdout expR target 3 ATR −0.5069R, target 4 ATR −0.6046R; breakout −0.1367R, reversal −0.9749R; средний WR 19.8% / 13.9%; 0/40 WR в 30–45%; 4 живых (`DAX breakout_h1 t4` n=55 exp +0.0662R; `EURJPY breakout_h1 t3` n=134 exp +0.0350R; `BTCUSD breakout_h1 t4` n=211 exp +0.0193R; `BTCUSD reversal_m5 t3` n=22 exp +0.0048R) не прошли GO (max exp +0.0662R < +0.3R); MT 60 клеток (20 F9 + 40 F9b) — Bonferroni/Holm/BH 0 отклонений, min raw p 0.12288; lookahead 40/40 passed (752 сделки); survivorship 10/10.
+- H70 остаётся rejected (F9); fallback-форма на holdout не подтверждена; `costs_measured=false`, `costs_source="assumption"` везде.
+- Метрики: `pytest -q` 426 passed (415 базовых + 11 F9b), collect 426, ruff clean, node render 7/7 OK, E5c `test_hedge_zero_risk.py` 17/17; C2-контракты, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*` не тронуты; сервер на `:8000` отвечает, `/api/health` ok, `feeds.ok=true`, `live_send=false`.
+- Hash коммита: d9a90f1
+- F1 остаётся BLOCKED; после unblock — пересчёт F9/F9b на measured costs и delta comparison. F9b STOP; F10/F11 в эту сессию не начинать.

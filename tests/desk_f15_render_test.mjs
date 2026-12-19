@@ -510,6 +510,88 @@ const text = (get, id) => String(get(id).innerHTML || "") + String(get(id).textC
   chk(!/выше лимита/.test(underHtml), "under-limit case wrongly shows over-limit warning");
 }
 
+/* ── 4. F16 a11y / 360px / first-paint contracts ────────────────────── */
+{
+  const html = read("web/desk_v2.html");
+  const css = read("web/components.css");
+  const dict = read("web/i18n.js");
+
+  chk(/<a class="ld-skip" href="#main" data-i18n="v2\.a11y\.skip">/.test(html),
+    "skip link missing");
+  chk(/<main id="main">/.test(html), "main landmark id missing");
+  chk(/id="zonesLadder"[^>]*aria-busy="true"/.test(html),
+    "zones region not marked busy at first paint");
+  chk(/id="signalsFeed"[^>]*aria-busy="true"/.test(html),
+    "signals region not marked busy at first paint");
+  chk(/id="b7RiskLimits"[^>]*aria-busy="true"/.test(html),
+    "risk pane not marked busy at first paint");
+  for (const slug of B7) {
+    chk(html.includes(`id="b7tab-${slug}"`), `B7 tab ${slug} missing id`);
+    chk(html.includes(`aria-controls="b7${
+      slug === "positions" ? "Positions" : slug === "risk-limits" ? "RiskLimits" :
+      slug === "trade-history" ? "TradeHistory" : "CapitalFlow"}"`),
+      `B7 tab ${slug} missing aria-controls`);
+    chk(html.includes(`aria-labelledby="b7tab-${slug}"`),
+      `B7 pane ${slug} missing aria-labelledby`);
+  }
+  chk(/<div id="b7Body"[^>]*role="tabpanel"/.test(html) === false,
+    "obsolete tabpanel role on B7 body wrapper");
+  chk(/data-i18n-aria="v2\.b7\.tablist\.aria"/.test(html),
+    "B7 tablist aria label not localized");
+
+  chk(/button:focus-visible, select:focus-visible, a:focus-visible/.test(css),
+    "global focus-visible rule missing");
+  chk(/\.ld-skip:focus \{ left: 8px; \}/.test(css), "skip link focus style missing");
+  chk(/content-visibility: auto/.test(css), "first-paint content-visibility missing");
+  chk(/contain-intrinsic-size: auto 320px/.test(css),
+    "first-paint intrinsic size missing");
+  chk(/@media \(max-width: 360px\)/.test(css), "360px breakpoint missing");
+  chk(/\.b7tabs \{\s*flex-wrap: nowrap;\s*overflow-x: auto/.test(css),
+    "360px B7 tabs horizontal scroll missing");
+
+  chk(/"v2\.a11y\.skip": "К содержимому"/.test(dict) &&
+      /"v2\.a11y\.skip": "Skip to content"/.test(dict),
+    "skip link i18n keys missing");
+  chk(/"v2\.b7\.tablist\.aria": "Разделы портфеля"/.test(dict) &&
+      /"v2\.b7\.tablist\.aria": "Portfolio sections"/.test(dict),
+    "tablist aria i18n keys missing");
+
+  const { get, b7Buttons, location } = await runPage({ hash: "#desk/positions" });
+  chk(get("zonesLadder").getAttribute("aria-busy") === "false",
+    "zones aria-busy not cleared after render");
+  chk(get("signalsFeed").getAttribute("aria-busy") === "false",
+    "signals aria-busy not cleared after render");
+  chk(get("b7RiskLimits").getAttribute("aria-busy") === "false",
+    "risk pane aria-busy not cleared after sizing load");
+  chk(b7Buttons[0].getAttribute("tabindex") === "0" &&
+      b7Buttons.slice(1).every(b => b.getAttribute("tabindex") === "-1"),
+    "roving tabindex wrong after deep link");
+
+  let focused = null;
+  b7Buttons[1].focus = () => { focused = "risk-limits"; };
+  b7Buttons[0].onkeydown({ key: "ArrowRight", preventDefault() {} });
+  chk(location.hash === "#desk/risk-limits" && get("b7RiskLimits").hidden === false,
+    "ArrowRight did not switch B7 tab");
+  chk(focused === "risk-limits", "ArrowRight did not move DOM focus");
+  chk(b7Buttons[1].getAttribute("tabindex") === "0" &&
+      b7Buttons[0].getAttribute("tabindex") === "-1",
+    "roving tabindex not updated after keyboard switch");
+  b7Buttons[1].onkeydown({ key: "End", preventDefault() {} });
+  chk(location.hash === "#desk/capital-flow" &&
+      get("b7CapitalFlow").hidden === false,
+    "End key did not jump to last B7 tab");
+  b7Buttons[3].onkeydown({ key: "Home", preventDefault() {} });
+  chk(location.hash === "#desk/positions" && get("b7Positions").hidden === false,
+    "Home key did not jump to first B7 tab");
+  b7Buttons[0].onkeydown({ key: "ArrowLeft", preventDefault() {} });
+  chk(location.hash === "#desk/capital-flow",
+    "ArrowLeft did not wrap to last B7 tab");
+  chk(!/undefined|NaN/.test(
+    text(get, "zonesLadder") + text(get, "signalsFeed") +
+    text(get, "b7RiskLimits") + text(get, "b7CapitalFlow")),
+    "keyboard navigation leaked undefined/NaN into panes");
+}
+
 if (failures.length) {
   console.error("DESK F15 RENDER FAIL:\n - " + failures.join("\n - "));
   process.exit(1);

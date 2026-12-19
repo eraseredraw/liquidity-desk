@@ -24,6 +24,8 @@
     ru: {
       "loading": "загрузка…",
       "brand": "ОКСИД",
+      "v2.a11y.skip": "К содержимому",
+      "v2.b7.tablist.aria": "Разделы портфеля",
       "mode.simple": "Просто",
       "mode.detail": "Детально",
       "mode.aria": "Режим отображения",
@@ -447,6 +449,8 @@
     en: {
       "loading": "loading…",
       "brand": "OXIDE",
+      "v2.a11y.skip": "Skip to content",
+      "v2.b7.tablist.aria": "Portfolio sections",
       "mode.simple": "Simple",
       "mode.detail": "Detailed",
       "mode.aria": "Display mode",

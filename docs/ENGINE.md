@@ -111,6 +111,21 @@ alerts.py / telegram_alert.py / agent_loop.py / chain.py
 - **`trading/agent_loop.py` / `strategy_registry.py`** — маршрутизация →
   план → шаг → оценка → стоп → синтез; LLM-ревью после синтеза.
 
+### Read-only слой для UI (F13–F16)
+
+- `liquidity_desk/webui.py` отдаёт аддитивные read-only данные для деска:
+  `/api/agents` (ростер 10 мест, активность только из записей
+  `chain.load_events`, `state="events_recorded"|"no_events"`, `events_count`,
+  `last_event`, `orders_sent=false`, `read_only=true`, `mode="research/demo"`),
+  `/api/desk/events` (поток событий), `/api/sizing` (лимиты из `core/sizing.py`
+  и `config/risk_guard.json`), `/api/ui-journal` (зеркало журнала планов),
+  `/api/indicator` и `/api/projection` (условные сценарии).
+- Ни один из этих эндпоинтов не меняет торговую логику и не отправляет
+  ордера: они только читают снимок, события, журнал и конфиг. `chain.py`
+  генерирует кандидатов, но UI показывает их как кандидатов, не как сделки.
+- Детальные UI-контракты (B4–B8, a11y, 360px, первый кадр) — в `docs/UI.md`,
+  разделы 5 и 8.
+
 ## 6. Инварианты и честность
 
 - `signal_from_features`, `lotsFor`, `tradePnl`, `tradeR`,
@@ -121,6 +136,12 @@ alerts.py / telegram_alert.py / agent_loop.py / chain.py
   нести `costs_source` и `costs_measured`.
 - F1 заблокирован (нет реального TwelveData-ключа и MT5 M1/тиков);
   F9 — NO-GO; F10 (forward validation) ждёт разблокировки F1.
+- UI не заявляет статусы auto/live/trading/online: ростер и лента событий
+  показывают только фактические записи, пустые состояния и баннеры ошибок
+  без выдуманных чисел. `costs_measured=false` / `costs_source=assumption`
+  сохраняются во всех поверхностях.
+- C2-контракты и `ld_*`-ключи не тронуты в F13–F16; формулы/пороги не
+  менялись.
 
 ## 7. CLI и проверка
 
@@ -131,3 +152,6 @@ python -m liquidity_desk.trading.validation_f9
 python -m liquidity_desk.trading.advice --symbol XAUUSD
 pytest -q
 ```
+
+Документация: `docs/UI.md` (контракты интерфейса, F16), `docs/SIGNALS_UPDATE.md`
+(вердикты H70/F9b), `docs/SESSION_REPORT_F*.md` (пофазовые отчёты).

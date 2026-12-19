@@ -48,6 +48,13 @@
 `<=768px`, `prefers-reduced-motion`, кнопку меню (pill + hamburger/шеврон,
 hover/focus/open; на узких экранах `display: contents` с полноширинной
 панелью).
+- F13–F15 добавили `.pf-*` (B4 — портфель по закрытым сделкам),
+  `.seats-*`/`.evstream`/`.evitem` (B5/B6в — места и поток событий),
+  `.zladder`/`.zrow`/`.sigfeed`/`.sigitem`/`.b7tabs`/`.b7pane`/`.b7row`/
+  `.b7risk-grid` (B6а/B6б/B7 — зоны, сигналы, вкладки портфеля).
+- F16: глобальный `:focus-visible`, `.ld-skip`, брейкпоинт 360px и
+  `content-visibility` для внеэкранных панелей. Свои `:root`-переменные
+  по-прежнему не объявляются.
 
 ## 3. Оболочка — `web/shell.js` (B1 + B9)
 
@@ -120,7 +127,39 @@ hover/focus/open; на узких экранах `display: contents` с полн
   `/api/desk/events`; клик по маркеру открывает `#markerPopover`; панель
   `#eventsPanel` («События на графике») с честным пустым состоянием.
 
-## 5. Данные на экране (аддитивные API)
+## 5. Блоки B4–B8 (F13–F15)
+
+- **B4 — портфель (`#portfolioP`).** Кривая накопленного P&L строится только
+  по закрытым сделкам журнала (`portfolioTrades()` / `portfolioData()`);
+  открытые планы исключены, пустой журнал даёт пустое состояние без чисел.
+  Точки SVG кликабельны и доступны с клавиатуры.
+- **B5 — места деска (`#agentsP`).** 10 карточек из аддитивного
+  `GET /api/agents`; активность выводится только из записей
+  `chain.load_events` (`events_count`, `state="events_recorded"|"no_events"`,
+  `last_event`). Места без событий приглушены; статусов
+  online/active/auto/live/trading нет, `orders_sent=false`, `read_only=true`.
+- **B6а — лестница зон (`#zonesP`).** Уровни только из
+  `DATA.symbols[].reversal_zones` последнего снимка + строка текущей цены,
+  сортировка по убыванию. Вероятность реакции подписана как условная оценка
+  после касания, не калибровка и не ордер.
+- **B6б — лента сигналов (`#signalsP`).** Только фактические `engine_signal`
+  снимка и `action` индикатора входа (`/api/indicator`); чипы сигнала и скора,
+  условный план entry/SL/TP/RR с меткой «не ордер», явные блокировки
+  (holdout, вето, kill-зона, нет уровня входа).
+- **B6в — поток событий (`#eventsP`).** Последние записи `/api/desk/events`
+  с UTC-временем, чипом места и `esc(text)`; пустое состояние и баннер ошибки.
+- **B7 — вкладки портфеля (`#deskPortfolioP`).** Метки `ПОЗИЦИИ`,
+  `РИСК-ЛИМИТЫ`, `ИСТОРИЯ СДЕЛОК`, `ПОТОК КАПИТАЛА`; deep-link
+  `#desk/positions`, `#desk/risk-limits`, `#desk/trade-history`,
+  `#desk/capital-flow` работает при загрузке, на `hashchange` и при клике.
+  Открытые позиции — только журнал планов; история и поток капитала — только
+  закрытые сделки; риск-лимиты — из `/api/sizing` с предупреждениями
+  «выше лимита»/«ниже минимума». Навигация с клавиатуры: стрелки/Home/End,
+  `role="tab"`, `aria-controls`, `tabindex` по принципу roving.
+- **B8 — тосты (`LD_SHELL.toast`).** `role="status"|"alert"`, автоудаление;
+  тост появляется только на новые события потока.
+
+## 6. Данные на экране (аддитивные API)
 
 | API | Что отдаёт |
 |---|---|
@@ -131,27 +170,58 @@ hover/focus/open; на узких экранах `display: contents` с полн
 | `/api/indicator` | композитный скор 0–100, гейты, условный план, `verified_edge` |
 | `/api/projection` | условные сценарии вверх/вниз (`conditional=true`, `executed=false`) |
 | `/api/setups`, `/api/sizing` | сетапы + бэктест; сайзинг |
-| `/api/desk/events`, `/api/alerts`, `/api/entry-markers` | события/алерты/маркеры для B3 |
+| `/api/desk/events`, `/api/alerts`, `/api/entry-markers` | события/алерты/маркеры для B3/B6в |
+| `/api/agents` | read-only ростер 10 мест; активность только из записей событий, `orders_sent=false`, `read_only=true`, `mode="research/demo"` (F14) |
+| `/api/ui-journal` | зеркало журнала планов: `GET`/`PUT`, импорт через `POST /api/ui-journal/import`; ключ `ld_journal_v2` не переименован |
 | `/api/verdict-log`, `/api/verdict-review`, `/api/calibration`, `/api/replay-report`, `/api/replay-pnl` | архив вердиктов, ревью, калибровка, реплей |
 
-## 6. C2-контракты UI (не менять)
+## 7. C2-контракты UI (не менять)
 
 - `lotsFor` / расчёт лота в `desk_v2.html` (equity, risk %, contract, quote).
 - `tradePnl`, `tradeR`, `journalStats` — формулы журнала.
 - `localStorage`-ключи: `ld_journal_v2`, `ld_equity`, `ld_risk`,
-  `ld_theme`.
+  `ld_theme`, `ld_lang`, `ld_mode`.
+- Формулы/пороги и C2-функции не менялись в F13–F16; новые блоки только
+  читают снимок, журнал и лимиты и не отправляют ордера.
 - `SPECS` в `desk_v2.html` совпадает с серверной таблицей
   `SYMBOL_SPECS` (зафиксировано `tests/test_symbols.py`).
 - Поповер и панели показывают «наблюдение»/«условно, не ордер», когда
   инструмент не прошёл holdout или сценарий не является ордером.
 
-## 7. Проверка
+## 8. Доступность, 360px, первый кадр (F16)
+
+- **A11y.** Скип-линк `.ld-skip` → `#main` (`v2.a11y.skip`, ru/en), виден
+  при фокусе. Глобальный `:focus-visible` для кнопок, `select`, ссылок и
+  `[role="tab"]` (контур из `--dom`, offset 2px). B7-вкладки — `role="tab"`
+  с `aria-controls` и `aria-labelledby` на панелях `role="tabpanel"`,
+  `aria-selected`, roving `tabindex` (0 у активной, −1 у остальных),
+  переключение стрелками/Home/End с переносом DOM-фокуса. `aria-label`
+  tablist локализован (`v2.b7.tablist.aria`). Области `#zonesLadder`,
+  `#signalsFeed`, `#b7RiskLimits` стартуют с `aria-busy="true"` и сбрасывают
+  его после отрисовки/загрузки сайзинга.
+- **360px.** `@media (max-width: 360px)`: вкладки B7 прокручиваются
+  горизонтально без переноса, уменьшены отступы `.zrow`/`.sigitem`/`.b7row`,
+  сетка риск-лимитов в одну колонку, уплотнены `.grid`/`.kv`/`.panel`.
+  Шире — существующие брейкпоинты 768/640/380px без горизонтального
+  переполнения (`overflow-x: clip`).
+- **Первый кадр.** Критический CSS остаётся инлайн в `<head>`; `i18n.js`,
+  `mode.js`, `shell.js` подключены синхронно намеренно (без `defer`), чтобы
+  не было вспышки подробностей до применения языка/режима. Внеэкранные
+  панели `#tabDeep`, `#zonesP`, `#signalsP`, `#deskPortfolioP` получили
+  `content-visibility: auto` + `contain-intrinsic-size: auto 320px`.
+  До прихода данных показываются честные скелетоны («читаю уровни…»,
+  «читаю сигналы…», «загрузка…»), а не выдуманные числа. `mode.js` намеренно
+  без `defer` — комментарий в файле объясняет отсутствие FOUC.
+
+## 9. Проверка
 
 ```bash
 pytest -q tests/test_ui_shell.py tests/test_ui_modes.py tests/test_symbols.py
 node tests/b2_b3_render_test.mjs
 node tests/strip_render_test.mjs
 node tests/desk_v2_render_test.mjs
+node tests/desk_agents_render_test.mjs
+node tests/desk_f15_render_test.mjs
 ```
 
 Live: `bash scripts/restart_webui.sh` → `http://localhost:8000`

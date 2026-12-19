@@ -348,3 +348,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Честность: места без событий → `no_events` + `.off` + «нет событий»; пустые состояния обязательны; ошибки API — явные баннеры без выдуманных чисел/строк; `esc()` на вставках; нет статусов online/auto/live/trading.
 - Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 9/9 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; `chain.py`, C2, `ld_*` ключи не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
 - Hash коммита: 81e4c07
+
+### F15 — B6а лестница зон, B6б лента сигналов, B7 вкладки портфеля (2026-12-19)
+- Статус: реализовано, готово к внешней проверке.
+- Артефакты: `web/desk_v2.html` (`#zonesP`/`#zoneSym`/`#zonesLadder` — `renderZones()` только из `DATA.symbols[].reversal_zones` + цена; `#signalsP`/`#signalsFeed` — `renderSignals()`/`signalEntries()` только из фактических `engine_signal` снимка и `action` индикатора, с условным планом и явными блокировками holdout/вето/kill-зона/нет уровня; `#deskPortfolioP` — `#b7Tabs` с метками `ПОЗИЦИИ`/`РИСК-ЛИМИТЫ`/`ИСТОРИЯ СДЕЛОК`/`ПОТОК КАПИТАЛА`, панели `#b7Positions`/`#b7RiskLimits`/`#b7TradeHistory`/`#b7CapitalFlow`, `selectB7()`/`renderB7()`, `/api/sizing`, deep-link `#desk/<tab>` через `applyHash()`); `web/i18n.js` (ru/en `v2.zones.*`, `v2.signals.*`, `v2.b7.*`, 53 ключа × 2); `web/components.css` (`.zladder`, `.zrow`, `.sigfeed`, `.sigitem`, `.b7tabs`, `.b7pane`, `.b7row`, `.b7risk-grid` + мобильная раскладка); `tests/desk_f15_render_test.mjs`; `.github/workflows/ci.yml` (+10-й node-тест); `docs/SESSION_REPORT_F15.md`.
+- Честность: зоны/сигналы только из снимка; вероятности реакции — условная оценка, не калибровка; условный план «не ордер»; открытые позиции — только журнал планов, история/поток — только закрытые сделки; пустые состояния без выдуманных чисел; ошибки API — явные баннеры; `esc()` на вставках; нет статусов auto/live/trading/online.
+- Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 10/10 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; `ld_*` ключи, C2, `chain.py`, формулы/пороги не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
+- Hash коммита: dc5d123

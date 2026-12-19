@@ -88,12 +88,29 @@ def beep(alert_type: str) -> None:
         winsound.MessageBeep(winsound.MB_ICONEXCLAMATION)
 
 
-def _telegram(alert_type: str, **kw) -> None:
+def _telegram(alert_type: str, **kw) -> bool:
+    """Отправить сигнал в Telegram, не блокируя цикл sentinel.
+
+    Без настоящего токена/chat_id (заглушки в data_source.json) не делаем
+    сетевой запрос вообще; с настроенным каналом отправка идёт в фоне.
+    """
     try:
-        from liquidity_desk.trading.telegram_alert import send_alert
-        send_alert(alert_type, **kw)
+        from liquidity_desk.trading import telegram_alert
+        if not telegram_alert.configured():
+            return False
+        import threading
+
+        def _send() -> None:
+            try:
+                telegram_alert.send_alert(alert_type, **kw)
+            except Exception:
+                pass
+
+        threading.Thread(target=_send, daemon=True,
+                         name=f"telegram-{alert_type}").start()
+        return True
     except Exception:
-        pass
+        return False
 
 
 def log(msg: str) -> None:
@@ -120,6 +137,22 @@ def check(cfg: dict) -> dict:
     state = load_state()
     result = {"checked": dt.datetime.now(dt.timezone.utc).isoformat(),
               "symbols": {}, "alerts": []}
+
+    # Автозапись журнала сигналов из sentinel: observe-режим обещает, что
+    # сигналы всех наблюдаемых инструментов попадают в архив, а не только при
+    # ручном нажатии кнопки. record() дедуплицирует по symbol/date/side.
+    thesis = getattr(ctx, "thesis", None)
+    if isinstance(thesis, dict):
+        try:
+            import liquidity_desk.core.signals_log as signals_log
+            added, kept, added_ids = signals_log.record(thesis)
+            result["signals_added"] = added
+            result["signals_already"] = kept
+            if added:
+                log(f"[SIGNALS] записано в журнал: {added} ({'; '.join(added_ids)})")
+        except Exception as exc:
+            result["signals_error"] = f"{type(exc).__name__}: {exc}"
+            log(f"[ERROR] signals_log.record: {type(exc).__name__}: {exc}")
 
     symbols = cfg.get("symbols", DEFAULT_CONFIG["symbols"])
 
@@ -212,12 +245,30 @@ def main() -> int:
     if args.once:
         check(cfg)
         return 0
+    import liquidity_desk.core.heartbeat as heartbeat
+    interval_s = max(1, int(cfg.get("interval_min") or 10) * 60)
     while True:
+        started = time.time()
+        err = None
+        try:
+            # Сначала «жив и проверяю»: первый сбор тезиса занимает десятки
+            # секунд, и health не должен всё это время считать sentinel мёртвым.
+            heartbeat.beat("sentinel", interval_s=interval_s,
+                           meta={"phase": "checking"})
+        except Exception:
+            pass
         try:
             check(cfg)
         except Exception as exc:
-            log(f"[ERROR] {exc}")
-        time.sleep(cfg["interval_min"] * 60)
+            err = f"{type(exc).__name__}: {exc}"
+            log(f"[ERROR] {err}")
+        try:
+            heartbeat.beat("sentinel", interval_s=interval_s,
+                           meta={"last_error": err, "phase": "sleeping",
+                                 "duration_s": round(time.time() - started, 2)})
+        except Exception:
+            pass
+        time.sleep(interval_s)
 
 
 if __name__ == "__main__":

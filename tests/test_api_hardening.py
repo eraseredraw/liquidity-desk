@@ -103,6 +103,63 @@ def test_attach_signal_status_turns_feeds_bad_and_keeps_reason():
     assert "alerts" not in ok["feeds"]["signals"]
 
 
+def test_service_status_flags_missing_and_stale_heartbeat(tmp_path, monkeypatch):
+    import liquidity_desk.core.heartbeat as heartbeat
+    import liquidity_desk.webui as webui
+
+    monkeypatch.setattr(heartbeat, "HEARTBEAT_DIR", tmp_path / "heartbeats")
+    now = 10_000.0
+    missing = webui._service_status(now)
+    assert missing["ok"] is False
+    assert set(missing["services"]) == {"sentinel", "alerts"}
+    assert any("sentinel" in a and "heartbeat" in a for a in missing["alerts"])
+    assert any("alerts" in a and "heartbeat" in a for a in missing["alerts"])
+
+    heartbeat.beat("sentinel", interval_s=300, now=now)
+    heartbeat.beat("alerts", interval_s=30, now=now)
+    ok = webui._service_status(now + 10)
+    assert ok["ok"] is True and ok["alerts"] == []
+    assert ok["services"]["sentinel"]["alive"] is True
+
+    stale = webui._service_status(now + 500)
+    assert stale["services"]["alerts"]["alive"] is False
+    assert stale["services"]["sentinel"]["alive"] is True
+    assert any("alerts" in a and "heartbeat устарел" in a for a in stale["alerts"])
+
+    feeds = {"feeds": {}, "alerts": [], "ok": True}
+    out = webui._attach_service_status(feeds, status_data=missing)
+    assert out["ok"] is False
+    assert out["feeds"]["services"] is missing["services"]
+    assert any("heartbeat" in a for a in out["alerts"])
+
+
+def test_overdue_pending_counts_flags_only_past_horizon():
+    from datetime import datetime, timezone
+    import liquidity_desk.webui as webui
+
+    recs = [
+        {"record_type": "assistant_forecast", "timestamp_order_valid": True,
+         "forecast_at": "2026-12-01T00:00:00+00:00", "forecast_horizon_hours": 36,
+         "symbols": {"A": {"hourly_outcome": {"status": "pending"},
+                           "reversal_zones": [{"outcome": {"status": "pending"}}]}}},
+        {"record_type": "assistant_forecast", "timestamp_order_valid": True,
+         "forecast_at": "2026-12-19T00:00:00+00:00", "forecast_horizon_hours": 36,
+         "symbols": {"B": {"hourly_outcome": {"status": "pending"},
+                           "reversal_zones": []}}},
+        {"record_type": "assistant_forecast", "timestamp_order_valid": True,
+         "forecast_at": "2026-12-01T00:00:00+00:00", "forecast_horizon_hours": 36,
+         "symbols": {"C": {"hourly_outcome": {"status": "graded"},
+                           "reversal_zones": [],
+                           "scenario_outcome": {"status": "pending"}}}},
+    ]
+    before = datetime(2026, 12, 2, 11, 0, tzinfo=timezone.utc).timestamp()
+    assert webui._overdue_pending_counts(recs, before) == {
+        "symbol": 0, "zone": 0, "scenario": 0}
+    after = datetime(2026, 12, 2, 13, 0, tzinfo=timezone.utc).timestamp()
+    assert webui._overdue_pending_counts(recs, after) == {
+        "symbol": 1, "zone": 1, "scenario": 2}
+
+
 def test_last_alert_event_reads_only_the_tail(tmp_path, monkeypatch):
     import liquidity_desk.webui as webui
 

@@ -1,6 +1,10 @@
-"""providers.py — источники свечей: TwelveData -> Finnhub -> Yahoo.
-Цепочка фолбэков: провайдер выше падает — берём следующий, Yahoo всегда последний.
-Ключи: data_source.json или env (TWELVEDATA_API_KEY, FINNHUB_API_KEY).
+"""providers.py — источники свечей.
+
+Цепочка: TwelveData/Finnhub (только с настоящими ключами) -> Yahoo -> Kraken.
+Ключи-заглушки вида YOUR_... не считаются настроенными: раньше каждая
+стратегия тратила секунды на заведомо мёртвый запрос, а мёртвый Kraken — ещё
+15 с таймаута на каждый вызов. Упавший провайдер теперь пропускается на
+несколько минут, чтобы один сбой не повторялся на каждом символе.
 """
 import json
 import time
@@ -33,6 +37,7 @@ TD_INTERVAL = {"15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1wk": "1we
 def _td_outputsize(interval: str, range_: str) -> int:
     table = {
         ("15m", "5d"): 600,
+        ("15m", "60d"): 5000,
         ("1h", "1mo"): 750,
         ("1h", "2mo"): 1500,
         ("1h", "3mo"): 2200,
@@ -49,6 +54,21 @@ def _td_outputsize(interval: str, range_: str) -> int:
     return table.get((interval, range_), 1500)
 
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+# Сбой провайдера помним по объекту функции: подмена в тестах получает свежий
+# объект и не наследует чужой таймаут. TTL короткий — сеть может ожить.
+PROVIDER_FAIL_TTL = 180.0
+_failures: dict[str, tuple[object, float, str]] = {}
+_failures_lock = __import__("threading").Lock()
+
+
+def _real_key(name: str) -> bool:
+    """Настроен ли ключ провайдера по-настоящему (не пустой и не заглушка)."""
+    if name not in ("twelvedata", "finnhub"):
+        return True
+    cfg = load_config()
+    key = str(cfg.get(f"{name}_key") or "").strip()
+    return bool(key) and not key.upper().startswith("YOUR")
 
 
 def load_config() -> dict:
@@ -230,21 +250,48 @@ def kraken_fidelity(symbol: str) -> str:
 
 def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.DataFrame:
     """Провайдер-цепочка. symbol — Yahoo-тикер (GC=F, GBPUSD=X...).
-    prefer: 'twelvedata' | 'finnhub' | 'yahoo' | None (порядок по умолчанию)."""
+    prefer: 'twelvedata' | 'finnhub' | 'yahoo' | 'kraken' | None (порядок по умолчанию).
+    Провайдер без настоящего ключа не дёргается; упавший — пропускается на
+    PROVIDER_FAIL_TTL секунд; Yahoo идёт раньше медленного бесплатного Kraken."""
     import sys
     sys.path.insert(0, str(HERE))
     from liquidity_desk.trading.strategy import fetch_candles_yahoo
 
-    order = [prefer] if prefer else ["twelvedata", "finnhub", "kraken"]
+    providers = {
+        "twelvedata": twelvedata,
+        "finnhub": finnhub,
+        "yahoo": fetch_candles_yahoo,
+        "kraken": kraken,
+    }
+    if prefer:
+        order = [prefer] if prefer == "yahoo" else [prefer, "yahoo"]
+    else:
+        order = ["twelvedata", "finnhub", "yahoo", "kraken"]
     errs = []
     for name in order:
-        fn = {"twelvedata": twelvedata, "finnhub": finnhub, "kraken": kraken}.get(name)
+        fn = providers.get(name)
         if not fn:
+            continue
+        if not _real_key(name):
+            errs.append(f"{name}: ключ не настроен (заглушка)")
+            continue
+        now = time.time()
+        with _failures_lock:
+            failed = _failures.get(name)
+        if failed and failed[0] is fn and now < failed[1]:
+            errs.append(f"{name}: пропущен после сбоя ({failed[2]})")
             continue
         try:
             df = fn(symbol, interval, range_)
             if df is not None and len(df) >= 2:
+                with _failures_lock:
+                    _failures.pop(name, None)
                 return df
+            errs.append(f"{name}: пустой ответ")
         except Exception as exc:
+            with _failures_lock:
+                _failures[name] = (fn, time.time() + PROVIDER_FAIL_TTL,
+                                   f"{type(exc).__name__}: {str(exc)[:120]}")
             errs.append(f"{name}: {exc}")
-    return fetch_candles_yahoo(symbol, interval, range_)
+    raise RuntimeError(f"все источники {symbol} {interval}/{range_} недоступны: " +
+                       "; ".join(errs[:4]))

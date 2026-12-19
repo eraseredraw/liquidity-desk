@@ -564,6 +564,46 @@ def test_assistant_grading_without_snapshot_atr_is_not_measurable(monkeypatch):
     assert vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)["pending_until_horizon"] == 0
 
 
+def test_assistant_expired_skip_without_scenario_probs_is_terminal(monkeypatch):
+    """Skip без scenario_probabilities не должен висеть вечным pending."""
+    thesis = market()
+    thesis["generated"] = SNAPSHOT_AT
+    snapshot = verdict.market_snapshot(thesis)
+    snapshot["symbols"] = {"BTCUSD": snapshot["symbols"]["BTCUSD"]}
+    forecast = {"market_snapshot": snapshot, "market_read": "test",
+                "total_risk_note": "test",
+                "symbols": {"BTCUSD": {
+                    "bias": "none", "verdict": "skip", "conviction": 1,
+                    "scenario_probabilities": None, "reversal_zones": [],
+                    "reason": "no coverage", "plan": "observe",
+                    "invalidates": "coverage appears"}}}
+    rec = vl.record_assistant(thesis, forecast, "assistant-test", horizon_hours=36)
+    data = vl._load()
+    for row in data["records"]:
+        if row.get("id") == rec["id"]:
+            row["forecast_at"] = SNAPSHOT_AT
+            row["response_at"] = SNAPSHOT_AT
+            # как в живом журнале: направление уже graded, сценария ещё нет
+            row["symbols"]["BTCUSD"]["hourly_outcome"] = {
+                "status": "graded", "horizon_hours": 36}
+    vl._save(data)
+
+    def _no_fetch(*_args):
+        raise AssertionError("терминальный skip-сценарий не должен требовать сети")
+
+    monkeypatch.setattr(vl, "_FETCH_OVERRIDE", _no_fetch)
+    result = vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    item = vl.get_record(rec["id"])["symbols"]["BTCUSD"]
+    scenario = item["scenario_outcome"]
+    assert scenario["status"] == "not_measurable"
+    assert "scenario_probabilities" in scenario["note"]
+    assert scenario["bar_finality"].startswith("terminal")
+    assert result["graded"] == 1
+    assert result["pending_until_horizon"] == 0
+    again = vl.grade_assistant(now=datetime.fromisoformat(TARGET_AT), force=True)
+    assert again["graded"] == 0 and again["pending_until_horizon"] == 0
+
+
 def test_assistant_grading_is_idempotent(monkeypatch):
     archive_assistant()
     rows = [FLAT] * 5 + [(1.1005, 1.09, 1.095), (1.098, 1.089, 1.09)] + [FLAT] * 30 + [(1.09, 1.075, 1.082)]

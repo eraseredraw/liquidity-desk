@@ -16,7 +16,7 @@ from liquidity_desk.core.symbols import SYMBOL_PARAMS, YAHOO_SYMBOLS  # noqa: E4
 
 MTF_GROUPS = [
     ("intraday", [("5m", "1mo"), ("1h", "2mo")]),
-    ("m15", [("15m", "2mo")]),
+    ("m15", [("15m", "60d")]),  # Yahoo отдаёт 15m максимум за 60 дней; на 2mo — HTTP 422
     ("h1", [("1h", "2mo")]),
     ("h4", [("4h", "2mo")]),
     ("d1", [("1d", "6mo")]),

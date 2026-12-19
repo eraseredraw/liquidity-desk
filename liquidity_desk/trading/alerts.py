@@ -608,10 +608,20 @@ def main() -> int:
 
     state = load_state()
     if args.loop:
+        import liquidity_desk.core.heartbeat as heartbeat
+        interval_s = float(cfg.get("poll_s") or 30)
         print(f"alerts loop: poll={cfg['poll_s']}s, lead={cfg['pre_lead_min']}min, "
               f"live_send={cfg['live_send']}")
         last_plan = {"at": None, "record": None}
         while True:
+            err = None
+            try:
+                # Beat до сети: тик может ждать Yahoo, процесс всё равно жив.
+                heartbeat.beat("alerts", interval_s=interval_s,
+                               meta={"phase": "polling",
+                                     "live_send": bool(cfg.get("live_send"))})
+            except Exception:
+                pass
             try:
                 now = dt.datetime.now(dt.timezone.utc)
                 if in_active_window(now, cfg):
@@ -622,8 +632,15 @@ def main() -> int:
                     tick(cfg, state, now, record=last_plan["record"])
                     save_state(state)
             except Exception as exc:
-                print(f"[ERROR] {exc}")
-            time.sleep(cfg["poll_s"])
+                err = f"{type(exc).__name__}: {exc}"
+                print(f"[ERROR] {err}")
+            try:
+                heartbeat.beat("alerts", interval_s=interval_s,
+                               meta={"last_error": err, "phase": "sleeping",
+                                     "live_send": bool(cfg.get("live_send"))})
+            except Exception:
+                pass
+            time.sleep(interval_s)
     else:
         tick(cfg, state)
         save_state(state)

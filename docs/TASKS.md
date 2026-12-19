@@ -5,6 +5,32 @@
 
 ## СДЕЛАНО
 
+- **Терминальные skip-сценарии, heartbeat демонов и автозапись signals_log (19.12.2026).**
+  `verdict_log.grade_assistant` проставляет истёкшим skip/wait без
+  `scenario_probabilities` (или цены) терминальный
+  `scenario_outcome.status=not_measurable` с причиной и критерием, а не держит
+  вечный `pending`; `pending_until_horizon` считает только просроченные слоты.
+  `/api/health` отдаёт `overdue_pending_{symbol,zone,scenario}_outcomes` и
+  `services` (heartbeat `sentinel`/`alerts`: `alive/stale/age_s/interval_s/
+  max_age_s/last_heartbeat_at/last_error`); отсутствующий или протухший
+  heartbeat попадает в `feeds.alerts` и `feeds.ok=false`, не влияя на вход.
+  Auto-grade делает первый проход сразу на старте webui, не ожидая 300 с.
+  Sentinel сам пишет наблюдаемые сигналы в `signals_log.record(thesis)` и бьёт
+  heartbeat каждым циклом; `alerts.py` бьёт heartbeat каждым poll без
+  `LD_ALERTS_LIVE=1`; `scripts/restart_sentinel.sh` поднимает tmux `ld-sentinel`.
+  Ручной `grade_assistant(force=True)` закрыл 41 истёкший skip-слот
+  (`graded=41`, `pending_until_horizon=0`); просроченных pending в health — 0.
+  Дополнительно (19.12.2026): `providers.fetch` не дёргает TwelveData/Finnhub
+  с ключами-заглушками, держит короткий circuit breaker на упавшего провайдера
+  и идёт в Yahoo раньше медленного Kraken; `MTF_GROUPS` просит у Yahoo
+  `15m/60d` вместо невалидного `15m/2mo` (HTTP 422); `thesis.read_good`
+  читает `_ts` и возвращает записи, а `collect()` всегда пробует свежий сбор
+  по всем символам и использует банк только как фолбэк для упавшего символа.
+  `telegram_alert` отвергает заглушки токена/chat_id до сетевого запроса, а
+  sentinel отправляет Telegram в фоне: цикл sentinel упал с 597 с до ~60 с.
+  Тесты: 415 pytest, ruff, все node render-тесты зелёные; изоляция тестов
+  sentinel от боевых `var/signals_log.json` и `var/sentinel_state.json`.
+
 - **План/факт аддонов, справка по меткам и тишина signals_log (19.12.2026).**
   `conditional_plan.attach_plans` кладёт в карточку `addons_allowed` из
   `advice.addon_plan` (тот же расчёт, что в `signals_log`), журнал пишет

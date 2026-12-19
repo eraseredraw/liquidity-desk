@@ -111,7 +111,7 @@ def test_analysis_for_symbol_never_calls_analyze_symbol_again(monkeypatch):
 def test_document_minimum_two_bar_requests_per_symbol():
     """1d/6mo + 1h/2mo; H4/W1 ресемплируются, без третьего запроса."""
     # Документированный минимум strategy.analyze_symbol: уникальные TФ-ленты
-    # 1d/6mo, 1h/2mo, 5m/1mo, 15m/2mo, 1wk/2y (H4/W1 ресемплируются из
+    # 1d/6mo, 1h/2mo, 5m/1mo, 15m/60d, 1wk/2y (H4/W1 ресемплируются из
     # дневной/часовой, 30m из 15m). Главное — НЕ ×2–3: каждая лента ровно один
     # раз. Раньше analyze_all по символу вызывался 2–3 раза и давал 10–15 запросов.
     calls = []
@@ -144,6 +144,6 @@ def test_document_minimum_two_bar_requests_per_symbol():
     assert len(calls) == len(set(calls)), f"дублирующий запрос: {calls}"
     assert set(calls) == {
         ("EURUSD=X", "1d", "6mo"), ("EURUSD=X", "1h", "2mo"),
-        ("EURUSD=X", "5m", "1mo"), ("EURUSD=X", "15m", "2mo"),
+        ("EURUSD=X", "5m", "1mo"), ("EURUSD=X", "15m", "60d"),
         ("EURUSD=X", "1wk", "2y"),
     }

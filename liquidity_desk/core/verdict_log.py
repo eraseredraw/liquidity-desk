@@ -1513,6 +1513,56 @@ def _grade_scenario(item: dict, atr: float, close_end: float, horizon_hours: int
     }
 
 
+def _scenario_input_error(item: dict) -> str | None:
+    """Причина терминальной неизмеримости сценария или None, если входы есть."""
+    probs = item.get("scenario_probabilities")
+    keys = ("up_pct", "down_pct", "sideways_pct")
+    if not isinstance(probs, dict) or not all(
+            isinstance(probs.get(k), (int, float)) and not isinstance(probs.get(k), bool)
+            for k in keys):
+        return ("сценарий не заявлен: scenario_probabilities отсутствуют/неполны "
+                "(вердикт skip/wait без классов)")
+    price = item.get("price")
+    if (not isinstance(price, (int, float)) or isinstance(price, bool)
+            or not isfinite(float(price)) or float(price) <= 0):
+        return "цена снимка отсутствует или не положительна — сценарий не измерить"
+    return None
+
+
+def _scenario_not_measurable(reason: str, horizon_hours: int) -> dict:
+    return {
+        "status": "not_measurable", "horizon_hours": horizon_hours,
+        "note": reason,
+        "criterion": ("Brier по трём классам требует заявленных scenario_probabilities "
+                      "и положительной цены снимка; отсутствующий вход невосстановим"),
+        "bar_finality": "terminal: no future bar can create missing forecast inputs",
+    }
+
+
+def _expired_pending_count(data: dict, now: datetime) -> int:
+    """Сколько просроченных слотов assistant_forecast ещё не получили исход."""
+    pending = 0
+    for rec in data.get("records") or []:
+        if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
+            continue
+        try:
+            forecast_at = rec.get("forecast_at") or rec.get("response_at") or rec["snapshot_at"]
+            snapshot_at = datetime.fromisoformat(forecast_at.replace("Z", "+00:00")).astimezone(timezone.utc)
+        except (KeyError, ValueError):
+            continue
+        hours = int(rec.get("forecast_horizon_hours") or 36)
+        if now < snapshot_at + timedelta(hours=hours):
+            continue
+        for item in (rec.get("symbols") or {}).values():
+            scenario = item.get("scenario_outcome") or {}
+            if ((item.get("hourly_outcome") or {}).get("status") == "pending"
+                    or any((z.get("outcome") or {}).get("status") == "pending"
+                           for z in item.get("reversal_zones") or [])
+                    or not scenario or scenario.get("status") == "pending"):
+                pending += 1
+    return pending
+
+
 def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
     """Grade assistant forecasts at elapsed-hour horizon using completed 1h bars.
 
@@ -1525,6 +1575,7 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     data = _load()
     pending = []
+    direct_scenario = []
     symbols = set()
     for rec in data["records"]:
         if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
@@ -1542,18 +1593,18 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
             hourly_pending = (item.get("hourly_outcome") or {}).get("status") == "pending"
             zones_pending = any((z.get("outcome") or {}).get("status") == "pending"
                                 for z in item.get("reversal_zones", []))
-            scenario_pending = not item.get("scenario_outcome")
+            scenario = item.get("scenario_outcome") or {}
+            scenario_pending = not scenario or scenario.get("status") == "pending"
+            scenario_reason = _scenario_input_error(item) if scenario_pending else None
+            if scenario_reason:
+                # Skip/wait-снимок без вероятностей не измерим ни на одном баре:
+                # держать его вечным pending значит врать счётчиком и жечь сеть.
+                direct_scenario.append((rec.get("id"), sym,
+                                        _scenario_not_measurable(scenario_reason, hours)))
+                scenario_pending = False
             if hourly_pending or zones_pending or scenario_pending:
                 pending.append((rec, sym, snapshot_at, target_at, hours))
                 symbols.add(sym)
-    if not pending:
-        return {"graded": 0, "pending_until_horizon": sum(
-            1 for r in data["records"] if r.get("record_type") == "assistant_forecast"
-            for x in (r.get("symbols") or {}).values()
-            if (x.get("hourly_outcome") or {}).get("status") == "pending"
-            or any((z.get("outcome") or {}).get("status") == "pending" for z in x.get("reversal_zones", []))
-            or not x.get("scenario_outcome")),
-            "errors": [], "log": list_records()}
 
     if _FETCH_OVERRIDE is not None:
         fetcher = _FETCH_OVERRIDE
@@ -1648,6 +1699,9 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         scenario = None
         if hourly is not None and hourly["status"] == "graded" and atr:
             scenario = _grade_scenario(item, atr, float(hourly["close"]), hours)
+            if scenario is None:
+                reason = _scenario_input_error(item) or "сценарий не оценён по входам снимка"
+                scenario = _scenario_not_measurable(reason, hours)
         elif hourly is not None and hourly["status"] == "graded":
             scenario = {"status": "not_measurable", "horizon_hours": hours,
                         "note": "в снимке нет ATR H1 — сигма горизонта не оценить",
@@ -1659,12 +1713,22 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
         if hourly is not None or zone_updates or scenario:
             updates.append((rec.get("id"), sym, hourly, zone_updates, scenario))
 
-    graded = 0
-    if updates:
+    changed_slots = set()
+    latest = data
+    if updates or direct_scenario:
         with _locked():
             latest = _load()
             by_id = {r.get("id"): r for r in latest["records"]}
             dirty = False
+            for record_id, sym, scenario in direct_scenario:
+                target = by_id.get(record_id)
+                slot = ((target or {}).get("symbols") or {}).get(sym)
+                existing = (slot or {}).get("scenario_outcome") or {}
+                if not slot or (existing and existing.get("status") != "pending"):
+                    continue
+                slot["scenario_outcome"] = scenario
+                changed_slots.add((record_id, sym))
+                dirty = True
             for record_id, sym, hourly, zone_updates, scenario in updates:
                 target = by_id.get(record_id)
                 slot = ((target or {}).get("symbols") or {}).get(sym)
@@ -1673,20 +1737,24 @@ def grade_assistant(now: datetime | None = None, force: bool = False) -> dict:
                 changed = False
                 if hourly is not None and (slot.get("hourly_outcome") or {}).get("status") == "pending":
                     slot["hourly_outcome"] = hourly
-                    graded += 1
                     changed = True
                 for zi, outcome in zone_updates:
                     zones = slot.get("reversal_zones") or []
                     if zi < len(zones) and (zones[zi].get("outcome") or {}).get("status") == "pending":
                         zones[zi]["outcome"] = outcome
                         changed = True
-                if scenario is not None and not slot.get("scenario_outcome"):
+                existing_scenario = slot.get("scenario_outcome") or {}
+                if scenario is not None and (not existing_scenario
+                                             or existing_scenario.get("status") == "pending"):
                     slot["scenario_outcome"] = scenario
                     changed = True
-                dirty = dirty or changed
+                if changed:
+                    changed_slots.add((record_id, sym))
+                    dirty = True
             # Один сейв на весь пакет: раньше журнал писался после каждого
             # обновления (835 записей × 20 МБ = десятки ГБ I/O и минуты).
             if dirty:
                 _save(latest)
-    return {"graded": graded, "pending_until_horizon": len(pending) - graded,
+    graded = len(changed_slots)
+    return {"graded": graded, "pending_until_horizon": _expired_pending_count(latest, now),
             "errors": errors, "log": list_records()}

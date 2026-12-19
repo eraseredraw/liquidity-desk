@@ -156,3 +156,57 @@ def test_dispatch_blocks_observed_symbol_even_with_live_send(tmp_path, monkeypat
     assert out[0]["sent"] is False and out[0]["blocked"] == "observe"
     assert out[1]["sent"] is True
     assert len(sent) == 1 and "EURUSD" not in sent[0]
+
+
+def test_sentinel_check_auto_records_observed_signals_log(tmp_path, monkeypatch):
+    """Sentinel сам пишет observe-сигналы в signals_log, без ручной кнопки."""
+    import liquidity_desk.core.analysis_context as ac
+    import liquidity_desk.llm.assistant_forecast as assistant_forecast
+    import liquidity_desk.trading.sentinel as sentinel
+
+    _write_cfg(tmp_path, monkeypatch, {
+        "observe_all": True,
+        "symbol_gates": {"GBPJPY": {"enabled": True, "reason": "ok"}},
+    })
+    monkeypatch.setattr(sl, "LOG_FILE", tmp_path / "signals_log.json")
+    monkeypatch.setattr(sentinel, "STATE", tmp_path / "sentinel_state.json")
+    monkeypatch.setattr(sentinel, "log", lambda _msg: None)
+
+    thesis = {
+        "generated": "2026-12-19T00:00:00+00:00",
+        "symbols": {"GBPJPY": {
+            "ok": True, "symbol": "GBPJPY", "tradable": True,
+            "direction": {"direction": "long", "conviction": 3,
+                          "trends": {"trend_d1": "bullish"}, "reasons": [], "risks": []},
+            "levels": {"price": 200.0, "entry": 199.0, "sl": 198.0, "tp": 202.0,
+                       "engine_signal": "buy", "atr_h1": 0.5},
+            "timing": {"kill_zone": True, "veto": False},
+            "validation": {"holdout_ok": True},
+        }},
+    }
+
+    class Ctx:
+        symbols: dict = {}
+
+        def __init__(self):
+            self.thesis = thesis
+
+        def analysis_for(self, sym):
+            return []
+
+    monkeypatch.setattr(ac.AnalysisContext, "build",
+                        classmethod(lambda cls, force=False: Ctx()))
+    monkeypatch.setattr(assistant_forecast, "record_for_context", lambda *a, **kw: None)
+    monkeypatch.setattr(sentinel, "run_loop", lambda *a, **kw: {
+        "strategies_run": [], "signals": {}, "stop_reason": "stub"})
+
+    cfg = {"symbols": ["GBPJPY"], "alerts_dir": str(tmp_path / "alerts")}
+    result = sentinel.check(cfg)
+    assert result["signals_added"] == 1
+    rows = sl.load()
+    assert len(rows) == 1 and rows[0]["symbol"] == "GBPJPY"
+    assert rows[0]["tradable"] is True
+
+    again = sentinel.check(cfg)
+    assert again["signals_added"] == 0
+    assert len(sl.load()) == 1

@@ -1,9 +1,13 @@
-name: tests
+# DEPRECATED (2026-12-19): дублирует .github/workflows/ci.yml.
+# Оба workflow синхронизированы по offline-safe конфигу, поэтому прогоны
+# дублировались. Канонический workflow — ci.yml. Файл оставлен для истории:
+# автоматические триггеры выключены (только workflow_dispatch), удалять молча
+# не стали. См. docs/CHECKLIST.md, запись «merge parallel», и
+# docs/SESSION_REPORT_MERGE_PARALLEL.md.
+name: tests (deprecated — use ci.yml)
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   tests:

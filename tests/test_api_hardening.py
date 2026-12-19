@@ -59,6 +59,12 @@ def test_feed_status_marks_only_real_failures():
     assert good["alerts"] == []
     assert good["feeds"]["thesis"]["stale"] is False
 
+    stale_ok = webui._feed_status(
+        good_raw, {"status": "ok", "age_s": 4000.0, "stale": True},
+        True, 200.0, cache_ttl_s=90)
+    assert stale_ok["ok"] is False
+    assert stale_ok["alerts"] == ["calendar: stale (4000 s)"]
+
 
 def test_signal_status_flags_stale_or_empty_journal():
     from datetime import datetime, timezone

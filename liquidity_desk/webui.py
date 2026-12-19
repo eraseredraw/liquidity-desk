@@ -1187,8 +1187,14 @@ def _feed_status(raw_cache, cal, yahoo_alive, now, cache_ttl_s=900):
     alerts = []
     if not yahoo_alive:
         alerts.append("yahoo: пробник не отвечает")
-    if (cal or {}).get("status") == "error" or (cal or {}).get("stale"):
-        alerts.append(f"calendar: {(cal or {}).get('status')}")
+    cal_status = (cal or {}).get("status")
+    if cal_status == "error" or (cal or {}).get("stale"):
+        if cal_status and cal_status != "ok":
+            alerts.append(f"calendar: {cal_status}")
+        else:
+            age = (cal or {}).get("age_s")
+            alerts.append(f"calendar: stale ({age:g} s)" if isinstance(age, (int, float))
+                          else "calendar: stale")
     if stale:
         alerts.append(f"thesis cache: {age_s if age_s is not None else 'нет'} s")
     dead = [name for name, v in news.items()

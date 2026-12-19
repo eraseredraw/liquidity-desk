@@ -334,3 +334,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 426 passed; `ruff check .` clean; `pytest tests/test_hedge_zero_risk.py tests/test_routes.py` 22 passed (E5c 17/17); node render 7/7 OK; 12/12 разделов.
 - Commits: `d64a0ff` (`docs(signals): add SIGNALS_UPDATE with H70 and fallback verdicts (F17)`), `d5a3f78` (`docs(readme): link SIGNALS_UPDATE and F17 verdict (F17)`), запись CHECKLIST+report — следующим коммитом.
 - C2-код, `chain.py`, `test_hedge_zero_risk.py`, `chain_*` не тронуты; секретов нет. F1 BLOCKED.
+
+### F13 — B4 портфель по закрытым сделкам (2026-12-19)
+- Статус: реализовано, готово к внешней проверке.
+- Артефакты: `web/desk_v2.html` (панель `#portfolioP`: `portfolioTrades`, `portfolioData`, SVG-кривая накопленного P&L с кликабельными/клавиатурными точками, пустое состояние без чисел), `web/components.css` (`.pf-*`), `web/i18n.js` (ru/en `v2.pf.*`, 14 ключей × 2), `tests/portfolio_render_test.mjs`, `.github/workflows/ci.yml` (добавлены `portfolio`/`chart`/`render` node-тесты), `docs/SESSION_REPORT_F13.md`.
+- Правила: только `status=closed` с числовым `exit`; открытые позиции исключены; P&L/R — сохранённые или производные через C2 `tradePnl`/`tradeR`; пустой журнал → `portfolioData() === null`, ноль выдуманных чисел; `esc()` на вставках; ru/en.
+- Метрики: `pytest -q` 428 passed, `ruff check .` clean, node render 8/8 OK (`portfolio` PASS), E5c 17/17; `git diff --check` clean; `ld_*` ключи и C2/API/`chain.py` не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
+- Hash коммита: 2c4bd38

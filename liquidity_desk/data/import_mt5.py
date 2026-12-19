@@ -102,21 +102,25 @@ def parse_mt5_csv(path: str | Path) -> list[Bar]:
             continue
         if _is_header(row):
             continue
-        if len(row) < 6:
-            raise ValueError(f"line {line_no}: expected at least 6 columns, got {len(row)}")
         date_cell, time_cell = row[0], row[1]
         if " " in date_cell.strip() and ":" not in time_cell:
             date_cell, time_cell = date_cell.strip().split(None, 1)
+            cells = [date_cell, time_cell, *row[1:]]
+        else:
+            cells = row
+        if len(cells) < 6:
+            raise ValueError(f"line {line_no}: expected at least 6 columns, got {len(cells)}")
         stamp = datetime.combine(_parse_date(date_cell), _parse_time(time_cell))
-        open_, high, low, close = (_number(row[i], line_no, name) for i, name in
+        open_, high, low, close = (_number(cells[i], line_no, name) for i, name in
                                    zip((2, 3, 4, 5), ("open", "high", "low", "close")))
         if min(open_, high, low, close) <= 0:
             raise ValueError(f"line {line_no}: prices must be positive")
         if high < low:
             raise ValueError(f"line {line_no}: high < low")
-        tick_volume = _integer(row[6], line_no, "tick_volume") if len(row) > 6 else 0
-        volume = _integer(row[7], line_no, "volume") if len(row) > 7 else 0
-        spread = _number(row[8], line_no, "spread") if len(row) > 8 and row[8].strip() else None
+        tick_volume = _integer(cells[6], line_no, "tick_volume") if len(cells) > 6 else 0
+        volume = _integer(cells[7], line_no, "volume") if len(cells) > 7 else 0
+        spread = (_number(cells[8], line_no, "spread")
+                  if len(cells) > 8 and cells[8].strip() else None)
         bars.append(Bar(stamp, open_, high, low, close, tick_volume, volume, spread))
     return bars
 

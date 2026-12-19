@@ -157,6 +157,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
 </style>
 </head>
 <body>
+<a class="ld-skip" href="#main" data-i18n="v2.a11y.skip">К содержимому</a>
 <header>
   <div><div class="title"><span data-i18n="brand">ОКСИД</span> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
@@ -173,7 +174,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <button data-tab="set" data-i18n="v2.tab.settings">НАСТРОЙКИ</button>
 </nav>
 
-<main>
+<main id="main">
   <section class="ld-strip-host" data-ld-strip></section>
   <section class="panel hero no" id="hero">
     <div class="big" id="heroBig">…</div>
@@ -320,27 +321,27 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <select id="zoneSym" aria-label="Символ" data-i18n-aria="v2.zones.select"></select>
         <span class="sub" id="zonesMeta"></span>
       </div>
-      <div id="zonesLadder" class="zladder"><div class="empty" data-i18n="v2.zones.wait">читаю уровни…</div></div>
+      <div id="zonesLadder" class="zladder" aria-busy="true"><div class="empty" data-i18n="v2.zones.wait">читаю уровни…</div></div>
     </div>
     <div class="panel" id="signalsP">
       <h2 data-i18n="v2.signals.title">Лента сигналов</h2>
       <div class="cap" data-i18n="v2.signals.note">Только фактические сигналы движка и индикатора входа из снимка. Это не ордера; holdout и вето показаны явно.</div>
-      <div id="signalsFeed" class="sigfeed"><div class="empty" data-i18n="v2.signals.loading">читаю сигналы…</div></div>
+      <div id="signalsFeed" class="sigfeed" aria-busy="true"><div class="empty" data-i18n="v2.signals.loading">читаю сигналы…</div></div>
     </div>
     <div class="panel" id="deskPortfolioP">
       <h2 data-i18n="v2.b7.title">Портфель деска</h2>
       <div class="cap" data-i18n="v2.b7.note">Только фактические данные журнала и лимитов; ордера не отправляются.</div>
-      <div class="toolbar b7tabs" style="margin-top:8px" role="tablist" id="b7Tabs">
-        <button class="act on" data-b7="positions" role="tab" aria-selected="true" data-i18n="v2.b7.tab.positions">ПОЗИЦИИ</button>
-        <button class="act" data-b7="risk-limits" role="tab" aria-selected="false" data-i18n="v2.b7.tab.risk">РИСК-ЛИМИТЫ</button>
-        <button class="act" data-b7="trade-history" role="tab" aria-selected="false" data-i18n="v2.b7.tab.history">ИСТОРИЯ СДЕЛОК</button>
-        <button class="act" data-b7="capital-flow" role="tab" aria-selected="false" data-i18n="v2.b7.tab.capital">ПОТОК КАПИТАЛА</button>
+      <div class="toolbar b7tabs" style="margin-top:8px" role="tablist" id="b7Tabs" aria-label="Разделы портфеля" data-i18n-aria="v2.b7.tablist.aria">
+        <button class="act on" id="b7tab-positions" data-b7="positions" role="tab" aria-selected="true" aria-controls="b7Positions" tabindex="0" data-i18n="v2.b7.tab.positions">ПОЗИЦИИ</button>
+        <button class="act" id="b7tab-risk-limits" data-b7="risk-limits" role="tab" aria-selected="false" aria-controls="b7RiskLimits" tabindex="-1" data-i18n="v2.b7.tab.risk">РИСК-ЛИМИТЫ</button>
+        <button class="act" id="b7tab-trade-history" data-b7="trade-history" role="tab" aria-selected="false" aria-controls="b7TradeHistory" tabindex="-1" data-i18n="v2.b7.tab.history">ИСТОРИЯ СДЕЛОК</button>
+        <button class="act" id="b7tab-capital-flow" data-b7="capital-flow" role="tab" aria-selected="false" aria-controls="b7CapitalFlow" tabindex="-1" data-i18n="v2.b7.tab.capital">ПОТОК КАПИТАЛА</button>
       </div>
-      <div id="b7Body" role="tabpanel" style="margin-top:8px">
-        <div id="b7Positions" class="b7pane"></div>
-        <div id="b7RiskLimits" class="b7pane" hidden></div>
-        <div id="b7TradeHistory" class="b7pane" hidden></div>
-        <div id="b7CapitalFlow" class="b7pane" hidden></div>
+      <div id="b7Body" style="margin-top:8px">
+        <div id="b7Positions" class="b7pane" role="tabpanel" aria-labelledby="b7tab-positions" tabindex="0"></div>
+        <div id="b7RiskLimits" class="b7pane" role="tabpanel" aria-labelledby="b7tab-risk-limits" tabindex="0" aria-busy="true" hidden></div>
+        <div id="b7TradeHistory" class="b7pane" role="tabpanel" aria-labelledby="b7tab-trade-history" tabindex="0" hidden></div>
+        <div id="b7CapitalFlow" class="b7pane" role="tabpanel" aria-labelledby="b7tab-capital-flow" tabindex="0" hidden></div>
       </div>
     </div>
   </section>
@@ -1219,6 +1220,7 @@ function renderZones() {
     sel.innerHTML = "";
     if (meta) meta.textContent = "";
     ladder.innerHTML = `<div class="empty">${esc(T("v2.zones.empty"))}</div>`;
+    ladder.setAttribute("aria-busy", "false");
     return;
   }
   if (!ZONE_SYM || !syms.includes(ZONE_SYM)) ZONE_SYM = syms[0];
@@ -1230,6 +1232,7 @@ function renderZones() {
   if (meta) meta.textContent = T("v2.zones.meta", { n: zones.length, sym: ZONE_SYM });
   if (!zones.length) {
     ladder.innerHTML = `<div class="empty">${esc(T("v2.zones.empty"))}</div>`;
+    ladder.setAttribute("aria-busy", "false");
     return;
   }
   const price = priceOf(ZONE_SYM, x);
@@ -1255,6 +1258,7 @@ function renderZones() {
     return (isFinite(lb) ? lb : 0) - (isFinite(la) ? la : 0);
   });
   ladder.innerHTML = rows.join("");
+  ladder.setAttribute("aria-busy", "false");
 }
 
 function indicatorSymbols() {
@@ -1315,8 +1319,10 @@ function renderSignals() {
   const entries = signalEntries();
   if (!entries.length) {
     box.innerHTML = `<div class="empty">${esc(T("v2.signals.empty"))}</div>`;
+    box.setAttribute("aria-busy", "false");
     return;
   }
+  box.setAttribute("aria-busy", "false");
   box.innerHTML = entries.map(e => {
     const sideCls = e.side === "long" ? "tag long" : e.side === "short" ? "tag short" : "tag wait";
     const sideTxt = e.side === "long" ? T("tag.long") : e.side === "short" ? T("tag.short") : "—";
@@ -1396,6 +1402,7 @@ function renderB7() {
     ) : `<div class="empty">${esc(T("v2.b7.capital.empty"))}</div>`;
   }
   if (risk) {
+    risk.setAttribute("aria-busy", B7_SIZING_DONE ? "false" : "true");
     if (!B7_SIZING_DONE) {
       risk.innerHTML = `<div class="empty">${esc(T("v2.b7.risk.loading"))}</div>`;
     } else if (B7_SIZING_ERR) {
@@ -1465,7 +1472,10 @@ function selectB7(slug, opts) {
   document.querySelectorAll("#b7Tabs button").forEach(b => {
     const on = b.dataset && b.dataset.b7 === slug;
     if (b.classList) b.classList.toggle("on", on);
-    if (b.setAttribute) b.setAttribute("aria-selected", on ? "true" : "false");
+    if (b.setAttribute) {
+      b.setAttribute("aria-selected", on ? "true" : "false");
+      b.setAttribute("tabindex", on ? "0" : "-1");
+    }
   });
   if (slug === "risk-limits" && (!B7_SIZING_DONE || B7_SIZING_ERR)) loadSizing(!!B7_SIZING_ERR);
   if (!(opts && opts.fromHash)) {
@@ -1993,8 +2003,19 @@ $("#zoneSym").onchange = e => {
   if (e && e.target && e.target.value) ZONE_SYM = e.target.value;
   renderZones();
 };
-document.querySelectorAll("#b7Tabs button").forEach(b =>
-  b.onclick = () => selectB7(b.dataset && b.dataset.b7));
+const B7_BTNS = document.querySelectorAll("#b7Tabs button");
+B7_BTNS.forEach((b, i) => {
+  b.onclick = () => selectB7(b.dataset && b.dataset.b7);
+  b.onkeydown = e => {
+    if (!e || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
+    if (e.preventDefault) e.preventDefault();
+    const j = e.key === "Home" ? 0 : e.key === "End" ? B7_TABS.length - 1
+      : (i + (e.key === "ArrowRight" ? 1 : -1) + B7_TABS.length) % B7_TABS.length;
+    selectB7(B7_TABS[j]);
+    const next = B7_BTNS[j];
+    if (next && next.focus) next.focus();
+  };
+});
 loadJournalFromServer();
 
 document.addEventListener("ld:lang", () => {

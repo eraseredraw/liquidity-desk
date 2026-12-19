@@ -355,3 +355,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Честность: зоны/сигналы только из снимка; вероятности реакции — условная оценка, не калибровка; условный план «не ордер»; открытые позиции — только журнал планов, история/поток — только закрытые сделки; пустые состояния без выдуманных чисел; ошибки API — явные баннеры; `esc()` на вставках; нет статусов auto/live/trading/online.
 - Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 10/10 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; `ld_*` ключи, C2, `chain.py`, формулы/пороги не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
 - Hash коммита: dc5d123
+
+### F16 — a11y / 360px / первый кадр + docs/UI.md, docs/ENGINE.md (2026-12-19)
+- Статус: реализовано, готово к внешней проверке.
+- Артефакты: `web/desk_v2.html` (скип-линк `.ld-skip` → `#main`, `aria-busy` на `#zonesLadder`/`#signalsFeed`/`#b7RiskLimits` со сбросом после отрисовки, ARIA-связки B7 `role="tab"`/`aria-controls`/`aria-labelledby`/`tabindex`, roving tabindex и навигация стрелками/Home/End с переносом фокуса); `web/i18n.js` (`v2.a11y.skip`, `v2.b7.tablist.aria`, ru/en); `web/components.css` (глобальный `:focus-visible`, `.ld-skip`, `@media (max-width: 360px)`, `content-visibility: auto` + `contain-intrinsic-size` для внеэкранных панелей); `tests/desk_f15_render_test.mjs` (блок 4: a11y/360px/first-paint контракты и keyboard-навигация); `docs/UI.md` (разделы 5 и 8, API, `ld_*`, команды проверки); `docs/ENGINE.md` (read-only UI-слой, инварианты, ссылки); `docs/SESSION_REPORT_F16.md`.
+- Честность: скелетоны без выдуманных чисел; пустые состояния и баннеры ошибок сохранены; нет статусов auto/live/trading/online; C2, `chain.py`, `chain_*`, `ld_*`, формулы/пороги не тронуты; API не ломался; `costs.json` — `measured=false`, F1 BLOCKED.
+- Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 10/10 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; секретов нет.
+- F15+F16 закрыты. F10 ждёт F1, F18 ждёт F10.

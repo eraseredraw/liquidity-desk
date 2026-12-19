@@ -5,6 +5,20 @@
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* ── F16 accessibility: visible keyboard focus + skip link ──────────── */
+button:focus-visible, select:focus-visible, a:focus-visible,
+[role="tab"]:focus-visible {
+  outline: 2px solid var(--dom);
+  outline-offset: 2px;
+}
+.ld-skip {
+  position: fixed; left: -9999px; top: 8px; z-index: 100;
+  background: var(--surface2); color: var(--text);
+  border: 1px solid var(--dom); border-radius: var(--radius-10);
+  padding: 8px 12px; font-size: 12px; text-decoration: none;
+}
+.ld-skip:focus { left: 8px; }
+
 /* ── core blocks ─────────────────────────────────────────────────────── */
 .panel {
   background: linear-gradient(180deg, var(--surface), var(--surface2));
@@ -752,6 +766,28 @@
 @media (max-width: 640px) {
   .zrow { grid-template-columns: 1fr; gap: 2px; }
   .sighead { gap: var(--space-4); }
+}
+
+/* ── F16 first paint: offscreen panels + 360px polish ──────────────── */
+#tabDeep, #zonesP, #signalsP, #deskPortfolioP {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+@media (max-width: 360px) {
+  .b7tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .b7tabs button { flex: none; padding: 5px 9px; font-size: 10.5px; }
+  .zrow { padding: 5px 6px; }
+  .sigitem { padding: 6px 8px; }
+  .b7row { padding: 6px 0; font-size: 12px; }
+  .b7risk-grid { grid-template-columns: 1fr; }
+  .grid { gap: 5px; }
+  .kv { padding: 6px; }
+  .panel { padding: 10px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -341,3 +341,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Правила: только `status=closed` с числовым `exit`; открытые позиции исключены; P&L/R — сохранённые или производные через C2 `tradePnl`/`tradeR`; пустой журнал → `portfolioData() === null`, ноль выдуманных чисел; `esc()` на вставках; ru/en.
 - Метрики: `pytest -q` 428 passed, `ruff check .` clean, node render 8/8 OK (`portfolio` PASS), E5c 17/17; `git diff --check` clean; `ld_*` ключи и C2/API/`chain.py` не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
 - Hash коммита: 2c4bd38
+
+### F14 — B5 10 мест, B6в поток событий, B8 тосты (2026-12-19)
+- Статус: реализовано, готово к внешней проверке.
+- Артефакты: `liquidity_desk/webui.py` (аддитивный read-only `GET /api/agents`: 10 мест, активность только из `chain.load_events`, `state="events_recorded"|"no_events"`, `events_count`, `last_event`, `mode="research/demo"`, `read_only=true`, `orders_sent=false`); проверен существующий `/api/desk/events`; `web/desk_v2.html` (вкладка `ДЕСК`: `#agentsP`/`#agentsList`, `#eventsP`/`#eventsList`, `#eventsRefresh`, `renderAgents`, `renderDeskEvents`, тост только на новые события, `#desk` hash, ru/en); `web/shell.js` (`#ldToasts`, `toast(msg, kind, ttl)`, экспорт `LD_SHELL.toast`, NAV `shell.nav.seats → /#desk`); `web/components.css` (`.ld-toasts`, `.seats-grid`, `.seat-card`, `.evstream`, `.evitem`); `web/i18n.js` (`v2.tab.desk`, `v2.agents.*`, `v2.events.*`, `v2.toast.newEvents`, ru/en); `tests/test_agents_api.py` (4 теста); `tests/desk_agents_render_test.mjs`; `.github/workflows/ci.yml` (+9-й node-тест); `docs/SESSION_REPORT_F14.md`.
+- Честность: места без событий → `no_events` + `.off` + «нет событий»; пустые состояния обязательны; ошибки API — явные баннеры без выдуманных чисел/строк; `esc()` на вставках; нет статусов online/auto/live/trading.
+- Метрики: `pytest -q` 432 passed, `ruff check .` clean, node render 9/9 OK, E5c 17/17, routes 5 passed; `git diff --check` clean; `chain.py`, C2, `ld_*` ключи не тронуты; `costs.json` — `measured=false`, F1 BLOCKED.
+- Hash коммита: 81e4c07

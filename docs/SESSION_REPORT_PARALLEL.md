@@ -96,9 +96,10 @@ Branch `origin/chore/ci-and-research` содержал 6 коммитов, вс�
 
 ## 5. Риски
 
-1. Два workflow: старый `.github/workflows/ci.yml` (Python 3.11, живой котировочный
-   тест, без timeout) остался и будет дублировать `tests.yml`. На PR может быть
-   красный старый CI. Решение — за main-сессией (подробности в §6).
+1. Два workflow: `.github/workflows/ci.yml` и `.github/workflows/tests.yml` теперь
+   синхронизированы по конфигу (offline-safe), но оба запускаются на push/PR —
+   прогоны дублируются. Полное снятие дублирования (удаление одного файла + note
+   в CHECKLIST) — за main-сессией, см. §6.
 2. В CI один тест намеренно пропускается (пустой telegram-token) и один файл
    намеренно исключён (live quotes). Это честный offline-режим, но покрытие
    чуть ниже локального.
@@ -121,15 +122,17 @@ Branch `origin/chore/ci-and-research` содержал 6 коммитов, вс�
 - main принёс `tests/desk_f15_render_test.mjs` (+599 строк), UI (`desk_v2.html`,
   `components.css`, `i18n.js`), docs F15/F16/STATE_SNAPSHOT/CHECKLIST/ENGINE/UI.
   Наши файлы (`tests.yml`, F1-скрипты, research, report) не пересеклись.
-- CI после мержа: сосуществуют `.github/workflows/ci.yml` (Python 3.11,
-  `pytest -q` без исключений → ловит флейк `test_market_quotes_api`, без timeout)
-  и `.github/workflows/tests.yml` (Python 3.13, offline-safe, timeout 15).
-  Дублирование двух workflow на push/PR сохранено **намеренно**: удаление
-  `ci.yml` требует note в `docs/CHECKLIST.md`, а CHECKLIST — зона main-сессии
-  и в задании запрещён к правке. Рекомендация main-сессии: отдельным коммитом
-  `chore(ci): deprecate ci.yml, superseded by tests.yml` удалить `ci.yml` и
-  добавить note в CHECKLIST. Пока дублируют прогоны: на PR возможны два статуса,
-  старый `ci` может быть красным из-за живого котировочного теста.
+- CI после мержа: `.github/workflows/ci.yml` (main) был на Python 3.11, без
+  timeout и с `pytest -q` без исключений → ловил флейк `test_market_quotes_api`.
+  Проведена **унификация**: `ci.yml` синхронизирован с `tests.yml` — offline-safe
+  конфиг (Python 3.13, setup-node 20, timeout 15, stub `data_source.json`,
+  `pytest -q -m "not slow" --ignore=tests/test_market_quotes_api.py`, цикл по
+  `tests/*.mjs`). Файл `ci.yml` **не удалён** и не отключён молча. Путь deprecate
+  с note в `docs/CHECKLIST.md` не выбран: CHECKLIST — зона main-сессии и в
+  задании запрещён к правке. Оба workflow теперь имеют одинаковый конфиг и
+  триггеры (push→main, PR), различаются только `name` (`ci` / `tests`):
+  прогоны дублируются, но оба зелёные и флейк устранён. Полное снятие
+  дублирования — за main-сессией (удалить один файл + note в CHECKLIST).
 - Полный прогон после мержа — всё зелёное:
   - `pytest -q` → **439 passed**;
   - `pytest --collect-only -q | tail -1` → **439 tests collected**;

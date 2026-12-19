@@ -30,6 +30,29 @@ That is why the dashboard shows the holdout as a large number. Current snapshot:
 **The symbol set changes only through recalibration (`grid_backtest.py`), never by hand.**
 Grid conclusions are sensitive to the data source and the sample.
 
+## Validation / F9
+
+The F9 validation protocol (`liquidity_desk/trading/validation_f9.py`) evaluates
+10 symbols × 2 setups (breakout H1, reversal M5) on a chronological
+DEV 50% / OOS 25% / HOLDOUT 25% split, with per-tier tables, 1000-draw
+deterministic bootstrap CIs for net expectancy and win rate, 12m × 3m
+walk-forward stability, a buy-and-hold benchmark, and multiple-testing
+corrections (Bonferroni, Holm and BH over 20 cells). The kill gate rejects a
+cell when Wilson-upper WR < required WR (or n < 10, or net expectancy <= 0).
+
+**H70 (70% win rate) is rejected; the F9 verdict is NO-GO under assumption
+costs.** On holdout, 18/20 cells were killed; the two survivors
+(`XAUUSD reversal_m5`, `BTCUSD reversal_m5`) had n < 20 and failed the GO gate
+(holdout net expectancy >= +0.3R and n >= 20). Maximum holdout WR was 50%
+(n=18); 0/20 cells passed the multiple-testing correction, while lookahead
+checks passed 20/20 and survivorship checks passed 10/10.
+
+Fallback shape: stop 1 ATR, target 3–4 ATR, expected WR 30–45%, conditional on
+positive net expectancy measured on holdout after F1 is unblocked. All metrics
+are marked `costs_measured=false`, `costs_source=assumption` until F1 provides
+measured costs. Full report: [`docs/SESSION_REPORT_F9.md`](docs/SESSION_REPORT_F9.md);
+machine-readable run: `reports/f9_validation_report.json`.
+
 ## Modules
 
 | Module | Purpose |

@@ -256,6 +256,7 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - API (аддитивно): `/tokens.css`, `/components.css`, `/shell.js`; `/api/health` получил `substituted_count`/`no_source_count` из fidelity кэша тезиса.
 - Метрики: `pytest -q` 366 passed (356 базовых + 10 F11), fast 362 passed / 4 deselected, collect 366, ruff clean, node render 5/5 OK; сервер перезапущен на `:8000`, все страницы/ассеты/API — 200. C2-контракты, `chain.py`, `test_hedge_zero_risk.py`, `chain_*` не тронуты.
 - Hash коммита: 763b355
+- Верификация 2026-12-19: контракт F11 подтверждён (единственный `:root`, 6 подменю 2-го уровня, RU/EN, темы, пилюля, UTC/сессия, B9); добавлен тест `test_shell_two_level_menu_and_lang_toggle`; `pytest -q` 427 passed, ruff clean, node 7/7, E5c 17/17; ключи `ld_*` не переименованы.
 - F1 остаётся BLOCKED; F9 — NO-GO. Следующее действие: ждать приёмки F11; далее F12+.
 
 ### F12 — B2 лента инструментов + B3 события графика + кнопка меню

@@ -196,6 +196,22 @@ def test_shell_keys_translated_in_both_languages():
     assert '"shell.clock": "UTC {hm} · {session}"' in i18n
 
 
+def test_shell_two_level_menu_and_lang_toggle():
+    """B1: 1-level dropdown with 2-level submenus; shared RU/EN toggle."""
+    js = read("shell.js")
+    groups = re.findall(r'key: "shell\.nav\.[A-Za-z0-9]+", items: \[', js)
+    assert len(groups) >= 6, f"ожидалось >=6 групп подменю, найдено {len(groups)}"
+    assert '{ key: "shell.nav.overview", href: "/" }' in js
+    # Каждая группа обязана иметь хотя бы один пункт второго уровня.
+    for m in re.finditer(r'key: "shell\.nav\.[A-Za-z0-9]+", items: \[(.*?)\]', js, re.S):
+        assert '"shell.nav.' in m.group(1), "пустое подменю в NAV"
+    i18n = read("i18n.js")
+    for needle in ('id = "ldLangToggle"', 'data-lang="ru"', 'data-lang="en"',
+                   'KEY = "ld_lang"', "setLang: setLang", "get lang()",
+                   '"lang.aria"', 'new CustomEvent("ld:lang"'):
+        assert needle in i18n, f"i18n.js: нет {needle}"
+
+
 def test_health_fidelity_counts_helper():
     import liquidity_desk.webui as webui
 

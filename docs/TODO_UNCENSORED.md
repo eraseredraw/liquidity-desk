@@ -108,9 +108,14 @@
      `GET/PUT /api/ui-journal`, `POST /api/ui-journal/import` (merge по id),
      сводка `stats` по символам и setup. UI зеркалит `ld_journal_v2` на сервер
      при каждом изменении, подтягивает журнал при загрузке, экспорт/импорт JSON,
-     пишет `setup`, `comment`, `forecast_id`; `tests/test_ui_journal.py` (7 тестов)
+     пишет `setup`, `comment`, `forecast_id`; `tests/test_ui_journal.py` (8 тестов)
      проверяет round-trip, R/деньги (совпадает с UI-кейсом +200 / R+2),
-     сводку, merge и API.
+     сводку, раздельные суммы `addons_planned_total`/`addons_actual_total`,
+     merge и API.
+   - План/факт аддонов в UI (19.12.2026): `addons_planned` приходит из
+     `addons_allowed` серверной карточки (`advice.addon_plan`), `addons_actual`
+     вводится руками кнопками «+ аддон»/«− аддон»; строка «план · факт» на
+     открытой сделке; значения не смешиваются в одной оси.
 
 ## P2 — продукт, эксплуатация, безопасность
 
@@ -171,6 +176,21 @@
       тезис 10/10 символов.
     - Приёмка: `tests/test_api_hardening.py` (2 новых теста: feed status и
       tail-read), `tests/desk_v2_render_test.mjs` (бейдж + RU/EN).
+
+14. **Ясность меток и тишина журнала сигналов — сделано 19.12.2026.**
+    - FAQ `web/faq.html` раздел 13 (`#ema`): EMA200 H1 — трендовый фильтр за
+      200 закрытых H1-баров, EMA50 H4 — средний тренд за 50 H4-баров;
+      SHORT/LONG — сторона сценария, не ордер и не факт позиции. Ссылка
+      «как читать EMA / SHORT / LONG ↗» в легенде `/chart`; `title`
+      `v2.help.side` на тегах SHORT/LONG в карточках, журнале и скринере.
+    - `/api/health` → `feeds.feeds.signals`: `last_signal_at`, `age_h`,
+      `stale`; пустой журнал или последняя запись старше
+      `NO_SIGNAL_ALERT_H` (48 ч, env `LD_NO_SIGNAL_ALERT_H`) добавляют
+      `signals_log: ...` в `feeds.alerts` и `ok=false` — причина видна в
+      тултипе бейджа «фиды». Это наблюдение, не фильтр входа.
+    - Приёмка: `tests/test_api_hardening.py` (signal status + attach),
+      `tests/desk_v2_render_test.mjs` (подсказка с причиной), 402 pytest +
+      все node render-тесты зелёные.
 
 ## Чего НЕ делать
 

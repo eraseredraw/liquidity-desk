@@ -120,6 +120,24 @@ def plan_for_symbol(symbol: str, item: dict,
     }
 
 
+def _addons_allowed(plan: dict | None, item: dict) -> int | None:
+    """How many pyramid blocks the geometry allowed at entry (None = not computed).
+
+    Uses the same ``advice.addon_plan`` constants as signals_log; imported lazily
+    so the forecast endpoint does not pull the whole advice stack at import time.
+    """
+    if not isinstance(plan, dict):
+        return None
+    try:
+        from liquidity_desk.trading.advice import addon_plan
+        out = addon_plan(plan.get("entry"), plan.get("stop"), plan.get("tp"),
+                         plan.get("dir"), risk_pct=1.0,
+                         event_lock=bool(item.get("veto")))
+        return out.get("n_addons") if out else None
+    except Exception:  # noqa: BLE001 — "not computed" is not "not allowed"
+        return None
+
+
 def attach_plans(record: dict | None,
                  specs_map: dict | None = None,
                  params_map: dict | None = None) -> dict | None:
@@ -135,8 +153,9 @@ def attach_plans(record: dict | None,
             continue
         enriched = dict(item)
         enriched["spec"] = dict(specs_table.get(sym) or {})
-        enriched["conditional_plan"] = plan_for_symbol(
-            sym, item, specs_table, params_table)
+        plan = plan_for_symbol(sym, item, specs_table, params_table)
+        enriched["conditional_plan"] = plan
+        enriched["addons_allowed"] = _addons_allowed(plan, item)
         symbols[sym] = enriched
     out = dict(record)
     out["symbols"] = symbols

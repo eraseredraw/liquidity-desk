@@ -71,6 +71,19 @@ def test_summary_by_symbol_and_setup():
     assert set(st["by_setup"]) == {"zone", "engine"}
 
 
+def test_addons_planned_and_actual_are_separate_totals():
+    entries = [
+        {**sample_entry(), "id": "a1", "addons_planned": 2, "addons_actual": 1},
+        {**sample_entry(), "id": "a2", "addons_planned": 0, "addons_actual": 2},
+        {**sample_entry(), "id": "a3"},
+    ]
+    st = ui_journal.summarize(entries)
+    assert st["addons_planned_total"] == 2
+    assert st["addons_actual_total"] == 3
+    assert ui_journal.summarize([])["addons_planned_total"] is None
+    assert ui_journal.summarize([])["addons_actual_total"] is None
+
+
 def test_merge_updates_by_id_and_appends_new():
     ui_journal.save_entries([sample_entry()])
     updated = {**sample_entry(), "comment": "updated"}

@@ -1193,6 +1193,53 @@ def _feed_status(raw_cache, cal, yahoo_alive, now, cache_ttl_s=900):
     return {"feeds": feeds, "alerts": alerts, "ok": not alerts}
 
 
+NO_SIGNAL_ALERT_H = float(os.environ.get("LD_NO_SIGNAL_ALERT_H", "48"))
+
+
+def _signal_status(rows, now, max_age_h=None):
+    """Свежесть журнала сигналов для /api/health (только наблюдение).
+
+    Тишина в signals_log не должна выглядеть как «всё ок»: пустой журнал или
+    последняя запись старше max_age_h (по умолчанию NO_SIGNAL_ALERT_H) дают
+    предупреждение. Это не фильтр входа и не меняет решения движка.
+    """
+    limit = NO_SIGNAL_ALERT_H if max_age_h is None else max_age_h
+    last_at, last_dt = None, None
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        raw = row.get("ts")
+        if not isinstance(raw, str) or not raw:
+            continue
+        try:
+            at = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            continue
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=timezone.utc)
+        if last_dt is None or at > last_dt:
+            last_at, last_dt = raw, at
+    if last_dt is None:
+        return {"last_signal_at": None, "age_h": None, "stale": True,
+                "alerts": ["signals_log: записей пока нет"]}
+    age_h = round(max(0.0, now - last_dt.timestamp()) / 3600.0, 1)
+    stale = age_h > limit
+    alerts = [f"signals_log: сигналов нет {age_h:g} ч"] if stale else []
+    return {"last_signal_at": last_at, "age_h": age_h, "stale": stale,
+            "alerts": alerts}
+
+
+def _attach_signal_status(feeds, rows, now):
+    """Влить статус signals_log в feeds для /api/health, не пряча причину."""
+    sig = _signal_status(rows, now)
+    feeds.setdefault("feeds", {})["signals"] = {
+        k: v for k, v in sig.items() if k != "alerts"}
+    if sig["alerts"]:
+        feeds.setdefault("alerts", []).extend(sig["alerts"])
+        feeds["ok"] = False
+    return feeds
+
+
 def _last_alert_event():
     """Последняя строка alerts_log.jsonl — без чтения всего файла в память."""
     path = HERE / "var" / "alerts_log.jsonl"
@@ -1264,11 +1311,18 @@ def health():
     journal = Path(verdict_log.LOG_FILE)
     cal = econ_calendar.cache_status()
     yahoo = thesis_mod.yahoo_alive()
+    try:
+        import liquidity_desk.core.signals_log as slog
+        sig_rows = slog.load()
+    except Exception:
+        sig_rows = []
+    feeds = _attach_signal_status(
+        _feed_status(raw_cache, cal, yahoo, now, thesis_mod.CACHE_TTL), sig_rows, now)
     return {
         "ok": True,
         "provider": thesis_mod.pick_source()[1],
         "yahoo_alive": yahoo,
-        "feeds": _feed_status(raw_cache, cal, yahoo, now, thesis_mod.CACHE_TTL),
+        "feeds": feeds,
         "last_alert_event": _last_alert_event(),
         "thesis_cache_age_s": thesis_cache_age_s,
         "substituted_count": substituted_count,

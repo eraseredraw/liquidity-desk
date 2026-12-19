@@ -699,6 +699,61 @@
   .evitem .evtext { grid-column: 1 / -1; }
 }
 
+/* ── B6а zone ladder + B6б signals feed + B7 desk portfolio ─────────── */
+.zladder { display: grid; gap: var(--space-4); margin-top: var(--space-8); }
+.zrow {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: var(--space-8);
+  align-items: baseline;
+  padding: 6px 8px;
+  border-left: 2px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  min-width: 0;
+}
+.zrow.up { border-left-color: var(--good); }
+.zrow.down { border-left-color: var(--short); }
+.zrow.price { border-left-color: var(--dom); background: var(--surface2); }
+.zrow .zlvl { font-family: var(--font-num); font-size: var(--fs-num-14); color: var(--text); }
+.zrow.price .zlvl { color: var(--dom); }
+.zrow .zmeta { min-width: 0; overflow-wrap: anywhere; }
+.zrow .zprob { color: var(--mut); }
+.sigfeed { display: grid; gap: var(--space-8); margin-top: var(--space-8); }
+.sigitem {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-12);
+  padding: var(--space-8) var(--space-12);
+  background: var(--surface);
+  display: grid;
+  gap: var(--space-4);
+  min-width: 0;
+}
+.sigitem.can { border-color: var(--good); }
+.sighead { display: flex; gap: var(--space-8); align-items: baseline; flex-wrap: wrap; }
+.sighead a { color: var(--dom); }
+.sigchips { display: flex; gap: var(--space-4); flex-wrap: wrap; }
+.sigitem .cap { overflow-wrap: anywhere; }
+.b7tabs { gap: 6px; }
+.b7pane { display: grid; gap: var(--space-8); }
+.b7row {
+  border-bottom: 1px dashed var(--line);
+  padding: 8px 0;
+  font-size: 12.5px;
+  min-width: 0;
+}
+.b7row:last-child { border-bottom: 0; }
+.b7row .cap { overflow-wrap: anywhere; }
+.b7risk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--space-8);
+}
+@media (max-width: 640px) {
+  .zrow { grid-template-columns: 1fr; gap: 2px; }
+  .sighead { gap: var(--space-4); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }

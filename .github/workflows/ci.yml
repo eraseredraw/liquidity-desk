@@ -29,5 +29,6 @@ jobs:
           node tests/screen_render_test.mjs
           node tests/portfolio_render_test.mjs
           node tests/desk_agents_render_test.mjs
+          node tests/desk_f15_render_test.mjs
           node tests/chart_render_test.mjs
           node tests/render_test.mjs

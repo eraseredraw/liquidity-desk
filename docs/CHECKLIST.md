@@ -325,3 +325,10 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Метрики: `pytest -q` 426 passed (415 базовых + 11 F9b), collect 426, ruff clean, node render 7/7 OK, E5c `test_hedge_zero_risk.py` 17/17; C2-контракты, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*` не тронуты; сервер на `:8000` отвечает, `/api/health` ok, `feeds.ok=true`, `live_send=false`.
 - Hash коммита: d9a90f1
 - F1 остаётся BLOCKED; после unblock — пересчёт F9/F9b на measured costs и delta comparison. F9b STOP; F10/F11 в эту сессию не начинать.
+
+### F17 — Signals update: 12 разделов + README validation (2026-12-19)
+- Статус: закрыто, готово к внешней проверке.
+- Артефакты: `docs/SIGNALS_UPDATE.md` переписан в 12 разделов (H70 rejected; F9b fallback NO-GO: 36/40 kill, 4 живых, 0 GO, 0/40 WR 30–45%, max exp +0.0662R; combined MT 60 клеток — Bonferroni/Holm/BH 0 отклонений, min raw p 0.12288; costs assumption `costs_measured=false`; F1 BLOCKED; F10/F18 не начаты); `README.md` — F9b-вердикт и ссылка на `SIGNALS_UPDATE.md`; `docs/SESSION_REPORT_F17.md`.
+- Метрики: `pytest -q` 426 passed; `ruff check .` clean; `pytest tests/test_hedge_zero_risk.py tests/test_routes.py` 22 passed (E5c 17/17); node render 7/7 OK; 12/12 разделов.
+- Commits: `d64a0ff` (`docs(signals): add SIGNALS_UPDATE with H70 and fallback verdicts (F17)`), `d5a3f78` (`docs(readme): link SIGNALS_UPDATE and F17 verdict (F17)`), запись CHECKLIST+report — следующим коммитом.
+- C2-код, `chain.py`, `test_hedge_zero_risk.py`, `chain_*` не тронуты; секретов нет. F1 BLOCKED.

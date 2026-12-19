@@ -53,6 +53,18 @@ are marked `costs_measured=false`, `costs_source=assumption` until F1 provides
 measured costs. Full report: [`docs/SESSION_REPORT_F9.md`](docs/SESSION_REPORT_F9.md);
 machine-readable run: `reports/f9_validation_report.json`.
 
+**F9b fallback validation is NO-GO.** The fallback payoff shape was tested on
+40 cells (10 symbols × 2 setups × targets 3 and 4 ATR): 36/40 cells were
+killed, 4 remained alive but none reached the GO gate (`net_exp >= +0.3R` and
+`n >= 20`; best +0.0662R), and 0/40 cells landed in the expected 30–45% win
+rate band. Combined multiple-testing over all 60 F9+F9b cells found 0
+rejections (Bonferroni/Holm/BH; minimum raw p 0.12288). H70 remains rejected.
+Full report: [`docs/SESSION_REPORT_F9b.md`](docs/SESSION_REPORT_F9b.md);
+machine-readable run: `reports/f9b_validation_report.json`.
+
+Current 12-section validation summary (F9 H70 rejected, F9b fallback rejected,
+combined MT, assumption costs, F1 BLOCKED): [`docs/SIGNALS_UPDATE.md`](docs/SIGNALS_UPDATE.md).
+
 ## Modules
 
 | Module | Purpose |

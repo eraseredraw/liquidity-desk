@@ -2,6 +2,9 @@
 data_source.json
 .env
 
+# локальные выгрузки данных (MT5 M1 экспорты) — не коммитятся
+data/
+
 # артефакты прогона (пересоздаются run_*.bat / grid_backtest.py)
 advices/
 alerts/

@@ -3,6 +3,7 @@
 Ветка: `chore/ci-and-research`. Worktree: `/root/work/liquidity-desk-parallel`.
 База: `1e62ad7` (main на момент старта). В main не мержилось.
 Все коммиты запушены в `origin/chore/ci-and-research`.
+Второй заход: `origin/main` вмержен в ветку (merge, не rebase); см. §6.
 
 ## 1. Что сделано
 
@@ -87,16 +88,17 @@ CI-эквивалентный прогон (пустой stub-конфиг, пу
 
 ## 4. Готовность к мержу
 
-Branch `origin/chore/ci-and-research` содержит 5 коммитов, все проверки зелёные.
+Branch `origin/chore/ci-and-research` содержал 6 коммитов, все проверки зелёные.
 Изменения аддитивные и не пересекаются с F17/F11–F16 (UI, README, CHECKLIST).
 После приёмки main-сессии ветка готова к мержу в main без пересчёта F9/F9b.
-В main не мержил — жду приёмки.
+В main не мержил — жду приёмки. Синхронизация с main выполнена отдельно (§6),
+в main по-прежнему не мержил.
 
 ## 5. Риски
 
 1. Два workflow: старый `.github/workflows/ci.yml` (Python 3.11, живой котировочный
    тест, без timeout) остался и будет дублировать `tests.yml`. На PR может быть
-   красный старый CI. Решение — за main-сессией.
+   красный старый CI. Решение — за main-сессией (подробности в §6).
 2. В CI один тест намеренно пропускается (пустой telegram-token) и один файл
    намеренно исключён (live quotes). Это честный offline-режим, но покрытие
    чуть ниже локального.
@@ -106,7 +108,37 @@ Branch `origin/chore/ci-and-research` содержит 5 коммитов, вс�
    validator — только gate, не источник измеренных издержек.
 5. Research основан только на отчёте F9b; сессийных данных и measured costs
    нет, поэтому гипотеза H-ALIVE-1 не проверена и не является выводом о trading edge.
-6. В промпте указаны 426+ тестов / 7 node-тестов; фактическая база — 432 / 9,
-   финальная — 439 / 9. Расхождение — из-за продвинувшейся main-сессии, не регрессия.
+6. В промпте указаны 426+ тестов / 7 node-тестов; база на старте — 432 / 9,
+   финальная после синхронизации — 439 / 10. Расхождение — из-за продвинувшейся
+   main-сессии (F15 добавил `desk_f15_render_test.mjs`), не регрессия.
 
-STOP — жду мержа после приёмки main-сессии.
+## 6. Синхронизация с main (второй заход)
+
+- `git fetch origin` + `git merge origin/main` — merge, не rebase (по инструкции).
+  Merge-base остался `1e62ad7`; влито 5 коммитов: `dc5d123` (F15 UI),
+  `e348652` (F15 report), `fc3bf8d` (F16 UI), `398d9fc` (F16 hash),
+  `7dca9a6` (STATE_SNAPSHOT). Конфликтов нет — изменения аддитивные.
+- main принёс `tests/desk_f15_render_test.mjs` (+599 строк), UI (`desk_v2.html`,
+  `components.css`, `i18n.js`), docs F15/F16/STATE_SNAPSHOT/CHECKLIST/ENGINE/UI.
+  Наши файлы (`tests.yml`, F1-скрипты, research, report) не пересеклись.
+- CI после мержа: сосуществуют `.github/workflows/ci.yml` (Python 3.11,
+  `pytest -q` без исключений → ловит флейк `test_market_quotes_api`, без timeout)
+  и `.github/workflows/tests.yml` (Python 3.13, offline-safe, timeout 15).
+  Дублирование двух workflow на push/PR сохранено **намеренно**: удаление
+  `ci.yml` требует note в `docs/CHECKLIST.md`, а CHECKLIST — зона main-сессии
+  и в задании запрещён к правке. Рекомендация main-сессии: отдельным коммитом
+  `chore(ci): deprecate ci.yml, superseded by tests.yml` удалить `ci.yml` и
+  добавить note в CHECKLIST. Пока дублируют прогоны: на PR возможны два статуса,
+  старый `ci` может быть красным из-за живого котировочного теста.
+- Полный прогон после мержа — всё зелёное:
+  - `pytest -q` → **439 passed**;
+  - `pytest --collect-only -q | tail -1` → **439 tests collected**;
+  - `ruff check .` → All checks passed;
+  - `for f in tests/*.mjs; do node "$f"; done` → **10/10 OK**
+    (включая новый `desk_f15_render_test.mjs`);
+  - `pytest tests/test_hedge_zero_risk.py -q` → **17 passed**.
+- Запретные зоны после мержа не тронуты: C2, E5c, UI, README, CHECKLIST,
+  costs.json, формулы/пороги — без изменений с нашей стороны (файлы main
+  пришли через merge, не редактировались).
+
+STOP — жду мержа после приёмки main-сессии; в main не мержил.

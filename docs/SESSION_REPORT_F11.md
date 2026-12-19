@@ -95,3 +95,24 @@ tests/chart_render_test.mjs: exit 0
 - **F1 BLOCKED** без изменений: TwelveData-ключ — заглушка, MT5 M1/тикового экспорта нет, `config/costs.json` `_meta.measured=false`. F11 от F1 не зависит.
 - F9 остаётся NO-GO (H70 rejected, 18/20 kill, 0 GO), fallback shape зафиксирован.
 - Следующее действие: ждать приёмки F11; следующая фаза UI по контракту — F12+.
+
+## 6. Верификация 2026-12-19 (фоновая сессия)
+
+- Контракт F11 подтверждён на текущем HEAD без изменения кода:
+  - единственный `:root` — в `web/tokens.css`; `components.css` и все HTML
+    (включая `legacy/`) его не объявляют;
+  - B1: 6 групп подменю второго уровня + пункт «Обзор», aria/клавиатура,
+    темы `ld_theme` (oxide/fable), RU/EN-переключатель (`ldLangToggle`,
+    `ld_lang`, `LD_I18N.setLang`), пилюля «N мест · research/demo»,
+    UTC-часы + сессия;
+  - B9: `/api/health` + `/api/healthz`, порог stale 90 мин, источник,
+    замещено, без источника, время сервера, «—» вместо выдуманных чисел.
+- Добавлен тест `test_shell_two_level_menu_and_lang_toggle`
+  (13-й в `tests/test_ui_shell.py`): >=6 непустых подменю NAV, ссылка
+  «Обзор», RU/EN-кнопки и публичный API языка.
+- Прогоны: `pytest -q` **427 passed** (426 + 1 новый тест), `ruff check .`
+  clean, node render **7/7 OK**, E5c **17/17**, `grep 'ld_' web/` —
+  ключи `ld_journal_v2`, `ld_equity`, `ld_risk`, `ld_lang`, `ld_mode`,
+  `ld_theme` не переименованы.
+- Код F11 не менялся; коммит верификации — `test(ui): verify F11 shell
+  two-level menu and RU/EN toggle`.

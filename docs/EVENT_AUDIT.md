@@ -72,3 +72,27 @@ coverage 0.75, у EURJPY — 0.00 при n=6. Выборка мала, это н
 4. Не трогать `DEFAULT_MULT`, `MIN_MEASURED` и пороги алертов до накопления выборки.
 
 Воспроизведение цифр: `curl -s http://127.0.0.1:8000/api/calibration | python -c "import json,sys; print(json.dumps(json.load(sys.stdin)['event'], ensure_ascii=False, indent=2))"`.
+
+## 6. Дополнение 20.12.2026
+
+- **Event-тираж всё ещё n=0 закрытых.** В `var/signals_log.json` 20 записей:
+  8 `base` (1 win, 1 loss, 8 open, 10 not_measurable) и 12 старых без `setup`;
+  записей с `setup=event` — **0**. Причина: ни один записанный сигнал не попал
+  в окно `EVENT_BEFORE_MIN … EVENT_AFTER_MIN` вокруг high-impact события.
+  Это не сбой, а отсутствие alive-сигналов в такие окна. Тираж остаётся
+  `low_data`; цифры по event не считаются.
+- **EURJPY: holdout coverage 0.00 разобран.** В `var/event_history.json` у
+  EURJPY 6 записей, но это 2 дня × 3 события с одинаковым `mult` внутри дня
+  (17.12: ECB Main Refinancing Rate / Monetary Policy Statement / Press
+  Conference, mult 1.64; 18.12: BOJ Policy Rate / Monetary Policy Statement /
+  Press Conference, mult 0.685). Train (5 записей) median = 1.64, bracket
+  [0.82, 3.28]; holdout (последние 30% = 1 запись) = 0.685 → coverage 0.00.
+  При `n_holdout=1` coverage бинарна и ничего не доказывает: эффективная
+  независимая выборка — 2 дня, а не 6 измерений. Смещения календаря не
+  обнаружено; нужны ≥10 независимых событийных дней.
+- **Авто-грейд после горизонтов.** `grade_assistant(force=True)` разобрал
+  9 просроченных исходов записи `86b6807d…` (qwen3.8-omni-flash, снимок
+  18.12 22:43 UTC): 8 FX/DAX — `not_measurable` (горизонт лёг на выходные,
+  H1-баров внутри окна нет), BTCUSD — `graded` (+1.24%). `last_grade_error`
+  остался `null`, просроченных pending в `/api/health` — 0. Это ожидаемое
+  поведение выходного дня, а не ошибка грейдера.

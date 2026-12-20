@@ -23,7 +23,14 @@
   входа (`entry_rule`) и зоны реакции. Проверка исхода поставлена на
   2026-12-22 04:00 UTC: automation `aut_294235eee001Lh4RWgqBHZ2BK0`
   (`grade_assistant(force=True)`, истекает 2026-12-22 12:00 UTC).
-  Дополнительно: повторная проверка просроченных pending-слотов не запускалась.
+  Дополнительно (20.12, вечер): `grade_assistant(force=True)` разобрал 9
+  просроченных исходов записи `86b6807d…` — 8 FX/DAX `not_measurable`
+  (горизонт лёг на выходные), BTCUSD `graded` (+1.24%); `last_grade_error=null`,
+  просроченных pending 0. Event-аудит продолжен (`docs/EVENT_AUDIT.md` §6):
+  `setup=event` записей 0, тираж `low_data`; EURJPY coverage 0.00 объяснён
+  holdout из одной записи (0.685 при bracket [0.82, 3.28]) и дублями
+  «день × 3 события» — эффективная выборка 2 дня, смещения календаря не
+  обнаружено.
 
 - **Терминальные skip-сценарии, heartbeat демонов и автозапись signals_log (19.12.2026).**
   `verdict_log.grade_assistant` проставляет истёкшим skip/wait без

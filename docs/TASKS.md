@@ -5,6 +5,26 @@
 
 ## СДЕЛАНО
 
+- **Прогноз ассистента после разбора (20.12.2026):** ID
+  `7cfad4b5e6a94bae98cf56e57577917c`, снимок 2026-12-20 15:47 UTC (свежий
+  `AnalysisContext.build(force=True)`, Yahoo Finance, calendar=ok,
+  uncovered=[]), forecast_at 15:47 UTC, горизонт 36 ч (цель
+  2026-12-22 03:47 UTC), `bar_finality=unknown_from_source`,
+  `market_snapshot_sha256=93e78cd9c4d0df294c10436aeff9b3fbe9a61a1b2f2fb905cfa5032520d2f982`.
+  Модель — фактическая идентичность текущей сессии: `Hy4 Flash (OpenCode
+  assistant)`, провайдер `OpenCode assistant (not verdict cascade)`
+  (передано через `LD_ASSISTANT_MODEL`, дефолт в коде не менялся).
+  10 инструментов, зоны только из `candidate_reversal_levels` снимка,
+  вероятности целые и суммируются в 100 (субъективная оценка, не калибровка).
+  Вердикты: `wait` — 9 инструментов (XAUUSD/GBPUSD/EURUSD/GBPJPY/AUDUSD/EURJPY
+  short, USDJPY/USDCHF long, DAX none); `skip` — BTCUSD (нет бэктеста,
+  `holdout_ok=null` — направление не выдумывалось). Все движковые сигналы
+  `neutral`, поэтому явного входа нет; зафиксированы лишь условные правила
+  входа (`entry_rule`) и зоны реакции. Проверка исхода поставлена на
+  2026-12-22 04:00 UTC: automation `aut_294235eee001Lh4RWgqBHZ2BK0`
+  (`grade_assistant(force=True)`, истекает 2026-12-22 12:00 UTC).
+  Дополнительно: повторная проверка просроченных pending-слотов не запускалась.
+
 - **Терминальные skip-сценарии, heartbeat демонов и автозапись signals_log (19.12.2026).**
   `verdict_log.grade_assistant` проставляет истёкшим skip/wait без
   `scenario_probabilities` (или цены) терминальный

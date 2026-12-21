@@ -1,9 +1,31 @@
 # TASKS — где мы находимся
 
 Обновляется в каждой рабочей сессии. Формат: СДЕЛАНО / В РАБОТЕ / ЖДЁТ / ДАЛЕЕ.
-Дата последней ревизии: 19.12.2026.
+Дата последней ревизии: 21.12.2026.
 
 ## СДЕЛАНО
+
+- **Полный replay 45д × 4ч завершён (21.12.2026).** `LD_PATTERNS=0 python -m
+  liquidity_desk.trading.replay --days 45 --step 4` → **261 снимков, 261 запись,
+  0 ошибок**, 5192 H1-зон и 2401 M15-зон (журнал `var/replay_journal.json`,
+  изолирован от боевого). Затем `--grade`: **graded 2490,
+  pending_until_horizon 0, errors []**. Отчёт `var/replay_report.json`
+  (создан 2026-12-21T17:26:44 UTC): модель `replay-mechanical-v2 (no LLM,
+  fixed rule, closed bars H1/D1/M15/M5)`, протокол closed_bars_only,
+  горизонт 36 ч, интервалы 5m/15m/1h/1d (без 1wk), отсутствуют слои
+  `news/calendar/fxssi/patterns`. По 376 записей на инструмент: Brier mean
+  0.2221–0.2399; доля реакции зон USDJPY 0.762, GBPJPY 0.756, XAUUSD 0.636,
+  USDCHF 0.599, GBPUSD 0.558, BTCUSD 0.565, EURJPY 0.541, AUDUSD 0.416,
+  EURUSD 0.623, DAX 0.282. Направление в большинстве `not_measurable`:
+  graded только USDJPY 54 (hit 0.722), XAUUSD 21 (0.333), EURUSD 21 (1.0),
+  EURJPY 9 (1.0) — малые выборки, не доказательство преимущества. Это
+  фиксированное механическое правило на закрытых барах, **не PnL-бэктест и не
+  утверждение о торговом крае**; `var/replay_pnl_report.json` от 16.12
+  (123 снимка) не пересчитывался и к этому прогону не относится.
+  Сервер перезапущен (PID 30274): `/` HTTP 200, `/api/health` `ok=true`,
+  `feeds.ok=false` из-за протухших calendar/thesis-кэшей, отсутствия сигналов
+  53.5 ч и устаревших heartbeat `sentinel`/`alerts`; `last_grade_error=null`,
+  просроченных pending 0. Торговли вживую нет.
 
 - **Прогноз ассистента после разбора (20.12.2026):** ID
   `7cfad4b5e6a94bae98cf56e57577917c`, снимок 2026-12-20 15:47 UTC (свежий

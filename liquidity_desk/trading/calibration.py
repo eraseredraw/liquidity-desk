@@ -399,10 +399,17 @@ def report(*, include_replay: bool = True, replay_path: Path | None = None) -> d
 
     replay = {"status": "disabled", "calibration": None}
     if include_replay:
-        candidates = ([Path(replay_path)] if replay_path is not None else
-                      sorted(Path(__file__).parent.glob("replay_journal*.json"),
-                             key=lambda p: p.stat().st_mtime if p.exists() else 0,
-                             reverse=True))
+        if replay_path is not None:
+            candidates = [Path(replay_path)]
+        else:
+            # Runtime journals live in var/; legacy locations kept as fallback.
+            root = Path(__file__).resolve().parents[2]
+            dirs = (root / "var", Path(__file__).parent, root)
+            candidates = sorted(
+                (p for d in dirs for p in d.glob("replay_journal*.json")),
+                key=lambda p: p.stat().st_mtime if p.exists() else 0,
+                reverse=True,
+            )
         if candidates:
             replay = _load_replay_journal(candidates[0])
         else:

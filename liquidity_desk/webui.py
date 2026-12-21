@@ -1741,9 +1741,13 @@ _replay_records_lock = threading.Lock()
 
 def _replay_journal_records() -> list[dict]:
     """Walk-forward replay records, cached by file mtime/size (26 MB file)."""
-    paths = [p for p in sorted((HERE.glob("replay_journal*.json")),
-                               key=lambda p: p.stat().st_mtime if p.exists() else 0,
-                               reverse=True)]
+    # Runtime journals live in var/; legacy root location kept as fallback.
+    dirs = (HERE / "var", HERE)
+    paths = sorted(
+        (p for d in dirs for p in d.glob("replay_journal*.json")),
+        key=lambda p: p.stat().st_mtime if p.exists() else 0,
+        reverse=True,
+    )
     if not paths:
         return []
     path = paths[0]

@@ -22,6 +22,13 @@
   фиксированное механическое правило на закрытых барах, **не PnL-бэктест и не
   утверждение о торговом крае**; `var/replay_pnl_report.json` от 16.12
   (123 снимка) не пересчитывался и к этому прогону не относится.
+  Исправлен путь поиска журналов в `calibration.py` и `webui.py` (после
+  переноса артефактов в `var/` реплей не попадал в `/api/calibration` и
+  `/api/entry-markers`): теперь `/api/calibration` отдаёт
+  `replay.status=ok`, Brier n=2353 mean 0.2291 против uniform 0.22222
+  (skill −0.031 — хуже равномерной базы), зоны n=2582 hit_rate 58.7%
+  [56.8, 60.6] при заявленных 40%, pending 0; `/api/entry-markers?source=replay`
+  отдаёт маркеры. Тесты: 442 pytest, ruff, 10 node render — зелёные.
   Сервер перезапущен (PID 30274): `/` HTTP 200, `/api/health` `ok=true`,
   `feeds.ok=false` из-за протухших calendar/thesis-кэшей, отсутствия сигналов
   53.5 ч и устаревших heartbeat `sentinel`/`alerts`; `last_grade_error=null`,

@@ -157,6 +157,38 @@ def test_zones_include_structural_and_nearest_m15_both_sides():
     assert by_level[209.488] == "down" and by_level[206.669] == "down"
 
 
+def test_zones_include_all_m15_levels_not_only_nearest():
+    # Live snapshot 2026-12-22T11:43: price 206.647, BOTH M15 levels sit
+    # below price. The nearest-only rule picked 206.638 and silently dropped
+    # 205.89 — the very 205.90 reversal the user complained about.
+    candidates = [
+        {"basis": "price", "level": 206.647},
+        {"basis": "zone_below", "level": 205.441},
+        {"basis": "zone_above", "level": 209.488},
+        {"basis": "mtf.m15", "level": 206.638},
+        {"basis": "mtf.m15", "level": 205.89},
+    ]
+    zones = _zones_from(candidates, price=206.647)
+    pairs = [(z["basis"], z["level"]) for z in zones]
+    assert ("mtf.m15", 205.89) in pairs      # must not be hidden by 206.638
+    assert ("mtf.m15", 206.638) in pairs
+    assert ("zone_below", 205.441) in pairs and ("zone_above", 209.488) in pairs
+    assert len(pairs) == len(set(pairs))
+    by_level = {z["level"]: z["direction_after_touch"] for z in zones}
+    assert by_level[205.89] == "up" and by_level[206.638] == "up"
+
+
+def test_zones_skip_m15_level_at_current_price():
+    candidates = [
+        {"basis": "price", "level": 206.0},
+        {"basis": "zone_below", "level": 205.441},
+        {"basis": "zone_above", "level": 209.488},
+        {"basis": "mtf.m15", "level": 206.0},
+    ]
+    zones = _zones_from(candidates, price=206.0)
+    assert all(z["level"] != 206.0 or z["basis"] != "mtf.m15" for z in zones)
+
+
 def test_grade_assistant_tests_are_unchanged():
     from liquidity_desk.core.verdict_log import (ZONE_POST_TOUCH_BARS, ZONE_BAND_ATR,
                              SCENARIO_SIGMA_ATR, MIN_ZONE_BARS, SETTLE_GRACE_HOURS)

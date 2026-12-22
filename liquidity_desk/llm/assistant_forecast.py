@@ -131,19 +131,26 @@ def _zones(market: dict) -> list:
                           f"{'выше' if direction == 'up' else 'ниже'} уровня"),
         })
 
-    # Structural level (validated by backtest) + nearest intraday M15 level.
-    # M15 levels are already in candidate_reversal_levels (the user watches
-    # M15 reversals); the old selector silently ignored them, so an obvious
-    # 205.90 reversal never became a forecast zone.
+    # Structural level (validated by backtest) + ALL engine M15 levels.
+    # M15 levels live in candidate_reversal_levels (the user watches M15
+    # reversals); the original selector ignored them entirely, and the first
+    # fix took only the nearest M15 per side, which let a second M15 level
+    # hide behind a fresher one (GBPJPY 205.89 was skipped when 206.638 sat
+    # closer to price). A level below price reacts as support (up), above
+    # price as resistance (down). Nearest-first keeps zone order stable.
     for side, direction, names in (
         ("below", "up", _ZONE_BELOW),
         ("above", "down", _ZONE_ABOVE),
     ):
         structural = _pick(candidates, names, side, price)
         add(structural, direction)
-        m15 = _pick(candidates, ("mtf.m15",), side, price,
-                    exclude={((structural or {}).get("basis"), (structural or {}).get("level"))})
-        add(m15, direction)
+    for c in sorted(candidates, key=lambda x: abs(float(x["level"]) - price)):
+        if c.get("basis") != "mtf.m15" or not _num(c.get("level")):
+            continue
+        level = float(c["level"])
+        if abs(level - price) <= 1e-9:
+            continue
+        add(c, "up" if level < price else "down")
     return out
 
 

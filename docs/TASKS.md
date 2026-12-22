@@ -103,6 +103,23 @@
   — это ожидаемое состояние, не ошибка grader. Запись сохранила
   `model=Hy4 Flash (OpenCode assistant)`, `provider=OpenCode assistant (not
   verdict cascade)`.
+  **Терминальная оценка (09:55 UTC, `aut_29c0a2d9f001W1izD61pJo6vsO`):**
+  `graded=0, pending_until_horizon=0, errors=[]`, `stale_pending=0`,
+  `overdue_pending_symbol_outcomes=0`. DAX `hourly_outcome`,
+  `scenario_outcome` и зона `24890.77` переведены в `not_measurable`
+  (9 закрытых H1-баров из 36, на горизонте нет бара), зона `25706.189`
+  осталась `touched_reacted`. Итого по 16 зонам прогноза: 3 `touched_reacted`,
+  12 `not_touched`, 1 `not_measurable`, 0 `pending`, 0 `touched_failed`.
+
+- **Идентичность модели в авто-прогнозах (22.12.2026).** 131 запись
+  `assistant_forecast` из sentinel/webui писалась с устаревшим
+  `model=qwen3.8-omni-flash (OpenCode assistant)` — нарушение правила
+  «модель в записи равна фактической модели». Добавлен
+  `config/assistant_identity.json` (`Hy4 Flash (OpenCode assistant)`);
+  `assistant_forecast.py` читает его при импорте, `LD_ASSISTANT_MODEL`
+  по-прежнему переопределяет для конкретной сессии, исторический дефолт
+  остался только fallback при отсутствии/порче конфига. Исторические записи
+  не переписываются. Новый `tests/test_assistant_identity.py` (3 теста).
 
 - **Баг UI графика: долгая загрузка, мигание при обновлении, синие
   CHIEF-события (22.12.2026).** `web/chart.html`: `load()` больше не ждёт

@@ -7,16 +7,34 @@
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import datetime, timezone
+from pathlib import Path
 
 import liquidity_desk.core.verdict_log as verdict_log
 
 # Фактическая идентичность ассистента, формирующего текст/оценки.
-# Дефолт — историческая модель; сессия может подставить свою через
-# LD_ASSISTANT_MODEL, не меняя дефолт для остальных (явное исключение).
-ASSISTANT_MODEL = (os.environ.get("LD_ASSISTANT_MODEL")
-                   or "qwen3.8-omni-flash (OpenCode assistant)")
+# Источник — config/assistant_identity.json (обновляется при смене модели),
+# LD_ASSISTANT_MODEL переопределяет для конкретной сессии/процесса.
+# Исторический дефолт оставлен как fallback для отсутствующего конфига;
+# archives не переписываются.
+_HISTORICAL_MODEL = "qwen3.8-omni-flash (OpenCode assistant)"
+_IDENTITY_FILE = Path(__file__).resolve().parents[2] / "config" / "assistant_identity.json"
+
+
+def _configured_model() -> str:
+    try:
+        data = json.loads(_IDENTITY_FILE.read_text(encoding="utf-8"))
+        model = data.get("model")
+        if isinstance(model, str) and model.strip():
+            return model.strip()
+    except (OSError, ValueError, AttributeError):
+        pass
+    return _HISTORICAL_MODEL
+
+
+ASSISTANT_MODEL = os.environ.get("LD_ASSISTANT_MODEL") or _configured_model()
 PROVIDER = "OpenCode assistant (not verdict cascade)"
 HORIZON_HOURS = 36
 

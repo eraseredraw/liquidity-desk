@@ -48,7 +48,27 @@ def test_stale_snapshot_does_not_create_forecast(tmp_path, monkeypatch):
     assert vl.list_records()["count"] == 0
 
 
+def test_corrupt_journal_does_not_crash_advice_or_palace(tmp_path, monkeypatch):
+    """Битый journal.json и записи без status не должны ронять advice/dump_state."""
+    import liquidity_desk.core.journal as journal
+    import liquidity_desk.trading.advice as advice
+
+    bad = tmp_path / "journal.json"
+    var_dir = tmp_path / "var"
+    var_dir.mkdir()
+    (var_dir / "journal.json").write_text("{broken", encoding="utf-8")
+    monkeypatch.setattr(journal, "JOURNAL", bad)
+    monkeypatch.setattr(advice, "HERE", tmp_path)
+    assert journal.load_journal() == []
+    assert advice._load_journal_safe() == []
+    assert advice.load_journal_stats() == {}
+    (var_dir / "journal.json").write_text('[{"status": "win"}, {"oops": 1}]', encoding="utf-8")
+    assert advice.load_journal_stats()["closed"] == 1
+    assert advice._load_journal_safe() == [{"status": "win"}, {"oops": 1}]
+
+
 def test_signals_cache_missing_returns_empty_snapshot(tmp_path, monkeypatch):
+
     import liquidity_desk.trading.signals_watch as sw
     monkeypatch.setattr(sw, "HERE", tmp_path)
     assert sw.load_cache() == {"signals": [], "current_positions": []}

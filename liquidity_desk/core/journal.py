@@ -25,7 +25,11 @@ ROOM = "hall_events"
 
 def load_journal() -> list:
     if JOURNAL.exists():
-        return json.loads(JOURNAL.read_text(encoding="utf-8"))
+        try:
+            data = json.loads(JOURNAL.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except (OSError, ValueError):
+            return []
     return []
 
 

@@ -5,6 +5,27 @@
 
 ## СДЕЛАНО
 
+- **Telegram: полный канал + наблюдаемость (22.12.2026).** `chat_id=6072629581`,
+  long-polling `ld-bot`, `/market [SYM ...]` выборочно и без обрезки деталей,
+  `/status` честно видит все 3 процесса. Heartbeat `bot` добавлен в
+  `/api/health` (теперь `sentinel`/`alerts`/`bot`), `scripts/watchdog_services.sh`
+  поднимает любую из 4 tmux-сессий; watchdog-автоматизация каждые 15 мин
+  (`aut_29dd8f0ee001A6bVr6ntJ9xES2`). `live_send=true` включён после проверки
+  гейтов (`GBPJPY` tradable, `go` был; observe-символы блокируются на отправке).
+  Тестовое сообщение доставлено. Коммиты `0a413b0`, `4afe85f`, `16fc0ac`,
+  `f930d50`, `...`.
+- **Журнал устойчив к битому JSON (22.12.2026).** `journal.load_journal`,
+  `advice.load_journal_stats`, `advice._load_journal_safe` не падают на
+  невалидном `journal.json` или записях без `status`. Регрессия
+  `test_corrupt_journal_does_not_crash_advice_or_palace`. **484 pytest**,
+  ruff clean.
+- **Разбор holdout-гейтов (22.12.2026).** В рабочем наборе 5 символов;
+  `holdout_ok=true` только у GBPJPY (dev +1.07R/45, holdout +1.63R/21),
+  остальные 4 — переобучение (`holdout exp` −0.65…−0.87R). EURJPY/USDCHF
+  имеют `holdout_ok=true` в `backtest_grid.json`, но не в рабочем наборе
+  и намеренно не включены в гейты (EURJPY OOS −0.11R, USDCHF dev == holdout
+  при n=11, 0 OOS). Гейты корректны, код не меняли.
+
 - **Telegram-бот: связка chat_id, long-polling и честные команды (22.12.2026).**
   `chat_id=6072629581` прописан в `config/data_source.json` (был `0`,
   из-за чего бот игнорировал автора); поднята tmux-сессия `ld-bot`
@@ -749,14 +770,16 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
 - tmux: `ld` (webui), `ld-sentinel`, `ld-alerts`, `ld-bot` (telegram).
   Бот отвечает на `/start`, `/help`, `/status`, `/market`, `/stats`; чат
   авторизован (`6072629581`). Лог — `/tmp/opencode/telegram_bot.log`.
+- `/api/health` следит за heartbeat `sentinel`, `alerts`, `bot`;
+  `scripts/watchdog_services.sh` + automation каждые 15 мин поднимают упавшие.
+- `live_send=true`: алерты по tradable-символам идут в Telegram, observe
+  блокируются на отправке. `LD_ALERTS_LIVE=1 bash scripts/restart_alerts.sh`
+  включает, `live_send=false` в `config/alerts_config.json` выключает.
 - ОСТАЛОСЬ ПО TELEGRAM:
-  1. Авто-алерты (`alerts.py`) в Telegram выключены (`live_send=false`).
-     Включить: `LD_ALERTS_LIVE=1 bash scripts/restart_alerts.sh` — только
-     после первого настоящего `go` по правилу из ночи 16.12.
-  2. `/market` отдаёт только хвост 3500 символов — при 10 инструментах
-     детали обрезаются; при желании слать сводку по частям или сократить.
-  3. Добавить `ld-bot` в watchdog/health (сейчас проверяются sentinel и
-     alerts) — если процесс упадёт, никто не поднимет.
+  1. `/market` без аргументов шлёт весь отчёт несколькими сообщениями (send
+     режет по 4000 символов) — при желании сделать компактную сводку.
+  2. `/advice SYM` запускает отдельный `advice.py` (до 4 мин) — не проверялся
+     на живом боте после включения.
 - ОСТАЛОСЬ ПО ЗОНАМ: дождаться грейдинга `9d292438c2cf`
   (`aut_29d9c37d4001Stf24wrpbuezTs`, 24.12 01:00 UTC) и убедиться, что
   `mtf.m15 205.89` учтена как `up` зона.

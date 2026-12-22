@@ -92,6 +92,16 @@ def load_backtest() -> dict:
         return {}
 
 
+def _load_journal_safe() -> list:
+    """Битый/не-list journal.json не должен ронять dump_state в palace."""
+    path = HERE / "var" / "journal.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
+        return data if isinstance(data, list) else []
+    except (OSError, ValueError):
+        return []
+
+
 def load_journal_stats() -> dict:
     path = HERE / "var" / "journal.json"
     if not path.exists():
@@ -100,7 +110,7 @@ def load_journal_stats() -> dict:
         entries = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return {}
-    closed = [e for e in entries if e["status"] in ("win", "loss")]
+    closed = [e for e in entries if isinstance(e, dict) and e.get("status") in ("win", "loss")]
     if not closed:
         return {"closed": 0}
     wins = sum(1 for e in closed if e["status"] == "win")
@@ -689,7 +699,7 @@ def dump_state(analysis: list) -> bool:
             "generated": now,
             "analysis": analysis,
             "backtest": json.loads((HERE / "reports" / "backtest_stats.json").read_text(encoding="utf-8")) if (HERE / "reports" / "backtest_stats.json").exists() else {},
-            "journal": json.loads((HERE / "var" / "journal.json").read_text(encoding="utf-8")) if (HERE / "var" / "journal.json").exists() else [],
+            "journal": _load_journal_safe(),
         }
         text = json.dumps(data, ensure_ascii=False, indent=2)
         drawer_id = f"drawer_trading_state_{hashlib.sha256(now.encode()).hexdigest()[:16]}"
@@ -736,7 +746,7 @@ def main() -> int:
     journal = json.loads((HERE / "var" / "journal.json").read_text(encoding="utf-8")) if (HERE / "var" / "journal.json").exists() else []
     jr_map = {}
     for e in journal:
-        if e["status"] in ("win", "loss"):
+        if isinstance(e, dict) and e.get("status") in ("win", "loss"):
             jr_map.setdefault(e["symbol"], []).append(e)
     jr_stats = {
         sym: {

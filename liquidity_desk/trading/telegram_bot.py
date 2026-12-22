@@ -88,8 +88,8 @@ def cmd_market(symbols: list[str] | None = None) -> str:
         write_market_now(analysis, snapshot)
     if not m.exists():
         return "market_now.md нет — запусти advice.py"
-    txt = m.read_text(encoding="utf-8").split("DISCLAIMER")[0].strip()
-    return txt[-3500:]
+    # send() сам бьёт длинный текст на сообщения по 4000 символов — ничего не теряем.
+    return m.read_text(encoding="utf-8").split("DISCLAIMER")[0].strip()
 
 
 def cmd_status() -> str:

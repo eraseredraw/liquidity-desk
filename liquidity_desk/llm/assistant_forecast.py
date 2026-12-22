@@ -91,8 +91,11 @@ def _probabilities(market: dict) -> dict:
     return {"up_pct": up, "down_pct": down, "sideways_pct": sideways}
 
 
-def _pick(candidates: list, names: tuple, side: str, price: float) -> dict | None:
+def _pick(candidates: list, names: tuple, side: str, price: float,
+          exclude: set | None = None) -> dict | None:
     pool = [c for c in candidates if c.get("basis") in names and _num(c.get("level"))]
+    if exclude:
+        pool = [c for c in pool if (c.get("basis"), c["level"]) not in exclude]
     if side == "below":
         pool = [c for c in pool if float(c["level"]) < price]
         pool.sort(key=lambda c: float(c["level"]), reverse=True)
@@ -109,18 +112,38 @@ def _zones(market: dict) -> list:
     bias = market.get("direction")
     trust = 42 + 4 * sum(1 for k in _TREND_KEYS if trends.get(k) == "bearish")
     out = []
-    below = _pick(candidates, _ZONE_BELOW, "below", price)
-    if below:
-        out.append({"basis": below["basis"], "level": below["level"],
-                    "direction_after_touch": "up",
-                    "reaction_probability_pct": min(75, trust + (4 if bias == "long" else 0)),
-                    "condition": f"касание {below['level']} и закрытие H1 выше уровня"})
-    above = _pick(candidates, _ZONE_ABOVE, "above", price)
-    if above:
-        out.append({"basis": above["basis"], "level": above["level"],
-                    "direction_after_touch": "down",
-                    "reaction_probability_pct": min(75, trust + (4 if bias == "short" else 0)),
-                    "condition": f"касание {above['level']} и закрытие H1 ниже уровня"})
+    seen = set()
+
+    def add(c, direction: str):
+        if not c:
+            return
+        key = (c.get("basis"), c["level"])
+        if key in seen:
+            return
+        seen.add(key)
+        boost = 4 if (direction == "up" and bias == "long") or (
+            direction == "down" and bias == "short") else 0
+        out.append({
+            "basis": c["basis"], "level": c["level"],
+            "direction_after_touch": direction,
+            "reaction_probability_pct": min(75, trust + boost),
+            "condition": (f"касание {c['level']} и закрытие H1 "
+                          f"{'выше' if direction == 'up' else 'ниже'} уровня"),
+        })
+
+    # Structural level (validated by backtest) + nearest intraday M15 level.
+    # M15 levels are already in candidate_reversal_levels (the user watches
+    # M15 reversals); the old selector silently ignored them, so an obvious
+    # 205.90 reversal never became a forecast zone.
+    for side, direction, names in (
+        ("below", "up", _ZONE_BELOW),
+        ("above", "down", _ZONE_ABOVE),
+    ):
+        structural = _pick(candidates, names, side, price)
+        add(structural, direction)
+        m15 = _pick(candidates, ("mtf.m15",), side, price,
+                    exclude={((structural or {}).get("basis"), (structural or {}).get("level"))})
+        add(m15, direction)
     return out
 
 

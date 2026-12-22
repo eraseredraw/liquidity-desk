@@ -1,8 +1,12 @@
-"""paper_trading.py — paper-trading cycle.
+"""paper_trading.py — paper-trading cycle (archived candidate, not wired).
 
 Listens to /api/indicator watch signals (score >= 60) and creates
 virtual trade records in the journal. Uses the same sizing rules as
-the live system: quarter-Kelly, 2% cap, anti-martingale, trail-to-BE.
+the live system via `core.sizing.size_trade` and `alerts.lot_for`.
+
+NOT wired into the daemon set: sentinel/webui/alerts are the live loop.
+This module is kept as a reviewed candidate only; running it does not
+place orders and does not enable live signal sending.
 
 Run as a daemon:
     python paper_trading.py --loop      # background loop, 30s poll
@@ -13,10 +17,13 @@ from __future__ import annotations
 
 import json
 import time
+import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
-from liquidity_desk.core.sizing import clamp_risk
+
+from liquidity_desk.core.sizing import load_limits, size_trade
 
 HERE = Path(__file__).resolve().parents[2]
 JOURNAL = HERE / "var" / "journal.json"
@@ -34,158 +41,128 @@ def load_journal() -> list:
 
 
 def save_journal(entries: list) -> None:
+    JOURNAL.parent.mkdir(parents=True, exist_ok=True)
     JOURNAL.write_text(json.dumps(entries, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-def load_limits() -> dict:
-    from liquidity_desk.core.sizing import load_limits as _ll
-    return _ll()
+def _lot(sym: str, entry: float, sl: float, equity: float, prices: dict) -> float | None:
+    """Lot via the same contract/quote sizing as live alerts, no naive divisor."""
+    from liquidity_desk.trading.alerts import lot_for
+    return lot_for(sym, entry, sl, equity, 0.5, prices)
 
 
-def calc_lot(side: str, entry: float, sl: float, price: float, limits: dict) -> float:
-    """Calculate lot size using fractional Kelly with cap.
-
-    For a virtual trade we just compute the lot; we don't actually send an order.
-    """
-    risk_pct = limits.get("kelly_fraction", 0.25) * min(
-        2.0, max(0.5, 0.5))  # simplified: just use configured risk
-    # Use the smaller of max_risk_pct and a flat 0.5-2% based on config
-    risk = clamp_risk(0.5, limits)  # default 0.5% risk per trade for paper
-    # distance to stop in price units
-    dist = abs(entry - sl)
-    # risk in quote currency per unit
-    # For simplicity: lot = (risk * equity) / (dist * per_unit_risk)
-    # We'll use a notional lot that respects the risk %
-    equity = 1000.0
-    risk_amount = equity * risk / 100.0
-    # per-point value depends on instrument; we approximate
-    # For FX: 1 pip = 0.0001 for most, 0.01 for JPY
-    # For virtual we just return a rounded lot
-    lot = risk_amount / (dist * 10.0)  # naive divisor
-    return round(max(0.001, lot), 4)
-
-
-def make_virtual_trade(symbol: str, side: str, indicator: dict, quotes: dict, limits: dict) -> dict | None:
+def make_virtual_trade(symbol: str, indicator: dict, quotes: dict, limits: dict,
+                       equity: float = 100_000.0) -> dict | None:
     """Create a virtual trade record from a watch signal.
 
     Returns a dict ready to be appended to journal.json, or None if we
-    should skip (e.g. holdout gate fails, or no valid plan).
+    should skip (no valid plan, bad geometry, or a holdout veto).
     """
-    r = indicator["symbols"].get(symbol)
-    if not r:
+    r = indicator.get("symbols", {}).get(symbol)
+    if not r or r.get("action") != ACTION_WATCH:
         return None
-    if r.get("action") != ACTION_WATCH:
-        return None
-    if r.get("score", 0) < MIN_SCORE:
+    if not isinstance(r.get("score"), (int, float)) or r["score"] < MIN_SCORE:
         return None
 
-    # Holdout gate check
-    if r.get("holdout_ok") is not True:
-        # still allow but log it
-        pass
+    plan = r.get("plan") or {}
+    side = r.get("side") or plan.get("side")
+    side = {"long": "buy", "short": "sell"}.get(side, side)
+    if side not in ("buy", "sell"):
+        return None
+    if not r.get("holdout_ok", False):
+        return None
 
-    plan = r.get("plan")
-    side = r.get("side", side)
-    score = r.get("score", 0)
+    # Entry/SL/TP only from a complete plan; never invent geometry from a
+    # watch record (the old walrus branch read `tp` before assignment).
+    if not all(k in plan for k in ("trigger", "sl", "tp")):
+        return None
+    entry, sl, tp = float(plan["trigger"]), float(plan["sl"]), float(plan["tp"])
+    if entry <= 0 or sl <= 0 or tp <= 0:
+        return None
+    if side == "buy" and not (sl < entry < tp):
+        return None
+    if side == "sell" and not (tp < entry < sl):
+        return None
+    risk, reward = abs(entry - sl), abs(tp - entry)
+    if risk <= 0 or reward <= 0:
+        return None
+    rr = round(reward / risk, 2)
 
-    # Determine entry / SL / TP from plan or derive from levels
-    if plan and all(k in plan for k in ("trigger", "sl", "tp", "rr")):
-        trigger = plan["trigger"]
-        sl = plan["sl"]
-        tp = plan["tp"]
-        rr = plan["rr"]
-    else:
-        # Derive from levels if available
-        lv = r.get("levels") or {}
-        trigger = lv.get("price") or (quotes.get(symbol) if quotes else None)
-        if not trigger:
-            return None
-        # approximate SL/TP based on RR and direction
-        if rr and rr > 0:
-            if side == "long":
-                sl = trigger - (tp - trigger) / rr if (_ := tp) else None
-            else:
-                sl = trigger + (trigger - tp) / rr if (_ := tp) else None
-        else:
-            # default: 1:1 RR roughly, SL at 1 ATR distance
-            atr = lv.get("atr_h1", 1.0)
-            if side == "short":
-                sl = trigger + atr
-                tp = trigger - atr
-            else:
-                sl = trigger - atr
-                tp = trigger + atr
-        rr = abs((tp - trigger) / (trigger - sl)) if (trigger - sl) else 1.0
+    prices = quotes or {}
+    # 100k paper equity: 0.01 lot EURUSD risks ~$10 at a 10-pip SL, which is
+    # within the 0.5% risk cap. The old hardcoded 1000 made min-lot risk
+    # exceed the whole deposit and silently vetoed every trade.
+    lot = _lot(symbol, entry, sl, equity, prices)
+    if lot is None:
+        return None
+    # Reuse the live sizing gate (holdout, min lot, risk cap) instead of the
+    # old naive `risk_amount / (dist * 10.0)` divisor that ignored contract size.
+    sized = size_trade(symbol, entry, sl, equity, 0.5, prices=prices,
+                       check_holdout=False, limits=limits)
+    if sized.get("veto"):
+        return None
 
-    # Calculate lot size
-    lot = calc_lot(side, trigger, sl, quotes.get(symbol, trigger) if quotes else trigger, limits)
-
-    # Virtual trade record
-    entry = {
+    return {
         "id": str(uuid.uuid4()),
         "symbol": symbol,
         "side": side,
         "action": "entry",
-        "entry": round(trigger, 5),
+        "entry": round(entry, 5),
         "sl": round(sl, 5),
         "tp": round(tp, 5),
         "lot": lot,
         "rr": rr,
         "status": "open",
-        "opened_at": datetime.utcnow().isoformat() + "Z",
+        "opened_at": datetime.now(timezone.utc).isoformat(),
         "source": "paper_indicator_watch",
-        "score": score,
-        "verified_edge": r.get("historical", {}).get("verified_edge", False),
-        "costs_measured": r.get("historical", {}).get("costs_measured", False),
+        "score": r["score"],
+        "verified_edge": (r.get("historical") or {}).get("verified_edge", False),
+        "costs_measured": (r.get("historical") or {}).get("costs_measured", False),
     }
-    return entry
-
-
-import uuid
-from datetime import datetime
 
 
 def one_pass() -> dict:
     """One poll of the indicator and create any new paper trades."""
     limits = load_limits()
-    # Fetch indicator
     try:
-        resp = requests.get(f"{SERVER}/api/indicator", timeout=20, params={})
+        resp = requests.get(f"{SERVER}/api/indicator", timeout=20)
         if resp.status_code != 200:
             return {"status": "error", "msg": f"server returned {resp.status_code}"}
         indicator = resp.json()
-    except Exception as e:
-        return {"status": "error", "msg": f"fetch failed: {e}"}
+    except Exception as exc:
+        return {"status": "error", "msg": f"fetch failed: {exc}"}
 
-    # Fetch quotes
     try:
-        qresp = requests.get(f"{SERVER}/api/market/quotes", timeout=10, params={})
+        qresp = requests.get(f"{SERVER}/api/market/quotes", timeout=10)
         quotes = qresp.json().get("quotes", {}) if qresp.ok else {}
     except Exception:
         quotes = {}
 
-    # Fetch existing journal
     journal = load_journal()
-
-    # Count existing trades by symbol+side to avoid duplicates for now
-    # (in a full system we'd track state per symbol)
-    existing_keys = {e.get("symbol") for e in journal if e.get("status") == "closed"}
+    # Dedup on OPEN and closed records: the old code only looked at closed
+    # trades, so every poll created another open record for the same signal.
+    existing = {e.get("symbol") for e in journal if e.get("status") == "open"}
 
     created = 0
-    for sym in indicator["summary"].get("order", []):
-        entry = make_virtual_trade(sym, None, indicator, quotes, limits)
+    for sym in (indicator.get("summary") or {}).get("order", []):
+        if sym in existing:
+            continue
+        entry = make_virtual_trade(sym, indicator, quotes, limits)
         if not entry:
             continue
-        # Check we haven't already closed this symbol (simple dedup)
-        if entry["symbol"] in existing_keys and any(e["symbol"] == entry["symbol"] and e["status"] == "closed" for e in journal):
-            continue
         journal.append(entry)
+        existing.add(sym)
         created += 1
 
     if created:
         save_journal(journal)
 
-    return {"status": "ok", "created": created, "total_journal": len(journal), "indicators": indicator["summary"]["counts"]}
+    return {
+        "status": "ok",
+        "created": created,
+        "total_journal": len(journal),
+        "indicators": (indicator.get("summary") or {}).get("counts"),
+    }
 
 
 def run_loop() -> None:
@@ -193,10 +170,9 @@ def run_loop() -> None:
     print(f"paper_trading: loop started, poll every {POLL_S}s, min_score={MIN_SCORE}")
     while True:
         try:
-            result = one_pass()
-            print(f"  pass: {result}")
-        except Exception as e:
-            print(f"  error: {e}")
+            print(f"  pass: {one_pass()}")
+        except Exception as exc:
+            print(f"  error: {exc}")
         time.sleep(POLL_S)
 
 
@@ -205,9 +181,7 @@ def main() -> None:
     if "--loop" in sys.argv:
         run_loop()
     else:
-        # single pass
-        result = one_pass()
-        print(result)
+        print(one_pass())
 
 
 if __name__ == "__main__":

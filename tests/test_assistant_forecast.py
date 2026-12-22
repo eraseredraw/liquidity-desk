@@ -127,6 +127,36 @@ def test_sentinel_and_advice_entrypoints_record(monkeypatch, tmp_path):
     assert "EURUSD" in rec["symbols"]
 
 
+def _zones_from(candidates, price=205.97, direction="short", trends=None):
+    market = {"price": price, "candidate_reversal_levels": candidates,
+              "direction": direction, "trends": trends or {}}
+    return af._zones(market)
+
+
+def test_zones_include_structural_and_nearest_m15_both_sides():
+    # The 205.90 M15 reversal the user watches must appear alongside the
+    # structural zone; the old selector ignored mtf.m15 entirely.
+    candidates = [
+        {"basis": "price", "level": 205.97},
+        {"basis": "zone_below", "level": 205.441},
+        {"basis": "zone_above", "level": 209.488},
+        {"basis": "mtf.m15", "level": 205.892},
+        {"basis": "mtf.m15", "level": 206.669},
+    ]
+    zones = _zones_from(candidates)
+    pairs = [(z["basis"], z["level"]) for z in zones]
+    assert ("zone_below", 205.441) in pairs
+    assert ("zone_above", 209.488) in pairs
+    assert ("mtf.m15", 205.892) in pairs
+    assert ("mtf.m15", 206.669) in pairs
+    assert all((z["basis"], z["level"]) in {(c["basis"], c["level"]) for c in candidates}
+               for z in zones)
+    assert len(pairs) == len(set(pairs))  # no duplicates
+    by_level = {z["level"]: z["direction_after_touch"] for z in zones}
+    assert by_level[205.441] == "up" and by_level[205.892] == "up"
+    assert by_level[209.488] == "down" and by_level[206.669] == "down"
+
+
 def test_grade_assistant_tests_are_unchanged():
     from liquidity_desk.core.verdict_log import (ZONE_POST_TOUCH_BARS, ZONE_BAND_ATR,
                              SCENARIO_SIGMA_ATR, MIN_ZONE_BARS, SETTLE_GRACE_HOURS)

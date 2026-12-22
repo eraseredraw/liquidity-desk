@@ -167,7 +167,12 @@ def run_loop(sym: str, yahoo_symbol: str, cfg: dict,
 
         result["strategies_run"].append(sid)
         try:
-            res = check_strategy(sid, yahoo_symbol, sym, cfg.get(sid, {}))
+            # AnalysisContext уже собрал анализ символа: прокидываем его в
+            # подконфиг стратегии, иначе zone/fxssi зовут analyze_all заново.
+            strategy_cfg = dict(cfg.get(sid, {}) or {})
+            if "_analysis" in cfg and "_analysis" not in strategy_cfg:
+                strategy_cfg["_analysis"] = cfg["_analysis"]
+            res = check_strategy(sid, yahoo_symbol, sym, strategy_cfg)
             ok = res is not None
             if trace:
                 detail = "сигнал" if ok else "паттерн не сформирован"

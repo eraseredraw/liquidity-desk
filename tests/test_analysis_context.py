@@ -96,6 +96,28 @@ def test_refresh_rebuilds_context_once(monkeypatch):
     assert calls["collect"] == 2
 
 
+def test_agent_loop_passes_cached_analysis_to_strategy_checks(monkeypatch):
+    import liquidity_desk.trading.agent_loop as agent_loop
+    import liquidity_desk.trading.strategy_registry as registry
+
+    captured = {}
+
+    def fake_zone(yahoo_symbol, sym, cfg, _analysis=None):
+        captured["analysis"] = _analysis
+        return None
+
+    monkeypatch.setitem(registry.STRATEGIES, "zone", {
+        "id": "zone", "name": "zone", "check": fake_zone,
+        "defaults": {}, "enabled": True})
+    cached = [{"symbol": "EURUSD", "last_price": 1.08}]
+    agent_loop.run_loop(
+        "EURUSD", "EURUSD=X",
+        {"zone": {"enabled": True}, "m5": {"enabled": False},
+         "fxssi": {"enabled": False}, "_analysis": cached},
+        trace=False)
+    assert captured["analysis"] == cached
+
+
 def test_analysis_for_symbol_never_calls_analyze_symbol_again(monkeypatch):
     th = sample_thesis()
     calls = []

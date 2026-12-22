@@ -351,9 +351,7 @@ def check_strategy(strategy_id: str, yahoo_symbol: str, sym: str,
     try:
         # Один и тот же analysis из AnalysisContext передаётся ВСЕМ стратегиям
         # цикла: раньше каждая из них тянула analyze_all заново (2–3 прогона).
-        analysis = (cfg or {}).get("_analysis")
-        if analysis is None and not merged.get("_analysis"):
-            analysis = merged.get("_analysis")
+        analysis = merged.get("_analysis")
         return s["check"](yahoo_symbol, sym, merged, _analysis=analysis)
     except Exception:
         return None

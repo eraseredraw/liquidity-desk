@@ -86,11 +86,8 @@ def cmd_status() -> str:
     m = HERE / "var" / "market_now.md"
     lines.append(f"market_now: {'обновлён' if m.exists() else 'нет'} "
                  f"({time.strftime('%Y-%m-%d %H:%M', time.localtime(m.stat().st_mtime)) if m.exists() else ''})")
-    for name in ("sentinel.py", "webui.py"):
-        import subprocess as sp
-        r = sp.run(["powershell", "-NoProfile", "-Command",
-                    f"Get-Process python3.13 -ErrorAction SilentlyContinue | Select-String -Pattern '{name}'"],
-                   capture_output=True, text=True, timeout=30)
+    for name in ("sentinel.py", "webui.py", "telegram_bot.py"):
+        r = subprocess.run(["pgrep", "-af", name], capture_output=True, text=True, timeout=30)
         lines.append(f"{name}: {'RUNNING' if r.stdout.strip() else 'stopped'}")
     return "\n".join(lines)
 

@@ -21,6 +21,7 @@ import sys
 import time
 import urllib.parse
 import xml.etree.ElementTree as ET
+from concurrent.futures import ThreadPoolExecutor
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 
@@ -411,6 +412,12 @@ def _save_news_cache(cache: dict) -> None:
         pass
 
 
+def _fetch_feed(feed_name: str, url: str):
+    resp = requests.get(url, headers=HEADERS, timeout=15)
+    resp.raise_for_status()
+    return _parse_feed(resp.content, feed_name)
+
+
 def fetch_news_detail(fresh_hours: int = 24, ttl: int = FEED_TTL) -> dict:
     """Срез новостей со здоровьем каждого фида. «Фид мёртв» — состояние в
     ответе, а не тихий ноль в списке: иначе пустой список неотличим ни от
@@ -420,6 +427,29 @@ def fetch_news_detail(fresh_hours: int = 24, ttl: int = FEED_TTL) -> dict:
     cache = _load_news_cache()
     now = time.time()
     items, feeds = [], {}
+    pending = []
+    for feed_name, url in RSS_FEEDS:
+        cached = cache.get(url)
+        if (cached and cached.get("v") == CACHE_SCHEMA
+                and now - cached.get("fetched_at", 0) < ttl):
+            continue
+        pending.append((feed_name, url))
+    # Мёртвые RSS-хосты отдают таймаут 15 с каждый; последний сбор тезиса
+    # проводил их последовательно и держал /api/indicator до минуты. Тянем
+    # протухшие фиды параллельно, но кэш и результат собираем в порядке
+    # RSS_FEEDS, чтобы выдача и тесты оставались детерминированными.
+    fetched = {}
+    if pending:
+        with ThreadPoolExecutor(max_workers=min(4, len(pending)),
+                                thread_name_prefix="news-feed") as pool:
+            futures = {url: pool.submit(_fetch_feed, feed_name, url)
+                       for feed_name, url in pending}
+            for url, future in futures.items():
+                try:
+                    fetched[url] = (future.result(), None)
+                except (ET.ParseError, requests.RequestException, ValueError) as exc:
+                    fetched[url] = (None, exc)
+    dirty = False
     for feed_name, url in RSS_FEEDS:
         cached = cache.get(url)
         if (cached and cached.get("v") == CACHE_SCHEMA
@@ -429,26 +459,27 @@ def fetch_news_detail(fresh_hours: int = 24, ttl: int = FEED_TTL) -> dict:
                                 "n_items": len(cached.get("items", [])),
                                 "cached": True, "error": cached.get("error")}
             continue
-        try:
-            resp = requests.get(url, headers=HEADERS, timeout=15)
-            resp.raise_for_status()
-            parsed, status = _parse_feed(resp.content, feed_name)
+        result, error = fetched.get(url, (None, ValueError("feed fetch missing")))
+        if error is None:
+            parsed, status = result
             items.extend(parsed)
             feeds[feed_name] = {"status": status, "n_items": len(parsed),
                                 "cached": False, "error": None}
             cache[url] = {"v": CACHE_SCHEMA, "fetched_at": now, "status": status,
                           "items": [{**it, "pub_dt": it["pub_dt"].isoformat()} for it in parsed]}
-            _save_news_cache(cache)
-        except (ET.ParseError, requests.RequestException, ValueError) as e:
+            dirty = True
+        else:
             stale = cached.get("items", []) if cached else []
             items.extend(stale)
             feeds[feed_name] = {"status": "dead", "n_items": len(stale),
-                                "cached": bool(stale), "error": str(e)[:120]}
+                                "cached": bool(stale), "error": str(error)[:120]}
             # Негативный результат тоже кэшируем: иначе мёртвый фид стоит
             # timeout=15 на каждом открытии страницы.
             cache[url] = {"v": CACHE_SCHEMA, "fetched_at": now, "status": "dead",
-                          "items": stale, "error": str(e)[:120]}
-            _save_news_cache(cache)
+                          "items": stale, "error": str(error)[:120]}
+            dirty = True
+    if dirty:
+        _save_news_cache(cache)
     # свежесть и сортировка по datetime применяются к merged-списку: и живые, и
     # кэшированные записи проходят один фильтр
     fresh = []

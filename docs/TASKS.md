@@ -5,6 +5,16 @@
 
 ## СДЕЛАНО
 
+- **Холодный сбор тезиса: RSS-фиды параллельно (22.12.2026).**
+  `trade_signal.fetch_news_detail()` при протухшем кэше тянет недоступные
+  RSS-хосты (ForexLive/FXStreet) параллельно через `ThreadPoolExecutor`
+  (до 4 воркеров), результат и кэш собираются в исходном порядке
+  `RSS_FEEDS`; один атомарный `_save_news_cache` на весь снимок вместо записи
+  после каждого фида. Раньше последовательные `timeout=15` на мёртвых хостах
+  задерживали холодный `/api/indicator`/`thesis.collect`. Тест:
+  `test_feeds_fetch_in_parallel` (barrier из двух фидов). Метрики: 443 pytest,
+  ruff clean, 11/11 node render.
+
 - **Исход прогноза `7cfad4b5…` (22.12.2026, 04:00 UTC).** Automation
   `aut_294235eee001Lh4RWgqBHZ2BK0` сработал в 04:00:00 UTC, `grade_assistant(force=True)`
   вернул `graded=10, pending_until_horizon=1, errors=[]`. Направление по

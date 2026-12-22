@@ -8,6 +8,7 @@
 
 import json
 import sys
+import threading
 import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -218,6 +219,30 @@ def test_cache_prevents_second_network_hit(monkeypatch):
     ts.fetch_news_detail()
     assert g.call_count == 1  # второй вызов из кэша
     assert ts.NEWS_CACHE_FILE.exists()
+
+
+def test_feeds_fetch_in_parallel(monkeypatch):
+    """Протухшие RSS-фиды тянутся параллельно: последовательные таймауты
+    мёртвых хостов держали /api/indicator холодным до минуты."""
+    fresh = (NOW - timedelta(hours=1)).strftime("%a, %d %b %Y %H:%M:%S GMT")
+    barrier = threading.Barrier(2, timeout=3)
+    bodies = {
+        "http://a/rss": rss(item("Fed minutes out now", fresh)),
+        "http://b/rss": rss(item("ECB hikes rates", fresh)),
+    }
+    monkeypatch.setattr(ts, "RSS_FEEDS", [("A", "http://a/rss"), ("B", "http://b/rss")])
+
+    def fake_get(url, **kw):
+        barrier.wait()
+        return http(bodies[url])
+
+    g = mock.Mock(side_effect=fake_get)
+    monkeypatch.setattr(ts.requests, "get", g)
+    out = ts.fetch_news_detail()
+    assert g.call_count == 2
+    assert out["feeds"]["A"]["status"] == "ok"
+    assert out["feeds"]["B"]["status"] == "ok"
+    assert {i["title"] for i in out["items"]} == {"Fed minutes out now", "ECB hikes rates"}
 
 
 def test_fetch_news_wrapper_returns_items_only(monkeypatch):

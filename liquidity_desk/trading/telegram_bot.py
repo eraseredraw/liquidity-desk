@@ -29,7 +29,7 @@ if not TOKEN:
 AUTHORIZED = {int(CHAT_ID)} if CHAT_ID is not None else None
 COMMANDS = (
     "/start - приветствие\n"
-    "/market - сводка по рынку (последний общий совет)\n"
+    "/market [SYM SYM...] - сводка: весь рынок или выбранные символы\n"
     "/advice SYM - совет по символу (см. /status: все инструменты снимка)\n"
     "/btc - статус битка\n"
     "/stats - тиражи сигналов: WR, Wilson CI, что мешает\n"
@@ -59,8 +59,9 @@ def run_advice(symbol: str) -> str:
     return out[-3500:] if out else "нет данных"
 
 
-def cmd_market() -> str:
-    """Один анализ вселенной и обязательный предикт на каждый /market."""
+def cmd_market(symbols: list[str] | None = None) -> str:
+    """Один анализ вселенной и обязательный предикт на каждый /market.
+    symbols — явный список тикеров (например GBPJPY DAX); если None — все."""
     from datetime import datetime, timezone
 
     import liquidity_desk.core.analysis_context as ac
@@ -68,8 +69,14 @@ def cmd_market() -> str:
     from liquidity_desk.trading.advice import write_market_now
     ctx = ac.AnalysisContext.build(force=True)
     assistant_forecast.record_for_context(ctx, entrypoint="telegram-market")
+    wanted = [s.upper() for s in (symbols or [])]
+    if wanted:
+        unknown = [s for s in wanted if s not in ctx.symbols]
+        if unknown:
+            return ("Неизвестные символы: " + ", ".join(unknown)
+                    + "\nДоступные: " + ", ".join(ctx.symbols))
     analysis = []
-    for sym in list(ctx.symbols):
+    for sym in (wanted or list(ctx.symbols)):
         rows = ctx.analysis_for(sym)
         if rows:
             analysis.extend(rows)
@@ -117,7 +124,7 @@ def handle(chat_id: int, text: str) -> None:
     if cmd in ("/start", "/help"):
         send(chat_id, f"Торговая система. Команды:\n{COMMANDS}")
     elif cmd == "/market":
-        send(chat_id, cmd_market())
+        send(chat_id, cmd_market([p.upper() for p in parts[1:]]))
     elif cmd == "/status":
         send(chat_id, cmd_status())
     elif cmd in ("/btc",):

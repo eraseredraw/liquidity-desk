@@ -71,7 +71,9 @@ const routes = {
   "/api/alerts": { events: [] },
   "/api/desk/events": { events: [] },
 };
+const fetchedUrls = [];
 const fetch = async (url) => {
+  fetchedUrls.push(String(url));
   const clean = String(url).split("?")[0];
   if (clean === "/api/indicator") return indicatorGate;
   if (clean === "/api/entry-markers") return markersGate;
@@ -112,6 +114,9 @@ async function waitFor(fn, ms = 1000) {
 
 await waitFor(() => state.setData > 0 && /EURUSD/.test(get("status").textContent));
 chk(state.setData > 0, "chart did not draw before slow side endpoints resolved");
+chk(fetchedUrls.some((u) => u.startsWith("/api/entry-markers") &&
+    /[?&]symbol=EURUSD(?:&|$)/.test(u)),
+  "entry markers requested without symbol filter (top-120 list drops chart arrows)");
 chk(/НЕ СРАБОТАЛ/.test(get("outcome").innerHTML), "verdict panel not rendered early");
 chk(/направление не совпало/.test(get("review").innerHTML), "review not rendered early");
 chk(/loading|загрузка/i.test(get("indicator").innerHTML), "indicator not in loading state");

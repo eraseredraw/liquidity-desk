@@ -604,7 +604,7 @@ async function load(){
   const chartP=jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`);
   const revP=jget(revUrl);
   const latestP=jget("/api/assistant-forecast/latest").catch(()=>({}));
-  const markersP=jget("/api/entry-markers?source=all&limit=120").catch(()=>({markers:[]}));
+  const markersP=jget(`/api/entry-markers?source=all&limit=120&symbol=${encodeURIComponent(SYM)}`).catch(()=>({markers:[]}));
   const histP=jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]}));
   const projP=jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}}));
   const indP=jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null);

@@ -5,6 +5,26 @@
 
 ## СДЕЛАНО
 
+- **Исход прогноза `7cfad4b5…` (22.12.2026, 04:00 UTC).** Automation
+  `aut_294235eee001Lh4RWgqBHZ2BK0` сработал в 04:00:00 UTC, `grade_assistant(force=True)`
+  вернул `graded=10, pending_until_horizon=1, errors=[]`. Направление по
+  закрытию H1 совпало с bias в 4 из 8 измеримых: XAUUSD short −1.27% (hit),
+  GBPUSD short −0.08% (hit), EURUSD short +0.19% (miss), GBPJPY short −0.13%
+  (hit), USDJPY long +0.12% (hit), AUDUSD short +0.38% (miss), EURJPY short
+  +0.29% (miss), USDCHF long −0.08% (miss); 50% — не край. Классы сценариев:
+  n=8, Brier mean 0.2483; down 1, sideways 4, up 3. BTCUSD `skip` →
+  `not_measurable` (направления и вероятностей не было). Зоны: 16 всего,
+  15 разрешено — `touched_reacted` 3 (XAUUSD 3662.3, DAX 25706.189, USDJPY
+  161.716), `not_touched` 12, `touched_failed` 0; одна зона DAX 24890.77
+  `pending`. **DAX остался pending:** горизонт 03:47 UTC пришёлся на закрытый
+  рынок, источник дал 10 закрытых H1-баров из 36 (< порога 24 и без бара на
+  горизонте); `SETTLE_GRACE_HOURS=6` истекает в 09:47 UTC, после чего
+  auto-grade должен перевести DAX в терминальный `not_measurable`. Поэтому
+  `pending_until_horizon=1` и `/api/health` `overdue_pending_*=1` до ~09:47 UTC
+  — это ожидаемое состояние, не ошибка grader. Запись сохранила
+  `model=Hy4 Flash (OpenCode assistant)`, `provider=OpenCode assistant (not
+  verdict cascade)`.
+
 - **Баг UI графика: долгая загрузка, мигание при обновлении, синие
   CHIEF-события (22.12.2026).** `web/chart.html`: `load()` больше не ждёт
   `Promise.all` из 8 запросов — свечи и вердикт рисуются сразу, остальные

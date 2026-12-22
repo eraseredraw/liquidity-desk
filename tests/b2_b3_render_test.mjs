@@ -362,7 +362,9 @@ async function runChartScenario({ markers, alerts, deskEvents }) {
   vm.createContext(sandbox);
   vm.runInContext(read("web/i18n.js"), sandbox, { filename: "i18n.js" });
   vm.runInContext(inlineCode(read("web/chart.html")), sandbox, { filename: "chart.html" });
-  await waitFor(() => state.markersSets.length > 0 && get("eventsList").innerHTML.length > 0);
+  await waitFor(() => state.markersSets.length > 0 &&
+    get("eventsList").innerHTML.length > 0 &&
+    !/загрузка|chart\.loading/.test(get("eventsList").innerHTML));
   return { get, state, sandbox, candles, review, windowObj };
 }
 
@@ -394,6 +396,8 @@ async function testChartB3() {
   const deskEvents = [
     { ts: deskTs, seat: "CHIEF", kind: "validation_f9",
       text: "F9 validation: NO-GO | H70 rejected", artifact: {} },
+    { ts: new Date((candleTime(53)) * 1000).toISOString(), seat: "CHIEF", kind: "llm_review_skipped",
+      text: "LLM review skipped for EURUSD zone: no LLM router configured" },
     { ts: new Date((candleTime(52)) * 1000).toISOString(), seat: "SIGNAL", kind: "zone",
       symbol: "EURUSD", text: "EURUSD зона у 1.1" },
   ];
@@ -409,16 +413,20 @@ async function testChartB3() {
   const zoneM = placed.find((m) => /АРХИВ ЗОНА/.test(m.text) && /↑/.test(m.text) && /hit/.test(m.text));
   const ruleM = placed.find((m) => /РЕПЛЕЙ/.test(m.text) && /miss/.test(m.text));
   const goM = placed.find((m) => /GO · EURUSD/.test(m.text));
-  const deskM = placed.find((m) => /CHIEF · validation_f9/.test(m.text));
+  const deskM = placed.find((m) => /SIGNAL · zone/.test(m.text));
   chk(!!zoneM, "archive live zone hit marker missing");
   chk(!!ruleM, "archive replay rule miss marker missing");
   chk(!!goM, "alert go event marker missing");
-  chk(!!deskM, "desk event marker missing");
+  chk(!!deskM, "symbol-specific desk event marker missing");
+  chk(!placed.some((m) => /CHIEF ·|llm_review_skipped|validation_f9/.test(m.text)),
+    "global CHIEF desk event leaked onto the symbol chart");
   chk(!placed.some((m) => /GBPUSD/.test(m.text)), "marker for another symbol leaked into chart");
 
   const evHtml = get("eventsList").innerHTML;
-  chk(/CHIEF/.test(evHtml) && /validation_f9/.test(evHtml) && /UTC/.test(evHtml),
-    "desk event missing from chart event list");
+  chk(/SIGNAL/.test(evHtml) && /zone/.test(evHtml) && /EURUSD зона у 1\.1/.test(evHtml) &&
+      /UTC/.test(evHtml), "symbol-specific desk event missing from chart event list");
+  chk(!/CHIEF/.test(evHtml) && !/validation_f9/.test(evHtml) && !/llm_review_skipped/.test(evHtml),
+    "global CHIEF desk event leaked into the symbol event list");
   chk(/SIGNAL/.test(evHtml) && /EURUSD — ВХОД ЛОНГ/.test(evHtml),
     "alert event text missing from chart event list");
   chk(!/<b>EURUSD/.test(evHtml), "raw alert HTML leaked into event list");

@@ -853,10 +853,11 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
     ``records`` optionally overrides the live journal (used to read the
     walk-forward replay journal without mixing it into live records).
     """
+    from bisect import bisect_left, bisect_right
     from datetime import timedelta
 
     source_records = _load()["records"] if records is None else records
-    out, lookups = [], {}
+    out, lookups, candle_times, candle_sorted = [], {}, {}, {}
     for rec in source_records:
         if rec.get("record_type") != "assistant_forecast" or rec.get("timestamp_order_valid") is not True:
             continue
@@ -865,32 +866,51 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
         except ValueError:
             continue
         start = start.astimezone(timezone.utc)
+        start_ts = start.timestamp()
         end = start + timedelta(hours=int(rec.get("forecast_horizon_hours") or 36))
+        end_ts = end.timestamp()
         for sym, item in (rec.get("symbols") or {}).items():
             if symbol and sym != symbol:
                 continue
             if sym not in lookups:
                 try:
-                    lookups[sym] = (candle_lookup(sym) or []) if candle_lookup else []
+                    raw = (candle_lookup(sym) or []) if candle_lookup else []
                 except Exception:
-                    lookups[sym] = []
-            candles = lookups[sym]
+                    raw = []
+                pairs, times, ordered, prev_ts = [], [], True, None
+                for candle in raw:
+                    if not isinstance(candle, dict):
+                        continue
+                    cts, cclose = candle.get("time"), candle.get("close")
+                    if not isinstance(cts, (int, float)) or not isinstance(cclose, (int, float)):
+                        continue
+                    fts = float(cts)
+                    if prev_ts is not None and fts < prev_ts:
+                        ordered = False
+                    prev_ts = fts
+                    times.append(fts)
+                    pairs.append((fts, float(cclose)))
+                lookups[sym] = pairs
+                candle_times[sym] = times
+                candle_sorted[sym] = ordered
+            pairs, times = lookups[sym], candle_times[sym]
+            if candle_sorted[sym]:
+                window_pairs = pairs[bisect_left(times, start_ts):bisect_right(times, end_ts)]
+            else:
+                window_pairs = [(ts, close) for ts, close in pairs
+                                if start_ts <= ts <= end_ts]
 
             rule = item.get("entry_rule") or {}
             level = rule.get("level")
             direction = rule.get("direction")
             if direction in ("long", "short") and isinstance(level, (int, float)) \
                     and not isinstance(level, bool) and isfinite(float(level)):
+                level_f = float(level)
                 fired_at, fired_price = None, None
-                for candle in candles:
-                    ts, close = candle.get("time"), candle.get("close")
-                    if not isinstance(ts, (int, float)) or not isinstance(close, (int, float)):
-                        continue
-                    if ts < start.timestamp() or ts > end.timestamp():
-                        continue
-                    if (direction == "long" and float(close) >= float(level)) or \
-                       (direction == "short" and float(close) <= float(level)):
-                        fired_at, fired_price = int(ts), round(float(close), 8)
+                for ts, close in window_pairs:
+                    if (direction == "long" and close >= level_f) or \
+                       (direction == "short" and close <= level_f):
+                        fired_at, fired_price = int(ts), round(close, 8)
                         break
                 if fired_at is not None:
                     hourly = item.get("hourly_outcome") or {}
@@ -918,31 +938,28 @@ def entry_markers(symbol: str | None = None, candle_lookup=None, limit: int = 12
                         or isinstance(zlevel, bool) or not isfinite(float(zlevel)):
                     continue
                 zdir = "long" if expected == "up" else "short"
+                zlevel_f = float(zlevel)
                 outcome = zone.get("outcome") or {}
                 fired_at, fired_price = None, None
                 touch_at = outcome.get("touch_at")
                 if isinstance(touch_at, str):
                     try:
                         touched = datetime.fromisoformat(touch_at.replace("Z", "+00:00")).astimezone(timezone.utc)
-                        if start <= touched <= end:
-                            fired_at, fired_price = int(touched.timestamp()), float(zlevel)
+                        touch_ts = touched.timestamp()
+                        if start_ts <= touch_ts <= end_ts:
+                            fired_at, fired_price = int(touch_ts), zlevel_f
                     except ValueError:
                         pass
                 if fired_at is None:
                     touched = False
-                    for candle in candles:
-                        ts, close = candle.get("time"), candle.get("close")
-                        if not isinstance(ts, (int, float)) or not isinstance(close, (int, float)):
-                            continue
-                        if ts < start.timestamp() or ts > end.timestamp():
-                            continue
-                        below = float(close) <= float(zlevel)
+                    for ts, close in window_pairs:
+                        below = close <= zlevel_f
                         if not touched:
                             if (expected == "up" and below) or (expected == "down" and not below):
                                 touched = True
                             continue
                         if (expected == "up" and not below) or (expected == "down" and below):
-                            fired_at, fired_price = int(ts), round(float(close), 8)
+                            fired_at, fired_price = int(ts), round(close, 8)
                             break
                 if fired_at is None:
                     continue

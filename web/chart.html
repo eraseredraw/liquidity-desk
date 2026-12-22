@@ -140,6 +140,7 @@ const SYM=params.get("symbol")||"EURUSD";
 let RECORD_ID=params.get("record")||"";
 let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,IND=null,TV=null,TVS=null,TVLINES=[];
 let ALERT_EVENTS=[],DESK_EVENTS=[],MARKER_META={},MARKER_CUR_KEY=null,CHART_MARKERS_LAST=[];
+let SECONDARY_LOADED=false,PROJ_LOADED=false;
 function precision(p){
   const a=Math.abs(Number(p)||0);
   if(a>=1000)return 1; if(a>=100)return 2; if(a>=10)return 3; if(a>=1)return 4; return 5;
@@ -274,6 +275,9 @@ function renderIndicator(){
 }
 
 function renderProjection(){
+  if(!PROJ_LOADED){
+    $("#projection").innerHTML=`<div class="sub">${esc(T("chart.loading"))}</div>`;return;
+  }
   const p=activeProjection();
   if(!p){
     $("#projection").innerHTML='<div class="sub" data-i18n="chart.proj.none">Для этого снимка условных сценариев нет.</div>';
@@ -370,7 +374,7 @@ function buildEventMarkers(){
   DESK_EVENTS.forEach(e=>{
     const ms=Date.parse(e.ts);if(!isFinite(ms))return;
     const sym=String(e.symbol||e.sym||"").toUpperCase();
-    if(sym&&sym!==SYM)return;
+    if(sym!==SYM)return;
     const kind=String(e.kind||"event");
     const meta={source:"desk",seat:String(e.seat||"—"),kind,ts:e.ts,utc:isoUtc(ms/1000),
       text:cleanEventText(e.text)||"—"};
@@ -390,7 +394,7 @@ function eventListItems(){
   DESK_EVENTS.forEach(e=>{
     const ms=Date.parse(e.ts);if(!isFinite(ms))return;
     const sym=String(e.symbol||e.sym||"").toUpperCase();
-    if(sym&&sym!==SYM)return;
+    if(sym!==SYM)return;
     items.push({ms,source:"desk",seat:String(e.seat||"—"),kind:String(e.kind||"event"),
       utc:isoUtc(ms/1000),text:cleanEventText(e.text)||"—"});
   });
@@ -411,6 +415,9 @@ function eventListItems(){
 }
 function renderEventsList(){
   const el=$("#eventsList");if(!el)return;
+  if(!SECONDARY_LOADED){
+    el.innerHTML=`<div class="sub">${esc(T("chart.loading"))}</div>`;return;
+  }
   const items=eventListItems();
   if(!items.length){
     el.innerHTML=`<div class="sub">${esc(T("chart.events.empty"))}</div>`;
@@ -567,34 +574,7 @@ function draw(){
   renderLevels(REVIEW,price);
   renderProjection();
 }
-async function load(){
-  $("#status").textContent="загрузка свечей и прогноза…";
-  const latest=await jget("/api/assistant-forecast/latest");
-  const syms=Object.keys(latest.symbols||{});
-  $("#symSel").innerHTML=syms.map(s=>`<option ${s===SYM?"selected":""}>${esc(s)}</option>`).join("");
-  $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
-  const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
-  const [chart,mk,rev,hist,proj,ind,alerts,events]=await Promise.all([
-    jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`),
-    jget("/api/entry-markers?source=all&limit=120").catch(()=>({markers:[]})),
-    jget(revUrl),
-    jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]})),
-    jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}})),
-    jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null),
-    jget("/api/alerts?limit=20").catch(()=>({events:[]})),
-    jget("/api/desk/events?limit=50").catch(()=>({events:[]}))
-  ]);
-  CANDLES=chart.candles||[];MARKERS=mk.markers||[];REVIEW=rev;HISTORY=hist.reviews||[];PROJECTION=proj;IND=ind;
-  ALERT_EVENTS=(alerts&&alerts.events)||[];DESK_EVENTS=(events&&events.events)||[];
-  const a=rev.actual||{},th=rev.thesis||{};
-  const last=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
-  $("#status").textContent=`${SYM} · ${CANDLES.length} свечей H1 · запись ${String(rev.record_id||"").slice(0,8)}`;
-  $("#hSym").textContent=SYM;
-  $("#hPx").textContent=fmtPrice(last);
-  $("#hDelta").innerHTML=`факт горизонта: <b class="${(a.delta_pct||0)>=0?"up":"dn"}">${pct(a.delta_pct)}</b>`;
-  $("#hVerdict").outerHTML=verdictBadge(rev.verdict).replace('class="badge','id="hVerdict" class="badge');
-  $("#hTime").textContent="снимок "+String(rev.snapshot_at||"").slice(0,16).replace("T"," ")+" UTC";
-  renderWhy(rev,latest);renderOutcome(rev,latest);renderReview(rev);renderZones(rev);renderIndicator();
+function renderHistory(){
   $("#histBody").innerHTML=HISTORY.map(r=>{
     const d=r.actual||{};
     return `<tr data-id="${esc(r.record_id)}"><td>${esc(String(r.created_at||"").slice(0,16).replace("T"," "))}</td>
@@ -604,7 +584,57 @@ async function load(){
   document.querySelectorAll("#histBody tr").forEach(tr=>tr.onclick=()=>{
     location.href="/chart?symbol="+encodeURIComponent(SYM)+"&record="+encodeURIComponent(tr.dataset.id);
   });
+}
+function renderHeaderReview(){
+  const a=REVIEW.actual||{};
+  const last=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
+  $("#status").textContent=`${SYM} · ${CANDLES.length} свечей H1 · запись ${String(REVIEW.record_id||"").slice(0,8)}`;
+  $("#hSym").textContent=SYM;
+  $("#hPx").textContent=fmtPrice(last);
+  $("#hDelta").innerHTML=`факт горизонта: <b class="${(a.delta_pct||0)>=0?"up":"dn"}">${pct(a.delta_pct)}</b>`;
+  $("#hVerdict").outerHTML=verdictBadge(REVIEW.verdict).replace('class="badge','id="hVerdict" class="badge');
+  $("#hTime").textContent="снимок "+String(REVIEW.snapshot_at||"").slice(0,16).replace("T"," ")+" UTC";
+  renderWhy(REVIEW);renderOutcome(REVIEW);renderReview(REVIEW);renderZones(REVIEW);
+}
+async function load(){
+  $("#status").textContent="загрузка свечей и прогноза…";
+  const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
+  // Свечи и вердикт — единственное, без чего не нарисовать график. Остальное
+  // догружается независимо: холодный /api/indicator не должен держать пустой экран.
+  const chartP=jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`);
+  const revP=jget(revUrl);
+  const latestP=jget("/api/assistant-forecast/latest").catch(()=>({}));
+  const markersP=jget("/api/entry-markers?source=all&limit=120").catch(()=>({markers:[]}));
+  const histP=jget(`/api/verdict-reviews?symbol=${encodeURIComponent(SYM)}&limit=30`).catch(()=>({reviews:[]}));
+  const projP=jget("/api/projection").catch(()=>({status:"no_forecast",symbols:{}}));
+  const indP=jget(`/api/indicator?symbol=${encodeURIComponent(SYM)}`).catch(()=>null);
+  const alertsP=jget("/api/alerts?limit=20").catch(()=>({events:[]}));
+  const eventsP=jget("/api/desk/events?limit=50").catch(()=>({events:[]}));
+  $("#indicator").innerHTML=`<div class="sub">${esc(T("chart.loading"))}</div>`;
+  latestP.then(latest=>{
+    const syms=Object.keys((latest&&latest.symbols)||{});
+    if(!syms.length)return;
+    $("#symSel").innerHTML=syms.map(s=>`<option ${s===SYM?"selected":""}>${esc(s)}</option>`).join("");
+    $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
+  }).catch(()=>{});
+  indP.then(ind=>{IND=ind;renderIndicator();}).catch(()=>{IND=null;renderIndicator();});
+
+  const [chart,rev]=await Promise.all([chartP,revP]);
+  CANDLES=(chart&&chart.candles)||[];
+  REVIEW=rev;
+  renderHeaderReview();
   draw();
+
+  const [mk,hist,proj,alerts,events]=await Promise.all([markersP,histP,projP,alertsP,eventsP]);
+  MARKERS=(mk&&mk.markers)||[];
+  HISTORY=(hist&&hist.reviews)||[];
+  PROJECTION=proj||{status:"no_forecast",symbols:{}};
+  ALERT_EVENTS=(alerts&&alerts.events)||[];
+  DESK_EVENTS=(events&&events.events)||[];
+  SECONDARY_LOADED=true;
+  PROJ_LOADED=true;
+  renderHistory();
+  if(REVIEW)draw();
 }
 load().catch(e=>{$("#status").textContent="ошибка загрузки: "+e.message});
 </script>

@@ -199,7 +199,7 @@
     var cards = syms.length
       ? syms.map(function (s) { return cardHtml(s, state, active); }).join("")
       : '<div class="ld-strip-empty">' + esc(t("strip.empty")) + "</div>";
-    host.innerHTML =
+    var nextHtml =
       '<div class="ld-strip-head">' +
         '<div class="ld-strip-title">' + esc(t("screen.strip.title")) +
           ' <span class="sub">' + esc(t("strip.hint")) + "</span></div>" +
@@ -208,6 +208,9 @@
       "</div>" +
       '<section class="strip ld-strip-cards" aria-label="' + esc(t("screen.strip.aria")) + '">' +
         cards + "</section>";
+    if (state.lastHtml === nextHtml) return;
+    state.lastHtml = nextHtml;
+    host.innerHTML = nextHtml;
     if (prevScroll) {
       var nextCards = host.querySelector ? host.querySelector(".ld-strip-cards") : null;
       if (nextCards) nextCards.scrollLeft = prevScroll;
@@ -255,7 +258,6 @@
         state.candles[s] = state.candles[s] || [];
       }).then(function () {
         state.loading--;
-        render(host, state);
         return worker();
       });
     }
@@ -288,6 +290,7 @@
       render(host, state);
       return loadCandles(syms, host, state, !!force);
     }).catch(function () {
+      state.lastHtml = null;
       host.innerHTML = '<div class="ld-strip-empty">' + esc(t("strip.empty")) + "</div>";
     });
   }
@@ -305,7 +308,7 @@
     }
     var state = {
       overview: null, forecast: null, quotes: {}, candles: {}, candleAt: {},
-      symbols: [], filter: "all", activeSym: active, loading: 0
+      symbols: [], filter: "all", activeSym: active, loading: 0, lastHtml: null
     };
     host.innerHTML = '<div class="ld-strip-head"><div class="ld-strip-title">' +
       esc(t("screen.strip.title")) + '</div></div>' +

@@ -301,25 +301,50 @@ def addon_plan(entry: float, sl: float, tp: float, side: str,
     return out
 
 
-def atr_risk_factor(sym: str, atr_now: float) -> tuple:
-    """Риск обратно-пропорционален волатильности против базлайна (EWMA)."""
+def atr_risk_factor(sym: str, atr_now: float, *, update: bool = True) -> tuple:
+    """Риск обратно-пропорционален волатильности против базлайна (EWMA).
+
+    Возвращает (factor, base), где factor — множитель риска x0.5..x2.0, а
+    base — базлайн ДО обновления. Обновление EWMA вынесено в update=False,
+    чтобы один расчёт совета не двигал базлайн дважды.
+    """
     path = HERE / "config" / "atr_baseline.json"
     try:
         data = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     except Exception:
         data = {}
     base = data.get(sym)
-    if base is None or base <= 0:
-        data[sym] = atr_now
-        factor = 1.0
-    else:
-        data[sym] = round(base * 0.9 + atr_now * 0.1, 6)
-        factor = min(2.0, max(0.5, base / max(atr_now, 1e-9)))
+    if not isinstance(base, (int, float)) or base <= 0:
+        if update and isinstance(atr_now, (int, float)) and atr_now > 0:
+            data[sym] = round(float(atr_now), 6)
+            _atomic_write_json(path, data)
+        return 1.0, None
+    if not isinstance(atr_now, (int, float)) or atr_now <= 0:
+        return 1.0, base
+    factor = min(2.0, max(0.5, base / max(float(atr_now), 1e-9)))
+    if update:
+        data[sym] = round(base * 0.9 + float(atr_now) * 0.1, 6)
+        _atomic_write_json(path, data)
+    return factor, base
+
+
+def _atomic_write_json(path: Path, data: dict) -> None:
+    import tempfile
     try:
-        path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=".atr-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=2)
+            os.replace(tmp, path)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
     except Exception:
         pass
-    return factor, base
 
 
 def session_label(now_utc=None) -> str:
@@ -347,7 +372,7 @@ def load_risk_guard() -> dict:
 
 
 def risk_guard(a: dict, journal: list, corr_pairs: dict,
-               cfg: dict = None) -> str:
+               cfg: dict = None, atr_eval: dict = None) -> str:
     """Жёсткие правила вето. Возвращает причину блокировки или None.
     Вето сильнее любого скора: вход запрещён. Лимиты — risk_guard.json."""
     cfg = cfg or load_risk_guard()
@@ -361,9 +386,15 @@ def risk_guard(a: dict, journal: list, corr_pairs: dict,
         return (f"СТОП-ТОРГОВЛЯ: недельный DD {week_r:.1f}R за 7 дней "
                 f"(лимит {cfg['max_week_dd_r']}R). Не открывать до понедельника.")
     if a.get("atr_h1"):
-        factor, base = atr_risk_factor(sym, a["atr_h1"])
-        if base and factor >= cfg["atr_pause_limit"]:
-            return (f"ВЕТО: волатильность x{factor:.2f} базлайна "
+        if atr_eval is not None:
+            base = atr_eval.get("base")
+        else:
+            _, base = atr_risk_factor(sym, a["atr_h1"])
+        # factor — множитель риска (base/atr), поэтому спайк проверяем по
+        # отношению atr/base, а не по factor: иначе вето не срабатывало.
+        if base and float(a["atr_h1"]) / base >= cfg["atr_pause_limit"]:
+            ratio = float(a["atr_h1"]) / base
+            return (f"ВЕТО: волатильность x{ratio:.2f} базлайна "
                     f"(лимит x{cfg['atr_pause_limit']}) — рынок в разгоне, "
                     f"вход запрещён, ждать нормализации.")
     open_pos = [e for e in journal if e.get("status") == "open"]
@@ -411,7 +442,11 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     escore, elabel, ereasons = entry_score(a, bt, jr, nb, zone_dist)
 
     rg_cfg = load_risk_guard()
-    veto = risk_guard(a, journal or [], corr_pairs or {}, rg_cfg)
+    atr_eval = None
+    if a.get("atr_h1"):
+        factor, base = atr_risk_factor(sym, a["atr_h1"])
+        atr_eval = {"factor": factor, "base": base, "atr_now": a["atr_h1"]}
+    veto = risk_guard(a, journal or [], corr_pairs or {}, rg_cfg, atr_eval=atr_eval)
 
     # ── Kill Zone: вне окон — штраф, в окне — бонус (план, улучшение 1) ──
     is_crypto = bool((a.get("params") or {}).get("crypto"))
@@ -581,11 +616,10 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     for r in ereasons:
         lines.append(f"  - {r}")
     risk_pct, risk_note = 1.0, None
-    if a.get("atr_h1"):
-        factor, base = atr_risk_factor(sym, a["atr_h1"])
-        if base:
-            risk_pct = min(rg_cfg["max_risk_pct"], max(rg_cfg["min_risk_pct"], risk_pct * factor))
-            risk_note = f"волатильность {'выше' if factor < 1 else 'ниже'} базлайна (x{factor:.2f})"
+    if atr_eval and atr_eval.get("base"):
+        factor, base = atr_eval["factor"], atr_eval["base"]
+        risk_pct = min(rg_cfg["max_risk_pct"], max(rg_cfg["min_risk_pct"], risk_pct * factor))
+        risk_note = f"волатильность {'выше' if factor < 1 else 'ниже'} базлайна (x{factor:.2f})"
     # E5: quarter-Kelly from measured journal once there is a real sample.
     import liquidity_desk.core.sizing as sizing
     if jr.get("closed", 0) >= 10 and jr.get("rr"):

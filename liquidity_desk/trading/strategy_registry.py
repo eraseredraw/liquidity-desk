@@ -135,13 +135,15 @@ register("ny_open", "NY Open 5m Candle", _check_ny, NY_DEFAULTS)
 
 def _check_zone(yahoo_symbol: str, sym: str, cfg: dict,
                 _analysis: list = None) -> dict | None:
-    """Сигнал по зонам ликвидности/поддержки/сопротивления.
+    """Сигнал Zone Liquidity по той же геометрии, что валидировал бэктест.
 
-    cfg ожидает:
-      zone_pct: float — процент зоны (по умолчанию 0.5)
-      atr_mult: float — множитель ATR для адаптивной зоны
+    Направление, зона входа, SL и TP берутся из движка `strategy.analyze_symbol`
+    (он вызывает `signal_from_features` с `SYMBOL_PARAMS[sym]`: трендовый фильтр
+    h4/d1/w1, multiplier zone, sl_buf, tp_buf). Раньше эта функция продавала
+    у любого ближайшего пула без трендового фильтра и пересчитывала TP как
+    entry±2R от рынка, поэтому её алерты не совпадали с бэктестом.
     """
-    from liquidity_desk.trading.strategy import analyze_all
+    from liquidity_desk.trading.strategy import SYMBOL_PARAMS, analyze_all
 
     try:
         if _analysis is None:
@@ -156,63 +158,55 @@ def _check_zone(yahoo_symbol: str, sym: str, cfg: dict,
     except Exception:
         return None
 
-    last = a["last_price"]
-    zone_pct = cfg.get("zone_pct", 0.5)
-    atr_mult = cfg.get("atr_mult")
-    if atr_mult and a.get("atr_h1"):
-        atr4_pct = a["atr_h1"] * 4 / last * 100
-        zone_pct = min(1.5, max(0.1, atr4_pct * atr_mult))
-
-    zones = []
-    for key, side in (("liquidity_pool_below", "buy"), ("liquidity_pool_above", "sell"),
-                      ("h4_support", "buy"), ("h4_resistance", "sell")):
-        lvl = a.get(key)
-        if not lvl:
-            continue
-        dist = abs(last - lvl) / last * 100
-        zones.append({"level": lvl, "side": side, "dist_pct": round(dist, 2), "key": key})
-    if not zones:
+    engine_signal = a.get("signal")
+    if engine_signal not in ("buy", "sell"):
         return None
-    zones.sort(key=lambda z: z["dist_pct"])
-    nearest = zones[0]
-
-    if nearest["dist_pct"] > zone_pct:
+    params = a.get("params") or SYMBOL_PARAMS.get(sym)
+    if not params:
         return None
 
-    side = nearest["side"]
-    signal = "buy" if side == "buy" else "sell"
-    entry = last
-    if signal == "buy":
-        sl = nearest["level"] * 0.995
-        tp = a.get("nearest_resistance", nearest["level"] * 1.01)
-        risk = entry - sl
-        if risk <= 0:
+    entry = a.get("last_price")
+    if not entry or entry <= 0:
+        return None
+
+    if engine_signal == "buy":
+        level = a.get("liquidity_pool_below")
+        nearest = a.get("nearest_resistance")
+        if not level:
             return None
-        tp_val = entry + 2 * risk
-        rr = 2.0
+        sl = level * params["sl_buf"]
+        tp = nearest * params["tp_buf"] if nearest else level * (2 - params["sl_buf"])
+        zone_key = "liquidity_pool_below"
     else:
-        sl = nearest["level"] * 1.005
-        tp = a.get("nearest_support", nearest["level"] * 0.99)
-        risk = sl - entry
-        if risk <= 0:
+        level = a.get("liquidity_pool_above")
+        nearest = a.get("nearest_support")
+        if not level:
             return None
-        tp_val = entry - 2 * risk
-        rr = 2.0
+        sl = level / params["sl_buf"]
+        tp = nearest / params["tp_buf"] if nearest else level * (2 - params["sl_buf"])
+        zone_key = "liquidity_pool_above"
 
-    min_rr = cfg.get("min_rr", 1.0)
-    max_rr = cfg.get("max_rr", 6.0)
-    if not (min_rr <= rr <= max_rr):
+    # Same geometry validation as backtest/grid_backtest: no negative risk or
+    # target on the wrong side of entry.
+    if engine_signal == "buy" and not (sl < entry < tp):
         return None
+    if engine_signal == "sell" and not (tp < entry < sl):
+        return None
+    risk = abs(entry - sl)
+    reward = abs(tp - entry)
+    if risk <= 0 or reward <= 0:
+        return None
+    rr = round(reward / risk, 2)
 
     kz_in, kz_name = in_kill_zone()
-    is_crypto = bool((a.get("params") or {}).get("crypto"))
+    is_crypto = bool(params.get("crypto"))
 
     return {
-        "dir": signal,
+        "dir": engine_signal,
         "entry": round(entry, 5),
         "sl": round(sl, 5),
-        "tp": round(tp_val, 5),
-        "rr": round(rr, 2),
+        "tp": round(tp, 5),
+        "rr": rr,
         "strategy": "zone_liquidity",
         "ts": datetime.now(timezone.utc).isoformat(),
         "symbol": sym,
@@ -220,11 +214,15 @@ def _check_zone(yahoo_symbol: str, sym: str, cfg: dict,
         "kz_name": kz_name,
         "is_crypto": is_crypto,
         "extra": {
-            "zone_key": nearest["key"],
-            "zone_level": nearest["level"],
-            "zone_dist_pct": nearest["dist_pct"],
-            "signal": a.get("signal"),
+            "zone_key": zone_key,
+            "zone_level": level,
+            "zone_dist_pct": round(abs(entry - level) / entry * 100, 2),
+            "signal": engine_signal,
+            "filter": params.get("filter"),
             "trend_h1": a.get("trend_h1"),
+            "trend_h4": a.get("trend_h4"),
+            "trend_d1": a.get("trend_d1"),
+            "trend_w1": a.get("trend_w1"),
             "confluence": a.get("confluence"),
         },
     }

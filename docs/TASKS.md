@@ -5,6 +5,19 @@
 
 ## СДЕЛАНО
 
+- **Zone Liquidity в sentinel: геометрия как в бэктесте (22.12.2026).**
+  `strategy_registry._check_zone` больше не продаёт у любого ближайшего пула
+  без трендового фильтра и не пересчитывает TP как `entry ± 2R` от рынка.
+  Теперь сигнал берётся из `a["signal"]` движка `analyze_symbol` (он вызывает
+  `signal_from_features` с `SYMBOL_PARAMS[sym]`: фильтр `h4/d1/w1`, `zone`,
+  `sl_buf`, `tp_buf`), SL/TP считаются от уровня пула и структурной цели
+  (`nearest_*`), проверяется корректная геометрия `sl < entry < tp` (sell —
+  зеркально) и положительный risk/reward; при `neutral` стратегия молчит.
+  `_analysis` из `AnalysisContext` по-прежнему переиспользуется без
+  повторного `analyze_all`. Из `METHOD_CAVEATS` удалён `zone_no_filter`.
+  Новый `tests/test_zone_strategy.py` (6 тестов). Метрики: **472 pytest**,
+  ruff clean, 11/11 node render.
+
 - **NY Open 5m Candle: стратегия снова считается по правилам, а не молчит
   или врёт (22.12.2026).** В `ny_open.py` переписаны поиск опорной свечи и
   машина состояний: берётся именно свеча 09:30 ET нужной сессии (без

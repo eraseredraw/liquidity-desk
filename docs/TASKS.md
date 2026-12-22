@@ -5,6 +5,26 @@
 
 ## СДЕЛАНО
 
+- **Точечные фиксы ночи 22.12: маркеры графика, кэш analysis в
+  Agent Loop, sentinel и watchdog.** `/chart` запрашивает
+  `/api/entry-markers?source=all&limit=120&symbol=$SYM` — раньше общий
+  top-120 отдавал на символ лишь 6–29 маркеров, остальные стрелки терялись
+  (например, EURUSD 15 из 120); тест `chart_progressive_render_test.mjs`
+  проверяет наличие `symbol=EURUSD`. `agent_loop.run_loop` прокидывает
+  `_analysis` из `AnalysisContext` в подконфиг каждой стратегии, а
+  `strategy_registry.check_strategy` читает его из merged-конфига: раньше
+  `_check_zone`/`_check_fxssi` звали `analyze_all` заново, несмотря на
+  комментарий об обратном; добавлен
+  `test_agent_loop_passes_cached_analysis_to_strategy_checks`. Sentinel
+  перезапущен (`scripts/restart_sentinel.sh`) — heartbeat снова свежий,
+  `/api/health` `feeds.ok=true`, `alerts=[]`; после деплоя фикса перезапущен
+  ещё раз. Watchdog `aut_29c0a45d80018Mho17uhcXvspn` (cron `0 1,4,7 * * *`)
+  возвращает `{state: ...}` вместо строки (старый `aut_27bb20194001Or380m4qRp35NW`
+  падал на схеме `CodeResult`), проверяет health + устаревший heartbeat
+  sentinel. Терминальная оценка DAX после грации (09:47 UTC) поставлена на
+  09:55 UTC: `aut_29c0a2d9f001W1izD61pJo6vsO`. Метрики: 444 pytest, ruff clean,
+  11/11 node render.
+
 - **Холодный сбор тезиса: RSS-фиды параллельно (22.12.2026).**
   `trade_signal.fetch_news_detail()` при протухшем кэше тянет недоступные
   RSS-хосты (ForexLive/FXStreet) параллельно через `ThreadPoolExecutor`

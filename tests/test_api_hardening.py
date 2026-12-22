@@ -117,15 +117,18 @@ def test_service_status_flags_missing_and_stale_heartbeat(tmp_path, monkeypatch)
     now = 10_000.0
     missing = webui._service_status(now)
     assert missing["ok"] is False
-    assert set(missing["services"]) == {"sentinel", "alerts"}
+    assert set(missing["services"]) == {"sentinel", "alerts", "bot"}
     assert any("sentinel" in a and "heartbeat" in a for a in missing["alerts"])
     assert any("alerts" in a and "heartbeat" in a for a in missing["alerts"])
+    assert any("bot" in a and "heartbeat" in a for a in missing["alerts"])
 
     heartbeat.beat("sentinel", interval_s=300, now=now)
     heartbeat.beat("alerts", interval_s=30, now=now)
+    heartbeat.beat("bot", interval_s=60, now=now)
     ok = webui._service_status(now + 10)
     assert ok["ok"] is True and ok["alerts"] == []
     assert ok["services"]["sentinel"]["alive"] is True
+    assert ok["services"]["bot"]["alive"] is True
 
     stale = webui._service_status(now + 500)
     assert stale["services"]["alerts"]["alive"] is False

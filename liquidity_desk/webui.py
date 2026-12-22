@@ -1252,7 +1252,7 @@ def _attach_signal_status(feeds, rows, now):
 
 
 def _service_status(now=None):
-    """Heartbeat фоновых демонов (sentinel, alerts) для /api/health.
+    """Heartbeat фоновых демонов (sentinel, alerts, bot) для /api/health.
 
     Мёртвый процесс не должен выглядеть как «всё ок»: отсутствующий или
     протухший heartbeat даёт тревогу в feeds.alerts, не влияя на вход.
@@ -1260,7 +1260,7 @@ def _service_status(now=None):
     import liquidity_desk.core.heartbeat as heartbeat
     now = time.time() if now is None else float(now)
     services, alerts = {}, []
-    for name in ("sentinel", "alerts"):
+    for name in ("sentinel", "alerts", "bot"):
         st = heartbeat.status(name, now=now)
         services[name] = st
         if not st.get("alive"):

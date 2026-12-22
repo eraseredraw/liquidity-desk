@@ -147,10 +147,17 @@ def handle(chat_id: int, text: str) -> None:
 
 
 def main() -> None:
+    import liquidity_desk.core.heartbeat as heartbeat
     offset = 0
+    last_beat = 0.0
     print(f"Bot polling {API} (auth={AUTHORIZED})")
     while True:
         try:
+            # heartbeat раз в цикл: /api/health видит живой long-polling,
+            # а не только回落 по отсутствию апдейтов (offset может стоять часами).
+            if time.time() - last_beat >= 60:
+                heartbeat.beat("bot", interval_s=60)
+                last_beat = time.time()
             r = requests.get(f"{API}/getUpdates", params={"offset": offset, "timeout": 30}, timeout=40)
             if r.status_code != 200:
                 time.sleep(5)

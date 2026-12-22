@@ -847,7 +847,7 @@ def write_market_now(analysis: list, snapshot: dict) -> None:
     for a in analysis:
         lines += [
             f"### {a['symbol']} — {a['last_price']}",
-            f"- Сигнал: {a['signal'].upper()} | H1 {a['trend_h1']}, H4 {a['trend_h4']}, confluence={a['confluence']}",
+            f"- Сигнал: {str(a.get('signal', 'neutral')).upper()} | H1 {a.get('trend_h1')}, H4 {a.get('trend_h4')}, confluence={a.get('confluence', False)}",
             f"- Пул ниже (лонг-зона): {a['liquidity_pool_below']} | Пул выше (шорт-зона): {a['liquidity_pool_above']}",
             f"- Поддержка: {a['nearest_support']} | Сопротивление: {a['nearest_resistance']} | Равновесие: {a['equilibrium']}",
             f"- H4: поддержка {a['h4_support']}, сопротивление {a['h4_resistance']}",

@@ -5,6 +5,22 @@
 
 ## СДЕЛАНО
 
+- **Telegram-бот: связка chat_id, long-polling и честные команды (22.12.2026).**
+  `chat_id=6072629581` прописан в `config/data_source.json` (был `0`,
+  из-за чего бот игнорировал автора); поднята tmux-сессия `ld-bot`
+  через `scripts/restart_bot.sh` (лог `/tmp/opencode/telegram_bot.log`).
+  `/status` определяет процессы по `-m liquidity_desk...` (было `pgrep
+  sentinel.py` → врало «stopped»), `/market` перегенерирует `market_now.md`
+  из свежего `AnalysisContext`, а не читает файл от 04.09. `write_market_now`
+  перестал падать с `KeyError: confluence` при telegram-строках
+  (`a.get`). Коммит `0a413b0`; бот отвечает `/start`, `/status`, `/market`.
+
+- **Живое подтверждение зон M15 (22.12.2026).** Запись `9d292438c2cf`
+  (11:54:48 UTC, модель `Hy4 Flash (OpenCode assistant)`) содержит все 4 зоны:
+  `zone_below 205.441`, `zone_above 209.488`, `mtf.m15 206.638`,
+  `mtf.m15 205.89`. Грейдинг исхода назначен на +37ч
+  (`aut_29d9c37d4001Stf24wrpbuezTs`, 24.12 01:00 UTC).
+
 - **Zone Liquidity в sentinel: геометрия как в бэктесте (22.12.2026).**
   `strategy_registry._check_zone` больше не продаёт у любого ближайшего пула
   без трендового фильтра и не пересчитывает TP как `entry ± 2R` от рынка.
@@ -726,6 +742,28 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   19.12.2026: FAQ #ema, ссылка из легенды `/chart`, тултипы SHORT/LONG.
 - Детектор фигур (флаг/вымпел, расширяющийся диапазон) механическими
   определениями — только как ось контекста в журнал, после выборки.
+
+### Состояние на 22.12 (для следующей сессии)
+
+- HEAD после коммита — см. `git log -1`; main чист, одна ветка.
+- tmux: `ld` (webui), `ld-sentinel`, `ld-alerts`, `ld-bot` (telegram).
+  Бот отвечает на `/start`, `/help`, `/status`, `/market`, `/stats`; чат
+  авторизован (`6072629581`). Лог — `/tmp/opencode/telegram_bot.log`.
+- ОСТАЛОСЬ ПО TELEGRAM:
+  1. Авто-алерты (`alerts.py`) в Telegram выключены (`live_send=false`).
+     Включить: `LD_ALERTS_LIVE=1 bash scripts/restart_alerts.sh` — только
+     после первого настоящего `go` по правилу из ночи 16.12.
+  2. `/market` отдаёт только хвост 3500 символов — при 10 инструментах
+     детали обрезаются; при желании слать сводку по частям или сократить.
+  3. Добавить `ld-bot` в watchdog/health (сейчас проверяются sentinel и
+     alerts) — если процесс упадёт, никто не поднимет.
+- ОСТАЛОСЬ ПО ЗОНАМ: дождаться грейдинга `9d292438c2cf`
+  (`aut_29d9c37d4001Stf24wrpbuezTs`, 24.12 01:00 UTC) и убедиться, что
+  `mtf.m15 205.89` учтена как `up` зона.
+- F1 по-прежнему заблокирован (нет ключей провайдеров, `costs.json`
+  measured=false, `data/mt5`); F10/F18 зависят от F1.
+- Старый watchdog `aut_27bb20194001Or380m4qRp35NW` всё ещё падает со схемной
+  ошибкой (`CodeResult`) — удалить/обновить может только владеющая сессия.
 
 ## Где нужны модели получше
 

@@ -61,11 +61,24 @@ def run_advice(symbol: str) -> str:
 
 def cmd_market() -> str:
     """Один анализ вселенной и обязательный предикт на каждый /market."""
+    from datetime import datetime, timezone
+
     import liquidity_desk.core.analysis_context as ac
     import liquidity_desk.llm.assistant_forecast as assistant_forecast
+    from liquidity_desk.trading.advice import write_market_now
     ctx = ac.AnalysisContext.build(force=True)
     assistant_forecast.record_for_context(ctx, entrypoint="telegram-market")
+    analysis = []
+    for sym in list(ctx.symbols):
+        rows = ctx.analysis_for(sym)
+        if rows:
+            analysis.extend(rows)
     m = HERE / "var" / "market_now.md"
+    if analysis:
+        now = datetime.now(timezone.utc)
+        snapshot = {"generated": now.strftime("%Y%m%d_%H%M"), "data_as_of": now.isoformat(),
+                    "analysis": analysis}
+        write_market_now(analysis, snapshot)
     if not m.exists():
         return "market_now.md нет — запусти advice.py"
     txt = m.read_text(encoding="utf-8").split("DISCLAIMER")[0].strip()
@@ -86,9 +99,9 @@ def cmd_status() -> str:
     m = HERE / "var" / "market_now.md"
     lines.append(f"market_now: {'обновлён' if m.exists() else 'нет'} "
                  f"({time.strftime('%Y-%m-%d %H:%M', time.localtime(m.stat().st_mtime)) if m.exists() else ''})")
-    for name in ("sentinel.py", "webui.py", "telegram_bot.py"):
+    for name in ("liquidity_desk.trading.sentinel", "liquidity_desk.webui", "liquidity_desk.trading.telegram_bot"):
         r = subprocess.run(["pgrep", "-af", name], capture_output=True, text=True, timeout=30)
-        lines.append(f"{name}: {'RUNNING' if r.stdout.strip() else 'stopped'}")
+        lines.append(f"{name.split('.')[-1]}.py: {'RUNNING' if r.stdout.strip() else 'stopped'}")
     return "\n".join(lines)
 
 

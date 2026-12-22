@@ -5,6 +5,24 @@
 
 ## СДЕЛАНО
 
+- **Фиксы стратегий 22.12: ATR-вето и M5-снайпер.** В `advice.py`
+  `risk_guard()` сравнивал `factor >= atr_pause_limit` (2.5), но `factor`
+  клампится в [0.5, 2.0] — вето не могло сработать; теперь сравнивается
+  `atr / base >= limit` (с обычным срабатыванием при росте волатильности),
+  `atr_risk_factor()` возвращает и `base` до обновления, поддерживает
+  `update=False` и пишет baseline атомарно; `build_advice()` переиспользует
+  один расчёт, не обновляя EWMA дважды (коммит `c60e23f`,
+  `tests/test_atr_risk_guard.py`, 5 тестов). В `m5_sniper.py` RR шортов считался
+  как риск/награда (теперь награда/риск с проверкой положительных risk/reward),
+  направление D1 нормализуется (`bullish`/`bearish` → `buy`/`sell`), а
+  H4-согласие сравнивается в одном словаре и возвращает `None`, если H4 нет;
+  `strategy_registry._check_m5()` берёт тренды из `AnalysisContext`, не тянет
+  дневные свечи заново и при отсутствии кэша считает H4 по 4h, а не по D1;
+  `advice.py` убрал мёртвое `if not is_crypto or True:` и выводит `[H4 n/a]`,
+  когда метка неизвестна. Из `thesis.METHOD_CAVEATS` удалены закрытые
+  `m5_rr_inverted` и `atr_veto_dead`. Новый `tests/test_m5_sniper.py` (5
+  тестов). Метрики: **454 pytest**, ruff clean, 11/11 node render.
+
 - **Точечные фиксы ночи 22.12: маркеры графика, кэш analysis в
   Agent Loop, sentinel и watchdog.** `/chart` запрашивает
   `/api/entry-markers?source=all&limit=120&symbol=$SYM` — раньше общий

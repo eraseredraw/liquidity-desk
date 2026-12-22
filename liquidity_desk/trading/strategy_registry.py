@@ -34,24 +34,42 @@ def register(id_: str, name: str, check_fn, defaults: dict = None, enabled: bool
 # ── Strategy №1: M5 BOS (Break of Structure) ──────────────────────────────
 
 
+def _trend_to_dir(value) -> str | None:
+    return {"bullish": "buy", "bearish": "sell",
+            "buy": "buy", "sell": "sell"}.get(
+        value.strip().lower() if isinstance(value, str) else None)
+
+
 def _check_m5(yahoo_symbol: str, sym: str, cfg: dict,
               _analysis: list = None) -> dict | None:
     """Обёртка над m5_sniper.check() в единый формат."""
     params = SYMBOL_PARAMS.get(sym)
     if not params:
         return None
-    # Нам нужен тренд — берём из стратегии через fetch_candles
-    try:
-        df1 = fetch_candles(yahoo_symbol, "1d", "2y")
-        if df1 is None or len(df1) < 50:
+    # Направление = D1 EMA50, согласие H4 — метка, не фильтр. Если цикл уже
+    # посчитал analysis, берём тренды оттуда и не тянем дневные/4ч свечи заново.
+    a = _analysis[0] if _analysis else None
+    d1_trend = _trend_to_dir((a or {}).get("trend_d1"))
+    h4_trend = (a or {}).get("trend_h4")
+    if not d1_trend:
+        try:
+            df1 = fetch_candles(yahoo_symbol, "1d", "2y")
+            if df1 is None or len(df1) < 50:
+                return None
+            last = float(df1["close"].iloc[-1])
+            ema50d = float(ema(df1["close"], 50).iloc[-1])
+            d1_trend = "buy" if last > ema50d else "sell"
+        except Exception:
             return None
-        last = float(df1["close"].iloc[-1])
-        ema50d = float(ema(df1["close"], 50).iloc[-1])
-        d1_trend = "buy" if last > ema50d else "sell"
-        h4 = ema(df1["close"], 50).iloc[-1]
-        h4_trend = "bullish" if last > h4 else "bearish"
-    except Exception:
-        return None
+    if not h4_trend:
+        try:
+            df4 = fetch_candles(yahoo_symbol, "4h", "3mo")
+            if df4 is not None and len(df4) >= 50:
+                last4 = float(df4["close"].iloc[-1])
+                ema50h = float(ema(df4["close"], 50).iloc[-1])
+                h4_trend = "bullish" if last4 > ema50h else "bearish"
+        except Exception:
+            h4_trend = None
 
     result = m5_check(yahoo_symbol, sym, params, cfg=cfg,
                       d1_trend=d1_trend, h4_trend=h4_trend)

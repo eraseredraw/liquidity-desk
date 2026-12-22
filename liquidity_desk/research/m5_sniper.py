@@ -22,6 +22,18 @@ from liquidity_desk.trading.strategy import fetch_candles, find_swings, in_kill_
 LOOKBACK = 40
 DEFAULTS = {"min_rr": 1.5, "max_rr": 6.0, "min_tp_dist": 0.0005, "dedup_h": 12}
 
+_TREND_TO_DIR = {
+    "bullish": "buy", "bearish": "sell",
+    "buy": "buy", "sell": "sell",
+    "long": "buy", "short": "sell",
+}
+
+
+def _norm_direction(value) -> str | None:
+    if not isinstance(value, str):
+        return None
+    return _TREND_TO_DIR.get(value.strip().lower())
+
 
 def _trends(yahoo_symbol: str, df1: pd.DataFrame) -> tuple:
     last = float(df1["close"].iloc[-1])
@@ -45,11 +57,11 @@ def check(yahoo_symbol: str, sym: str, params: dict = None, cfg: dict = None,
         if d1_trend is None:
             df1 = fetch_candles(yahoo_symbol, "1d", "2y")
             d1_trend, h4_trend = _trends(yahoo_symbol, df1)
-        if d1_trend not in ("buy", "sell"):
+        direction = _norm_direction(d1_trend)
+        if direction is None:
             return None
 
         is_crypto = bool((params or {}).get("crypto"))
-        direction = d1_trend
 
         if direction == "buy":
             lows_sw = find_swings(df5, k=2, max_points=8)["swing_lows"]
@@ -90,7 +102,10 @@ def check(yahoo_symbol: str, sym: str, params: dict = None, cfg: dict = None,
             tp = max([l for l in lows_sw if l[1] < entry], default=None)
             if tp is None or (entry - tp[1]) / entry < cfg["min_tp_dist"]:
                 return None
-            rr = (sl - entry) / (entry - tp[1])
+            risk = sl - entry
+            if risk <= 0 or entry - tp[1] <= 0:
+                return None
+            rr = (entry - tp[1]) / risk
             if not (cfg["min_rr"] <= rr <= cfg["max_rr"]):
                 return None
             res = {"dir": "sell", "entry": round(entry, 5), "sl": round(sl, 5),
@@ -103,8 +118,9 @@ def check(yahoo_symbol: str, sym: str, params: dict = None, cfg: dict = None,
         res["kz_in"] = kz_in
         res["kz_name"] = kz_name if kz_in else None
         res["is_crypto"] = is_crypto
-        res["h4_ok"] = (h4_trend == direction) if h4_trend else None
-        res["d1_trend"] = d1_trend
+        h4_direction = _norm_direction(h4_trend)
+        res["h4_ok"] = (h4_direction == direction) if h4_direction else None
+        res["d1_trend"] = direction
         res["ts"] = now.isoformat()
         res["symbol"] = sym
         return res

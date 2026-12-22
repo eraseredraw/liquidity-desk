@@ -70,6 +70,11 @@ def _is_index(sym: str) -> bool:
     return sym in ("DAX", "SPX", "NDX", "NQ", "ES")
 
 
+def _is_us_index(sym: str) -> bool:
+    # NY Open 5m candle uses the 09:30 ET session; DAX opens in Frankfurt.
+    return sym in ("SPX", "NDX", "NQ", "ES")
+
+
 def _route(sym: str, yahoo_symbol: str, cfg: dict) -> list:
     """Вернуть список id стратегий, применимых к символу."""
     is_crypto = _is_crypto(sym, yahoo_symbol)
@@ -82,8 +87,8 @@ def _route(sym: str, yahoo_symbol: str, cfg: dict) -> list:
             continue
         if not s["enabled"]:
             continue
-        # маршруты: M5 снайпер работает на форекс/крипте, NY Open на индексах
-        if sid == "ny_open" and not is_index:
+        # маршруты: M5 снайпер работает на форекс/крипте, NY Open — только на индексах США
+        if sid == "ny_open" and not _is_us_index(sym):
             continue
         if sid == "m5" and not (is_crypto or "=X" in yahoo_symbol or is_index):
             continue

@@ -12,9 +12,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from liquidity_desk.research.m5_sniper import check as m5_check, DEFAULTS as M5_DEFAULTS
-from liquidity_desk.research.ny_open import check as ny_check
-from liquidity_desk.trading.strategy_signal import signal_from_features
-from liquidity_desk.trading.strategy import YAHOO_SYMBOLS, SYMBOL_PARAMS, fetch_candles, in_kill_zone, ema, find_swings
+from liquidity_desk.research.ny_open import check as ny_check, DEFAULTS as NY_DEFAULTS
+from liquidity_desk.trading.strategy import SYMBOL_PARAMS, fetch_candles, in_kill_zone, ema
 
 # ── Registry ────────────────────────────────────────────────────────────────
 
@@ -128,7 +127,7 @@ def _check_ny(yahoo_symbol: str, sym: str, cfg: dict,
     }
 
 
-register("ny_open", "NY Open 5m Candle", _check_ny, M5_DEFAULTS)
+register("ny_open", "NY Open 5m Candle", _check_ny, NY_DEFAULTS)
 
 
 # ── Strategy №3: Zone Liquidity (Institutional Levels) ────────────────────

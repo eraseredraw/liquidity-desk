@@ -393,13 +393,20 @@ def score_symbol(sym: str, row: dict, proj_row: dict | None = None,
     dist = row.get("dist_atr")
     rr = _rr(lv.get("entry"), lv.get("sl"), lv.get("tp"), side)
     sig = lv.get("engine_signal")
+    holdout_ok = v.get("holdout_ok") is True
+    try:
+        import liquidity_desk.core.trading_gates as trading_gates
+        if trading_gates.holdout_override(sym) is not None:
+            holdout_ok = True
+    except Exception:
+        pass
     want_sig = "buy" if side == "long" else "sell" if side == "short" else None
     minutes = event.get("mins_until")
     imminent = bool(event.get("status") == "ok" and _is_num(minutes) and minutes <= 60)
     gates = {
         "side": side in ("long", "short"),
         "direction": (d.get("direction") == side) if side != "none" else False,
-        "holdout": v.get("holdout_ok") is True,
+        "holdout": holdout_ok,
         "engine": bool(want_sig and sig == want_sig),
         "geometry": rr is not None and rr >= 1.0,
         "tier_a": row.get("tier") == "A",
@@ -411,7 +418,7 @@ def score_symbol(sym: str, row: dict, proj_row: dict | None = None,
     entry_ready = all(gates.values())
     if entry_ready:
         action = "entry"
-    elif side != "none" and (v.get("holdout_ok") is True or (_is_num(dist) and dist <= 1.0)):
+    elif side != "none" and (holdout_ok or (_is_num(dist) and dist <= 1.0)):
         action = "watch"
     elif side != "none":
         action = "observe"

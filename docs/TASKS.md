@@ -19,6 +19,14 @@
   невалидном `journal.json` или записях без `status`. Регрессия
   `test_corrupt_journal_does_not_crash_advice_or_palace`. **484 pytest**,
   ruff clean.
+- **Разблокировка валюток по решению владельца (22.12.2026).** XAUUSD, GBPUSD,
+  EURUSD, DAX переведены в `enabled: true` в `config/sentinel_config.json`;
+  добавлен `holdout_override` с явной причиной. Механизм снимает холдаут-блок
+  в `signals_log.classify` и `indicator.score_symbol`, **не подменяя данные**
+  `backtest_grid.json` — исходный `holdout_ok=false` остаётся видимым в UI и
+  архиве. Сняты все три слоя: гейты, тиражи, early-entry индикатор. Тесты
+  (`test_holdout_override_unblocks_owner_enabled_symbol`, обновлённые
+  `test_indicator`) и `test_trading_gates`/`test_observe_mode` зелёные.
 - **Разбор holdout-гейтов (22.12.2026).** В рабочем наборе 5 символов;
   `holdout_ok=true` только у GBPJPY (dev +1.07R/45, holdout +1.63R/21),
   остальные 4 — переобучение (`holdout exp` −0.65…−0.87R). EURJPY/USDCHF
@@ -772,9 +780,8 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   авторизован (`6072629581`). Лог — `/tmp/opencode/telegram_bot.log`.
 - `/api/health` следит за heartbeat `sentinel`, `alerts`, `bot`;
   `scripts/watchdog_services.sh` + automation каждые 15 мин поднимают упавшие.
-- `live_send=true`: алерты по tradable-символам идут в Telegram, observe
-  блокируются на отправке. `LD_ALERTS_LIVE=1 bash scripts/restart_alerts.sh`
-  включает, `live_send=false` в `config/alerts_config.json` выключает.
+- `live_send=true`: алерты по tradable-символам идут в Telegram; все 5 символов
+  рабочего набора разблокированы по решению владельца (`holdout_override`).
 - ОСТАЛОСЬ ПО TELEGRAM:
   1. `/market` без аргументов шлёт весь отчёт несколькими сообщениями (send
      режет по 4000 символов) — при желании сделать компактную сводку.

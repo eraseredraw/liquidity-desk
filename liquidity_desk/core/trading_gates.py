@@ -42,6 +42,23 @@ _CACHE_MTIME: float | None = None
 _EXTRA: dict = {}
 
 
+def holdout_override(symbol: str) -> tuple[bool, str] | None:
+    """Явное решение владельца считать символ пригодным к входу, несмотря
+    на `holdout_ok=false` в backtest_grid.json. Читается из sentinel_config.json
+    как `holdout_override: {SYM: {"enabled": true, "reason": "..."}}`.
+
+    Возвращает (True, причина) только для symbols с явным enabled=true.
+    Никаких данных бэктеста не подменяет: в UI/архиве остаётся исходный
+    holdout_ok=false, а override виден отдельной пометкой.
+    """
+    extra = _cfg_extra()
+    ov = extra.get("holdout_override") or {}
+    item = ov.get(symbol.upper()) if isinstance(ov, dict) else None
+    if isinstance(item, dict) and item.get("enabled") is True:
+        return True, str(item.get("reason") or "владелец разрешил вход")
+    return None
+
+
 def _cfg_extra() -> dict:
     """Не-гейтовые флаги конфига, прочитанные вместе с gates."""
     load_gates()
@@ -67,6 +84,7 @@ def load_gates(force: bool = False) -> dict[str, dict]:
             try:
                 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
                 extra["observe_all"] = bool(cfg.get("observe_all", False))
+                extra["holdout_override"] = cfg.get("holdout_override") or {}
                 override = cfg.get("symbol_gates")
                 if isinstance(override, dict):
                     for sym, g in override.items():

@@ -113,6 +113,16 @@ def classify(sym: str, th: dict) -> dict:
     sig = lv.get("engine_signal")
     conv = d.get("conviction") or 0
     ok = bool(v.get("holdout_ok"))
+    override = None
+    try:
+        import liquidity_desk.core.trading_gates as trading_gates
+        override = trading_gates.holdout_override(sym)
+    except Exception:
+        pass
+    if override is not None and not ok:
+        # Решение владельца не подделывает backtest_grid.json: источник данных
+        # остаётся holdout_ok=false, но блокировка тиража снимается честно.
+        ok = True
     veto = bool(tm.get("veto"))
     kz = bool(tm.get("kill_zone"))
 

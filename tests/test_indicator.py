@@ -124,7 +124,9 @@ def test_watch_uses_projection_plan_when_engine_silent():
     assert "engine" in out["missing_gates"]
 
 
-def test_observe_when_holdout_failed_and_veto():
+def test_observe_when_holdout_failed_and_veto(monkeypatch):
+    import liquidity_desk.core.trading_gates as trading_gates
+    monkeypatch.setattr(trading_gates, "holdout_override", lambda sym: None)
     row = _row(
         dist_atr=3.6,
         validation={"holdout_ok": False,
@@ -139,6 +141,23 @@ def test_observe_when_holdout_failed_and_veto():
     assert out["components"]["proximity"]["value"] == 2.0
     assert any("CPI" in r["text"] for r in out["reasons"])
     assert out["gates"]["holdout"] is False and out["gates"]["no_veto"] is False
+
+
+def test_holdout_override_unblocks_owner_enabled_symbol(monkeypatch):
+    """Решение владельца снимает холдаут-блок, не подменяя данные грида."""
+    import liquidity_desk.core.trading_gates as trading_gates
+    monkeypatch.setattr(trading_gates, "holdout_override",
+                        lambda sym: (True, "owner") if sym == "EURUSD" else None)
+    row = _row(
+        dist_atr=3.6,
+        validation={"holdout_ok": False,
+                    "holdout": {"exp": -0.87, "trades": 16, "winrate": 6.2}},
+        timing={"veto": False, "veto_reason": None,
+                "kill_zone": True, "utc_hour": 10},
+    )
+    out = indicator.score_symbol("EURUSD", row, _proj_row(), {})
+    assert out["gates"]["holdout"] is True
+    assert out["action"] in ("watch", "entry")
 
 
 def test_no_direction_is_none_action():
@@ -225,7 +244,9 @@ def test_verified_edge_requires_measured_costs_and_positive_net():
     assert h3["verified_edge"] is False
 
 
-def test_build_ranking_counts_and_no_snapshot():
+def test_build_ranking_counts_and_no_snapshot(monkeypatch):
+    import liquidity_desk.core.trading_gates as trading_gates
+    monkeypatch.setattr(trading_gates, "holdout_override", lambda sym: None)
     thesis = {"generated": "2026-12-18T08:00:00+00:00", "symbols": {
         "GBPJPY": _row(dist_atr=8.8),
         "EURUSD": _entry_row(),

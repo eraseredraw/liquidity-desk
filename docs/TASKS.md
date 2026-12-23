@@ -23,6 +23,18 @@ MT5 data export остаётся необязательным исследова
 
 ## СДЕЛАНО
 
+- **Проверка свечей на границе провайдера (24.12.2026).** `providers.fetch`
+  больше не принимает любой DataFrame из двух строк за корректные данные:
+  проверяются OHLC-схема, положительные конечные цены, геометрия high/low,
+  UTC-aware уникальная хронологическая временная ось и volume, если он есть.
+  Некорректный ответ переводится на следующий provider для текущего запроса,
+  но не включает глобальный circuit breaker провайдера для других символов.
+  Стратегические формулы не менялись. `tests/test_provider_validation.py`;
+  `pytest tests/test_provider_validation.py tests/test_symbols.py
+  tests/test_thesis_bank.py -q` → 24 passed; `ruff check .`, `py_compile`,
+  Node render-тесты зелёные. Полный pytest в Windows не чистый: `fcntl`
+  отсутствует, ещё есть независимые от изменения ошибки live quote и CRLF UI.
+
 - **Advice/Telegram `/advice`: восстановлен контракт analysis (23.12.2026).**
   `thesis._levels()` терял `fib_swing`, `tline_support/resistance/break_value`,
   `confluence`, `h1_ema200`, `h4_ema50`, `h4_support/h4_resistance`, а

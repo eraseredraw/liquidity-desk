@@ -7,6 +7,7 @@
 несколько минут, чтобы один сбой не повторялся на каждом символе.
 """
 import json
+import math
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -62,6 +63,10 @@ _failures: dict[str, tuple[object, float, str]] = {}
 _failures_lock = __import__("threading").Lock()
 
 
+class InvalidCandlesError(ValueError):
+    """A provider responded, but its OHLC payload is not safe to consume."""
+
+
 def _real_key(name: str) -> bool:
     """Настроен ли ключ провайдера по-настоящему (не пустой и не заглушка)."""
     if name not in ("twelvedata", "finnhub"):
@@ -99,6 +104,62 @@ def _df_from_rows(rows: list) -> pd.DataFrame:
         df["ts"] = pd.to_datetime(df["ts"], utc=True)
         df = df.set_index("ts")
         df = df[~df.index.duplicated(keep="last")].sort_index()
+    return df
+
+
+def _validate_candles(df: pd.DataFrame, provider: str) -> pd.DataFrame:
+    """Reject malformed OHLC before a provider response enters analysis.
+
+    Validation is intentionally structural: it does not alter strategy rules,
+    fill missing bars, or infer source fidelity. A rejected response lets the
+    provider cascade try its next source instead of treating bad data as success.
+    """
+    def invalid(reason: str) -> None:
+        raise InvalidCandlesError(f"{provider}: invalid candles: {reason}")
+
+    if not isinstance(df, pd.DataFrame):
+        invalid("expected DataFrame")
+    if len(df) < 2:
+        invalid("fewer than 2 bars")
+    if not isinstance(df.index, pd.DatetimeIndex):
+        invalid("index is not DatetimeIndex")
+    if df.index.tz is None:
+        invalid("timestamps are timezone-naive")
+    if df.index.hasnans:
+        invalid("timestamp is NaT")
+    if not df.index.is_unique:
+        invalid("duplicate timestamps")
+    if not df.index.is_monotonic_increasing:
+        invalid("timestamps are not chronological")
+
+    required = ("open", "high", "low", "close")
+    missing = [column for column in required if column not in df.columns]
+    if missing:
+        invalid(f"missing OHLC columns: {', '.join(missing)}")
+
+    values = {}
+    for column in required:
+        try:
+            values[column] = [float(value) for value in pd.to_numeric(
+                df[column], errors="coerce").tolist()]
+        except (TypeError, ValueError, OverflowError):
+            invalid(f"non-numeric {column}")
+        if any(not math.isfinite(value) or value <= 0 for value in values[column]):
+            invalid(f"non-finite or non-positive {column}")
+
+    if "volume" in df.columns:
+        try:
+            volumes = [float(value) for value in pd.to_numeric(
+                df["volume"], errors="coerce").tolist()]
+        except (TypeError, ValueError, OverflowError):
+            invalid("non-numeric volume")
+        if any(not math.isfinite(value) or value < 0 for value in volumes):
+            invalid("non-finite or negative volume")
+
+    for open_, high, low, close in zip(
+            values["open"], values["high"], values["low"], values["close"]):
+        if low > high or low > min(open_, close) or high < max(open_, close):
+            invalid("impossible OHLC geometry")
     return df
 
 
@@ -283,11 +344,17 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
             continue
         try:
             df = fn(symbol, interval, range_)
-            if df is not None and len(df) >= 2:
+            if df is not None:
+                df = _validate_candles(df, name)
+            if df is not None:
                 with _failures_lock:
                     _failures.pop(name, None)
                 return df
             errs.append(f"{name}: пустой ответ")
+        except InvalidCandlesError as exc:
+            # Bad data for one request does not prove that this provider is
+            # unreachable for every other symbol/interval.
+            errs.append(str(exc))
         except Exception as exc:
             with _failures_lock:
                 _failures[name] = (fn, time.time() + PROVIDER_FAIL_TTL,

@@ -1,9 +1,25 @@
 # TASKS — где мы находимся
 
 Обновляется в каждой рабочей сессии. Формат: СДЕЛАНО / В РАБОТЕ / ЖДЁТ / ДАЛЕЕ.
-Дата последней ревизии: 22.12.2026.
+Дата последней ревизии: 23.12.2026.
 
 ## СДЕЛАНО
+
+- **Advice/Telegram `/advice`: восстановлен контракт analysis (23.12.2026).**
+  `thesis._levels()` терял `fib_swing`, `tline_support/resistance/break_value`,
+  `confluence`, `h1_ema200`, `h4_ema50`, `h4_support/h4_resistance`, а
+  `AnalysisContext.analysis_for()` не отдавал `confluence`, `fib`, `fib_swing`,
+  `mtf_levels`, `tline_*` и подменял `h4_support/h4_resistance` ближайшими
+  уровнями — `advice.build_advice` падал с `KeyError: 'confluence'` на каждом
+  CLI/Telegram `/advice`, `/api/analysis` показывал `confluence=null` и
+  `h1_ema200/h4_ema50=null`. Теперь снимок тезиса хранит эти поля,
+  `analysis_for()` возвращает полный контракт `strategy.analyze_symbol`
+  (+ fallback для старых thesis-кэшей), 3 регрессионных теста в
+  `tests/test_analysis_context.py` (включая smoke `build_advice`). Живой
+  `advice --symbol GBPJPY --no-mem` завершился exit 0 с полным отчётом
+  (confluence, Фибо, трендовые линии, уровни по ТФ). Метрики: **492 pytest**,
+  ruff clean, 11/11 node render; webui перезапущен, `/api/analysis?symbol=GBPJPY`
+  отдаёт `confluence=true`, EMA-уровни.
 
 - **Конфиг-шаблон и кэш гейтов (23.12.2026).** `config/data_source.json.example`
   содержал `"chat_id": 000000000` — невалидный JSON (ведущие нули), поэтому

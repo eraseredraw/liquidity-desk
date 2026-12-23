@@ -64,26 +64,51 @@ class AnalysisContext:
 
     def analysis_for(self, sym: str) -> list | None:
         """Готовый analysis-массив для Agent Loop: из уже собранного тезиса,
-        без второго analyze_all по символу."""
+        без второго analyze_all по символу.
+
+        Словарь обязан совпадать с контрактом ``strategy.analyze_symbol``:
+        его читают advice.build_advice, webui /api/analysis и strategies.
+        Старые thesis-кэши без новых полей остаются читаемыми (None/fallback).
+        """
         t = self.thesis_symbol(sym)
         if not t.get("ok"):
             return None
         lv, d = t.get("levels") or {}, t.get("direction") or {}
+        trends = d.get("trends") or {}
+        # fallback для кэшей, собранных до того, как _levels начал хранить поля
+        support = lv.get("support")
+        resistance = lv.get("resistance")
+        trend_h1, trend_h4 = trends.get("trend_h1"), trends.get("trend_h4")
+        confluence = lv.get("confluence")
+        if confluence is None:
+            confluence = (trend_h4 is not None and trend_h4 == trend_h1
+                          and resistance is not None and support is not None)
         return [{
             "symbol": sym, "last_price": lv.get("price"),
             "signal": (t.get("engine_signal") or lv.get("engine_signal") or "neutral"),
-            "trend_h1": (d.get("trends") or {}).get("trend_h1"),
-            "trend_h4": (d.get("trends") or {}).get("trend_h4"),
-            "trend_d1": (d.get("trends") or {}).get("trend_d1"),
-            "trend_w1": (d.get("trends") or {}).get("trend_w1"),
+            "trend_h1": trend_h1,
+            "trend_h4": trend_h4,
+            "trend_d1": trends.get("trend_d1"),
+            "trend_w1": trends.get("trend_w1"),
             "rsi_h1": lv.get("rsi_h1"), "atr_h1": lv.get("atr_h1"),
             "equilibrium": lv.get("equilibrium"),
             "liquidity_pool_above": lv.get("zone_above"),
             "liquidity_pool_below": lv.get("zone_below"),
-            "nearest_resistance": lv.get("resistance"),
-            "nearest_support": lv.get("support"),
-            "h4_resistance": lv.get("resistance"), "h4_support": lv.get("support"),
+            "nearest_resistance": resistance,
+            "nearest_support": support,
+            "h4_resistance": lv.get("h4_resistance", resistance),
+            "h4_support": lv.get("h4_support", support),
             "h1_ema200": lv.get("h1_ema200"), "h4_ema50": lv.get("h4_ema50"),
+            "fib": lv.get("fib"),
+            "fib_swing": lv.get("fib_swing") or {},
+            "mtf_levels": lv.get("mtf"),
+            "tline_support": lv.get("tline_support"),
+            "tline_resistance": lv.get("tline_resistance"),
+            "tline_break": lv.get("tline_break"),
+            "tline_break_value": lv.get("tline_break_value"),
+            "volume_z_d1": lv.get("volume_z_d1"),
+            "d1_range": lv.get("range"),
+            "confluence": bool(confluence),
             "params": t.get("params"),
         }]
 

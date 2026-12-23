@@ -385,3 +385,12 @@ DISCLAIMER: framework повышает вероятность, не гарант
 - Запретные зоны не тронуты: C2, E5c (`chain.py`, `test_hedge_zero_risk.py`, `chain_*`), UI, `config/costs.json`, формулы/пороги; `tests.yml` deprecate сохранён; секретов нет. F1 BLOCKED; F10/F18 не начинались.
 - Hash коммита мержа: 8651aa1
 - Статус: закрыто. main содержит F1-unblock guide; ждёт F1 unblock от пользователя.
+
+### contract + gates/config fixes (2026-12-23)
+- Дата: 2026-12-23
+- Фаза: fix after phone commits (`85b006d`, затем контракт analysis).
+- Вердикт: **готово**. (1) `trading_gates.load_gates`: `status()`/`/api/gates` с `force=True` при тёплом mtime-кэше возвращал `DEFAULT_GATES` и сбрасывал включённые владельцем символы в процессе; теперь force/изменение mtime перечитывают файл, регрессии в `tests/test_trading_gates.py`. (2) `config/data_source.json.example`: `chat_id` `000000000` → `0` (валидный JSON), тест `test_all_tracked_config_json_parses`. (3) `thesis._levels` + `AnalysisContext.analysis_for`: полный контракт `strategy.analyze_symbol` (confluence/fib/fib_swing/mtf_levels/tline_*/h4_support/h4_resistance/ема-уровни), fallback для старых кэшей; `advice.build_advice` больше не падает `KeyError: 'confluence'`, `/api/analysis` отдаёт заполненные поля. Тесты в `tests/test_analysis_context.py` (+3).
+- Метрики: `pytest -q` **492 passed**; `ruff check .` clean; node render **11/11 OK**; живой `advice --symbol GBPJPY --no-mem` exit 0; `/api/health` 200, `/api/gates` все 5 owner-enabled True, `/api/analysis?symbol=GBPJPY` `confluence=true`.
+- Запретные зоны не тронуты: C2, `chain.py`, `tests/test_hedge_zero_risk.py`, `chain_*`, `config/costs.json` (`measured`), формулы/пороги; owner `holdout_override` сохранён. Локальный `config/data_source.json` остаётся заглушкой (не коммитится).
+- Осталось: F1 BLOCKED (нет ключей/measured/MT5); живой Telegram `/advice` проверить можно только на сервере с токеном; грейдинг зоны `9d292438c2cf` — 24.12 01:00 UTC.
+- Статус: закрыто; изменения в `main`.

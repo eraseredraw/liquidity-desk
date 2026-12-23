@@ -377,13 +377,22 @@ def _levels(ana: dict) -> dict:
         "equilibrium": ana.get("equilibrium"),
         "range": ana.get("d1_range"),
         "fib": ana.get("fib"),
+        "fib_swing": ana.get("fib_swing"),
         "mtf": ana.get("mtf_levels"),
         "rsi_h1": ana.get("rsi_h1"),
         "atr_h1": ana.get("atr_h1"),
+        "h1_ema200": ana.get("h1_ema200"),
+        "h4_ema50": ana.get("h4_ema50"),
+        "h4_support": ana.get("h4_support"),
+        "h4_resistance": ana.get("h4_resistance"),
         # контекст для журнала: объёмный срез и ближайшая фигура. Это снимок
         # на момент сигнала — compare потом только с зафиксированным
         "volume_z_d1": ana.get("volume_z_d1"),
+        "tline_support": ana.get("tline_support"),
+        "tline_resistance": ana.get("tline_resistance"),
         "tline_break": ana.get("tline_break"),
+        "tline_break_value": ana.get("tline_break_value"),
+        "confluence": ana.get("confluence"),
     }
     # расстояние до зон в процентах: знак говорит, выше цена или ниже неё зона
     for key in ("zone_below", "zone_above", "support", "resistance"):

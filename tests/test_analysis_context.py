@@ -169,3 +169,95 @@ def test_document_minimum_two_bar_requests_per_symbol():
         ("EURUSD=X", "5m", "1mo"), ("EURUSD=X", "15m", "60d"),
         ("EURUSD=X", "1wk", "2y"),
     }
+
+
+def _full_analysis():
+    return {
+        "symbol": "EURUSD", "last_price": 1.087, "params": strategy.SYMBOL_PARAMS["EURUSD"],
+        "trend_w1": "bullish", "trend_d1": "bullish", "trend_h4": "bullish", "trend_h1": "bullish",
+        "h1_ema200": 1.085, "h4_ema50": 1.083,
+        "h4_support": 1.075, "h4_resistance": 1.105,
+        "nearest_support": 1.079, "nearest_resistance": 1.099,
+        "liquidity_pool_below": 1.079, "liquidity_pool_above": 1.099,
+        "equilibrium": 1.089, "d1_range": {"high": 1.1, "low": 1.078},
+        "fib": {"0.382": 1.092, "0.5": 1.089, "0.618": 1.086},
+        "fib_swing": {"high": 1.1, "low": 1.078},
+        "mtf_levels": {"m15": [1.088], "h4": [1.099, 1.075]},
+        "tline_support": 1.08, "tline_resistance": 1.095,
+        "tline_break": "bullish", "tline_break_value": 1.09,
+        "rsi_h1": 55.0, "atr_h1": 0.0012, "volume_z_d1": 1.2, "confluence": True,
+    }
+
+
+ADVICE_REQUIRED_KEYS = {
+    "atr_h1", "confluence", "equilibrium", "fib", "fib_swing", "h1_ema200",
+    "h4_ema50", "h4_resistance", "h4_support", "last_price",
+    "liquidity_pool_above", "liquidity_pool_below", "mtf_levels",
+    "nearest_resistance", "nearest_support", "params", "rsi_h1", "signal",
+    "symbol", "tline_break", "tline_break_value", "tline_resistance",
+    "tline_support", "trend_d1", "trend_h1", "trend_h4",
+}
+
+
+def test_thesis_levels_and_analysis_for_keep_full_strategy_contract():
+    """Regression: thesis._levels dropped fields and analysis_for omitted
+    confluence/fib/fib_swing/mtf_levels/tline_* -> advice.build_advice crashed
+    with KeyError('confluence') on every CLI/Telegram /advice run."""
+    ana = _full_analysis()
+    lv = thesis._levels(ana)
+    for key in ("h1_ema200", "h4_ema50", "h4_support", "h4_resistance",
+                "fib_swing", "tline_support", "tline_resistance",
+                "tline_break", "tline_break_value", "confluence"):
+        assert lv[key] == ana[key], key
+    th = {"generated": "2026-12-08T21:58:00+00:00", "source": "test",
+          "symbols": {"EURUSD": {"ok": True, "levels": lv,
+                                 "direction": thesis._direction(ana),
+                                 "params": ana["params"]}}}
+    ctx = ac.AnalysisContext(thesis=th, snapshot={"symbols": {}}, snapshot_sha256="0" * 64)
+    row = ctx.analysis_for("EURUSD")[0]
+    assert ADVICE_REQUIRED_KEYS <= set(row)
+    assert row["confluence"] is True
+    assert row["h4_resistance"] == 1.105 and row["h4_support"] == 1.075
+    assert row["nearest_resistance"] == 1.099 and row["nearest_support"] == 1.079
+    assert row["mtf_levels"] == {"m15": [1.088], "h4": [1.099, 1.075]}
+    assert row["fib_swing"] == {"high": 1.1, "low": 1.078}
+    assert row["fib"] == ana["fib"]
+    assert row["tline_break"] == "bullish" and row["tline_break_value"] == 1.09
+
+
+def test_analysis_for_legacy_cache_has_complete_advice_contract():
+    """Warm thesis_cache.json from before the fix lacks new fields: fallback
+    must still expose every key build_advice reads (and derive confluence)."""
+    ctx = ac.AnalysisContext(thesis=sample_thesis(), snapshot={"symbols": {}},
+                             snapshot_sha256="0" * 64)
+    row = ctx.analysis_for("EURUSD")[0]
+    assert ADVICE_REQUIRED_KEYS <= set(row)
+    assert row["confluence"] is False  # no trend_h1 in legacy fixture
+    assert row["h4_resistance"] == 1.099 and row["h4_support"] == 1.079
+    assert row["fib_swing"] == {} and row["mtf_levels"] is None
+
+
+def test_build_advice_accepts_analysis_for_row(monkeypatch):
+    from liquidity_desk.research import m5_sniper
+    from liquidity_desk.trading import advice
+
+    ana = _full_analysis()
+    lv = thesis._levels(ana)
+    th = {"generated": "2026-12-08T21:58:00+00:00", "source": "test",
+          "symbols": {"EURUSD": {"ok": True, "levels": lv,
+                                 "direction": thesis._direction(ana),
+                                 "params": ana["params"]}}}
+    ctx = ac.AnalysisContext(thesis=th, snapshot={"symbols": {}}, snapshot_sha256="0" * 64)
+    row = ctx.analysis_for("EURUSD")[0]
+    monkeypatch.setattr(advice, "atr_risk_factor", lambda sym, atr, update=True: (1.0, atr))
+    monkeypatch.setattr(advice, "asian_range", lambda *a, **k: {"bias": "neutral"})
+    monkeypatch.setattr(advice, "m5_break_of_structure",
+                        lambda *a, **k: {"confirmed": False, "detail": "test"})
+    monkeypatch.setattr(advice, "check_news_veto", None)
+    monkeypatch.setattr(m5_sniper, "check", lambda *a, **k: None)
+    report = advice.build_advice(row, {"symbols": []}, {}, [], False, 1000.0)
+    assert report.startswith("# ADVICE EURUSD")
+    assert "confluence=" in report
+    assert "Фибо (свинг 1.1/1.078): 0.382: 1.092" in report
+    assert "H1 EMA200: 1.085 | H4 EMA50: 1.083" in report
+    assert "Уровни по таймфреймам" in report

@@ -7,8 +7,8 @@ A personal analysis system for manual trading: liquidity levels and zones, a sig
 backtests with an honest DEV→OOS→HOLDOUT protocol, a background sentinel with alerts, and a
 local dashboard.
 
-> **Status: research tool.** There is no order execution here and there never will be —
-> trading is manual, the system only analyzes and warns.
+> **Status: research tool.** There is no order execution in the current scope —
+> the system analyzes, warns, and supports paper research only.
 > No profitability guarantees. Not investment advice.
 
 ## How to read the numbers
@@ -219,8 +219,15 @@ Runtime artifacts (`advices/`, `alerts/`, `snapshots/`, caches, `journal.json`,
 
 ## Backlog
 
-- 20–40 demo trades → entry-score calibration (priority #1)
-- Tests for the critical parts: levels, signal, R multiplier; CI with ruff + pytest
-- Benchmark against buy-and-hold
-- MT5: quote export with spreads and zone alerts (signal, not execution)
-- VPIN/flow toxicity — needs ticks; Yahoo FX volumes are unusable
+Current development priorities are defined in
+[`docs/PRIORITY_TRADING_INTELLIGENCE.md`](docs/PRIORITY_TRADING_INTELLIGENCE.md):
+market-data quality, the existing signal engine, independently measured SINGLE ENTRY
+and E5b/E5c paper strategies, Oracle/agent evaluation, reproducible paper research,
+and honest OOS validation. This supersedes the older backlog ordering below.
+
+- Audit and close data-quality gaps; keep source attribution and stale/missing-data states visible
+- Complete and compare SINGLE ENTRY and LOT ACCELERATION paper lifecycles; current Paper Engine
+  is manual-order driven and `paper_trading.py` is not wired as an automatic simulator
+- Validate net results with realistic costs and chronological DEV/OOS/HOLDOUT; F9/F9b remain NO-GO
+- Optional MT5 data export/adapter is future research infrastructure, not execution or proof of edge
+- MQL5 Signals is a third-party copy-trading service, not a quote source; subscriptions/copying are deferred

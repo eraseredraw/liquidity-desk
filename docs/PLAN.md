@@ -3,6 +3,11 @@
 Snapshot: 2026-12-15. Scope: correctness, robustness, engineering quality, and the
 research loop. Each item has a machine-checkable acceptance criterion where possible.
 
+> **Priority correction (2026-12-24):** active product/research priorities are in
+> [`PRIORITY_TRADING_INTELLIGENCE.md`](PRIORITY_TRADING_INTELLIGENCE.md). They supersede
+> the older P2 ordering below where it conflicts. Broker execution and MQL5 Signals are
+> deferred; an optional MT5 data export is research infrastructure only.
+
 ## P0 — correctness and portability
 
 1. **`signals_watch.load_cache()` guard.** A missing or corrupt `signals_cache.json`
@@ -65,8 +70,9 @@ research loop. Each item has a machine-checkable acceptance criterion where poss
    `tests/test_event_tier.py`. This is a measurement layer only — no entry filter.
 4. **Calibration loop.** 20–40 demo trades; entry-score calibration and Brier tracking
    on the dashboard. This is the only path from "advisory" to "measured".
-5. **MT5 integration (interview-ready):** quote export with spreads, zone alerts
-   (signal, never execution), and a short demo script.
+5. **Optional MT5 data research (deferred):** only after the core data-quality and
+   strategy-validation work; quote/spread export and source comparison only, never
+   execution. MQL5 Signals subscriptions/copy trading are out of scope.
 6. **Optional: English UI.** Dashboard/desk/faq strings are Russian today; the repo
    documentation and code comments are English. Localizing the UI is a separate pass
    with the render test as acceptance.

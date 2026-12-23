@@ -99,6 +99,8 @@ def test_heat_api(history, monkeypatch):
 def test_real_cached_history_has_bars():
     """Фактические сохранённые файлы: не пустые, детерминированный пересчёт."""
     syms = heat.available_symbols()
+    if not syms:
+        pytest.skip("локальный кэш истории H1 не поставляется в репо")
     assert len(syms) >= 5
     h = heat.compute_heat(syms[0]["symbol"])
     assert h["status"] == "ok"

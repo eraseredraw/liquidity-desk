@@ -139,8 +139,10 @@ def test_api_routes_and_paper_isolation(monkeypatch):
     assert closed["status"] == "closed"
     assert webui.paper_snapshot()["stats"]["closed"] == 1
     assert pe.STATE.is_file()
-    # Legacy journal files are untouched.
-    assert not (ROOT / "var" / "journal.json").read_text(encoding="utf-8").count(order_req()["hypothesis"])
+    # Legacy journal files are untouched (absent in a clean CI checkout).
+    legacy = ROOT / "var" / "journal.json"
+    if legacy.is_file():
+        assert order_req()["hypothesis"] not in legacy.read_text(encoding="utf-8")
 
 
 def test_paper_page_and_nav_wiring():

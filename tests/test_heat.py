@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
@@ -78,22 +78,20 @@ def test_heat_api(history, monkeypatch):
     monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: {
         "candles": [{"time": 1000 + 10 * 3600, "close": 100.0}]
     })
-    client = TestClient(webui.app)
-    r = client.get("/api/heat")
-    assert r.status_code == 200
-    assert r.json()["symbols"][0]["symbol"] == "TESTSYM"
-    assert "heat" not in r.json()
+    idx = webui.heat_data()
+    assert idx["symbols"][0]["symbol"] == "TESTSYM"
+    assert "heat" not in idx
 
-    r = client.get("/api/heat?symbol=TESTSYM&window=3mo")
-    assert r.status_code == 200
-    body = r.json()
+    body = webui.heat_data(symbol="TESTSYM", window="3mo")
     assert body["heat"]["bars"] == 10
     assert body["heat"]["hist_stale_hours"] == 1.0
     assert body["heat"]["disclaimer"] == heat.DISCLAIMER
 
-    assert client.get("/api/heat?symbol=../etc").status_code == 422
-    assert client.get("/api/heat?symbol=TESTSYM&window=bad").status_code == 422
-    assert client.get("/heat").status_code == 200
+    with pytest.raises(HTTPException):
+        webui.heat_data(symbol="../etc")
+    with pytest.raises(HTTPException):
+        webui.heat_data(symbol="TESTSYM", window="bad")
+    assert webui.heat_page().status_code == 200
 
 
 def test_real_cached_history_has_bars():

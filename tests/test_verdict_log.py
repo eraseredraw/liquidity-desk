@@ -16,6 +16,13 @@ sys.path.insert(0, str(ROOT))
 import liquidity_desk.core.verdict_log as vl  # noqa: E402
 
 
+def test_file_lock_is_available_on_current_platform(tmp_path, monkeypatch):
+    monkeypatch.setattr(vl, "LOG_FILE", tmp_path / "verdict_journal.json")
+    with vl._locked():
+        vl._save({"schema": 1, "records": [{"ok": True}]})
+    assert vl._load()["records"] == [{"ok": True}]
+
+
 @pytest.fixture(autouse=True)
 def _log(tmp_path, monkeypatch):
     monkeypatch.setattr(vl, "LOG_FILE", tmp_path / "verdict_journal.json")

@@ -9,7 +9,6 @@ daily bars. Only verified numeric feedback is summarized into future prompts.
 from __future__ import annotations
 
 import contextlib
-import fcntl
 import hashlib
 import json
 import os
@@ -19,6 +18,11 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from math import isfinite
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 HERE = Path(__file__).resolve().parents[2]
 # LD_VERDICT_LOG: изолированный журнал для реплея (replay.py) и тестов.
@@ -50,13 +54,27 @@ def _file_lock(exclusive: bool):
         return
     path = Path(LOG_FILE).with_suffix(".lock")
     with open(path, "a+", encoding="utf-8") as handle:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
+        if os.name == "nt":
+            # msvcrt locks a byte range and requires the range to exist. The
+            # lock file is private runtime state, so one sentinel byte is safe.
+            handle.seek(0, os.SEEK_END)
+            if handle.tell() == 0:
+                handle.write("\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX if exclusive else fcntl.LOCK_SH)
         _LOCK_LOCAL.depth = 1
         try:
             yield
         finally:
             _LOCK_LOCAL.depth = 0
-            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            if os.name == "nt":
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 @contextlib.contextmanager

@@ -23,6 +23,16 @@ MT5 data export остаётся необязательным исследова
 
 ## СДЕЛАНО
 
+- **Запуск UI на Windows: файловая блокировка verdict journal (24.12.2026).**
+  При запуске webui `/api/health` падал, а autograde выдавал
+  `ModuleNotFoundError: fcntl`, потому что `verdict_log.py` импортировал Unix-only
+  модуль безусловно. Добавлен платформенный backend: `fcntl.flock` на Unix,
+  `msvcrt.locking` byte-range на Windows; запись журнала и схема не менялись.
+  `pytest tests/test_verdict_log.py tests/test_verdict_log_api.py
+  tests/test_provider_validation.py -q` → 25 passed; межпроцессные проверки
+  `test_verdict_log.py + test_fault_injection.py` → 16 passed; UI вернулся
+  к `GET /api/health → 200`, `/api/healthz → 200`.
+
 - **Проверка свечей на границе провайдера (24.12.2026).** `providers.fetch`
   больше не принимает любой DataFrame из двух строк за корректные данные:
   проверяются OHLC-схема, положительные конечные цены, геометрия high/low,

@@ -49,3 +49,14 @@ def test_configured_telegram_posts_message(monkeypatch):
     assert len(calls) == 1
     assert calls[0][0].endswith("/sendMessage")
     assert calls[0][1]["json"]["text"] == "hello"
+
+
+def test_direction_is_explicit_in_telegram_messages(monkeypatch):
+    sent = []
+    monkeypatch.setattr(telegram_alert, "send", sent.append)
+    telegram_alert.alert_m5_entry("GBPJPY", "buy", 206.6, 206.1, 207.6, 2.0, "")
+    telegram_alert.alert_zone("XAUUSD", 3600.0, "zone_above", "sell", 62)
+    telegram_alert.alert_signal_change("EURUSD", "neutral", "buy", 1.08)
+    assert "BUY (ЛОНГ)" in sent[0]
+    assert "SELL (ШОРТ)" in sent[1]
+    assert "BUY (ЛОНГ)" in sent[2]

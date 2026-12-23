@@ -220,17 +220,24 @@ def test_messages_read_as_two_steps():
                                  "probability": 62,
                                  "condition": "касание 3700.0 и закрытие H1 ниже уровня"}}, c)
     assert "Ничего не делай" in pre and "Закрытие H1 через" in pre and "62%" in pre
+    assert "ШОРТ (SELL)" in pre and "ВХОД ШОРТ (SELL)" in pre
     go = alerts.render({"kind": "go", "sym": "XAUUSD", "close": 3698.0, "bar": BAR,
                        "atr": 6.0, "stop": 3692.0, "tp": 3680.0, "lot": 0.09,
                        "drift_atr": 0.1, "price": 3698.0,
                        "zone": {"basis": "zone_above", "level": 3700.0, "side": "short",
                                 "condition": "закрытие H1 ниже 3700.0"}}, c)
     assert "ВХОД ШОРТ" in go and "Лот: 0.09" in go and "не ордер" in go
+    assert "ВХОД ШОРТ (SELL)" in go
     cancel = alerts.render({"kind": "cancel", "sym": "XAUUSD", "close": 3711.0, "bar": BAR,
                            "price": 3711.0,
                            "zone": {"basis": "zone_above", "level": 3700.0, "side": "short",
                                     "condition": "закрытие H1 ниже 3700.0"}}, c)
-    assert "отбой" in cancel
+    assert "отбой" in cancel and "ШОРТ (SELL)" in cancel
+    long_pre = alerts.render({"kind": "pre", "sym": "GBPJPY", "price": 206.7, "atr": 0.6,
+                             "bar": BAR, "minutes_left": 2.0,
+                             "zone": {"basis": "zone_below", "level": 206.6, "side": "long",
+                                      "condition": "касание 206.6 и закрытие H1 выше уровня"}}, c)
+    assert "ЛОНГ (BUY)" in long_pre and "ВХОД ЛОНГ (BUY)" in long_pre
 
 
 def test_lot_matches_the_risk_setting():

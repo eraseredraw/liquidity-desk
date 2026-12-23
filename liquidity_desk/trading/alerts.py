@@ -475,16 +475,16 @@ def evaluate(record: dict, prices: dict[str, dict], state: dict, cfg: dict,
 
 def render(event: dict, cfg: dict) -> str:
     sym, zone = event["sym"], event["zone"]
-    side = "ЛОНГ" if zone["side"] == "long" else "ШОРТ"
+    side = "ЛОНГ (BUY)" if zone["side"] == "long" else "ШОРТ (SELL)"
     bar_utc = dt.datetime.fromtimestamp(event["bar"], dt.timezone.utc).strftime("%H:%M")
     if event["kind"] == "pre":
         prob = (f"Вероятность реакции: {event['zone']['probability']}%.\n"
                 if event["zone"].get("probability") else "")
-        return (f"⏳ <b>{sym}</b> — близко, жди подтверждения\n"
+        return (f"⏳ <b>{sym} — {side}</b> · близко, жди подтверждения\n"
                 f"Закрытие H1 через {max(1, round(event['minutes_left']))} мин ({bar_utc} UTC).\n"
                 f"Условие: {zone['condition'] or ('закрытие H1 ' + ('выше' if zone['side'] == 'long' else 'ниже') + ' ' + fmt(sym, zone['level']))}\n"
                 f"Сейчас: {fmt(sym, event['price'])}\n"
-                f"{prob}Ничего не делай до сообщения «ВХОД».")
+                f"{prob}Ничего не делай до сообщения «ВХОД {side}».")
     if event["kind"] == "go":
         stop, tp = event.get("stop"), event.get("tp")
         risk = abs(event["close"] - stop) if stop else 0.0
@@ -503,12 +503,12 @@ def render(event: dict, cfg: dict) -> str:
                 f"{lot_line}\n"
                 f"Это план, не ордер: ставь руками.{stale}")
     if event["kind"] == "cancel":
-        return (f"↩️ <b>{sym}</b> — отбой\n"
-                f"H1 {bar_utc} UTC закрылся {fmt(sym, event['close'])} — условие «{zone['condition'] or fmt(sym, zone['level'])}» не выполнено.\n"
+        return (f"↩️ <b>{sym} — {side}</b> — отбой\n"
+                f"H1 {bar_utc} UTC закрылся {fmt(sym, event['close'])} — условие «{zone['condition'] or fmt(sym, zone['level'])}» не выполнено, направление {side} не подтвердилось.\n"
                 f"Зона остаётся в плане, ждём следующий бар.")
     if event["kind"] == "break":
         stop, tp = event.get("stop"), event.get("tp")
-        side = "ШОРТ" if event["break_side"] == "short" else "ЛОНГ"
+        side = "ШОРТ (SELL)" if event["break_side"] == "short" else "ЛОНГ (BUY)"
         rr = (f"1:{abs(tp - event['close']) / abs(event['close'] - stop):.1f}"
               if stop and tp and abs(event["close"] - stop) else "—")
         lot_line = (f"Лот: {event['lot']} (депозит ${cfg['equity']:.0f}, риск {cfg['risk_pct']}%)"
@@ -523,7 +523,7 @@ def render(event: dict, cfg: dict) -> str:
                 f"{lot_line}\n"
                 f"План по probes: стоп 1.5 ATR, цель 2 ATR от входа. Это план, не ордер.{stale}")
     if event["kind"] == "nodata":
-        return (f"⚠️ <b>{sym}</b> — данных нет\n"
+        return (f"⚠️ <b>{sym} — {side}</b> · данных нет\n"
                 f"Час {bar_utc} UTC так и не пришёл из провайдера, решение по зоне "
                 f"{fmt(sym, zone['level'])} не принято. Не входи по памяти.")
     return json.dumps(event, ensure_ascii=False)

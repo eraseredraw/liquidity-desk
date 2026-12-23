@@ -71,13 +71,23 @@ def send_async(message: str) -> None:
                      name="telegram-send").start()
 
 
+def _side(value: str) -> str:
+    """Направление без двусмысленности: и ENG-сигнал, и RU-сторона."""
+    s = str(value or "").upper()
+    if s in ("BUY", "LONG", "BULLISH"):
+        return "BUY (ЛОНГ)"
+    if s in ("SELL", "SHORT", "BEARISH"):
+        return "SELL (ШОРТ)"
+    return s or "НЕОПРЕДЕЛЕНО"
+
+
 def alert_zone(symbol: str, price: float, zone: str, signal: str, score: int) -> bool:
     emoji = "🚀" if signal == "buy" else "🔻" if signal == "sell" else "👀"
     return send(
         f"{emoji} <b>{symbol}</b> в зоне\n"
         f"Цена: <b>{price:.4f}</b>\n"
         f"Зона: {zone}\n"
-        f"Сигнал: <b>{signal.upper()}</b>\n"
+        f"Сигнал: <b>{_side(signal)}</b>\n"
         f"Скор: <b>{score}/100</b>"
     )
 
@@ -86,7 +96,7 @@ def alert_signal_change(symbol: str, old_signal: str, new_signal: str, price: fl
     emoji = "🚀" if new_signal == "buy" else "🔻" if new_signal == "sell" else "➡️"
     return send(
         f"{emoji} <b>{symbol}</b> сигнал изменился\n"
-        f"{str(old_signal).upper()} → <b>{str(new_signal).upper()}</b>\n"
+        f"{_side(old_signal)} → <b>{_side(new_signal)}</b>\n"
         f"Цена: {price:.4f}"
     )
 
@@ -132,7 +142,7 @@ def alert_m5_entry(symbol: str, direction: str, entry, sl, tp, rr, kz_tag: str) 
     emoji = "🟢" if direction == "buy" else "🔴"
     return send(
         f"{emoji} <b>SNIPER ENTRY {symbol}</b> {kz_tag}\n"
-        f"Вход: <b>{str(direction).upper()} @ {_num(entry)}</b>\n"
+        f"Вход: <b>{_side(direction)} @ {_num(entry)}</b>\n"
         f"SL: {_num(sl)} | TP: {_num(tp)}\n"
         f"RR: <b>{rr}</b>\n"
         f"Входить только при живом пробое и свежей свече!"

@@ -3,6 +3,6 @@
   "finnhub_key": "YOUR_FINNHUB_API_KEY",
   "telegram": {
     "token": "YOUR_BOT_TOKEN_FROM_BOTFATHER",
-    "chat_id": 000000000
+    "chat_id": 0
   }
 }

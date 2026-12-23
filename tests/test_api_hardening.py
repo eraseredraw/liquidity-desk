@@ -186,7 +186,10 @@ def test_last_alert_event_reads_only_the_tail(tmp_path, monkeypatch):
 
 
 def test_telegram_stats_report_is_plain_escaped_text(tmp_path, monkeypatch):
-    cfg = json.loads((ROOT / "config" / "data_source.json").read_text(encoding="utf-8"))
+    cfg_path = ROOT / "config" / "data_source.json"
+    if not cfg_path.is_file():
+        pytest.skip("data_source.json not configured")
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
     if not (cfg.get("telegram") or {}).get("token"):
         pytest.skip("telegram token not configured")
     import liquidity_desk.core.signals_log as sl
@@ -198,3 +201,24 @@ def test_telegram_stats_report_is_plain_escaped_text(tmp_path, monkeypatch):
     monkeypatch.setattr(sl, "report_text", lambda thesis=None: "<b>тираж A</b>")
     assert telegram_bot.cmd_stats() == "&lt;b&gt;тираж A&lt;/b&gt;"
     assert "/stats" in telegram_bot.COMMANDS
+
+
+def test_all_tracked_config_json_parses():
+    """Every config template and config file must be valid JSON.
+
+    Regression: data_source.json.example shipped ``"chat_id": 000000000``
+    (leading zeros are not valid JSON), so the README quick-start copy broke
+    providers.load_config() and crashed any test/code that read the file.
+    """
+    config_dir = ROOT / "config"
+    files = sorted(config_dir.glob("*.json")) + sorted(config_dir.glob("*.json.example"))
+    assert files, "no config files found"
+    for path in files:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except ValueError as exc:
+            pytest.fail(f"{path.name} is not valid JSON: {exc}")
+        assert isinstance(data, dict), f"{path.name} must hold a JSON object"
+    example = json.loads((config_dir / "data_source.json.example").read_text(encoding="utf-8"))
+    assert {"twelvedata_key", "finnhub_key", "telegram"} <= set(example)
+    assert {"token", "chat_id"} <= set(example["telegram"])

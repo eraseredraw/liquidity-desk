@@ -5,6 +5,21 @@
 
 ## СДЕЛАНО
 
+- **Конфиг-шаблон и кэш гейтов (23.12.2026).** `config/data_source.json.example`
+  содержал `"chat_id": 000000000` — невалидный JSON (ведущие нули), поэтому
+  `cp` из README ломал `providers.load_config()` (`_config_error`) и ронял
+  `test_api_hardening`; исправлено на `"chat_id": 0` (как в `docs/CONFIG.md`),
+  тест `test_all_tracked_config_json_parses` проверяет все `config/*.json*`.
+  В `trading_gates.load_gates` починен mtime-кэш: `status()`/`/api/gates` звали
+  `load_gates(force=True)`, при тёплом кэше mtime совпадал, конфиг не
+  перечитывался и возвращались `DEFAULT_GATES` — это навсегда сбрасывало
+  включённые владельцем символы в процессе (после `/api/gates` `is_enabled`
+  отдавал False). Теперь force/изменение mtime реально перечитывают файл;
+  регрессии в `test_trading_gates.py` (тёплый кэш + `status()`, правка конфига
+  без рестарта, `holdout_override` после `status()`). Метрики: **489 pytest**,
+  ruff clean, 11/11 node render; сервер перезапущен, `/api/gates` отдаёт все 5
+  включёнными.
+
 - **Telegram: полный канал + наблюдаемость (22.12.2026).** `chat_id=6072629581`,
   long-polling `ld-bot`, `/market [SYM ...]` выборочно и без обрезки деталей,
   `/status` честно видит все 3 процесса. Heartbeat `bot` добавлен в

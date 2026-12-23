@@ -5,6 +5,7 @@ advice/sentinel/alerts honor symbol_gates instead of a text-only label.
 """
 
 import json
+import os
 import sys
 import typing
 from pathlib import Path
@@ -75,6 +76,45 @@ class TestGateLogic:
         monkeypatch.setattr(trading_gates, "_CACHE_MTIME", None)
         # corrupt config = defaults, never an exception on the trading path
         assert trading_gates.is_enabled("GBPJPY") is True
+
+    def test_status_after_warm_cache_keeps_file_gates(self, cfg_with_gates):
+        # Regression: status() calls load_gates(force=True). With a warm cache
+        # the old code saw mtime == _CACHE_MTIME, skipped reading the file and
+        # returned DEFAULT_GATES, wiping the cache and disabling every symbol
+        # that the config had enabled (GBPJPY included).
+        assert trading_gates.is_enabled("GBPJPY") is True
+        st = trading_gates.status()
+        assert st["GBPJPY"]["enabled"] is True
+        assert st["EURUSD"]["enabled"] is False
+        assert st["EURUSD"]["reason"] == "test: overfit"
+        assert trading_gates.is_enabled("GBPJPY") is True
+        assert trading_gates.status() == st
+
+    def test_config_edit_is_seen_without_restart(self, cfg_with_gates):
+        # The mtime cache must reload the file when it changes on disk.
+        assert trading_gates.is_enabled("EURUSD") is False
+        cfg = json.loads(cfg_with_gates.read_text(encoding="utf-8"))
+        cfg["symbol_gates"]["EURUSD"] = {"enabled": True, "reason": "test: edited"}
+        cfg_with_gates.write_text(json.dumps(cfg), encoding="utf-8")
+        bump = cfg_with_gates.stat().st_mtime + 5
+        os.utime(cfg_with_gates, (bump, bump))
+        assert trading_gates.is_enabled("EURUSD") is True
+        assert trading_gates.gate_reason("EURUSD") is None
+
+    def test_holdout_override_survives_status(self, tmp_path, monkeypatch):
+        cfg_path = tmp_path / "sentinel_config.json"
+        cfg_path.write_text(json.dumps({
+            "symbol_gates": {"XAUUSD": {"enabled": True, "reason": "owner"}},
+            "holdout_override": {"XAUUSD": {"enabled": True, "reason": "owner decision"}},
+        }), encoding="utf-8")
+        monkeypatch.setattr(trading_gates, "CONFIG_PATH", cfg_path)
+        monkeypatch.setattr(trading_gates, "_CACHE", None)
+        monkeypatch.setattr(trading_gates, "_CACHE_MTIME", None)
+        monkeypatch.setattr(trading_gates, "_EXTRA", {})
+        assert trading_gates.holdout_override("XAUUSD") == (True, "owner decision")
+        trading_gates.status()
+        assert trading_gates.holdout_override("XAUUSD") == (True, "owner decision")
+        assert trading_gates.holdout_override("EURUSD") is None
 
 
 class TestStrategyIntegration:

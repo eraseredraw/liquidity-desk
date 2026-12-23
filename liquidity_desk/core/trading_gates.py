@@ -73,28 +73,31 @@ def load_gates(force: bool = False) -> dict[str, dict]:
     правки без перезапуска), с кэшем на время процесса.
     """
     global _CACHE, _CACHE_MTIME, _EXTRA
-    if not force and _CACHE is not None:
+    try:
+        mtime = CONFIG_PATH.stat().st_mtime if CONFIG_PATH.is_file() else None
+    except OSError:
+        mtime = None
+    if not force and _CACHE is not None and mtime == _CACHE_MTIME:
         return _CACHE
     gates = dict(DEFAULT_GATES)
     extra: dict = {}
-    mtime = None
-    if CONFIG_PATH.is_file():
-        mtime = CONFIG_PATH.stat().st_mtime
-        if mtime != _CACHE_MTIME:
-            try:
-                cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
-                extra["observe_all"] = bool(cfg.get("observe_all", False))
-                extra["holdout_override"] = cfg.get("holdout_override") or {}
-                override = cfg.get("symbol_gates")
-                if isinstance(override, dict):
-                    for sym, g in override.items():
-                        if isinstance(g, dict):
-                            gates[sym.upper()] = {
-                                "enabled": bool(g.get("enabled", True)),
-                                "reason": str(g.get("reason", "")),
-                            }
-            except (json.JSONDecodeError, OSError):
-                pass  # битый конфиг не должен ронять торговый путь
+    if mtime is not None:
+        try:
+            cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
+            if not isinstance(cfg, dict):
+                raise ValueError("sentinel_config.json: top level must be an object")
+            extra["observe_all"] = bool(cfg.get("observe_all", False))
+            extra["holdout_override"] = cfg.get("holdout_override") or {}
+            override = cfg.get("symbol_gates")
+            if isinstance(override, dict):
+                for sym, g in override.items():
+                    if isinstance(g, dict):
+                        gates[sym.upper()] = {
+                            "enabled": bool(g.get("enabled", True)),
+                            "reason": str(g.get("reason", "")),
+                        }
+        except (json.JSONDecodeError, OSError, ValueError):
+            pass  # битый конфиг не должен ронять торговый путь
     _CACHE, _CACHE_MTIME, _EXTRA = gates, mtime, extra
     return gates
 

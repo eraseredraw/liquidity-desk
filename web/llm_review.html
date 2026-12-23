@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // БЫК/МЕДВЕДЬ/СУДЬЯ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.no{border-color:var(--short);color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// БЫК / МЕДВЕДЬ / СУДЬЯ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/pipeline">Конвейер E3</a><a href="/oracle">Оракул</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="sub">Analysis-only ревью сетапов из agent_events.jsonl: не источник сигнала и не исполняет сделки. Без настроенного LLM-роутера пишется честный пропуск (no_llm_router).</div>
+    <p id="router" class="note"></p>
+    <table><thead><tr><th>время</th><th>событие</th><th>stance</th><th>бык</th><th>медведь</th><th>судья</th></tr></thead><tbody id="rows"></tbody></table>
+    <div class="note" id="note"></div>
+  </div>
+  <div class="panel">
+    <b>Честные пропуски</b> <span class="sub" id="skipMeta"></span>
+    <table><thead><tr><th>время</th><th>причина</th><th>текст</th></tr></thead><tbody id="skips"></tbody></table>
+  </div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ts=s=>esc(String(s||"").slice(0,19).replace("T"," "));
+function render(){
+  const d=DATA||{},c=d.counts||{},rev=d.reviews||[],sk=d.skipped||[];
+  $("#meta").textContent=`проведено ${esc(c.reviewed)} · пропусков ${esc(c.skipped)} · источник ${esc(d.source||"—")}`;
+  $("#router").textContent=`LLM-роутер настроен: ${d.router_configured?"да":"нет (только честные пропуски)"} · ${d.note||""}`;
+  $("#rows").innerHTML=rev.map(r=>{
+    const a=r.artifact||{};
+    return `<tr><td>${ts(r.ts)}</td><td>${esc(r.kind)}</td>
+      <td><span class="badge ${r.stance==="AGREED"?"ok":r.stance==="DISAGREE"?"no":""}">${esc(r.stance||"—")}</span></td>
+      <td>${esc(String(a.bull||"").slice(0,400))}</td>
+      <td>${esc(String(a.bear||"").slice(0,400))}</td>
+      <td>${esc(String(a.judge||"").slice(0,400))}</td></tr>`;
+  }).join("")||'<tr><td colspan="6" class="sub">записанных ревью нет</td></tr>';
+  $("#skipMeta").textContent=`${sk.length} последних`;
+  $("#skips").innerHTML=sk.map(r=>`<tr><td>${ts(r.ts)}</td><td>${esc(r.reason||"—")}</td><td>${esc(r.text||"")}</td></tr>`).join("")
+    ||'<tr><td colspan="3" class="sub">пропусков нет</td></tr>';
+}
+let DATA=null;
+async function load(){
+  try{
+    const r=await fetch("/api/llm-review",{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    DATA=await r.json();render();
+  }catch(e){$("#meta").textContent="ошибка: "+e.message;}
+}
+load();
+</script>
+</body>
+</html>

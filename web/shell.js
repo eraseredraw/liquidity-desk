@@ -25,17 +25,17 @@
     { key: "shell.nav.market", items: [
       { key: "shell.nav.screen", href: "/screen" },
       { key: "shell.nav.chart", href: "/chart" },
-      { key: "shell.nav.zonesMap" }
+      { key: "shell.nav.zonesMap", href: "/zones-map" }
     ] },
     { key: "shell.nav.zones", items: [
-      { key: "shell.nav.reversals" },
-      { key: "shell.nav.breakouts" }
+      { key: "shell.nav.reversals", href: "/reversals" },
+      { key: "shell.nav.breakouts", href: "/breakouts" }
     ] },
     { key: "shell.nav.agents", items: [
       { key: "shell.nav.seats", href: "/#desk" },
-      { key: "shell.nav.pipeline" },
-      { key: "shell.nav.llmReview" },
-      { key: "shell.nav.oracle" }
+      { key: "shell.nav.pipeline", href: "/pipeline" },
+      { key: "shell.nav.llmReview", href: "/llm-review" },
+      { key: "shell.nav.oracle", href: "/oracle" }
     ] },
     { key: "shell.nav.validation", items: [
       { key: "shell.nav.devOosHoldout" },
@@ -62,7 +62,13 @@
     "/screen": "shell.page.screen",
     "/chart": "shell.page.chart",
     "/reviews": "shell.page.reviews",
-    "/faq": "shell.page.faq"
+    "/faq": "shell.page.faq",
+    "/zones-map": "shell.page.zonesMap",
+    "/reversals": "shell.page.reversals",
+    "/breakouts": "shell.page.breakouts",
+    "/pipeline": "shell.page.pipeline",
+    "/llm-review": "shell.page.llmReview",
+    "/oracle": "shell.page.oracle"
   };
 
   var theme = "oxide";

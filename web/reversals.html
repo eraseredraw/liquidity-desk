@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // РАЗВОРОТЫ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
+.badge.kill{border-color:var(--short);color:var(--short)}.badge.ok{border-color:var(--good);color:var(--good)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal;max-width:900px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// РАЗВОРОТЫ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/breakouts">Пробои</a><a href="/chart">График</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="sub">Сетап <b>reversal_m5</b>: M5 BOS в зоне поддержки/сопротивления. Касание зоны обязательно; вход — по закрытой свечи. Издержки — оценка (measured=false), не измерение.</div>
+    <table>
+      <thead><tr><th>символ</th><th>сделок</th><th>WR net %</th><th>Wilson CI</th><th>ожидание R</th><th>train / test WR</th><th>train / test net R</th><th>kill</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div class="note" id="note"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=2)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+const signed=x=>typeof x==="number"&&isFinite(x)?(x>=0?"+":"")+x.toFixed(3):"—";
+function cls(x){return typeof x==="number"?(x>=0?"pos":"neg"):"";}
+function render(){
+  const d=DATA||{},syms=d.symbols||{},keys=Object.keys(syms);
+  $("#meta").textContent=`${keys.length} символов · отчёт ${esc(d.generated||"—")} · ${esc(d.status||"—")}`;
+  $("#rows").innerHTML=keys.map(sym=>{
+    const b=(syms[sym]||{}).reversal_m5||{};
+    const sp=b.split_70_30||{},tr=sp.train||{},te=sp.test||{},k=b.kill||{};
+    return `<tr data-symbol="${esc(sym)}">
+      <td><b>${esc(sym)}</b></td>
+      <td>${esc(b.n_closed)}</td>
+      <td class="${cls(b.winrate_net)}">${v(b.winrate_net,1)}</td>
+      <td>${v(b.ci_low,1)}–${v(b.ci_high,1)}</td>
+      <td class="${cls(b.net_exp)}">${signed(b.net_exp)}</td>
+      <td>${v(tr.winrate_net,1)} / ${v(te.winrate_net,1)}</td>
+      <td class="${cls(te.net_exp)}">${signed(tr.net_exp)} / ${signed(te.net_exp)}</td>
+      <td><span class="badge ${k.killed?"kill":"ok"}">${k.killed?"KILLED":"не убит"}</span></td>
+    </tr>`;
+  }).join("")||'<tr><td colspan="8" class="sub">нет отчёта</td></tr>';
+  const costs=d.costs||{};
+  $("#note").textContent=`Источник издержек: ${costs.source||"—"} · measured=${costs.measured} · ${costs.note||""} · ${d.note||""}`;
+}
+let DATA=null;
+async function load(){
+  try{
+    const r=await fetch("/api/setups",{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    DATA=await r.json();render();
+  }catch(e){$("#meta").textContent="ошибка: "+e.message;}
+}
+load();
+</script>
+</body>
+</html>

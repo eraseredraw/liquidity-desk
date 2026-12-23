@@ -554,6 +554,13 @@ def setups_api():
                 "measured": summary.get("measured"),
                 "killed": bool(kill.get("killed")),
                 "kill_reasons": kill.get("reasons") or [],
+                "kill_warnings": kill.get("warnings") or [],
+                "bootstrap": block.get("bootstrap"),
+                "p_value": block.get("p_value"),
+                "split_70_30": block.get("split_70_30"),
+                "walk_forward": block.get("walk_forward"),
+                "buy_and_hold": block.get("buy_and_hold"),
+                "zone_count": block.get("zone_count"),
             }
     return {
         "status": "ok",
@@ -1939,6 +1946,193 @@ def snapshot(filename: str):
     if not path.is_file():
         raise HTTPException(404, "snapshot not found")
     return FileResponse(str(path), media_type="image/png")
+
+
+# ── Seven «скоро» menu features: read-only views of already computed facts ──
+
+
+@app.get("/zones-map", response_class=HTMLResponse)
+def zones_map_page():
+    """Карта зон: все уровни из текущего снимка тезиса."""
+    return _page("zones_map.html")
+
+
+@app.get("/api/zones-map")
+def zones_map_data(refresh: bool = False):
+    """Уровни по символам из одного AnalysisContext. Без новых расчётов."""
+    import liquidity_desk.core.analysis_context as ac
+    ctx = ac.request_context(force=refresh)
+    thesis = ctx.thesis
+    rows = {}
+    for sym, item in (thesis.get("symbols") or {}).items():
+        if not isinstance(item, dict) or not item.get("ok"):
+            continue
+        lv = item.get("levels") or {}
+        d = item.get("direction") or {}
+        rows[sym] = {
+            "symbol": sym,
+            "price": lv.get("price"),
+            "direction": d.get("direction"),
+            "conviction": d.get("conviction"),
+            "trends": d.get("trends") or {},
+            "zone_below": lv.get("zone_below"),
+            "zone_above": lv.get("zone_above"),
+            "support": lv.get("support"),
+            "resistance": lv.get("resistance"),
+            "h4_support": lv.get("h4_support"),
+            "resistance_h4": lv.get("h4_resistance"),
+            "equilibrium": lv.get("equilibrium"),
+            "atr_h1": lv.get("atr_h1"),
+            "dist_atr": item.get("dist_atr"),
+            "fib": lv.get("fib") or {},
+            "mtf": lv.get("mtf") or {},
+            "tline_support": lv.get("tline_support"),
+            "tline_resistance": lv.get("tline_resistance"),
+            "tline_break": lv.get("tline_break"),
+            "rsi_h1": lv.get("rsi_h1"),
+            "tier": item.get("tier"),
+            "tier_text": item.get("tier_text"),
+            "blocking": item.get("blocking") or [],
+            "tradable": item.get("tradable"),
+            "gate_mode": item.get("gate_mode"),
+            "price_fidelity": item.get("price_fidelity"),
+            "engine_signal": lv.get("engine_signal") or item.get("engine_signal"),
+            "quality": item.get("quality") or {},
+        }
+    return {
+        "status": "ok" if rows else "empty",
+        "generated": thesis.get("generated"),
+        "source": thesis.get("source"),
+        "count": len(rows),
+        "symbols": rows,
+        "note": "Уровни из снимка тезиса; не ордера и не подтверждение финальности бара.",
+    }
+
+
+@app.get("/reversals", response_class=HTMLResponse)
+def reversals_page():
+    """Развороты: сетап M5 BOS в зоне и его честная статистика."""
+    return _page("reversals.html")
+
+
+@app.get("/breakouts", response_class=HTMLResponse)
+def breakouts_page():
+    """Пробои: H1-сетап и его train/test разбор."""
+    return _page("breakouts.html")
+
+
+@app.get("/pipeline", response_class=HTMLResponse)
+def pipeline_page():
+    """Конвейер E3: трассировка шагов из sentinel_state.json."""
+    return _page("pipeline.html")
+
+
+@app.get("/api/pipeline")
+def pipeline_data():
+    """Трассировка E3 + 10 мест + события из одного файла событий."""
+    import liquidity_desk.trading.sentinel as sentinel
+    state = sentinel.load_state()
+    symbols = {}
+    for sym, item in state.items():
+        if not isinstance(item, dict):
+            continue
+        symbols[sym] = {
+            "last_check": item.get("last_check"),
+            "loop": item.get("loop") or {},
+            "trace": item.get("trace") or [],
+            "evaluations": item.get("evaluations") or [],
+        }
+    return {
+        "status": "ok" if symbols else "no_state",
+        "source": "sentinel_state.json",
+        "symbols": symbols,
+        "agents": agents_api(),
+        "note": "Трассировка research/demo: только записанные шаги, без исполнения ордеров.",
+    }
+
+
+@app.get("/llm-review", response_class=HTMLResponse)
+def llm_review_page():
+    """Бык/Медведь/Судья: прочитанные голоса и пропуски."""
+    return _page("llm_review.html")
+
+
+@app.get("/api/llm-review")
+def llm_reviews_data(limit: int = 100):
+    """События llm_review / llm_review_skipped из agent_events.jsonl."""
+    import liquidity_desk.llm.llm_review as llm_review
+    import liquidity_desk.trading.chain as chain
+    events = chain.load_events(limit=max(limit, 200))
+    rows = [e for e in events
+            if str(e.get("kind") or "").startswith("llm_review")]
+    reviewed = [e for e in rows if e.get("kind") == "llm_review"]
+    for row in reviewed:
+        art = row.get("artifact") or {}
+        if isinstance(art, dict):
+            row["stance"] = llm_review.parse_judge_stance(art.get("judge", ""))
+    skipped = [e for e in rows if e.get("kind") == "llm_review_skipped"]
+    try:
+        configured = bool(llm_review.router_configured())
+    except Exception:
+        configured = False
+    return {
+        "status": "ok" if rows else "empty",
+        "source": "agent_events.jsonl",
+        "router_configured": configured,
+        "read_only": True,
+        "counts": {"reviewed": len(reviewed), "skipped": len(skipped),
+                   "total": len(rows)},
+        "reviews": reviewed[:max(limit, 1)],
+        "skipped": skipped[:max(limit, 1)],
+        "note": "Ревью-analysis only: не источник сигнала; без роутера пишется честный пропуск.",
+    }
+
+
+@app.get("/oracle", response_class=HTMLResponse)
+def oracle_page():
+    """Оракул: проверка прошлых советов против факта."""
+    return _page("oracle.html")
+
+
+@app.get("/api/oracle")
+def oracle_data():
+    """Записанный отчёт oracle.py; без перезапуска офлайн-CLI на запрос."""
+    import liquidity_desk.llm.oracle as oracle
+    report_path = oracle.REPORT_JSON
+    db_path = oracle.DB_PATH
+    md_path = oracle.REPORT_MD
+    report = {}
+    if report_path.is_file():
+        try:
+            report = json.loads(report_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            report = {}
+    db = {}
+    if db_path.is_file():
+        try:
+            db = json.loads(db_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            db = {}
+    generated = report.get("generated")
+    age_h = None
+    if generated:
+        try:
+            age_h = round((datetime.now(timezone.utc) -
+                           datetime.fromisoformat(generated)).total_seconds() / 3600, 1)
+        except (TypeError, ValueError):
+            age_h = None
+    return {
+        "status": "ok" if report else "no_report",
+        "generated": generated,
+        "age_hours": age_h,
+        "stale": age_h is None or age_h > 24,
+        "checked": report.get("checked", len(db)),
+        "by_symbol": report.get("by_symbol") or {},
+        "db_count": len(db),
+        "report_md": md_path.read_text(encoding="utf-8") if md_path.is_file() else "",
+        "advices_dir_present": oracle.ADVICE_DIR.is_dir(),
+        "note": "Статистика прошлых советов; пересчёт — офлайн CLI: python -m liquidity_desk.llm.oracle.",
+    }
 
 
 if __name__ == "__main__":

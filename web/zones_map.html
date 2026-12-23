@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // КАРТА ЗОН</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover,button.on{border-color:var(--dom);color:var(--dom)}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.long{border-color:var(--good);color:var(--good)}.badge.short{border-color:var(--short);color:var(--short)}
+.badge.warn{border-color:var(--acc);color:var(--acc)}
+.num{color:var(--dom);font-weight:600}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px;overflow-x:auto}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// КАРТА ЗОН</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <button id="refresh" type="button">обновить</button>
+  <a href="/">← Деск</a><a href="/chart">График</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="sub" id="hint">Уровни из текущего снимка тезиса. Не ордера и не подтверждение финальности бара.</div>
+    <div class="grid" id="cards"></div>
+    <div class="note" id="note"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const num=v=>typeof v==="number"&&isFinite(v)?v.toLocaleString("en-US",{maximumFractionDigits:5}):"—";
+let DATA=null;
+function card(sym,r){
+  const d=r.direction||"",cls=d==="long"?"long":d==="short"?"short":"warn";
+  const blocks=(r.blocking||[]).slice(0,3).map(b=>`<li>${esc(b)}</li>`).join("");
+  const mtf=r.mtf||{},fib=r.fib||{};
+  const mtfRows=Object.entries(mtf).map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(Array.isArray(v)?v.map(num).join(" · "):num(v))}</td></tr>`).join("");
+  return `<div class="card" data-symbol="${esc(sym)}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b>${esc(sym)}</b><span class="badge ${cls}">${esc(d||"—")} · ${esc(r.tier||"—")}</span>
+    </div>
+    <div style="margin:6px 0">цена <span class="num">${num(r.price)}</span> · ATR(H1) ${num(r.atr_h1)} · до зоны ${esc(r.dist_atr)} ATR</div>
+    <table>
+      <tr><td>поддержка / зона ниже</td><td class="num">${num(r.support)} / ${num(r.zone_below)}</td></tr>
+      <tr><td>сопротивление / зона выше</td><td class="num">${num(r.resistance)} / ${num(r.zone_above)}</td></tr>
+      <tr><td>H4 support / resistance</td><td class="num">${num(r.h4_support)} / ${num(r.resistance_h4)}</td></tr>
+      <tr><td>равновесие · RSI(H1)</td><td class="num">${num(r.equilibrium)} · ${num(r.rsi_h1)}</td></tr>
+      <tr><td>трендовая под/над</td><td class="num">${num(r.tline_support)} / ${num(r.tline_resistance)}</td></tr>
+      <tr><td>FIB 0.382 / 0.5 / 0.618</td><td class="num">${num(fib["0.382"])} / ${num(fib["0.5"])} / ${num(fib["0.618"])}</td></tr>
+      ${mtfRows}
+    </table>
+    <div class="note">${esc(r.tier_text||"")}${blocks?` · блокирующие:<ul>${blocks}</ul>`:""}</div>
+  </div>`;
+}
+function render(){
+  const rows=DATA.symbols||{};
+  const keys=Object.keys(rows);
+  $("#meta").textContent=`${keys.length} символов · снимок ${esc(DATA.generated||"—")} · источник ${esc(DATA.source||"—")}`;
+  $("#cards").innerHTML=keys.map(k=>card(k,rows[k])).join("")||'<div class="sub">нет данных снимка</div>';
+  $("#note").textContent=DATA.note||"";
+  document.querySelectorAll("#cards .card[data-symbol]").forEach(el=>{
+    el.style.cursor="pointer";
+    el.onclick=()=>{location.href="/chart?symbol="+encodeURIComponent(el.dataset.symbol);};
+  });
+}
+async function load(force){
+  try{
+    const r=await fetch("/api/zones-map"+(force?"?refresh=true":""),{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    DATA=await r.json();render();
+  }catch(e){$("#meta").textContent="ошибка: "+e.message;}
+}
+$("#refresh").onclick=()=>load(true);
+load(false);
+</script>
+</body>
+</html>

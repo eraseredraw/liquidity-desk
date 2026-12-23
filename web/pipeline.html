@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // КОНВЕЙЕР E3</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1500px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:10px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.no{border-color:var(--short);color:var(--short)}
+.ok{color:var(--good)}.no{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// КОНВЕЙЕР E3</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/llm-review">Бык/Медведь/Судья</a><a href="/oracle">Оракул</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="sub">Маршрутизация → план → шаг → оценка → стоп → синтез. Только записанная трассировка из sentinel_state.json; research/demo, без исполнения ордеров.</div>
+    <div class="grid" id="cards"></div>
+    <div class="note" id="note"></div>
+  </div>
+  <div class="panel">
+    <b>10 мест (из agent_events.jsonl)</b> <span class="sub" id="agentsMeta"></span>
+    <table><thead><tr><th>место</th><th>событий</th><th>состояние</th><th>последнее событие</th></tr></thead><tbody id="seats"></tbody></table>
+  </div>
+</main>
+<script>
+"use strict";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function card(sym,r){
+  const lp=r.loop||{},tr=r.trace||[],ev=r.evaluations||[];
+  const steps=tr.map(t=>`<tr><td>${esc(t.step)}</td><td>${esc(t.sid||"—")}</td>
+    <td class="${t.ok?"ok":"no"}">${t.ok?"ok":"нет"}</td><td>${esc(t.detail)}</td></tr>`).join("");
+  return `<div class="card" data-symbol="${esc(sym)}">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+      <b>${esc(sym)}</b><span class="badge">${esc(lp.stop_reason||"—")}</span>
+    </div>
+    <div class="note">проверка ${esc(String(r.last_check||"").slice(0,19).replace("T"," "))} · стратегий ${esc((lp.strategies_run||[]).join(", ")||"—")} · сигналов ${esc(lp.num_signals)}</div>
+    ${steps?`<table><thead><tr><th>шаг</th><th>стратегия</th><th>результат</th><th>детали</th></tr></thead><tbody>${steps}</tbody></table>`:'<div class="note">трассировка ещё не записана</div>'}
+    ${ev.length?`<div class="note">оценки:<ul>${ev.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}
+  </div>`;
+}
+function render(){
+  const d=DATA||{},syms=d.symbols||{},keys=Object.keys(syms),ag=d.agents||{};
+  $("#meta").textContent=`${keys.length} символов · источник ${esc(d.source||"—")} · ${esc(d.status||"—")}`;
+  $("#cards").innerHTML=keys.map(k=>card(k,syms[k])).join("")||'<div class="sub">состояние sentinel ещё не записано</div>';
+  $("#note").textContent=d.note||"";
+  $("#agentsMeta").textContent=`research/demo · событий ${esc(ag.events_total)} · мест с событиями ${esc(ag.seats_with_events)} / ${esc(ag.count)}`;
+  $("#seats").innerHTML=(ag.seats||[]).map(s=>{
+    const le=s.last_event||{};
+    return `<tr data-seat="${esc(s.seat)}"><td><b>${esc(s.seat)}</b></td>
+      <td>${esc(s.events_count)}</td>
+      <td><span class="badge ${s.events_count?"ok":"no"}">${esc(s.state)}</span></td>
+      <td>${esc(le.kind||"—")} · ${esc(String(le.text||"").slice(0,140))}</td></tr>`;
+  }).join("")||'<tr><td colspan="4" class="sub">нет данных</td></tr>';
+}
+let DATA=null;
+async function load(){
+  try{
+    const r=await fetch("/api/pipeline",{cache:"no-store"});
+    if(!r.ok)throw new Error("HTTP "+r.status);
+    DATA=await r.json();render();
+  }catch(e){$("#meta").textContent="ошибка: "+e.message;}
+}
+load();
+</script>
+</body>
+</html>

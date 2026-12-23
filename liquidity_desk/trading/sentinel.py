@@ -187,6 +187,10 @@ def check(cfg: dict) -> dict:
             "num_signals": len(loop_result["signals"]),
             "stop_reason": loop_result["stop_reason"],
         }
+        # E3 trace is additive: the state file keeps the full routing →
+        # planner → step → evaluator → synthesis trace, never editing signals.
+        s["trace"] = loop_result.get("trace") or []
+        s["evaluations"] = loop_result.get("evaluations") or []
         result["symbols"][sym] = s
 
         now = dt.datetime.now(dt.timezone.utc)

@@ -1,0 +1,60 @@
+# Инвентарь «скоро»: 7 пунктов из меню и план реализации
+
+Дата: 2026-12-23. Репо: `eraseredraw/liquidity-desk`, HEAD `910e1a6`.
+Источник меню: `web/shell.js:23-58`, тег `shell.nav.soon` = `"скоро"` (`web/i18n.js:169`, `:594`).
+
+## Классификация
+
+| # | Ярлык (RU) | Ключ / секция | Статус | Что уже есть | Разрыв | Приоритет |
+|---|---|---|---|---|---|---|
+| 1 | `Карта зон` | `shell.nav.zonesMap` / РЫНОК | PARTIALLY IMPLEMENTED | `data.thesis.collect()` даёт `levels.mtf` (intraday/m15/h1/h4/d1/global), `support`, `resistance`, `h4_support/resistance`, `fib`, `tline_*`; `web/desk_v2.html:317` «Лестница зон» | Нет отдельной страницы/API карты зон по всем символам; нет визуального поля «цена ↔ зоны» | P1 |
+| 2 | `Развороты` | `shell.nav.reversals` / ЗОНЫ | PARTIALLY IMPLEMENTED | `trading/setups.py:reversal_setup` (M5 BOS в зоне), `research/reversal_lab.py`, `reports/setups_backtest_report.json` (`reversal_m5` с train/test, Wilson, kill), `/api/setups` | Нет страницы и API с разбором разворотов: гипотеза, триггер, геометрия, результат по символам | P1 |
+| 3 | `Пробои (train/test)` | `shell.nav.breakouts` / ЗОНЫ | IMPLEMENTED BUT NEEDS FIXES | `trading/setups.py:breakout_setup`, `setups_backtest.py` (70/30 split + walk-forward 12м/3м, Holm, bootstrap, kill), `reports/setups_backtest_report.json` (`breakout_h1`), `/api/setups` (только summary) | `/api/setups` не отдаёт `split_70_30`, `walk_forward`, `bootstrap`, `p_value`, `buy_and_hold`, `zone_count`; нет страницы train/test | P1 |
+| 4 | `Конвейер E3` | `shell.nav.pipeline` / АГЕНТЫ | IMPLEMENTED BUT NEEDS FIXES | `trading/agent_loop.py:run_loop` (routing→planner→step→evaluator→stop→synthesis, `trace`); `sentinel.py:184` запускает его; `var/sentinel_state.json` хранит только `strategies_run/num_signals/stop_reason` | `trace` и `evaluations` не сохраняются и не отдаются API; `docs/F0_AUDIT.md:28` прямо помечает «формата мест/событий и API нет → EXTEND» | P1 |
+| 5 | `Бык/Медведь/Судья` | `shell.nav.llmReview` / АГЕНТЫ | IMPLEMENTED BUT NEEDS FIXES | `llm/llm_review.py` (BULL/BEAR/JUDGE, `review_signal`, `compare_with_oracle`, честный skip `no_llm_router`), `agent_loop._run_llm_reviews`, события `llm_review` / `llm_review_skipped` в `var/agent_events.jsonl`; legacy `var/llm_reviews/*.md` | Нет API чтения событий ревью и качества судей; `docs/ROADMAP.md:158` упоминает хардкод путей (фактически уже заменён на env) | P1 |
+| 6 | `Оракул` | `shell.nav.oracle` / АГЕНТЫ | PARTIALLY IMPLEMENTED | `llm/oracle.py` CLI: `var/oracle.json`, `var/oracle_report.json`, `var/oracle_report.md`, 66 проверок; `llm_review.compare_with_oracle`, `verdict_log` auto-grade | Нет API и страницы; отчёт от 2026-08-18 (устарел, `var/advices` пуст); `docs/ROADMAP.md:158` упоминает хардкод путей (фактически уже заменён на env) | P2 |
+
+Примечание: в меню ещё 9 пунктов «скоро» (`devOosHoldout`, `wfReplay`, `verdictsBrier`, `calibration`, `plans`, `closed`, `export`, `capital`, `alerts`) — не входят в семь ярлыков скриншота, остаются нетронутыми.
+
+## План по фазам
+
+### Фаза 1 — данные (API, без изменения торговой логики)
+1. `GET /api/zones-map` — карта зон из `analysis_context.request_context().thesis` (или `data.thesis.collect`): по символу `price`, `direction`, `zone_below/above`, `support/resistance`, `h4_support/resistance`, `fib`, `tline_*`, `mtf`, `dist_atr`, `tier`, `blocking`, `gate`, `fidelity`. Никаких выдуманных уровней, только то, что уже считает движок.
+2. `GET /api/setups` — аддитивно добавить `split_70_30`, `walk_forward`, `bootstrap`, `p_value`, `buy_and_hold`, `zone_count` из того же отчёта (существующие поля не трогать).
+3. `GET /api/pipeline` — сохранять `trace` и `evaluations` из `sentinel.run_cycle()` в `var/sentinel_state.json` (аддитивно к `loop`), отдавать их + `/api/agents` + `/api/desk/events`; только факты, исследовательский режим.
+4. `GET /api/llm-reviews` — чтение `llm_review` / `llm_review_skipped` из `agent_events.jsonl`, `router_configured()`/`router_available()`, `parse_judge_stance`, `compare_with_oracle` по последним событиям.
+5. `GET /api/oracle` — чтение `var/oracle_report.json`, `var/oracle_report.md`, `var/oracle.json` с `generated`, `stale`, `status`, интерпретацией «advice vs fact»; без перезапуска oracle на запрос (это офлайн-CLI).
+
+### Фаза 2 — страницы и меню
+6. Шесть новых страниц в `web/` по образцу `reviews.html`: `/zones-map`, `/reversals`, `/breakouts`, `/pipeline`, `/llm-review`, `/oracle` — каждая с `/tokens.css`, `/components.css`, `/i18n.js`, `/mode.js`, `/shell.js`, `data-ld-strip`, `PAGE_KEYS`, RU/EN `i18n` ключи.
+7. Включить `href` в `web/shell.js` для 7 пунктов. Сохранить точные RU/EN ярлыки. Не вставлять в `shell.js` слова `auto`, `trading`, `live` (запрет `test_ui_shell.py:174-184`).
+8. `ACTIVE_PAGES` в `tests/test_ui_shell.py` расширять только вместе с добавлением всех обязательных ассетов на каждую новую страницу.
+
+### Фаза 3 — проверка
+9. Тесты: `tests/test_soon_features_api.py` (pytest, мок/временные файлы, без сети), обновить `tests/test_ui_shell.py` при необходимости; node render-тест для новых страниц.
+10. Прогон: `pytest -q`, `ruff check`, `node tests/*.mjs`, живой smoke `curl` по всем новым роутам.
+11. Снять «скоро» только после зелёной проверки. Отчёт по каждому пункту + коммит.
+
+## Ограничения честности
+- Ни один новый экран не является источником сигнала: только чтение уже посчитанных данных.
+- Никаких выдуманных данных провайдера: если отчёт/событий нет — честный статус `no_report` / `empty`, не заглушка.
+- Не заявлять доходность: train/test и oracle показывают фактические цифры с `measured=false` и предупреждениями об издержках.
+
+## Фактический результат (2026-12-23)
+
+Все 7 пунктов сняли тег «скоро» после зелёной проверки: `pytest -q` 499 passed, `ruff check .` clean, 12 node render-тестов, live smoke 11/11 HTTP 200.
+
+| Пункт | Статус | Экран / API |
+|---|---|---|
+| `Карта зон` | реализовано (чтение снимка) | `/zones-map`, `/api/zones-map` |
+| `Развороты` | реализовано (чтение отчёта) | `/reversals`, `/api/setups` (+ `split_70_30`) |
+| `Пробои (train/test)` | реализовано (чтение отчёта) | `/breakouts`, `/api/setups` (+ split/WF/bootstrap/p/H&B) |
+| `Конвейер E3` | реализовано (трассировка) | `/pipeline`, `/api/pipeline`, `sentinel_state.json` (+ `trace`, `evaluations`) |
+| `Бык/Медведь/Судья` | реализовано (чтение событий) | `/llm-review`, `/api/llm-review` |
+| `Оракул` | реализовано (чтение отчёта, stale-метка) | `/oracle`, `/api/oracle` |
+
+Новые файлы: `web/{zones_map,reversals,breakouts,pipeline,llm_review,oracle}.html`, `tests/test_soon_features_api.py`, `tests/soon_pages_render_test.mjs`.
+Изменены: `liquidity_desk/webui.py`, `liquidity_desk/trading/sentinel.py`, `web/shell.js`, `web/i18n.js`, `tests/test_ui_shell.py`.
+
+Остаются 9 пунктов «скоро» вне скриншота (`devOosHoldout`, `wfReplay`, `verdictsBrier`, `calibration`, `plans`, `closed`, `export`, `capital`, `alerts`) — не трогались.
+Ограничения: без LLM-роутера ревью честно пишут `no_llm_router`; отчёт оракула от 2026-08-18 помечен устаревшим; издержки в бэктесте оценочные (`measured=false`); доходность не заявляется.

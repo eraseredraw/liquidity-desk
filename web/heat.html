@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // HEAT LIQUIDITY</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:12px;align-items:start}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:18px;color:var(--dom)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+th{color:var(--dom);font-weight:600}
+.heatcell{position:relative;min-width:150px}
+.heatbar{position:absolute;left:0;top:2px;bottom:2px;background:var(--dom);opacity:.22;border-radius:3px;pointer-events:none}
+.heatcell span{position:relative}
+tr.hot .heatcell .heatbar{opacity:.45}
+tr.atprice td{outline:1px solid var(--good);outline-offset:-1px}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
+.badge.hot{border-color:var(--dom);color:var(--dom)}
+.badge.warn{border-color:var(--short);color:var(--short)}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--dom);color:var(--dom)}
+select{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px}
+label{color:var(--mut);font-size:11px;margin-right:5px}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+.warnbox{border-color:var(--short);color:var(--text)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">HEAT <em>LIQUIDITY</em></div>
+  <div class="ctrl">
+    <label for="symbol">символ</label><select id="symbol"></select>
+    <label for="window">окно</label><select id="window">
+      <option value="3mo">3 мес</option><option value="6mo">6 мес</option>
+      <option value="1y">1 год</option><option value="2y" selected>2 года</option>
+    </select>
+    <button id="reload" type="button">обновить</button>
+  </div>
+  <span class="sub" id="meta"></span>
+</header>
+<div data-ld-strip></div>
+<main>
+  <div class="panel warnbox">
+    <b id="disclaimer">Эмпирическая плотность касаний по закрытым H1-барам. Не стакан, не реальный объём, не прогноз.</b>
+    <div class="note" id="note"></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+  <div class="cols">
+    <div class="panel">
+      <b>Плотность по цене</b> <span class="sub" id="binsMeta"></span>
+      <div class="note">Касание — H1-бар, чей диапазон [low, high] задел интервал. Отказ — фитиль &ge; 50% диапазона бара с экстремумом в интервале. Яркость = касания / пик.</div>
+      <table><thead><tr><th>цена</th><th>% от цены</th><th>касания</th><th>отказы ↑ / ↓</th><th>плотность</th></tr></thead><tbody id="bins"></tbody></table>
+    </div>
+    <div>
+      <div class="panel">
+        <b>Горячие зоны</b> <span class="sub">≥ 60% пика, ≥ 3 касаний</span>
+        <table><thead><tr><th>диапазон цены</th><th>отцена</th><th>касания</th><th>отказы</th></tr></thead><tbody id="hotZones"></tbody></table>
+      </div>
+      <div class="panel">
+        <b>Уровни из снимка тезиса</b> <span class="sub">для контекста, не источник heat</span>
+        <table><thead><tr><th>уровень</th><th>цена</th><th>% от цены</th></tr></thead><tbody id="levels"></tbody></table>
+      </div>
+    </div>
+  </div>
+</main>
+<script>
+"use strict";
+const byId = id => document.getElementById(id);
+const esc = s => String(s == null ? "—" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v = (x, d = 3) => typeof x === "number" && isFinite(x) ? x.toFixed(d) : "—";
+const pct = (x, p) => typeof x === "number" && isFinite(x) && p ? ((x / p - 1) * 100).toFixed(2) + "%" : "—";
+let DATA = null, SYMS = [], ZONES = {};
+
+function kpi(m, val) { return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`; }
+
+function render() {
+  const h = DATA && DATA.heat;
+  if (!h || h.status !== "ok") {
+    byId("bins").innerHTML = '<tr><td colspan="5" class="sub">нет сохранённой истории для символа</td></tr>';
+    return;
+  }
+  const price = h.price;
+  byId("meta").textContent = `${h.symbol} · ${h.bars} H1-баров · ${h.from} → ${h.to}`;
+  byId("disclaimer").textContent = h.disclaimer;
+  byId("note").textContent = `источник: ${h.source} · ${h.basis} · цена ${v(price, 5)} · история отстаёт от последнего бара на ${v(h.hist_stale_hours, 1)} ч`;
+  byId("kpis").innerHTML =
+    kpi("цена", v(price, 5)) + kpi("баров H1", h.bars) +
+    kpi("пик касаний", h.peak_touches) + kpi("макс отказов", h.max_rejections) +
+    kpi("горячих зон", h.hot_zones.length) + kpi("шаг сетки", h.step_pct + "%");
+
+  const rows = h.bins.slice().reverse();
+  byId("binsMeta").textContent = `${rows.length} интервалов · ±${h.range_pct}%`;
+  byId("bins").innerHTML = rows.map(b => {
+    const at = Math.abs(b.pct) <= h.step_pct / 2 + 1e-9;
+    const hot = b.heat >= 0.6 && b.touches >= 3;
+    return `<tr class="${at ? "atprice" : ""} ${hot ? "hot" : ""}">` +
+      `<td>${v(b.price, 5)} ${at ? '<span class="badge hot">цена</span>' : ""}</td>` +
+      `<td class="${b.pct >= 0 ? "pos" : "neg"}">${b.pct >= 0 ? "+" : ""}${v(b.pct, 2)}%</td>` +
+      `<td>${b.touches}</td><td>${b.reject_up} / ${b.reject_down}</td>` +
+      `<td class="heatcell"><div class="heatbar" style="width:${Math.round(b.heat * 100)}%"></div>` +
+      `<span>${v(b.heat * 100, 0)}%</span></td></tr>`;
+  }).join("") || '<tr><td colspan="5" class="sub">нет данных</td></tr>';
+
+  byId("hotZones").innerHTML = h.hot_zones.map(z =>
+    `<tr><td>${v(z.price_low, 5)} — ${v(z.price_high, 5)}</td>` +
+    `<td>${z.pct_low >= 0 ? "+" : ""}${v(z.pct_low, 2)}% … ${z.pct_high >= 0 ? "+" : ""}${v(z.pct_high, 2)}%</td>` +
+    `<td>${z.touches} <span class="sub">(∑${z.touches_total})</span></td><td>${z.rejections}</td></tr>`
+  ).join("") || '<tr><td colspan="4" class="sub">зон выше порога нет</td></tr>';
+
+  const lv = ZONES[h.symbol] || {};
+  const fields = [["zone_below", "пул снизу"], ["zone_above", "пул сверху"],
+    ["support", "поддержка"], ["resistance", "сопротивление"],
+    ["h4_support", "H4 поддержка"], ["h4_resistance", "H4 сопротивление"],
+    ["equilibrium", "равновесие"]];
+  byId("levels").innerHTML = fields.filter(([k]) => typeof lv[k] === "number" && isFinite(lv[k]))
+    .map(([k, name]) => `<tr><td>${esc(name)}</td><td>${v(lv[k], 5)}</td>` +
+      `<td class="${lv[k] >= price ? "pos" : "neg"}">${pct(lv[k], price)}</td></tr>`).join("")
+    || '<tr><td colspan="3" class="sub">снимок тезиса недоступен</td></tr>';
+}
+
+function fillSymbols() {
+  const sel = byId("symbol");
+  const prev = sel.value;
+  sel.innerHTML = SYMS.map(s => `<option value="${esc(s.symbol)}">${esc(s.symbol)} · ${s.bars} H1</option>`).join("");
+  if (SYMS.some(s => s.symbol === prev)) sel.value = prev;
+}
+
+async function load() {
+  try {
+    const sym = byId("symbol").value;
+    const win = byId("window").value;
+    const url = `/api/heat?window=${encodeURIComponent(win)}` + (sym ? `&symbol=${encodeURIComponent(sym)}` : "");
+    const d = await fetch(url, { cache: "no-store" }).then(r => r.json());
+    SYMS = d.symbols || [];
+    fillSymbols();
+    DATA = d;
+    if (!DATA.heat && SYMS.length) {
+      byId("symbol").value = SYMS[0].symbol;
+      DATA = await fetch(`/api/heat?window=${encodeURIComponent(win)}&symbol=${encodeURIComponent(SYMS[0].symbol)}`,
+        { cache: "no-store" }).then(r => r.json());
+    }
+    if (!ZONES[byId("symbol").value]) {
+      try {
+        const z = await fetch("/api/zones-map", { cache: "no-store" }).then(r => r.json());
+        ZONES = z.symbols || z.rows || {};
+      } catch (_) { ZONES = {}; }
+    }
+    render();
+  } catch (e) {
+    byId("meta").textContent = "ошибка: " + e.message;
+  }
+}
+byId("reload").onclick = load;
+byId("symbol").onchange = load;
+byId("window").onchange = load;
+load();
+</script>
+</body>
+</html>

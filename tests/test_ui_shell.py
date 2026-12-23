@@ -33,7 +33,7 @@ SEAT_COLORS = {
 
 ACTIVE_PAGES = ("desk_v2.html", "screen.html", "chart.html", "reviews.html", "faq.html",
                 "zones_map.html", "reversals.html", "breakouts.html", "pipeline.html",
-                "llm_review.html", "oracle.html", "paper.html")
+                "llm_review.html", "oracle.html", "paper.html", "heat.html")
 
 
 def read(name: str) -> str:

@@ -79,6 +79,11 @@ const FIXTURES = {
         fib: { "0.382": 3610.0, "0.5": 3605.0, "0.618": 3600.0 },
         mtf: { h1: [3595.0, 3630.0] }, blocking: ["вне kill-zone"],
       },
+      GBPJPY: {
+        price: 206.2, zone_below: 205.0, zone_above: 208.0,
+        support: 205.0, resistance: 208.0, h4_support: 204.0,
+        resistance_h4: 209.0, equilibrium: 206.5,
+      },
     },
   },
   "/api/setups": {
@@ -152,6 +157,27 @@ const FIXTURES = {
   "/api/market/quotes": {
     quotes: { GBPJPY: { price: 206.2 }, USDJPY: { price: 150.0 } },
   },
+  "/api/heat": {
+    status: "ok",
+    symbols: [{ symbol: "GBPJPY", bars: 12353, price: 206.2 }],
+    windows: ["1mo", "3mo", "6mo", "1y", "2y"],
+    disclaimer: "Не стакан, не реальный объём, не прогноз и не сигнал.",
+    heat: {
+      status: "ok", symbol: "GBPJPY", source: "var/cache/lock/GBPJPY_1h_2y.json",
+      basis: "H1 OHLCV", disclaimer: "Не стакан, не реальный объём, не прогноз и не сигнал.",
+      window: "2y", bars: 12353, from: "2024-12-15T19:46+00:00", to: "2026-12-15T19:46+00:00",
+      price: 206.2, hist_last: 207.91, hist_stale_hours: 192.0,
+      range_pct: 8.0, step_pct: 0.25, peak_touches: 420, max_rejections: 40,
+      bins: [
+        { pct: 0.0, price: 206.2, touches: 420, reject_up: 12, reject_down: 14,
+          rejections: 26, heat: 1.0 },
+        { pct: 0.25, price: 206.715, touches: 210, reject_up: 5, reject_down: 2,
+          rejections: 7, heat: 0.5 },
+      ],
+      hot_zones: [{ pct_low: 0.0, pct_high: 0.0, price_low: 206.2, price_high: 206.2,
+        touches: 420, touches_total: 420, rejections: 26, heat: 1.0 }],
+    },
+  },
 };
 
 async function runPage(file, apiPath, expectations) {
@@ -190,7 +216,7 @@ async function runPage(file, apiPath, expectations) {
 }
 
 const CASES = [
-  ["zones_map.html", "/zones-map", [["cards", "XAUUSD"], ["cards", "3,590"], ["meta", "1 символов"]]],
+  ["zones_map.html", "/zones-map", [["cards", "XAUUSD"], ["cards", "3,590"], ["meta", "2 символов"]]],
   ["reversals.html", "/reversals", [["rows", "XAUUSD"], ["rows", "KILLED"], ["note", "measured=false"]]],
   ["breakouts.html", "/breakouts", [["rows", "0.415"], ["wfRows", "39.4"], ["note", "measured=false"]]],
   ["pipeline.html", "/pipeline", [["cards", "routing"], ["seats", "CHIEF"], ["meta", "sentinel_state.json"]]],
@@ -198,6 +224,8 @@ const CASES = [
   ["oracle.html", "/oracle", [["rows", "XAUUSD"], ["stale", "ОТЧЁТ УСТАРЕЛ"], ["md", "# ORACLE REPORT"]]],
   ["paper.html", "/paper", [["kpis", "100000"], ["orders", "GBPJPY"],
     ["orders", "закрыть"], ["events", "order_opened"], ["gateNote", "holdout failed"]]],
+  ["heat.html", "/heat", [["disclaimer", "Не стакан"], ["kpis", "12353"],
+    ["bins", "420"], ["hotZones", "206.2"], ["levels", "205.0"]]],
 ];
 
 for (const [file, apiPath, expectations] of CASES) {

@@ -2135,6 +2135,40 @@ def oracle_data():
     }
 
 
+# ── Heat liquidity: эмпирическая плотность касаний по сохранённой истории ──
+
+
+@app.get("/heat", response_class=HTMLResponse)
+def heat_page():
+    """Карта плотности касаний цены (не стакан, не объём)."""
+    return _page("heat.html")
+
+
+@app.get("/api/heat")
+def heat_data(symbol: str | None = None, window: str = "2y",
+              range_pct: float = 8.0, step_pct: float = 0.25):
+    """Плотность касаний H1-баров по интервалам; без сети и новых провайдеров."""
+    import liquidity_desk.core.heat as heat
+    out = {
+        "status": "ok",
+        "symbols": heat.available_symbols(),
+        "windows": list(heat.WINDOWS),
+        "disclaimer": heat.DISCLAIMER,
+    }
+    if symbol:
+        try:
+            cached = _candles_peek(symbol, "1h", "2mo") or {}
+            candles = cached.get("candles") or []
+            last = candles[-1] if candles else {}
+            out["heat"] = heat.compute_heat(
+                symbol, window=window, range_pct=range_pct, step_pct=step_pct,
+                price=last.get("close"), as_of=last.get("time"),
+            )
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+    return out
+
+
 # ── Virtual trading terminal (paper only, no broker, no AI order authority) ──
 
 

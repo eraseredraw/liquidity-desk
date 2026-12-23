@@ -25,7 +25,8 @@
     { key: "shell.nav.market", items: [
       { key: "shell.nav.screen", href: "/screen" },
       { key: "shell.nav.chart", href: "/chart" },
-      { key: "shell.nav.zonesMap", href: "/zones-map" }
+      { key: "shell.nav.zonesMap", href: "/zones-map" },
+      { key: "shell.nav.heat", href: "/heat" }
     ] },
     { key: "shell.nav.zones", items: [
       { key: "shell.nav.reversals", href: "/reversals" },
@@ -65,6 +66,7 @@
     "/reviews": "shell.page.reviews",
     "/faq": "shell.page.faq",
     "/zones-map": "shell.page.zonesMap",
+    "/heat": "shell.page.heat",
     "/reversals": "shell.page.reversals",
     "/breakouts": "shell.page.breakouts",
     "/pipeline": "shell.page.pipeline",

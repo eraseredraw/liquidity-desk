@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // ВИРТ-ТЕРМИНАЛ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(330px,1fr);gap:12px;align-items:start}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:18px;color:var(--dom)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;white-space:nowrap}
+th{color:var(--dom);font-weight:600}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover,button.on{border-color:var(--dom);color:var(--dom)}
+button:disabled{opacity:.45;cursor:default}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:6px 8px;font:inherit;font-size:12px;width:100%}
+label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
+.f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
+.badge.open{border-color:var(--dom);color:var(--dom)}.badge.closed{border-color:var(--good);color:var(--good)}
+.badge.veto{border-color:var(--short);color:var(--short)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+.err{color:var(--short)}.ok{color:var(--good)}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// ВИРТ-ТЕРМИНАЛ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <button id="mark" type="button">проверить SL/TP</button>
+  <button id="reload" type="button">обновить</button>
+  <a href="/">← Деск</a><a href="/chart">График</a><a href="/pipeline">Конвейер E3</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+    <div class="sub">Ордера открываются только явной заявкой и проходят детерминированный Risk Engine. Исполнение и SL/TP — по закрытым H1-барам; издержки оценочные (measured=false). Брокера нет.</div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <b>Ордера</b> <span class="sub" id="ordersMeta"></span>
+      <table>
+        <thead><tr><th>id</th><th>символ</th><th>сторона</th><th>вход</th><th>стоп</th><th>цель</th><th>лот</th><th>RR</th><th>статус</th><th>выход</th><th>gross R</th><th>net R</th><th>PnL $</th><th>действие</th></tr></thead>
+        <tbody id="orders"></tbody>
+      </table>
+      <div class="note" id="ordersNote"></div>
+    </div>
+    <div class="panel">
+      <b>Новая заявка</b>
+      <form id="form">
+        <div class="f2">
+          <div><label for="symbol">символ (только holdout-pass)</label><select id="symbol" required></select></div>
+          <div><label for="side">сторона</label><select id="side"><option value="buy">buy</option><option value="sell">sell</option></select></div>
+        </div>
+        <div class="f2">
+          <div><label for="entry">вход</label><input id="entry" type="number" step="any" required></div>
+          <div><label for="stop">стоп</label><input id="stop" type="number" step="any" required></div>
+        </div>
+        <div class="f2">
+          <div><label for="tp">цель</label><input id="tp" type="number" step="any" required></div>
+          <div><label for="risk_pct">риск % (кап 2%)</label><input id="risk_pct" type="number" step="0.1" min="0.1" max="2" value="0.5"></div>
+        </div>
+        <label for="hypothesis">гипотеза (только аннотация, не источник решения)</label>
+        <textarea id="hypothesis" rows="2" placeholder="почему эта геометрия; ИИ не утверждает ордер"></textarea>
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="validate" type="button">проверить риск</button>
+          <button id="submit" type="submit">открыть вирт-ордер</button>
+        </div>
+      </form>
+      <div class="note" id="formResult"></div>
+      <div class="note" id="gateNote"></div>
+    </div>
+  </div>
+  <div class="panel">
+    <b>Журнал событий</b> <span class="sub" id="eventsMeta"></span>
+    <table><thead><tr><th>время</th><th>событие</th><th>детали</th></tr></thead><tbody id="events"></tbody></table>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=3)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+const sign=x=>typeof x==="number"&&isFinite(x)?(x>=0?"+":"")+x.toFixed(3):"—";
+const cls=x=>typeof x==="number"?(x>=0?"pos":"neg"):"";
+const ts=s=>esc(String(s||"").slice(0,19).replace("T"," "));
+let DATA=null,GATES=null,PRICES={};
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(){
+  const d=DATA||{},st=d.stats||{},orders=d.orders||[],ev=d.events||[];
+  $("meta").textContent=`счёт ${esc(d.equity)} · закрыто ${esc(st.closed)} · открыто ${esc(st.open)}`;
+  $("kpis").innerHTML=kpi("эквити $",d.equity)+kpi("реализовано $",d.realized_pnl)
+    +kpi("реализовано R",d.realized_r)+kpi("winrate закрытых",st.winrate==null?"—":st.winrate+"%")
+    +kpi("средний net R",st.avg_r==null?"—":sign(st.avg_r));
+  $("ordersMeta").textContent=`${orders.length} записей`;
+  $("orders").innerHTML=orders.map(o=>`<tr data-id="${esc(o.id)}">
+    <td>${esc(String(o.id).slice(0,8))}</td><td><b>${esc(o.symbol)}</b></td>
+    <td>${esc(o.side)}</td><td>${v(o.entry,5)}</td><td>${v(o.stop,5)}</td><td>${v(o.tp,5)}</td>
+    <td>${v(o.lots,2)}</td><td>${v(o.rr,2)}</td>
+    <td><span class="badge ${o.status==="open"?"open":"closed"}">${esc(o.status)}</span></td>
+    <td>${o.exit==null?"—":v(o.exit,5)}</td><td>${sign(o.gross_r)}</td>
+    <td class="${cls(o.closed_r)}">${sign(o.closed_r)}</td><td class="${cls(o.pnl_usd)}">${o.pnl_usd==null?"—":v(o.pnl_usd,2)}</td>
+    <td>${o.status==="open"?`<button data-close="${esc(o.id)}" type="button">закрыть</button>`:esc(o.close_reason)}</td>
+  </tr>`).join("")||'<tr><td colspan="14" class="sub">ордеров нет</td></tr>';
+  document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>closeOrder(b.dataset.close));
+  $("ordersNote").textContent=d.note||"";
+  $("eventsMeta").textContent=`${ev.length} последних`;
+  $("events").innerHTML=ev.map(e=>`<tr><td>${ts(e.ts)}</td><td>${esc(e.kind)}</td>
+    <td>${esc(Object.entries(e).filter(([k])=>!["ts","kind"].includes(k)).map(([k,val])=>k+"="+val).join(" · "))}</td></tr>`).join("")
+    ||'<tr><td colspan="3" class="sub">событий нет</td></tr>';
+}
+function fillForm(){
+  const gates=(GATES&&GATES.gates)||GATES||{},syms=Object.keys(gates).filter(s=>gates[s].enabled);
+  $("symbol").innerHTML=syms.map(s=>`<option value="${esc(s)}">${esc(s)}</option>`).join("")
+    ||'<option value="">нет символов с holdout-pass</option>';
+  const sym=$("symbol").value;
+  if(sym&&PRICES[sym]){
+    const p=PRICES[sym].price;
+    $("entry").value=p; $("stop").value=(p*0.995).toFixed(5); $("tp").value=(p*1.01).toFixed(5);
+  }
+  $("gateNote").textContent=Object.entries(gates).map(([s,g])=>`${s}: ${g.enabled?"holdout-pass":"запрещён ("+g.reason+")"}`).join(" · ");
+}
+async function load(){
+  try{
+    const [p,g,q]=await Promise.all([
+      fetch("/api/paper",{cache:"no-store"}).then(r=>r.json()),
+      fetch("/api/gates",{cache:"no-store"}).then(r=>r.json()),
+      fetch("/api/market/quotes",{cache:"no-store"}).then(r=>r.json()),
+    ]);
+    DATA=p;GATES=g;PRICES=q.quotes||{};render();fillForm();
+  }catch(e){$("meta").textContent="ошибка: "+e.message;}
+}
+function body(){
+  const sym=$("symbol").value;
+  return {symbol:sym,side:$("side").value,entry:Number($("entry").value),
+    stop:Number($("stop").value),tp:Number($("tp").value),
+    risk_pct:Number($("risk_pct").value),hypothesis:$("hypothesis").value};
+}
+async function post(url,payload){
+  const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+  return r.json();
+}
+$("validate").onclick=async()=>{
+  try{
+    const d=await post("/api/paper/validate",body());
+    $("formResult").className="note "+(d.veto?"err":"ok");
+    $("formResult").textContent=d.veto?`ВЕТО: ${d.reason}`:
+      `ОК: лот ${d.lots} · риск ${d.risk_pct}% (${d.risk_money} $) · RR ${d.rr} · издержки ${v(d.cost_r,4)} R (measured=${d.costs_measured})`;
+  }catch(e){$("formResult").className="note err";$("formResult").textContent=e.message;}
+};
+$("form").onsubmit=async(e)=>{
+  e.preventDefault();
+  try{
+    const d=await post("/api/paper/orders",body());
+    $("formResult").className="note "+(d.ok?"ok":"err");
+    $("formResult").textContent=d.ok?`Ордер ${d.order.id.slice(0,8)} открыт · лот ${d.order.lots}`:`ВЕТО: ${d.reason}`;
+    await load();
+  }catch(err){$("formResult").className="note err";$("formResult").textContent=err.message;}
+};
+async function closeOrder(id){
+  try{
+    const d=await post("/api/paper/orders/"+encodeURIComponent(id)+"/close",{});
+    $("formResult").className="note "+(d.ok?"ok":"err");
+    $("formResult").textContent=d.ok?`Закрыт: ${d.order.close_reason} · net R ${sign(d.order.closed_r)}`:d.reason;
+    await load();
+  }catch(e){$("formResult").className="note err";$("formResult").textContent=e.message;}
+}
+$("mark").onclick=async()=>{
+  try{
+    const d=await post("/api/paper/mark",{});
+    $("meta").textContent=`обработка: ${d.touched} закрытий · ${d.note||""}`;
+    await load();
+  }catch(e){$("meta").textContent="ошибка: "+e.message;}
+};
+$("reload").onclick=load;
+load();
+</script>
+</body>
+</html>

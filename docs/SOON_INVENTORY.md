@@ -58,3 +58,15 @@
 
 Остаются 9 пунктов «скоро» вне скриншота (`devOosHoldout`, `wfReplay`, `verdictsBrier`, `calibration`, `plans`, `closed`, `export`, `capital`, `alerts`) — не трогались.
 Ограничения: без LLM-роутера ревью честно пишут `no_llm_router`; отчёт оракула от 2026-08-18 помечен устаревшим; издержки в бэктесте оценочные (`measured=false`); доходность не заявляется.
+
+## Дополнение 2026-12-23: виртуальный терминал (отдельный блок, не из меню «скоро»)
+
+По решению владельца добавлен вирт-терминал с открытием/закрытием ордеров и стопами:
+- `liquidity_desk/trading/paper_engine.py` — детерминированный движок, изолированное состояние `var/paper_state.json` (не трогает архивный `var/journal.json` и `var/ui_journal.json`). Открытие только по явной заявке; ИИ не имеет права открывать ордера (гипотеза — только аннотация).
+- Авторитетность: `core.trading_gates.status()` (holdout/override), `core.risk_guard.pre_trade_check` (недельный DD, `max_concurrent`, 2% hard cap, ATR/корреляция), `core.sizing.size_trade`, `core.costs.cost_r` (`measured=false`, gross и net раздельно).
+- Исполнение и SL/TP — только по закрытым H1-барам из кэша `/api/chart`; при одновременном SL и TP в одном баре консервативно считается стоп; повторный mark идемпотентен (`marked_bars`).
+- Роуты: `/paper`, `/api/paper`, `POST /api/paper/validate`, `POST /api/paper/orders`, `POST /api/paper/orders/{id}/close`, `POST /api/paper/mark`.
+- Страница `web/paper.html` + пункт `shell.nav.paper` / `shell.page.paper` (RU/EN), `ACTIVE_PAGES` расширен.
+- Тесты: `tests/test_paper_engine.py` (6), `tests/soon_pages_render_test.mjs` (7-я страница). Итого `pytest -q` 505 passed, `ruff` clean, 12/12 node render.
+- Брокера нет, реальных ордеров нет, курсы для не-USD пар берутся только из загруженных котировок (без выдуманных значений); доходность не заявляется.
+

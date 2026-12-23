@@ -48,7 +48,18 @@ function makeDoc() {
     createElement: (tag) => makeEl(tag),
     createElementNS: () => ({ setAttribute() {}, appendChild() {}, textContent: "" }),
     getElementById: (id) => get(id),
-    querySelector: (sel) => (typeof sel === "string" && sel.startsWith("#") ? get(sel.slice(1)) : null),
+    querySelector: (sel) => {
+      if (typeof sel === "string") {
+        if (sel.startsWith("#")) return get(sel.slice(1));
+        const m = sel.match(/^(\w+)\[data-([\w-]+)="([^"]+)"\]$/);
+        if (m) {
+          const el = makeEl(m[1] + "-" + m[3]);
+          if (m[2] === "close") el.dataset.close = m[3];
+          return el;
+        }
+      }
+      return null;
+    },
     querySelectorAll: () => [],
     addEventListener() {}, removeEventListener() {},
   };
@@ -119,6 +130,28 @@ const FIXTURES = {
     by_symbol: { XAUUSD: { advices: 16, buy_zone_reach: 0.0, sell_zone_reach: 0.0,
       actions: 0, action_winrate: null, action_expectancy: null } },
   },
+  "/api/paper": {
+    status: "ok", equity: 100000, cash: 100000, initial_equity: 100000,
+    realized_pnl: 0, realized_r: 0,
+    stats: { closed: 1, open: 1, winrate: 100.0, avg_r: 1.0, costs_measured: false },
+    orders: [
+      { id: "aaaa1111-0000", symbol: "GBPJPY", side: "buy", entry: 206.2,
+        stop: 205.2, tp: 208.2, lots: 0.74, rr: 2.0, status: "open",
+        exit: null, gross_r: null, closed_r: null, pnl_usd: null },
+      { id: "bbbb2222-0000", symbol: "GBPJPY", side: "buy", entry: 206.2,
+        stop: 205.2, tp: 208.2, lots: 0.74, rr: 2.0, status: "closed",
+        exit: 208.2, gross_r: 2.0, closed_r: 1.96, pnl_usd: 147.0, close_reason: "tp" },
+    ],
+    events: [{ ts: "2026-12-23T10:00:00+00:00", kind: "order_opened", id: "aaaa1111" }],
+    note: "Виртуальный счёт, брокера нет.",
+  },
+  "/api/gates": {
+    GBPJPY: { enabled: true, reason: "holdout passed" },
+    XAUUSD: { enabled: false, reason: "holdout failed" },
+  },
+  "/api/market/quotes": {
+    quotes: { GBPJPY: { price: 206.2 }, USDJPY: { price: 150.0 } },
+  },
 };
 
 async function runPage(file, apiPath, expectations) {
@@ -140,9 +173,15 @@ async function runPage(file, apiPath, expectations) {
   };
   sandbox.window = sandbox;
   sandbox.window.LD_I18N = { t: (k) => k };
-  vm.runInNewContext(inlineCode(html), sandbox, { filename: file });
+  try {
+    vm.runInNewContext(inlineCode(html), sandbox, { filename: file });
+  } catch (e) {
+    chk(false, `${file}: runtime error: ${e.message}`);
+    return;
+  }
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
+  chk(requests.length > 0, `${file}: no fetch`);
   chk(requests.length > 0, `${file}: no fetch`);
   for (const [id, needle] of expectations) {
     const content = doc.getElementById(id).innerHTML || doc.getElementById(id).textContent;
@@ -157,6 +196,8 @@ const CASES = [
   ["pipeline.html", "/pipeline", [["cards", "routing"], ["seats", "CHIEF"], ["meta", "sentinel_state.json"]]],
   ["llm_review.html", "/llm-review", [["rows", "AGREED"], ["skips", "no_llm_router"], ["router", "настроен: нет"]]],
   ["oracle.html", "/oracle", [["rows", "XAUUSD"], ["stale", "ОТЧЁТ УСТАРЕЛ"], ["md", "# ORACLE REPORT"]]],
+  ["paper.html", "/paper", [["kpis", "100000"], ["orders", "GBPJPY"],
+    ["orders", "закрыть"], ["events", "order_opened"], ["gateNote", "holdout failed"]]],
 ];
 
 for (const [file, apiPath, expectations] of CASES) {

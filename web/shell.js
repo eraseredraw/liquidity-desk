@@ -45,6 +45,7 @@
       { key: "shell.nav.calibration" }
     ] },
     { key: "shell.nav.journal", items: [
+      { key: "shell.nav.paper", href: "/paper" },
       { key: "shell.nav.plans" },
       { key: "shell.nav.closed" },
       { key: "shell.nav.export" }
@@ -68,7 +69,8 @@
     "/breakouts": "shell.page.breakouts",
     "/pipeline": "shell.page.pipeline",
     "/llm-review": "shell.page.llmReview",
-    "/oracle": "shell.page.oracle"
+    "/oracle": "shell.page.oracle",
+    "/paper": "shell.page.paper"
   };
 
   var theme = "oxide";

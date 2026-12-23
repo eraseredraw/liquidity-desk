@@ -2135,6 +2135,72 @@ def oracle_data():
     }
 
 
+# ── Virtual trading terminal (paper only, no broker, no AI order authority) ──
+
+
+def _paper_prices() -> dict:
+    """Последние закрытые H1-бары для пересчёта PnL и курсов."""
+    out = {}
+    for sym in YAHOO_SYMBOLS:
+        cached = _candles_peek(sym, "1h", "2mo")
+        candles = (cached or {}).get("candles") or []
+        if candles:
+            out[sym] = {"price": candles[-1]["close"], "bar_time": candles[-1]["time"]}
+    return out
+
+
+@app.get("/paper", response_class=HTMLResponse)
+def paper_page():
+    """Терминал виртуальной торговли."""
+    return _page("paper.html")
+
+
+@app.get("/api/paper")
+def paper_snapshot():
+    """Счёт, ордера, события терминала."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    return paper_engine.snapshot()
+
+
+@app.post("/api/paper/mark")
+def paper_mark():
+    """Проверить SL/TP открытых ордеров по закрытым H1-барам."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    prices = _paper_prices()
+    candles = {}
+    for sym in YAHOO_SYMBOLS:
+        cached = _candles_peek(sym, "1h", "2mo")
+        if cached:
+            candles[sym] = cached.get("candles") or []
+    res = paper_engine.mark_to_bars(candles, prices)
+    return {**res, "snapshot": paper_engine.snapshot()}
+
+
+@app.post("/api/paper/validate")
+def paper_validate(body: object = Body(...)):
+    """Предпросмотр заявки без открытия: вето Risk Engine и расчёт лота."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    if not isinstance(body, dict):
+        raise HTTPException(422, "body must be an object")
+    return paper_engine.validate_order(paper_engine.load_state(), body, _paper_prices())
+
+
+@app.post("/api/paper/orders")
+def paper_open(body: object = Body(...)):
+    """Открыть вирт-ордер: явная заявка + авторитетный Risk Engine."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    if not isinstance(body, dict):
+        raise HTTPException(422, "body must be an object")
+    return paper_engine.place_order(body, _paper_prices())
+
+
+@app.post("/api/paper/orders/{order_id}/close")
+def paper_close(order_id: str):
+    """Закрыть вирт-ордер по последнему закрытому H1-бару."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    return paper_engine.close_order(order_id, _paper_prices())
+
+
 if __name__ == "__main__":
     # Хост и порт — из окружения, но по умолчанию только localhost: дашборд
     # без аутентификации, а /api/ledger/record пишет в журнал. Выставить

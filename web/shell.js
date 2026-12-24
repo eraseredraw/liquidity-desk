@@ -39,21 +39,21 @@
       { key: "shell.nav.oracle", href: "/oracle" }
     ] },
     { key: "shell.nav.validation", items: [
-      { key: "shell.nav.devOosHoldout" },
-      { key: "shell.nav.wfReplay" },
-      { key: "shell.nav.verdictsBrier" },
+      { key: "shell.nav.devOosHoldout", href: "/validation" },
+      { key: "shell.nav.wfReplay", href: "/replay" },
+      { key: "shell.nav.verdictsBrier", href: "/verdicts" },
       { key: "shell.nav.reviews", href: "/reviews" },
-      { key: "shell.nav.calibration" }
+      { key: "shell.nav.calibration", href: "/calibration" }
     ] },
     { key: "shell.nav.journal", items: [
       { key: "shell.nav.paper", href: "/paper" },
-      { key: "shell.nav.plans" },
-      { key: "shell.nav.closed" },
-      { key: "shell.nav.export" }
+      { key: "shell.nav.plans", href: "/plans" },
+      { key: "shell.nav.closed", href: "/closed" },
+      { key: "shell.nav.export", href: "/export" }
     ] },
     { key: "shell.nav.system", items: [
-      { key: "shell.nav.capital" },
-      { key: "shell.nav.alerts" },
+      { key: "shell.nav.capital", href: "/capital" },
+      { key: "shell.nav.alerts", href: "/alerts" },
       { key: "shell.nav.sources", href: "/api/health" },
       { key: "shell.nav.faq", href: "/faq" }
     ] }
@@ -72,7 +72,16 @@
     "/pipeline": "shell.page.pipeline",
     "/llm-review": "shell.page.llmReview",
     "/oracle": "shell.page.oracle",
-    "/paper": "shell.page.paper"
+    "/paper": "shell.page.paper",
+    "/validation": "shell.page.validation",
+    "/replay": "shell.page.replay",
+    "/verdicts": "shell.page.verdicts",
+    "/calibration": "shell.page.calibration",
+    "/plans": "shell.page.plans",
+    "/closed": "shell.page.closed",
+    "/export": "shell.page.export",
+    "/capital": "shell.page.capital",
+    "/alerts": "shell.page.alerts"
   };
 
   var theme = "oxide";

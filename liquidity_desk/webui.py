@@ -1689,20 +1689,28 @@ def alerts_api(limit: int = 20):
     так логику можно смотреть с телефона и решать, стоит ли включать отправку.
     """
     import liquidity_desk.trading.alerts as al
-    events = []
-    if al.LOG_PATH.exists():
-        for line in al.LOG_PATH.read_text(encoding="utf-8").splitlines()[-limit:]:
-            try:
-                events.append(json.loads(line))
-            except json.JSONDecodeError:
-                continue
+    rows = _read_alerts_log(al.LOG_PATH)
+    events = rows[-max(limit, 0):] if limit else []
+    counts: dict[str, dict] = {}
+    for row in rows:
+        kind = str(row.get("kind") or "unknown")
+        bucket = counts.setdefault(kind, {"total": 0, "sent": 0, "not_sent": 0})
+        bucket["total"] += 1
+        if row.get("sent") is True:
+            bucket["sent"] += 1
+        else:
+            bucket["not_sent"] += 1
     cfg = al.load_config()
     return {
         "events": list(reversed(events)),
         "config": {"live_send": cfg.get("live_send"), "pre_lead_min": cfg.get("pre_lead_min"),
                    "max_pre_per_bar": cfg.get("max_pre_per_bar"), "cooldown_min": cfg.get("cooldown_min"),
-                   "symbols": cfg.get("symbols")},
+                   "symbols": cfg.get("symbols"), "enabled": cfg.get("enabled"),
+                   "equity": cfg.get("equity"), "risk_pct": cfg.get("risk_pct"),
+                   "min_prob_pct": cfg.get("min_prob_pct")},
         "state": al.load_state(),
+        "total": len(rows),
+        "counts": counts,
     }
 
 
@@ -2682,6 +2690,631 @@ def research_control(body: object = Body(...)):
     except (ValueError, OSError) as exc:
         raise HTTPException(422, str(exc))
     return {"ok": True, **payload}
+
+
+# ── Remaining menu views: read-only views of stored facts, no new signals ──
+
+
+VALIDATION_STALE_HOURS = 14 * 24
+ENTRY_SCORE_MIN_SAMPLE = 10
+ENTRY_SCORE_BUCKETS = (
+    (0, 39, "0-39"),
+    (40, 59, "40-59"),
+    (60, 69, "60-69"),
+    (70, 84, "70-84"),
+    (85, 100, "85-100"),
+)
+
+
+def _age_hours(iso) -> float | None:
+    if not iso:
+        return None
+    try:
+        then = datetime.fromisoformat(str(iso).replace("Z", "+00:00"))
+        if then.tzinfo is None:
+            then = then.replace(tzinfo=timezone.utc)
+        return round((datetime.now(timezone.utc) - then).total_seconds() / 3600, 1)
+    except (TypeError, ValueError):
+        return None
+
+
+def _read_alerts_log(path: Path) -> list[dict]:
+    rows = []
+    try:
+        if not path.is_file():
+            return rows
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+    except OSError:
+        pass
+    return rows
+
+
+def _validation_report_summary(report: dict | None) -> dict:
+    """Краткая выжимка из отчёта F9/F9b; без пересчёта и без выводов."""
+    if not isinstance(report, dict) or not report:
+        return {"status": "no_report"}
+    generated = report.get("generated")
+    age = _age_hours(generated)
+    verdict = report.get("verdict") if isinstance(report.get("verdict"), dict) else {}
+    kill = report.get("kill_summary") if isinstance(report.get("kill_summary"), dict) else {}
+    go = report.get("go_summary") if isinstance(report.get("go_summary"), dict) else {}
+    h70 = report.get("h70") if isinstance(report.get("h70"), dict) else {}
+    costs = report.get("costs") if isinstance(report.get("costs"), dict) else {}
+    look = report.get("lookahead") if isinstance(report.get("lookahead"), dict) else {}
+    surv = report.get("survivorship") if isinstance(report.get("survivorship"), dict) else {}
+    killed_cells = kill.get("killed_cells")
+    alive_cells = kill.get("alive_cells")
+    killed_count = kill.get("killed_count")
+    alive_count = kill.get("alive_count")
+    if killed_count is None and isinstance(killed_cells, list):
+        killed_count = len(killed_cells)
+    if alive_count is None and isinstance(alive_cells, list):
+        alive_count = len(alive_cells)
+    return {
+        "status": "ok",
+        "generated": generated,
+        "age_hours": age,
+        "stale": age is None or age > VALIDATION_STALE_HOURS,
+        "schema_version": report.get("schema_version"),
+        "cells_count": report.get("cells_count"),
+        "verdict": verdict,
+        "go_count": go.get("go_count", 0),
+        "go_criterion": go.get("criterion"),
+        "killed_count": killed_count,
+        "alive_count": alive_count,
+        "h70": {"status": h70.get("status"), "verdict": h70.get("verdict"),
+                "confirmed": h70.get("confirmed"),
+                "hypothesis": h70.get("hypothesis")},
+        "costs": {"source": costs.get("source"), "measured": costs.get("measured"),
+                  "note": costs.get("note")},
+        "lookahead_passed": look.get("all_passed"),
+        "survivorship_passed": surv.get("passed"),
+        "targets": report.get("targets"),
+    }
+
+
+@app.get("/validation", response_class=HTMLResponse)
+def validation_page():
+    """DEV→OOS→HOLDOUT: grid-таблица, гейты и отчёты F9/F9b."""
+    return _page("validation.html")
+
+
+@app.get("/api/validation")
+def validation_data():
+    import liquidity_desk.core.trading_gates as trading_gates
+    grid = _read_json("reports/backtest_grid.json")
+    grid = grid if isinstance(grid, dict) else {}
+    table = _validation_table()
+    grid_age = _age_hours(grid.get("generated")) if grid else None
+    gates = trading_gates.status()
+    rows = {}
+    for sym, item in table.items():
+        row = dict(item)
+        gate = gates.get(sym) or {}
+        override = trading_gates.holdout_override(sym)
+        row["gate_enabled"] = gate.get("enabled")
+        row["gate_reason"] = gate.get("reason")
+        row["override"] = ({"enabled": True, "reason": override[1]} if override else None)
+        rows[sym] = row
+    f9 = _validation_report_summary(_read_json("reports/f9_validation_report.json"))
+    f9b = _validation_report_summary(_read_json("reports/f9b_validation_report.json"))
+    has_any = bool(rows) or f9.get("status") == "ok" or f9b.get("status") == "ok"
+    return {
+        "status": "ok" if has_any else "empty",
+        "grid": {
+            "generated": grid.get("generated"),
+            "age_hours": grid_age,
+            "stale": grid_age is None or grid_age > VALIDATION_STALE_HOURS,
+            "symbols": rows,
+        },
+        "gates": gates,
+        "f9": f9,
+        "f9b": f9b,
+        "note": ("DEV→OOS→HOLDOUT: протокол и отчёты F9/F9b. Издержки — оценка "
+                 "(measured=false); доходность не заявляется; override показан отдельно."),
+    }
+
+
+@app.get("/replay", response_class=HTMLResponse)
+def replay_page():
+    """Walk-forward/Replay: отчёты реплея и walk-forward из setups."""
+    return _page("replay.html")
+
+
+@app.get("/api/replay")
+def replay_data():
+    report = _read_json("var/replay_report.json")
+    pnl = _read_json("var/replay_pnl_report.json")
+    setups = _read_json("reports/setups_backtest_report.json")
+    setups = setups if isinstance(setups, dict) else {}
+    walk_forward = []
+    for sym, kinds in (setups.get("symbols") or {}).items():
+        if not isinstance(kinds, dict):
+            continue
+        for kind, block in kinds.items():
+            if not isinstance(block, dict):
+                continue
+            wf = block.get("walk_forward") or {}
+            if not isinstance(wf, dict):
+                continue
+            windows = wf.get("windows")
+            if not isinstance(windows, list) or not windows:
+                continue
+            walk_forward.append({
+                "symbol": sym,
+                "kind": kind,
+                "n_windows": len(windows),
+                "windows": windows,
+                "oos_summary": wf.get("oos_summary") or {},
+            })
+    report_ok = (isinstance(report, dict) and bool(report)
+                 and report.get("status") != "no_report")
+    pnl_ok = (isinstance(pnl, dict) and bool(pnl)
+              and pnl.get("status") != "no_report")
+    return {
+        "status": "ok" if report_ok or pnl_ok or walk_forward else "no_report",
+        "replay": report if report_ok else None,
+        "pnl": pnl if pnl_ok else None,
+        "walk_forward": walk_forward,
+        "costs": setups.get("costs") or {},
+        "multiple_testing": setups.get("multiple_testing") or {},
+        "note": ("Walk-forward/Replay — исторические прогоны и сохранённые отчёты. "
+                 "Издержки оценочные (measured=false); это не живая доходность."),
+    }
+
+
+@app.get("/verdicts", response_class=HTMLResponse)
+def verdicts_page():
+    """Вердикты+Brier: сводка журнала вердиктов и калибровка Brier."""
+    return _page("verdicts.html")
+
+
+@app.get("/api/verdicts-brier")
+def verdicts_brier_data(limit: int = 30):
+    import liquidity_desk.core.verdict_log as verdict_log
+    import liquidity_desk.trading.calibration as calibration
+    lim = max(1, min(int(limit), 100))
+    listing = verdict_log.list_records(lim)
+    live = calibration.report(include_replay=False).get("live") or {}
+    recent = []
+    for rec in listing.get("records") or []:
+        syms_brief = {}
+        for sym, item in (rec.get("symbols") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            hourly = item.get("hourly_outcome") or {}
+            scenario = item.get("scenario_outcome") or {}
+            syms_brief[sym] = {
+                "bias": item.get("bias"),
+                "ai_verdict": item.get("ai_verdict"),
+                "conviction": item.get("ai_conviction", item.get("conviction")),
+                "direction_status": hourly.get("status"),
+                "direction_hit": hourly.get("direction_hit"),
+                "bias_return_pct": hourly.get("bias_return_pct"),
+                "scenario_realized": scenario.get("realized_class"),
+                "brier_score": item.get("brier_score"),
+            }
+        recent.append({
+            "id": rec.get("id"),
+            "record_type": rec.get("record_type"),
+            "created_at": rec.get("created_at"),
+            "forecast_at": rec.get("forecast_at"),
+            "model": rec.get("model"),
+            "source": rec.get("source"),
+            "symbols_count": len(syms_brief),
+            "symbols": syms_brief,
+        })
+    return {
+        "status": "ok" if listing.get("count") else "empty",
+        "count": listing.get("count") or 0,
+        "assistant_count": listing.get("assistant_count") or 0,
+        "horizons": listing.get("horizons") or [],
+        "summary": listing.get("summary") or {},
+        "ai_summary": listing.get("ai_summary") or {},
+        "abstention_summary": listing.get("abstention_summary") or {},
+        "forecast_maturity": listing.get("forecast_maturity") or {},
+        "brier": live.get("brier") or {},
+        "scenario": live.get("scenario") or {},
+        "direction": live.get("direction") or {},
+        "zones": live.get("zones") or {},
+        "reliability": live.get("reliability") or {},
+        "meta": live.get("meta") or {},
+        "recent": recent,
+        "note": ("Вердикты и Brier считаются только по размеченным записям журнала; "
+                 "ожидающие исходы не входят в n. Это не вероятность прибыли."),
+    }
+
+
+def _entry_score_readiness(advices_dir: Path | None = None) -> dict:
+    """Честная готовность калибровки entry_score по var/advices.
+
+    В архиве advice-файлов сейчас только текст совета; поля исхода нет,
+    поэтому пар scored-advice + outcome невозможен без forward-демо/MT5.
+    """
+    directory = advices_dir if advices_dir is not None else (HERE / "var" / "advices")
+    scored = []
+    files = 0
+    try:
+        if directory.is_dir():
+            for path in sorted(directory.glob("advice_*.md")):
+                try:
+                    parsed = _parse_advice(path.read_text(encoding="utf-8"))
+                except OSError:
+                    continue
+                files += 1
+                score = parsed.get("entry_score")
+                if isinstance(score, int) and not isinstance(score, bool) and 0 <= score <= 100:
+                    scored.append(score)
+    except OSError:
+        pass
+    buckets = []
+    for low, high, label in ENTRY_SCORE_BUCKETS:
+        observed = sum(1 for score in scored if low <= score <= high)
+        buckets.append({
+            "bucket": label,
+            "scored_advices": observed,
+            "graded_n": 0,
+            "wins": 0,
+            "winrate_pct": None,
+            "avg_r": None,
+            "low_data": True,
+        })
+    return {
+        "status": "no_data",
+        "source": "var/advices",
+        "advices_dir_present": directory.is_dir(),
+        "advice_files": files,
+        "scored_advices": len(scored),
+        "graded_pairs": 0,
+        "min_sample": ENTRY_SCORE_MIN_SAMPLE,
+        "buckets": buckets,
+        "reason": ("нет пар entry_score → размеченный исход: var/advices хранит только текст "
+                   "совета, forward-демо/MT5 (F1) недоступен. Калибровка не заявляется."),
+    }
+
+
+@app.get("/calibration", response_class=HTMLResponse)
+def calibration_page():
+    """Калибровка entry_score: готовность архива + live-калибровка Brier."""
+    return _page("calibration.html")
+
+
+@app.get("/api/calibration/entry-score")
+def calibration_entry_score():
+    import liquidity_desk.trading.calibration as calibration
+    try:
+        live = calibration.report(include_replay=False).get("live") or {}
+        live_error = None
+    except Exception as exc:  # noqa: BLE001 — страница готовности не должна падать
+        live = {}
+        live_error = f"{type(exc).__name__}: {exc}"
+    entry_score = _entry_score_readiness()
+    return {
+        "status": "ok",
+        "entry_score": entry_score,
+        "live": live,
+        "live_error": live_error,
+        "note": ("entry_score пока не калибруем: нужны сохранённые советы с исходом. "
+                 "Справа/ниже — только то, что уже измерено по журналу вердиктов."),
+    }
+
+
+@app.get("/plans", response_class=HTMLResponse)
+def plans_page():
+    """Планы: условные планы последнего прогноза и открытые записи журналов."""
+    return _page("plans.html")
+
+
+@app.get("/api/plans")
+def plans_data():
+    import liquidity_desk.core.ui_journal as ui_journal
+    import liquidity_desk.core.verdict_log as verdict_log
+    import liquidity_desk.trading.projection as projection
+    from liquidity_desk.trading.conditional_plan import attach_plans
+    record = verdict_log.latest_assistant_forecast()
+    forecast = None
+    rows = []
+    proj = None
+    if isinstance(record, dict) and record:
+        enriched = attach_plans(record)
+        forecast = {
+            "id": record.get("id"),
+            "created_at": record.get("created_at"),
+            "forecast_at": record.get("forecast_at"),
+            "horizon_hours": record.get("forecast_horizon_hours"),
+            "model": record.get("model"),
+            "source": record.get("source"),
+        }
+        for sym, item in (enriched.get("symbols") or {}).items():
+            if not isinstance(item, dict):
+                continue
+            rows.append({
+                "symbol": sym,
+                "bias": item.get("bias"),
+                "ai_verdict": item.get("ai_verdict"),
+                "ai_conviction": item.get("ai_conviction", item.get("conviction")),
+                "engine_signal": item.get("engine_signal"),
+                "entry": item.get("entry"),
+                "sl": item.get("sl"),
+                "tp": item.get("tp"),
+                "veto": item.get("veto"),
+                "kill_zone": item.get("kill_zone"),
+                "holdout_ok": item.get("holdout_ok"),
+                "conditional_plan": item.get("conditional_plan"),
+                "addons_allowed": item.get("addons_allowed"),
+            })
+        proj_raw = projection.build_projection(record)
+        entries = []
+        for sym, prow in (proj_raw.get("symbols") or {}).items():
+            if not isinstance(prow, dict):
+                continue
+            for ent in prow.get("conditional_entries") or []:
+                if isinstance(ent, dict):
+                    entries.append({**ent, "symbol": sym})
+        proj = {
+            "forecast_id": proj_raw.get("forecast_id"),
+            "created_at": proj_raw.get("created_at"),
+            "horizon_at": proj_raw.get("horizon_at"),
+            "note": proj_raw.get("note"),
+            "entries": entries,
+        }
+    legacy = _read_json("var/journal.json")
+    legacy_rows = legacy if isinstance(legacy, list) else []
+    journal_open = [
+        dict(r) for r in legacy_rows
+        if isinstance(r, dict) and r.get("status") != "closed"
+    ]
+    uj = ui_journal.payload()
+    ui_open = [
+        dict(r) for r in (uj.get("entries") or [])
+        if isinstance(r, dict) and r.get("status") != "closed"
+    ]
+    counts = {
+        "forecast_plans": len(rows),
+        "projection_entries": len((proj or {}).get("entries") or []),
+        "journal_open": len(journal_open),
+        "ui_journal_open": len(ui_open),
+    }
+    return {
+        "status": "ok" if (rows or journal_open or ui_open) else "empty",
+        "forecast": forecast,
+        "plans": rows,
+        "projection": proj,
+        "journal_open": journal_open,
+        "ui_journal_open": ui_open,
+        "counts": counts,
+        "note": ("Условные планы из последнего прогноза и журналов; не ордера и не сигнал. "
+                 "Actionable только при holdout и без вето."),
+    }
+
+
+@app.get("/closed", response_class=HTMLResponse)
+def closed_page():
+    """Закрытые: закрытые записи бумажного терминала и журналов."""
+    return _page("closed.html")
+
+
+@app.get("/api/closed")
+def closed_data():
+    import liquidity_desk.core.ui_journal as ui_journal
+    import liquidity_desk.trading.paper_engine as paper_engine
+    paper = paper_engine.snapshot()
+    paper_closed = [
+        o for o in (paper.get("orders") or [])
+        if isinstance(o, dict) and o.get("status") == "closed"
+    ]
+    uj = ui_journal.payload()
+    ui_closed = [
+        e for e in (uj.get("entries") or [])
+        if isinstance(e, dict) and e.get("status") == "closed"
+    ]
+    legacy = _read_json("var/journal.json")
+    legacy_rows = legacy if isinstance(legacy, list) else []
+    legacy_closed = [
+        r for r in legacy_rows
+        if isinstance(r, dict) and r.get("status") == "closed"
+    ]
+    signals = _read_json("var/signals_log.json")
+    sig_rows = signals.get("signals") if isinstance(signals, dict) else []
+    sig_closed = [
+        r for r in (sig_rows or [])
+        if isinstance(r, dict) and r.get("status") in ("win", "loss")
+    ]
+    total = len(paper_closed) + len(ui_closed) + len(legacy_closed)
+    return {
+        "status": "ok" if (total or sig_closed) else "empty",
+        "paper": {"closed": paper_closed, "stats": paper.get("stats") or {}},
+        "ui_journal": {"closed": ui_closed, "stats": uj.get("stats") or {}},
+        "legacy_journal": {
+            "closed": legacy_closed,
+            "open": sum(1 for r in legacy_rows
+                        if isinstance(r, dict) and r.get("status") != "closed"),
+        },
+        "graded_signals": sig_closed,
+        "counts": {
+            "closed_trades": total,
+            "paper": len(paper_closed),
+            "ui_journal": len(ui_closed),
+            "legacy_journal": len(legacy_closed),
+            "graded_signals": len(sig_closed),
+        },
+        "note": ("Закрытые записи из paper_engine, ui_journal и var/journal.json; "
+                 "сигналы с исходом — не сделки. Брокерской истории нет."),
+    }
+
+
+def _export_rows(kind: str) -> tuple[list, str]:
+    if kind == "journal":
+        import liquidity_desk.core.ui_journal as ui_journal
+        return ui_journal.payload().get("entries") or [], "ui-journal"
+    if kind == "paper":
+        import liquidity_desk.trading.paper_engine as paper_engine
+        return paper_engine.snapshot().get("orders") or [], "paper-orders"
+    if kind == "signals":
+        data = _read_json("var/signals_log.json")
+        rows = data.get("signals") if isinstance(data, dict) else []
+        return rows or [], "signals-log"
+    if kind == "alerts":
+        import liquidity_desk.trading.alerts as alerts
+        return _read_alerts_log(alerts.LOG_PATH), "alerts-log"
+    raise HTTPException(404, f"unknown export: {kind}")
+
+
+def _rows_to_csv(rows: list) -> str:
+    import csv
+    import io
+    if not isinstance(rows, list) or not rows:
+        return ""
+    keys: list[str] = []
+    seen: set[str] = set()
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        for key in row:
+            if key not in seen:
+                seen.add(key)
+                keys.append(str(key))
+    if not keys:
+        return ""
+    out = io.StringIO()
+    writer = csv.DictWriter(out, fieldnames=keys, extrasaction="ignore",
+                            lineterminator="\n")
+    writer.writeheader()
+    for row in rows:
+        if not isinstance(row, dict):
+            row = {"value": row}
+        clean = {}
+        for key in keys:
+            val = row.get(key)
+            if isinstance(val, (dict, list)):
+                val = json.dumps(val, ensure_ascii=False)
+            clean[key] = "" if val is None else val
+        writer.writerow(clean)
+    return out.getvalue()
+
+
+EXPORT_KINDS = (
+    ("journal", "Журнал планов"),
+    ("paper", "Вирт-ордера"),
+    ("signals", "Журнал сигналов"),
+    ("alerts", "Лог алертов"),
+)
+
+
+@app.get("/export", response_class=HTMLResponse)
+def export_page():
+    """Экспорт: локальные записи как есть, JSON/CSV."""
+    return _page("export.html")
+
+
+@app.get("/api/export")
+def export_manifest():
+    kinds = []
+    for key, label in EXPORT_KINDS:
+        rows, _stem = _export_rows(key)
+        kinds.append({
+            "key": key,
+            "label": label,
+            "count": len(rows),
+            "formats": ["json", "csv"],
+            "json": f"/api/export/{key}?format=json",
+            "csv": f"/api/export/{key}?format=csv",
+        })
+    return {
+        "status": "ok",
+        "kinds": kinds,
+        "note": ("Экспорт локальных записей как есть; брокерских данных и секретов нет. "
+                 "Пустой список — честный 0 записей."),
+    }
+
+
+@app.get("/api/export/{kind}")
+def export_file(kind: str, format: str = "json"):
+    fmt = str(format).lower()
+    if fmt not in ("json", "csv"):
+        raise HTTPException(422, "format must be json or csv")
+    rows, stem = _export_rows(kind)
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+    if fmt == "json":
+        content = json.dumps(rows, ensure_ascii=False, indent=2)
+        media = "application/json; charset=utf-8"
+    else:
+        content = _rows_to_csv(rows)
+        media = "text/csv; charset=utf-8"
+    filename = f"liquidity-desk_{stem}_{stamp}.{fmt}"
+    return Response(
+        content=content,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@app.get("/capital", response_class=HTMLResponse)
+def capital_page():
+    """Капитал и риск: лимиты, размер счёта, издержки, гейты."""
+    return _page("capital.html")
+
+
+@app.get("/api/capital")
+def capital_data():
+    import liquidity_desk.core.risk_guard as risk_guard
+    import liquidity_desk.core.sizing as sizing
+    import liquidity_desk.core.trading_gates as trading_gates
+    import liquidity_desk.trading.paper_engine as paper_engine
+    rules = risk_guard.load_rules()
+    limits = sizing.load_limits()
+    costs_raw = _read_json("config/costs.json")
+    costs_raw = costs_raw if isinstance(costs_raw, dict) else {}
+    meta = costs_raw.get("_meta") if isinstance(costs_raw.get("_meta"), dict) else {}
+    paper = paper_engine.snapshot()
+    alerts_cfg = _read_json("config/alerts_config.json")
+    alerts_cfg = alerts_cfg if isinstance(alerts_cfg, dict) else {}
+    positions = _read_json("var/positions.json")
+    pos_count = len(positions) if isinstance(positions, (list, dict)) else 0
+    return {
+        "status": "ok",
+        "risk_guard": rules,
+        "sizing": limits,
+        "costs": {
+            "source": meta.get("source"),
+            "measured": meta.get("measured"),
+            "date": meta.get("date"),
+            "note": meta.get("note"),
+            "defaults": costs_raw.get("defaults") or {},
+            "symbols": costs_raw.get("symbols") or {},
+        },
+        "paper": {
+            "equity": paper.get("equity"),
+            "cash": paper.get("cash"),
+            "initial_equity": paper.get("initial_equity"),
+            "realized_pnl": paper.get("realized_pnl"),
+            "realized_r": paper.get("realized_r"),
+            "stats": paper.get("stats") or {},
+        },
+        "alerts_frame": {
+            "equity": alerts_cfg.get("equity"),
+            "risk_pct": alerts_cfg.get("risk_pct"),
+        },
+        "gates": trading_gates.status(),
+        "open_positions": pos_count,
+        "note": ("Лимиты риска и размер счёта из конфигов; доходность не заявляется, "
+                 "costs measured=false."),
+    }
+
+
+@app.get("/alerts", response_class=HTMLResponse)
+def alerts_page():
+    """Алерты: что двухстадийный алертер записал в alerts_log.jsonl."""
+    return _page("alerts.html")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // DEV→OOS→HOLDOUT</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.bad{border-color:var(--short);color:var(--short)}
+.badge.warn{border-color:var(--acc);color:var(--acc)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// DEV→OOS→HOLDOUT</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/replay">Walk-forward/Replay</a><a href="/reviews">Разборы</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="verdicts"></div>
+    <div class="sub">Протокол F9/F9b и grid-валидация: издержки оценочные (measured=false), доходность не заявляется.</div>
+  </div>
+  <div class="panel">
+    <b>Grid: DEV → OOS → HOLDOUT</b>
+    <table>
+      <thead><tr><th>символ</th><th>DEV (best)</th><th>OOS 6m</th><th>HOLDOUT 6m</th><th>holdout_ok</th></tr></thead>
+      <tbody id="grid"></tbody>
+    </table>
+    <div class="note" id="gridNote"></div>
+  </div>
+  <div class="panel">
+    <b>Гейты и override владельца</b>
+    <table>
+      <thead><tr><th>символ</th><th>gate enabled</th><th>причина гейта</th><th>override</th></tr></thead>
+      <tbody id="gates"></tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <div class="note" id="note"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=2)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+const cls=x=>typeof x==="number"?(x>=0?"pos":"neg"):"";
+function render(d){
+  const grid=d.grid||{}, syms=grid.symbols||{}, gates=d.gates||{};
+  $("meta").textContent=`grid ${grid.generated||"—"} · ${grid.stale?"STALE":"свежий"} · символов ${Object.keys(syms).length}`;
+  $("verdicts").innerHTML=[["F9",d.f9],["F9b",d.f9b]].map(([name,rep])=>{
+    rep=rep||{status:"no_report"};
+    if(rep.status!=="ok"){
+      return `<div class="kpi"><div class="m">${name}</div><b>no_report</b></div>`;
+    }
+    const vd=rep.verdict||{}, res=vd.f9||vd.f9b||"—";
+    return `<div class="kpi"><div class="m">${name} · ${esc(rep.generated||"—")} ${rep.stale?'<span class="badge warn">STALE</span>':""}</div>`+
+      `<b>${esc(res)}</b>`+
+      `<div class="sub">GO ${esc(rep.go_count)} · kill ${esc(rep.killed_count)} / alive ${esc(rep.alive_count)} · cells ${esc(rep.cells_count)}</div>`+
+      `<div class="sub">H70: ${esc((rep.h70||{}).verdict||"—")} · costs measured=${esc(rep.costs&&rep.costs.measured)}</div>`+
+      `<div class="sub">lookahead ${rep.lookahead_passed===true?"ok":"—"} · survivorship ${rep.survivorship_passed===true?"ok":"—"}</div></div>`;
+  }).join("");
+  const rows=Object.entries(syms);
+  const cell=c=>c?`<span class="${cls(c.exp)}">${v(c.exp,3)}R</span> · ${esc(c.trades)} сд. · WR ${v(c.winrate,1)}% · DD ${v(c.maxdd,1)}R`:"—";
+  $("grid").innerHTML=rows.map(([sym,x])=>`<tr><td><b>${esc(sym)}</b></td>`+
+    `<td>${cell(x.dev)}</td><td>${cell(x.oos)}</td><td>${cell(x.holdout)}</td>`+
+    `<td>${x.holdout_ok===true?'<span class="badge ok">HOLDOUT OK</span>':x.holdout_ok===false?'<span class="badge bad">FAILED</span>':"—"}</td></tr>`).join("")
+    ||'<tr><td colspan="5" class="sub">нет grid-записей</td></tr>';
+  $("gridNote").textContent=grid.generated?`сгенерировано ${grid.generated} · age_h ${grid.age_hours==null?"—":grid.age_hours} · stale=${grid.stale}`:"grid-отчёт отсутствует";
+  $("gates").innerHTML=Object.entries(gates).map(([sym,g])=>{
+    const ov=(syms[sym]||{}).override;
+    return `<tr><td><b>${esc(sym)}</b></td><td>${g.enabled?'<span class="badge ok">да</span>':'<span class="badge bad">нет</span>'}</td>`+
+      `<td>${esc(g.reason||"—")}</td><td>${ov?'<span class="badge warn">override</span> '+esc(ov.reason):"—"}</td></tr>`;
+  }).join("")||'<tr><td colspan="4" class="sub">гейтов нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/validation",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

@@ -932,9 +932,19 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
      режет по 4000 символов) — при желании сделать компактную сводку.
   2. `/advice SYM` запускает отдельный `advice.py` (до 4 мин) — не проверялся
      на живом боте после включения.
-- ОСТАЛОСЬ ПО ЗОНАМ: дождаться грейдинга `9d292438c2cf`
-  (`aut_29d9c37d4001Stf24wrpbuezTs`, 24.12 01:00 UTC) и убедиться, что
-  `mtf.m15 205.89` учтена как `up` зона.
+- ВЫПОЛНЕНО 24.12: `grade_assistant(force=True)` → `graded=256`,
+  `pending_until_horizon=72`, `errors=[]`. Запись
+  `9d292438c2cf4b1b83235b3c83821bab` (`2026-12-22T11:54:48Z`,
+  `Hy4 Flash (OpenCode assistant)`) по GBPJPY: `hourly_outcome=graded`,
+  return `-0.1944%`, `direction_hit=1`, window_low `205.943`,
+  window_high `207.016` (33 H1-бара из 36). `reversal_zones`:
+  `zone_below 205.441` → `not_touched`, `zone_above 209.488` →
+  `not_touched`, `mtf.m15 206.638` → `touched_reacted`
+  (касание 22.12 16:00 UTC, реакция за 1 бар, `reaction_hit=true`),
+  **`mtf.m15 205.89` → `not_touched`** (33 бара, до минимума окна
+  205.943 не дошло ~5.3 пункта). Фикс «все M15-уровни» подтверждён:
+  зона 205.89 присутствует в записи и оценена, nearest-only её бы не было.
+  По всей записи: `touched_reacted=9`, `not_touched=17`, `pending=2`.
 - F1 по-прежнему заблокирован (нет ключей провайдеров, `costs.json`
   measured=false, `data/mt5`); F10/F18 зависят от F1.
 - Старый watchdog `aut_27bb20194001Or380m4qRp35NW` всё ещё падает со схемной
@@ -950,3 +960,19 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
 3. **Слепок контекста → выводы по срезам (шаг 4)** — reasoning-модель:
    сотни гипотез, легко наловить ложные корреляции.
 4. **Координатор/код** — текущее разделение работает, менять не надо.
+
+- ВЫПОЛНЕНО 24.12: оставшиеся 9 пунктов «скоро» стали read-only экранами/API:
+  `/validation` (`/api/validation` — grid DEV/OOS/HOLDOUT со stale-меткой,
+  F9/F9b NO-GO, гейты и override владельца), `/replay` (`/api/replay` —
+  replay/PnL/walk-forward, `measured=false`), `/verdicts`
+  (`/api/verdicts-brier` — Brier/conviction/reliability по размеченным записям),
+  `/calibration` (`/api/calibration/entry-score` — честный `no_data` для
+  entry_score + live Brier), `/plans` (`/api/plans` — условные планы
+  последнего прогноза и открытые журналы), `/closed` (`/api/closed` — честный
+  пустой результат при 0 закрытых сделках), `/export` (`/api/export`,
+  `/api/export/{kind}?format=json|csv`), `/capital` (`/api/capital` — лимиты,
+  paper equity, costs `measured=false`), `/alerts` (`/api/alerts` аддитивно
+  с `total` и `counts` по типам, `sent`/`not_sent`).
+- Меню: все 16 пунктов активны в `web/shell.js`, RU/EN `shell.page.*` в
+  `web/i18n.js`, `ACTIVE_PAGES` 22, node render 17 ok; API ничего не пишут на
+  диск, сигналов и ордеров не создают.

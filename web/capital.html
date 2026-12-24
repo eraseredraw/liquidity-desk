@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // КАПИТАЛ И РИСК</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.bad{border-color:var(--short);color:var(--short)}
+.badge.warn{border-color:var(--acc);color:var(--acc)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// КАПИТАЛ И РИСК</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/paper">Вирт-терминал</a><a href="/alerts">Алерты</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <b>risk_guard.json — лимиты</b>
+      <table><thead><tr><th>правило</th><th>значение</th></tr></thead><tbody id="rules"></tbody></table>
+    </div>
+    <div class="panel">
+      <b>sizing.py — лимиты риска</b>
+      <table><thead><tr><th>параметр</th><th>значение</th></tr></thead><tbody id="sizing"></tbody></table>
+    </div>
+  </div>
+  <div class="panel">
+    <b>Издержки</b>
+    <div id="costs" class="note"></div>
+  </div>
+  <div class="panel">
+    <b>Гейты символов</b>
+    <table><thead><tr><th>символ</th><th>enabled</th><th>причина</th></tr></thead><tbody id="gates"></tbody></table>
+  </div>
+  <div class="panel"><div class="note" id="note"></div></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=2)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const p=d.paper||{}, st=p.stats||{}, c=d.costs||{}, lim=d.sizing||{};
+  $("meta").textContent=`paper equity ${esc(p.equity)} · открытых позиций ${esc(d.open_positions)} · costs measured=${esc(c.measured)}`;
+  $("kpis").innerHTML=kpi("эквити $",p.equity)
+    +kpi("кэш $",p.cash)+kpi("реализовано $",p.realized_pnl)
+    +kpi("реализовано R",p.realized_r)+kpi("открыто ордеров",st.open||0)
+    +kpi("max risk %",lim.max_risk_pct)+kpi("min risk %",lim.min_risk_pct);
+  $("rules").innerHTML=Object.entries(d.risk_guard||{}).map(([k,x])=>
+    `<tr><td>${esc(k)}</td><td>${esc(typeof x==="object"?JSON.stringify(x):x)}</td></tr>`).join("")
+    ||'<tr><td colspan="2" class="sub">правил нет</td></tr>';
+  $("sizing").innerHTML=Object.entries(lim).map(([k,x])=>
+    `<tr><td>${esc(k)}</td><td>${esc(x)}</td></tr>`).join("")
+    ||'<tr><td colspan="2" class="sub">лимитов нет</td></tr>';
+  $("costs").innerHTML=`<span class="badge ${c.measured===true?"ok":"warn"}">measured=${esc(c.measured)}</span> `+
+    `source=${esc(c.source)} · date=${esc(c.date)}<br>${esc(c.note)}<br>`+
+    `defaults: ${esc(JSON.stringify(c.defaults||{}))} · символов ${Object.keys(c.symbols||{}).length}`;
+  $("gates").innerHTML=Object.entries(d.gates||{}).map(([sym,g])=>
+    `<tr><td><b>${esc(sym)}</b></td><td>${g.enabled?'<span class="badge ok">да</span>':'<span class="badge bad">нет</span>'}</td>`+
+    `<td>${esc(g.reason||"—")}</td></tr>`).join("")
+    ||'<tr><td colspan="3" class="sub">гейтов нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/capital",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

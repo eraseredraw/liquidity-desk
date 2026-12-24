@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // ЭКСПОРТ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1300px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.zero{border-color:var(--acc);color:var(--acc)}.badge.ok{border-color:var(--good);color:var(--good)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// ЭКСПОРТ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/closed">Закрытые</a><a href="/alerts">Алерты</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <b>Локальные данные как есть</b>
+    <table>
+      <thead><tr><th>набор</th><th>ключ</th><th>записей</th><th>скачать</th></tr></thead>
+      <tbody id="kinds"></tbody>
+    </table>
+    <div class="note" id="note"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function render(d){
+  const kinds=d.kinds||[];
+  $("meta").textContent=`наборов ${kinds.length} · экспорт без серверных изменений`;
+  $("kinds").innerHTML=kinds.map(k=>`<tr>
+    <td><b>${esc(k.label)}</b></td><td>${esc(k.key)}</td>
+    <td>${k.count>0?`<span class="badge ok">${esc(k.count)}</span>`:`<span class="badge zero">${esc(k.count)}</span>`}</td>
+    <td><a href="${esc(k.json)}">JSON</a> · <a href="${esc(k.csv)}">CSV</a></td>
+  </tr>`).join("")||'<tr><td colspan="4" class="sub">наборов для экспорта нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/export",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

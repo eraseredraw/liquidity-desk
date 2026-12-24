@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // ЗАКРЫТЫЕ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// ЗАКРЫТЫЕ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/plans">Планы</a><a href="/paper">Вирт-терминал</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+    <div class="sub">Только закрытые записи из сохранённых журналов; брокерской истории нет.</div>
+  </div>
+  <div class="panel">
+    <b>Вирт-терминал (paper_engine)</b>
+    <table><thead><tr><th>символ</th><th>сторона</th><th>вход</th><th>выход</th><th>net R</th><th>PnL $</th><th>причина</th></tr></thead><tbody id="paper"></tbody></table>
+  </div>
+  <div class="panel">
+    <b>Журнал планов (ui_journal)</b>
+    <table><thead><tr><th>символ</th><th>сторона</th><th>вход</th><th>выход</th><th>R</th><th>PnL $</th><th>setup</th></tr></thead><tbody id="ui"></tbody></table>
+  </div>
+  <div class="panel">
+    <b>var/journal.json закрытые</b>
+    <table><thead><tr><th>символ</th><th>сторона</th><th>вход</th><th>SL</th><th>TP</th><th>статус</th></tr></thead><tbody id="journal"></tbody></table>
+  </div>
+  <div class="panel">
+    <b>Сигналы с исходом (не сделки)</b>
+    <table><thead><tr><th>символ</th><th>сторона</th><th>статус</th><th>R</th><th>ts</th></tr></thead><tbody id="signals"></tbody></table>
+  </div>
+  <div class="panel"><div class="note" id="note"></div></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=4)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+const cls=x=>typeof x==="number"?(x>=0?"pos":"neg"):"";
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const c=d.counts||{};
+  $("meta").textContent=`закрытых сделок ${c.closed_trades||0} · сигналов с исходом ${c.graded_signals||0}`;
+  $("kpis").innerHTML=kpi("закрытых сделок",c.closed_trades||0)+kpi("paper",c.paper||0)
+    +kpi("ui_journal",c.ui_journal||0)+kpi("var/journal",c.legacy_journal||0)
+    +kpi("сигналы с исходом",c.graded_signals||0);
+  const paper=(d.paper||{}).closed||[];
+  $("paper").innerHTML=paper.map(o=>
+    `<tr><td><b>${esc(o.symbol)}</b></td><td>${esc(o.side)}</td><td>${v(o.entry)}</td><td>${v(o.exit)}</td>`+
+    `<td class="${cls(o.closed_r)}">${v(o.closed_r,2)}</td><td class="${cls(o.pnl_usd)}">${v(o.pnl_usd,2)}</td>`+
+    `<td>${esc(o.close_reason||"—")}</td></tr>`).join("")
+    ||'<tr><td colspan="7" class="sub">закрытых вирт-ордеров нет</td></tr>';
+  const ui=(d.ui_journal||{}).closed||[];
+  $("ui").innerHTML=ui.map(e=>
+    `<tr><td><b>${esc(e.symbol)}</b></td><td>${esc(e.side)}</td><td>${v(e.entry)}</td><td>${v(e.exit)}</td>`+
+    `<td class="${cls(e.r)}">${v(e.r,2)}</td><td class="${cls(e.pnl)}">${v(e.pnl,2)}</td>`+
+    `<td>${esc(e.setup||"—")}</td></tr>`).join("")
+    ||'<tr><td colspan="7" class="sub">закрытых записей ui_journal нет</td></tr>';
+  const jr=(d.legacy_journal||{}).closed||[];
+  $("journal").innerHTML=jr.map(r=>
+    `<tr><td><b>${esc(r.symbol)}</b></td><td>${esc(r.side)}</td><td>${v(r.entry)}</td>`+
+    `<td>${v(r.sl)}</td><td>${v(r.tp)}</td><td>${esc(r.status)}</td></tr>`).join("")
+    ||`<tr><td colspan="6" class="sub">закрытых записей нет (открытых в var/journal: ${esc((d.legacy_journal||{}).open||0)})</td></tr>`;
+  const sig=d.graded_signals||[];
+  $("signals").innerHTML=sig.map(r=>
+    `<tr><td><b>${esc(r.symbol)}</b></td><td>${esc(r.side)}</td>`+
+    `<td><span class="badge">${esc(r.status)}</span></td><td class="${cls(r.r)}">${v(r.r,2)}</td>`+
+    `<td>${esc(String(r.ts||"").slice(0,16).replace("T"," "))}</td></tr>`).join("")
+    ||'<tr><td colspan="5" class="sub">размеченных сигналов нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/closed",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

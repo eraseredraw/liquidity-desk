@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // WALK-FORWARD / REPLAY</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.warn{border-color:var(--acc);color:var(--acc)}.badge.ok{border-color:var(--good);color:var(--good)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// WALK-FORWARD / REPLAY</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/validation">DEV→OOS→HOLDOUT</a><a href="/breakouts">Пробои</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <b>Replay: per symbol</b>
+      <table><thead><tr><th>символ</th><th>n</th><th>direction hit %</th><th>zones reaction %</th><th>brier mean</th></tr></thead><tbody id="report"></tbody></table>
+    </div>
+    <div class="panel">
+      <b>Replay PnL grid</b>
+      <table><thead><tr><th>SL ATR</th><th>TP ATR</th><th>all exp R</th><th>train exp R</th><th>test exp R</th><th>test n</th></tr></thead><tbody id="pnl"></tbody></table>
+    </div>
+  </div>
+  <div class="panel">
+    <b>Walk-forward по сетапам (12м train / 3м test)</b>
+    <table><thead><tr><th>символ</th><th>сетап</th><th>окон</th><th>OOS n</th><th>OOS WR net %</th><th>OOS exp net R</th></tr></thead><tbody id="wf"></tbody></table>
+  </div>
+  <div class="panel">
+    <div class="note" id="note"></div>
+  </div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=2)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+const cls=x=>typeof x==="number"?(x>=0?"pos":"neg"):"";
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const rep=d.replay||{}, pnl=d.pnl||{}, wf=d.walk_forward||[];
+  $("meta").textContent=`replay ${rep.generated||"—"} · pnl split ${pnl.split_time||"—"} · WF ${wf.length}`;
+  const per=Object.keys(rep.per_symbol||{}).length;
+  $("kpis").innerHTML=kpi("replay символов",per)+kpi("pnl ячеек",(pnl.grid||[]).length)
+    +kpi("walk-forward строк",wf.length)+kpi("издержки",`measured=${esc((d.costs||{}).measured)}`);
+  $("report").innerHTML=Object.entries(rep.per_symbol||{}).map(([sym,p])=>
+    `<tr><td><b>${esc(sym)}</b></td><td>${v(p.n,0)}</td><td>${p.direction_hit_rate==null?"—":v(p.direction_hit_rate*100,1)}</td>`+
+    `<td>${p.zone_reaction_rate==null?"—":v(p.zone_reaction_rate*100,1)}</td><td>${v(p.brier_mean,4)}</td></tr>`).join("")
+    ||'<tr><td colspan="5" class="sub">replay-отчёт отсутствует</td></tr>';
+  $("pnl").innerHTML=(pnl.grid||[]).map(g=>{
+    const all=g.all||{},tr=g.train||{},te=g.test||{};
+    return `<tr><td>${v(g.sl_atr,2)}</td><td>${v(g.tp_atr,2)}</td>`+
+      `<td class="${cls(all.expectancy_r)}">${v(all.expectancy_r,3)}</td>`+
+      `<td class="${cls(tr.expectancy_r)}">${v(tr.expectancy_r,3)}</td>`+
+      `<td class="${cls(te.expectancy_r)}">${v(te.expectancy_r,3)}</td><td>${v(te.n,0)}</td></tr>`;
+  }).join("")||'<tr><td colspan="6" class="sub">pnl-отчёт отсутствует</td></tr>';
+  $("wf").innerHTML=wf.map(w=>{
+    const o=w.oos_summary||{};
+    return `<tr><td><b>${esc(w.symbol)}</b></td><td>${esc(w.kind)}</td><td>${esc(w.n_windows)}</td>`+
+      `<td>${v(o.n_closed,0)}</td><td>${v(o.winrate_net,1)}</td>`+
+      `<td class="${cls(o.net_exp)}">${v(o.net_exp,3)}</td></tr>`;
+  }).join("")||'<tr><td colspan="6" class="sub">walk-forward не найден</td></tr>';
+  $("note").textContent=(d.note||"")+` costs.measured=${esc((d.costs||{}).measured)}`;
+}
+(async()=>{
+  const r=await fetch("/api/replay",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

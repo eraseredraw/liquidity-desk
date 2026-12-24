@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // ВЕРДИКТЫ + BRIER</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.warn{border-color:var(--acc);color:var(--acc)}
+.pos{color:var(--good)}.neg{color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// ВЕРДИКТЫ + BRIER</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/calibration">Калибровка entry_score</a><a href="/reviews">Разборы</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+    <div class="note" id="brierNote"></div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <b>Горизонты: направления</b>
+      <table><thead><tr><th>H</th><th>n</th><th>точность %</th><th>bias return %</th><th>AI n</th><th>AI точность %</th></tr></thead><tbody id="summary"></tbody></table>
+    </div>
+    <div class="panel">
+      <b>Направление по conviction</b>
+      <table><thead><tr><th>conviction</th><th>n</th><th>hit rate %</th><th>CI</th></tr></thead><tbody id="conviction"></tbody></table>
+    </div>
+  </div>
+  <div class="panel">
+    <b>Последние вердикты</b>
+    <table><thead><tr><th>дата</th><th>тип</th><th>модель</th><th>символов</th><th>фрагмент</th></tr></thead><tbody id="recent"></tbody></table>
+  </div>
+  <div class="panel"><div class="note" id="note"></div></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=2)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const b=d.brier||{}, m=d.forecast_maturity||{}, dir=d.direction||{};
+  $("meta").textContent=`записей ${esc(d.count)} · прогнозов ${esc(d.assistant_count)} · размечено ${esc(m.graded)} · ждёт ${esc(m.pending_within_horizon)}`;
+  $("kpis").innerHTML=kpi("Brier mean",v(b.mean,5))+kpi("uniform ref",v(b.uniform_reference,5))
+    +kpi("skill vs uniform",b.skill_vs_uniform==null?"—":v(b.skill_vs_uniform,3))
+    +kpi("Brier n",esc(b.n))+kpi("direction hit %",v(dir.hit_rate_pct,1))
+    +kpi("horizon 1/3/5",`${v(((d.summary||{})["1"]||{}).accuracy_pct,1)} / ${v(((d.summary||{})["3"]||{}).accuracy_pct,1)} / ${v(((d.summary||{})["5"]||{}).accuracy_pct,1)}`);
+  $("brierNote").textContent=`Brier n=${esc(b.n)} · low_data=${esc(b.low_data)} · correlation/калибровка только по размеченным записям`;
+  const horizons=Object.keys(d.summary||{});
+  $("summary").innerHTML=horizons.map(h=>{
+    const s=(d.summary||{})[h]||{}, a=(d.ai_summary||{})[h]||{};
+    return `<tr><td>H${esc(h)}</td><td>${esc(s.n)}</td><td>${v(s.accuracy_pct,1)}</td><td>${v(s.mean_bias_return_pct,3)}</td>`+
+      `<td>${esc(a.n)}</td><td>${v(a.accuracy_pct,1)}</td></tr>`;
+  }).join("")||'<tr><td colspan="6" class="sub">нет размеченных горизонтов</td></tr>';
+  $("conviction").innerHTML=Object.entries(dir.by_conviction||{}).map(([k,x])=>
+    `<tr><td>${esc(k)}</td><td>${esc(x.n)}</td><td>${v(x.hit_rate_pct,1)}</td><td>${v(x.ci_low,1)}–${v(x.ci_high,1)}</td></tr>`).join("")
+    ||'<tr><td colspan="4" class="sub">нет данных по conviction</td></tr>';
+  $("recent").innerHTML=(d.recent||[]).map(r=>{
+    const syms=Object.entries(r.symbols||{}).slice(0,2).map(([s,x])=>`${s}:${esc(x.bias)}`).join(" ");
+    return `<tr><td>${esc(String(r.created_at||r.forecast_at||"").slice(0,16).replace("T"," "))}</td>`+
+      `<td>${esc(r.record_type)}</td><td>${esc(r.model||"—")}</td><td>${esc(r.symbols_count)}</td>`+
+      `<td>${esc(String(r.id||"").slice(0,12))} · ${esc(syms)}</td></tr>`;
+  }).join("")||'<tr><td colspan="5" class="sub">вердиктов нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/verdicts-brier",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

@@ -21,6 +21,10 @@ def _write_events(path: Path, rows: list[dict]) -> None:
                     encoding="utf-8")
 
 
+def _write_lines(path: Path, lines: list[str]) -> None:
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
 def _fake_context():
     return ac.AnalysisContext.build(
         thesis={
@@ -163,11 +167,16 @@ def test_oracle_data_reports_staleness_without_rerun(tmp_path, monkeypatch):
     assert d["advices_dir_present"] is False
 
 
-def test_routes_and_shell_nav_enable_exactly_seven_items():
+def test_routes_and_shell_nav_enable_all_items():
     paths = {r.path for r in webui.app.routes}
     for route in ("/zones-map", "/reversals", "/breakouts", "/pipeline",
-                  "/llm-review", "/oracle", "/api/zones-map", "/api/pipeline",
-                  "/api/llm-review", "/api/oracle"):
+                  "/llm-review", "/oracle", "/validation", "/replay", "/verdicts",
+                  "/calibration", "/plans", "/closed", "/export", "/capital",
+                  "/alerts", "/api/zones-map", "/api/pipeline", "/api/llm-review",
+                  "/api/oracle", "/api/validation", "/api/replay",
+                  "/api/verdicts-brier", "/api/calibration/entry-score",
+                  "/api/plans", "/api/closed", "/api/export", "/api/export/{kind}",
+                  "/api/capital", "/api/alerts"):
         assert route in paths, route
 
     shell = (ROOT / "web" / "shell.js").read_text(encoding="utf-8")
@@ -178,14 +187,17 @@ def test_routes_and_shell_nav_enable_exactly_seven_items():
         ("shell.nav.pipeline", "/pipeline"),
         ("shell.nav.llmReview", "/llm-review"),
         ("shell.nav.oracle", "/oracle"),
+        ("shell.nav.devOosHoldout", "/validation"),
+        ("shell.nav.wfReplay", "/replay"),
+        ("shell.nav.verdictsBrier", "/verdicts"),
+        ("shell.nav.calibration", "/calibration"),
+        ("shell.nav.plans", "/plans"),
+        ("shell.nav.closed", "/closed"),
+        ("shell.nav.export", "/export"),
+        ("shell.nav.capital", "/capital"),
+        ("shell.nav.alerts", "/alerts"),
     ):
         assert f'{{ key: "{key}", href: "{href}" }}' in shell, key
-    # Other nine «скоро» items stay disabled.
-    for key in ("shell.nav.devOosHoldout", "shell.nav.wfReplay",
-                "shell.nav.verdictsBrier", "shell.nav.calibration",
-                "shell.nav.plans", "shell.nav.closed", "shell.nav.export",
-                "shell.nav.capital", "shell.nav.alerts"):
-        assert f'{{ key: "{key}" }}' in shell, key
     low = shell.lower()
     for word in ("auto", "trading", "live"):
         assert word not in low, word
@@ -193,14 +205,302 @@ def test_routes_and_shell_nav_enable_exactly_seven_items():
     i18n = (ROOT / "web" / "i18n.js").read_text(encoding="utf-8")
     for key in ("shell.page.zonesMap", "shell.page.reversals",
                 "shell.page.breakouts", "shell.page.pipeline",
-                "shell.page.llmReview", "shell.page.oracle"):
+                "shell.page.llmReview", "shell.page.oracle",
+                "shell.page.validation", "shell.page.replay",
+                "shell.page.verdicts", "shell.page.calibration",
+                "shell.page.plans", "shell.page.closed", "shell.page.export",
+                "shell.page.capital", "shell.page.alerts"):
         assert i18n.count(f'"{key}"') == 2, key
 
     for page in ("zones_map.html", "reversals.html", "breakouts.html",
-                 "pipeline.html", "llm_review.html", "oracle.html"):
+                 "pipeline.html", "llm_review.html", "oracle.html",
+                 "validation.html", "replay.html", "verdicts.html",
+                 "calibration.html", "plans.html", "closed.html", "export.html",
+                 "capital.html", "alerts.html"):
         html = (ROOT / "web" / page).read_text(encoding="utf-8")
         for asset in ("/tokens.css", "/components.css", "/i18n.js",
                       "/mode.js", "/shell.js", "/strip.js"):
             assert asset in html, f"{page}: {asset}"
         assert "data-ld-strip" in html, page
         assert ":root" not in html, page
+
+
+def test_validation_api_marks_stale_and_exposes_gate_override(monkeypatch):
+    import liquidity_desk.core.trading_gates as trading_gates
+
+    grid = {
+        "generated": "2026-01-01T00:00:00+00:00",
+        "symbols": {"XAUUSD": {
+            "best": {"exp": 0.7, "trades": 42, "winrate": 28.6, "maxdd": 13.4},
+            "best_oos_6m": {"exp": None, "trades": 4},
+            "best_holdout_6m": {"exp": -0.67, "trades": 20, "winrate": 5.0, "maxdd": 13.4},
+            "holdout_ok": False,
+        }},
+    }
+    f9 = {
+        "generated": "2026-01-02T00:00:00+00:00",
+        "verdict": {"f9": "NO-GO"},
+        "go_summary": {"go_count": 0, "criterion": "net_exp > 0"},
+        "kill_summary": {"killed_count": 18, "alive_count": 2},
+        "h70": {"status": "rejected", "verdict": "fail"},
+        "costs": {"source": "assumption", "measured": False},
+        "lookahead": {"all_passed": True},
+        "survivorship": {"passed": True},
+        "cells_count": 20,
+    }
+    reports = {"reports/backtest_grid.json": grid,
+               "reports/f9_validation_report.json": f9,
+               "reports/f9b_validation_report.json": None}
+    monkeypatch.setattr(webui, "_read_json", lambda name: reports.get(name))
+    monkeypatch.setattr(trading_gates, "status", lambda: {
+        "XAUUSD": {"enabled": True, "reason": "override"}})
+    monkeypatch.setattr(trading_gates, "holdout_override", lambda sym: (
+        True, "владелец разрешил") if sym == "XAUUSD" else None)
+    d = webui.validation_data()
+    assert d["status"] == "ok"
+    row = d["grid"]["symbols"]["XAUUSD"]
+    assert d["grid"]["stale"] is True
+    assert row["holdout_ok"] is False
+    assert row["override"]["reason"] == "владелец разрешил"
+    assert d["f9"]["verdict"]["f9"] == "NO-GO"
+    assert d["f9"]["killed_count"] == 18
+    assert d["f9b"]["status"] == "no_report"
+    assert "measured=false" in d["note"]
+
+
+def test_replay_api_reports_missing_and_exposes_walk_forward(monkeypatch):
+    monkeypatch.setattr(webui, "_read_json", lambda name: None)
+    assert webui.replay_data()["status"] == "no_report"
+
+    setups = {
+        "costs": {"measured": False},
+        "symbols": {"XAUUSD": {"breakout_h1": {"walk_forward": {
+            "windows": [{"train_n": 10, "test_n": 5}],
+            "oos_summary": {"n_closed": 5, "winrate_net": 40.0, "net_exp": -0.1},
+        }}}},
+    }
+    monkeypatch.setattr(
+        webui, "_read_json",
+        lambda name: setups if name == "reports/setups_backtest_report.json" else None)
+    d = webui.replay_data()
+    assert d["status"] == "ok"
+    assert d["walk_forward"][0]["symbol"] == "XAUUSD"
+    assert d["walk_forward"][0]["n_windows"] == 1
+    assert d["walk_forward"][0]["oos_summary"]["n_closed"] == 5
+    assert d["replay"] is None
+
+
+def test_verdicts_brier_api_uses_stored_calibration(monkeypatch):
+    import liquidity_desk.core.verdict_log as verdict_log
+    import liquidity_desk.trading.calibration as calibration
+
+    rec = {
+        "id": "abc123", "record_type": "assistant_forecast",
+        "created_at": "2026-12-24T20:00:00+00:00",
+        "symbols": {"XAUUSD": {
+            "bias": "short", "ai_verdict": "wait", "ai_conviction": 3,
+            "hourly_outcome": {"status": "pending"},
+        }},
+    }
+    monkeypatch.setattr(verdict_log, "list_records", lambda limit=100: {
+        "count": 1, "assistant_count": 1,
+        "summary": {"1": {"n": 0, "accuracy_pct": None}},
+        "ai_summary": {}, "abstention_summary": {},
+        "forecast_maturity": {"graded": 0, "pending_within_horizon": 1},
+        "records": [rec],
+    })
+    monkeypatch.setattr(calibration, "report", lambda include_replay=False: {"live": {
+        "brier": {"n": 10, "mean": 0.2, "uniform_reference": 0.22,
+                  "skill_vs_uniform": 0.09, "low_data": False},
+        "direction": {"hit_rate_pct": 60.0, "by_conviction": {}},
+        "meta": {"records": 1},
+    }})
+    d = webui.verdicts_brier_data(limit=5)
+    assert d["status"] == "ok"
+    assert d["count"] == 1
+    assert d["assistant_count"] == 1
+    assert d["brier"]["n"] == 10
+    assert d["recent"][0]["symbols"]["XAUUSD"]["direction_status"] == "pending"
+    assert "не вероятность прибыли" in d["note"]
+
+
+def test_entry_score_calibration_ready_or_honest_no_data(tmp_path, monkeypatch):
+    empty = webui._entry_score_readiness(tmp_path / "advices")
+    assert empty["status"] == "no_data"
+    assert empty["advices_dir_present"] is False
+    assert empty["graded_pairs"] == 0
+    assert len(empty["buckets"]) == len(webui.ENTRY_SCORE_BUCKETS)
+    assert all(b["low_data"] is True for b in empty["buckets"])
+
+    advices = tmp_path / "advices"
+    advices.mkdir()
+    (advices / "advice_XAUUSD_1.md").write_text(
+        "ВХОД-СКОР: 75/100\n", encoding="utf-8")
+    ready = webui._entry_score_readiness(advices)
+    assert ready["status"] == "no_data"
+    assert ready["advices_dir_present"] is True
+    assert ready["advice_files"] == 1
+    assert ready["scored_advices"] == 1
+    assert ready["graded_pairs"] == 0
+    bucket = next(b for b in ready["buckets"] if b["bucket"] == "70-84")
+    assert bucket["scored_advices"] == 1
+    assert bucket["graded_n"] == 0
+
+    info = webui.calibration_entry_score()
+    assert info["status"] == "ok"
+    assert info["entry_score"]["status"] == "no_data"
+
+
+def test_plans_api_combines_forecast_and_journals(tmp_path, monkeypatch):
+    import liquidity_desk.core.ui_journal as ui_journal
+
+    import liquidity_desk.core.verdict_log as verdict_log
+
+    rec = {
+        "id": "plan1", "created_at": "2026-12-24T20:00:00+00:00",
+        "model": "m", "source": "s", "forecast_horizon_hours": 24,
+        "symbols": {"XAUUSD": {"bias": "short", "ai_verdict": "wait",
+                               "ai_conviction": 3}},
+    }
+    monkeypatch.setattr(verdict_log, "latest_assistant_forecast", lambda: rec)
+    from liquidity_desk.trading import projection
+    monkeypatch.setattr(projection, "build_projection", lambda r: {
+        "forecast_id": "plan1", "symbols": {"XAUUSD": {
+            "conditional_entries": [{"side": "long", "trigger_level": 1.0}]}}})
+    from liquidity_desk.trading import conditional_plan
+    monkeypatch.setattr(conditional_plan, "attach_plans", lambda r: {
+        **r, "symbols": {"XAUUSD": {
+            "bias": "short", "ai_verdict": "wait", "ai_conviction": 3,
+            "holdout_ok": False, "veto": False, "addons_allowed": 2,
+            "conditional_plan": {"entry": 2.0, "stop": 2.5, "tp": 1.0,
+                                 "dir": "short", "actionable": False,
+                                 "source": "zone"},
+        }}})
+    monkeypatch.setattr(ui_journal, "payload", lambda: {"entries": [
+        {"symbol": "GBPJPY", "status": "closed"}]})
+    legacy = [{"symbol": "XAUUSD", "status": "open", "side": "short"}]
+    monkeypatch.setattr(
+        webui, "_read_json",
+        lambda name: legacy if name == "var/journal.json" else None)
+    d = webui.plans_data()
+    assert d["status"] == "ok"
+    assert d["counts"]["forecast_plans"] == 1
+    assert d["counts"]["projection_entries"] == 1
+    assert d["counts"]["journal_open"] == 1
+    assert d["plans"][0]["conditional_plan"]["actionable"] is False
+    assert d["projection"]["entries"][0]["symbol"] == "XAUUSD"
+    assert d["journal_open"][0]["symbol"] == "XAUUSD"
+    assert "не ордера" in d["note"]
+
+
+def test_closed_api_is_honest_when_empty_and_filters_closed(monkeypatch):
+    import liquidity_desk.core.ui_journal as ui_journal
+    import liquidity_desk.trading.paper_engine as paper_engine
+
+    monkeypatch.setattr(paper_engine, "snapshot", lambda: {
+        "equity": 100000, "stats": {"closed": 0}, "orders": []})
+    monkeypatch.setattr(ui_journal, "payload", lambda: {"entries": [], "stats": {}})
+    monkeypatch.setattr(webui, "_read_json", lambda name: {
+        "signals": [{"symbol": "EURUSD", "status": "win"}]}
+        if name == "var/signals_log.json" else [{"status": "open"}])
+    d = webui.closed_data()
+    assert d["status"] == "ok"
+    assert d["counts"]["closed_trades"] == 0
+    assert d["counts"]["graded_signals"] == 1
+    assert d["legacy_journal"]["open"] == 1
+
+    monkeypatch.setattr(paper_engine, "snapshot", lambda: {
+        "equity": 100000, "stats": {}, "orders": [
+            {"symbol": "XAUUSD", "status": "closed", "closed_r": 1.5},
+            {"symbol": "XAUUSD", "status": "open"}]})
+    monkeypatch.setattr(ui_journal, "payload", lambda: {"entries": [
+        {"symbol": "GBPJPY", "status": "closed"}], "stats": {}})
+    d2 = webui.closed_data()
+    assert d2["counts"]["closed_trades"] == 2
+    assert d2["paper"]["closed"][0]["symbol"] == "XAUUSD"
+
+
+def test_export_rows_and_csv(monkeypatch):
+    import pytest
+    with pytest.raises(webui.HTTPException) as err:
+        webui._export_rows("nope")
+    assert err.value.status_code == 404
+    monkeypatch.setattr(webui, "_export_rows", lambda kind: (
+        [{"a": 1, "b": {"x": 2}}, {"a": 2}], "journal") if kind == "journal"
+        else ([], kind))
+    manifest = webui.export_manifest()
+    assert manifest["kinds"][0]["count"] == 2
+    assert manifest["kinds"][0]["json"] == "/api/export/journal?format=json"
+
+    csv_text = webui._rows_to_csv([{"a": 1, "b": {"x": 2}}, {"a": 2}])
+    assert csv_text.startswith("a,b\n")
+    assert '1,"{""x"": 2}"' in csv_text
+    assert "\n2,\n" in csv_text
+
+    resp = webui.export_file("journal", format="csv")
+    assert resp.headers["content-disposition"].startswith(
+        'attachment; filename="liquidity-desk_')
+    assert b"a,b" in resp.body
+
+    with pytest.raises(webui.HTTPException) as err:
+        webui.export_file("journal", format="xml")
+    assert err.value.status_code == 422
+
+
+def test_capital_api_reads_limits_and_marks_costs_unmeasured(monkeypatch):
+    import liquidity_desk.core.risk_guard as risk_guard
+    import liquidity_desk.core.sizing as sizing
+    import liquidity_desk.core.trading_gates as trading_gates
+    import liquidity_desk.trading.paper_engine as paper_engine
+
+    monkeypatch.setattr(risk_guard, "load_rules", lambda: {
+        "max_week_dd_r": -5, "max_risk_pct": 2})
+    monkeypatch.setattr(sizing, "load_limits", lambda: {
+        "max_risk_pct": 2.0, "min_risk_pct": 0.5, "kelly_fraction": 0.25})
+    monkeypatch.setattr(paper_engine, "snapshot", lambda: {
+        "equity": 100000, "cash": 100000, "initial_equity": 100000,
+        "realized_pnl": 0, "realized_r": 0, "stats": {}})
+    monkeypatch.setattr(trading_gates, "status", lambda: {
+        "XAUUSD": {"enabled": False, "reason": "holdout failed"}})
+    files = {
+        "config/costs.json": {"_meta": {"source": "assumption", "measured": False,
+                                        "date": "2026-12-17", "note": "n"},
+                              "defaults": {}, "symbols": {}},
+        "config/alerts_config.json": {"equity": 10000, "risk_pct": 1},
+        "var/positions.json": [],
+    }
+    monkeypatch.setattr(webui, "_read_json", lambda name: files.get(name))
+    d = webui.capital_data()
+    assert d["status"] == "ok"
+    assert d["risk_guard"]["max_week_dd_r"] == -5
+    assert d["costs"]["measured"] is False
+    assert d["paper"]["equity"] == 100000
+    assert d["open_positions"] == 0
+    assert d["gates"]["XAUUSD"]["enabled"] is False
+    assert "measured=false" in d["note"]
+
+
+def test_alerts_api_counts_events_and_respects_limit(tmp_path, monkeypatch):
+    import liquidity_desk.trading.alerts as alerts
+
+    log = tmp_path / "alerts_log.jsonl"
+    _write_lines(log, [
+        json.dumps({"ts": "2026-12-24T10:00:00+00:00", "kind": "pre",
+                    "sym": "XAUUSD", "sent": False}),
+        "{bad json",
+        json.dumps({"ts": "2026-12-24T10:05:00+00:00", "kind": "go",
+                    "sym": "XAUUSD", "sent": True}),
+        json.dumps({"ts": "2026-12-24T10:10:00+00:00", "kind": "cancel",
+                    "sym": "XAUUSD", "sent": False}),
+    ])
+    monkeypatch.setattr(alerts, "LOG_PATH", log)
+    monkeypatch.setattr(alerts, "load_config", lambda: {
+        "live_send": True, "enabled": True, "symbols": ["XAUUSD"]})
+    monkeypatch.setattr(alerts, "load_state", lambda: {})
+    d = webui.alerts_api(limit=2)
+    assert d["total"] == 3
+    assert d["counts"]["go"] == {"total": 1, "sent": 1, "not_sent": 0}
+    assert len(d["events"]) == 2
+    assert d["events"][0]["kind"] == "cancel"
+    assert d["config"]["live_send"] is True
+    assert webui.alerts_api(limit=0)["events"] == []

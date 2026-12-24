@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // АЛЕРТЫ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(300px,1fr);gap:12px;align-items:start}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.bad{border-color:var(--short);color:var(--short)}
+.msg{white-space:pre-wrap;font-size:11.5px;color:var(--mut);max-width:640px}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// АЛЕРТЫ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/plans">Планы</a><a href="/capital">Капитал и риск</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="kpis"></div>
+    <div class="sub">Двухстадийный алертер: pre → go / cancel / break. Журнал — факт отправки или dry-run.</div>
+  </div>
+  <div class="cols">
+    <div class="panel">
+      <b>Последние события</b> <span class="sub" id="eventsMeta"></span>
+      <table>
+        <thead><tr><th>время UTC</th><th>тип</th><th>символ</th><th>sent</th><th>текст</th></tr></thead>
+        <tbody id="events"></tbody>
+      </table>
+    </div>
+    <div>
+      <div class="panel">
+        <b>Счётчики по типам</b>
+        <table><thead><tr><th>тип</th><th>всего</th><th>sent</th><th>не sent</th></tr></thead><tbody id="counts"></tbody></table>
+      </div>
+      <div class="panel">
+        <b>Конфиг</b>
+        <table><thead><tr><th>ключ</th><th>значение</th></tr></thead><tbody id="config"></tbody></table>
+      </div>
+      <div class="panel">
+        <b>Состояние по символам</b>
+        <table><thead><tr><th>символ</th><th>record</th><th>stage</th><th>bar</th></tr></thead><tbody id="state"></tbody></table>
+      </div>
+    </div>
+  </div>
+  <div class="panel"><div class="note" id="note"></div></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const cfg=d.config||{}, state=d.state||{}, counts=d.counts||{};
+  let sent=0; Object.values(counts).forEach(x=>{sent+=Number(x.sent||0);});
+  $("meta").textContent=`всего событий ${esc(d.total)} · sent ${sent}`;
+  $("kpis").innerHTML=kpi("всего событий",d.total||0)+kpi("sent",sent)
+    +kpi("live_send",String(cfg.live_send))+kpi("symbols",(cfg.symbols||[]).length)
+    +kpi("pre_lead_min",cfg.pre_lead_min==null?"—":cfg.pre_lead_min);
+  const ev=d.events||[];
+  $("eventsMeta").textContent=`${ev.length} последних`;
+  $("events").innerHTML=ev.map(e=>`<tr>
+    <td>${esc(String(e.ts||"").slice(0,19).replace("T"," "))}</td>
+    <td><span class="badge">${esc(e.kind)}</span></td><td><b>${esc(e.sym)}</b></td>
+    <td>${e.sent===true?'<span class="badge ok">да</span>':'<span class="badge bad">нет</span>'}</td>
+    <td><div class="msg">${esc(e.text||"")}</div></td></tr>`).join("")
+    ||'<tr><td colspan="5" class="sub">событий нет</td></tr>';
+  $("counts").innerHTML=Object.entries(counts).map(([k,x])=>
+    `<tr><td>${esc(k)}</td><td>${esc(x.total)}</td><td>${esc(x.sent)}</td><td>${esc(x.not_sent)}</td></tr>`).join("")
+    ||'<tr><td colspan="4" class="sub">счётчиков нет</td></tr>';
+  $("config").innerHTML=Object.entries(cfg).map(([k,x])=>
+    `<tr><td>${esc(k)}</td><td>${esc(Array.isArray(x)?x.join(", "):x)}</td></tr>`).join("")
+    ||'<tr><td colspan="2" class="sub">конфиг пуст</td></tr>';
+  $("state").innerHTML=Object.entries(state).map(([sym,st])=>
+    `<tr><td><b>${esc(sym)}</b></td><td>${esc(String((st||{}).record||"").slice(0,10))}</td>`+
+    `<td>${esc((st||{}).stage||"—")}</td><td>${esc((st||{}).bar==null?"—":(st||{}).bar)}</td></tr>`).join("")
+    ||'<tr><td colspan="4" class="sub">состояния нет</td></tr>';
+  $("note").textContent="Алерты — уведомления о плане (pre/go/cancel/break), не ордера. Telegram: live_send="+esc(cfg.live_send)+"; dry-run пишет sent=false.";
+}
+(async()=>{
+  const r=await fetch("/api/alerts?limit=100",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

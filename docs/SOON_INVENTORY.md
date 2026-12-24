@@ -1,4 +1,4 @@
-# Инвентарь «скоро»: 7 пунктов из меню и план реализации
+# Инвентарь «скоро»: 16 пунктов из меню и план реализации
 
 Дата: 2026-12-23. Репо: `eraseredraw/liquidity-desk`, HEAD `910e1a6`.
 Источник меню: `web/shell.js:23-58`, тег `shell.nav.soon` = `"скоро"` (`web/i18n.js:169`, `:594`).
@@ -14,7 +14,7 @@
 | 5 | `Бык/Медведь/Судья` | `shell.nav.llmReview` / АГЕНТЫ | IMPLEMENTED BUT NEEDS FIXES | `llm/llm_review.py` (BULL/BEAR/JUDGE, `review_signal`, `compare_with_oracle`, честный skip `no_llm_router`), `agent_loop._run_llm_reviews`, события `llm_review` / `llm_review_skipped` в `var/agent_events.jsonl`; legacy `var/llm_reviews/*.md` | Нет API чтения событий ревью и качества судей; `docs/ROADMAP.md:158` упоминает хардкод путей (фактически уже заменён на env) | P1 |
 | 6 | `Оракул` | `shell.nav.oracle` / АГЕНТЫ | PARTIALLY IMPLEMENTED | `llm/oracle.py` CLI: `var/oracle.json`, `var/oracle_report.json`, `var/oracle_report.md`, 66 проверок; `llm_review.compare_with_oracle`, `verdict_log` auto-grade | Нет API и страницы; отчёт от 2026-08-18 (устарел, `var/advices` пуст); `docs/ROADMAP.md:158` упоминает хардкод путей (фактически уже заменён на env) | P2 |
 
-Примечание: в меню ещё 9 пунктов «скоро» (`devOosHoldout`, `wfReplay`, `verdictsBrier`, `calibration`, `plans`, `closed`, `export`, `capital`, `alerts`) — не входят в семь ярлыков скриншота, остаются нетронутыми.
+Примечание: в меню ещё 9 пунктов «скоро» (`devOosHoldout`, `wfReplay`, `verdictsBrier`, `calibration`, `plans`, `closed`, `export`, `capital`, `alerts`) — не входили в семь ярлыков скриншота; реализованы 2026-12-24 (см. ниже).
 
 ## План по фазам
 
@@ -78,3 +78,25 @@
 - Явная подпись на странице и в API: «Не стакан, не реальный объём, не прогноз и не сигнал».
 - Тесты: `tests/test_heat.py` (5), `tests/soon_pages_render_test.mjs` (8-я страница). Итого `pytest -q` 510 passed, `ruff` clean, 12/12 node render, live `/heat` и `/api/heat` HTTP 200.
 
+
+
+## Дополнение 2026-12-24: оставшиеся 9 пунктов «скоро» (read-only)
+
+Все 9 сняли тег «скоро»: только чтение уже сохранённых данных, без сети, без генерации сигналов и ордеров.
+
+| Пункт | Экран / API | Источник фактов | Честные ограничения |
+|---|---|---|---|
+| `DEV→OOS→HOLDOUT` | `/validation`, `/api/validation` | `reports/backtest_grid.json`, `reports/f9_validation_report.json`, `reports/f9b_validation_report.json`, `core.trading_gates.status()/holdout_override()` | grid от 2026-08-18 помечается `stale`; F9/F9b NO-GO; издержки `measured=false`; override владельца показан отдельно |
+| `Walk-forward/Replay` | `/replay`, `/api/replay` | `var/replay_report.json`, `var/replay_pnl_report.json`, `reports/setups_backtest_report.json` (`walk_forward`) | отчёты исторические; `status=no_report` при отсутствии; издержки оценочные |
+| `Вердикты+Brier` | `/verdicts`, `/api/verdicts-brier` | `verdict_log.list_records()` (limit 1..100), `calibration.report(include_replay=False)` | Brier n только по размеченным записям; это не вероятность прибыли |
+| `Калибровка entry_score` | `/calibration`, `/api/calibration/entry-score` | готовность `var/advices` (пар advice+исход) + live Brier/conviction/reliability из `calibration.report` | `entry_score` пока `no_data`: в архиве нет пар score→исход (F1/forward недоступен); корзины пустые с `low_data=true` |
+| `Планы` | `/plans`, `/api/plans` | последний `verdict_log.latest_assistant_forecast()` + `conditional_plan.attach_plans()`, `projection.build_projection()`, открытые `var/journal.json` и `ui_journal` | условные планы не ордера; `actionable=false` при failed holdout/вето |
+| `Закрытые` | `/closed`, `/api/closed` | `paper_engine.snapshot()`, `ui_journal.payload()`, `var/journal.json`, размеченные `var/signals_log.json` | пусто = честный 0; сигналы с исходом не сделки; брокерской истории нет |
+| `Экспорт` | `/export`, `/api/export`, `/api/export/{kind}?format=json|csv` | те же journal/paper/signals/alerts | выгрузка как есть; `verdict_journal.json` (73 МБ) не отдаётся; секретов/брокерских данных нет |
+| `Капитал и риск` | `/capital`, `/api/capital` | `config/risk_guard.json`, `core.sizing.load_limits()`, `config/costs.json`, paper equity, `var/positions.json`, `trading_gates.status()` | `costs measured=false`; доходность не заявляется |
+| `Алерты` | `/alerts`, `/api/alerts?limit=...` | `var/alerts_log.jsonl`, `config/alerts_config.json`, `alerts.load_state()` | `/api/alerts` аддитивно получил `total` и `counts` (по типам: total/sent/not_sent); алерты — уведомления, не ордера |
+
+Новые файлы: `web/{validation,replay,verdicts,calibration,plans,closed,export,capital,alerts}.html`.
+Изменены: `liquidity_desk/webui.py` (9 страниц + API, аддитивное расширение `/api/alerts`), `web/shell.js` (все ссылки активны, `PAGE_KEYS`), `web/i18n.js` (RU/EN `shell.page.*`), `tests/test_soon_features_api.py`, `tests/soon_pages_render_test.mjs`, `tests/test_ui_shell.py` (`ACTIVE_PAGES` 22).
+
+Проверка: `pytest -q`, `ruff check .`, `node tests/*.mjs` (soon pages render: 17 ok), live smoke новых роутов.

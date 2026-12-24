@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // ПЛАНЫ</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:17px;color:var(--dom);white-space:nowrap}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;white-space:nowrap}
+.badge.ok{border-color:var(--good);color:var(--good)}.badge.bad{border-color:var(--short);color:var(--short)}
+.badge.warn{border-color:var(--acc);color:var(--acc)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}table{font-size:11.5px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// ПЛАНЫ</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <a href="/">← Деск</a><a href="/closed">Закрытые</a><a href="/paper">Вирт-терминал</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="kpis" id="counts"></div>
+    <div class="sub" id="forecastMeta"></div>
+  </div>
+  <div class="panel">
+    <b>Условные планы последнего прогноза</b>
+    <table>
+      <thead><tr><th>символ</th><th>bias / AI</th><th>engine</th><th>условный план</th><th>holdout / вето</th><th>статус</th></tr></thead>
+      <tbody id="forecast"></tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <b>Проекция: условные входы (не ордера)</b>
+    <table>
+      <thead><tr><th>символ</th><th>сторона</th><th>триггер</th><th>SL</th><th>TP</th><th>RR</th><th>условие</th></tr></thead>
+      <tbody id="projection"></tbody>
+    </table>
+  </div>
+  <div class="panel">
+    <b>Открытые записи журналов</b>
+    <table>
+      <thead><tr><th>источник</th><th>символ</th><th>сторона</th><th>вход</th><th>SL</th><th>TP</th><th>лот</th><th>статус</th></tr></thead>
+      <tbody id="journal"></tbody>
+    </table>
+  </div>
+  <div class="panel"><div class="note" id="note"></div></div>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const v=(x,d=4)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
+function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function render(d){
+  const c=d.counts||{}, f=d.forecast||{};
+  $("meta").textContent=`${d.status||""} · прогноз ${esc(f.id?String(f.id).slice(0,12):"—")}`;
+  $("counts").innerHTML=kpi("планов прогноза",c.forecast_plans||0)
+    +kpi("условных входов проекции",c.projection_entries||0)
+    +kpi("открытых в var/journal",c.journal_open||0)
+    +kpi("открытых в ui_journal",c.ui_journal_open||0);
+  $("forecastMeta").textContent=f.id?`forecast ${esc(f.created_at||f.forecast_at)} · модель ${esc(f.model||"—")} · ${esc(f.source||"—")}`:"последнего прогноза нет";
+  $("forecast").innerHTML=(d.plans||[]).map(p=>{
+    const plan=p.conditional_plan||{};
+    const planTxt=Object.keys(plan).length?`${esc(plan.dir)} ${v(plan.entry)} · SL ${v(plan.stop)} · TP ${v(plan.tp)} (${esc(plan.source)})`:"—";
+    const act=plan.actionable===true?'<span class="badge ok">actionable</span>':'<span class="badge warn">условный</span>';
+    return `<tr><td><b>${esc(p.symbol)}</b></td><td>${esc(p.bias)} / ${esc(p.ai_verdict)}</td>`+
+      `<td>${esc(p.engine_signal||"—")}</td><td>${planTxt}</td>`+
+      `<td>${p.holdout_ok===true?"ok":p.holdout_ok===false?"failed":"—"} / ${p.veto?"вето":"нет"}</td>`+
+      `<td>${act}${p.addons_allowed==null?"":" · аддоны "+esc(p.addons_allowed)}</td></tr>`;
+  }).join("")||'<tr><td colspan="6" class="sub">планов прогноза нет</td></tr>';
+  $("projection").innerHTML=((d.projection||{}).entries||[]).map(e=>
+    `<tr><td><b>${esc(e.symbol)}</b></td><td>${esc(e.side)}</td><td>${v(e.trigger_level)}</td>`+
+    `<td>${v(e.sl)}</td><td>${v(e.tp)}</td><td>${v(e.rr,2)}</td>`+
+    `<td>${esc(e.condition||"—")} <span class="badge">условный</span></td></tr>`).join("")
+    ||'<tr><td colspan="7" class="sub">проекции нет</td></tr>';
+  const rows=(d.journal_open||[]).map(r=>({src:"var/journal",...r}))
+    .concat((d.ui_journal_open||[]).map(r=>({src:"ui_journal",...r})));
+  $("journal").innerHTML=rows.map(r=>
+    `<tr><td>${esc(r.src)}</td><td><b>${esc(r.symbol)}</b></td><td>${esc(r.side)}</td>`+
+    `<td>${v(r.entry)}</td><td>${v(r.sl!=null?r.sl:r.stop)}</td><td>${v(r.tp)}</td>`+
+    `<td>${v(r.lot!=null?r.lot:r.lots,2)}</td><td>${esc(r.status)}</td></tr>`).join("")
+    ||'<tr><td colspan="8" class="sub">открытых записей журналов нет</td></tr>';
+  $("note").textContent=d.note||"";
+}
+(async()=>{
+  const r=await fetch("/api/plans",{cache:"no-store"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  render(await r.json());
+})().catch(e=>{$("meta").textContent="ошибка: "+e.message;});
+</script>
+</body>
+</html>

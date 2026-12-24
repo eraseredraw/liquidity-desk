@@ -57,6 +57,14 @@ STRATEGY_VERSIONS = {
 PAPER_AUTO_ENV = "LD_PAPER_AUTO"
 SIGNAL_TTL_S = 3600
 TERMINAL_SIGNAL_STATUSES = ("opened", "expired", "missed", "rejected")
+# Order model (autonomous execution S1). Market keeps legacy semantics:
+# opened immediately at entry and status "open". Limit/stop orders are
+# created "pending" and only become "open" when the fill gate (S2)
+# accepts a closed bar; they expire/cancel without ever touching equity.
+ORDER_TYPES = ("market", "limit", "stop")
+PENDING_STATUS = "pending"
+ACTIVE_ORDER_STATUSES = ("open", PENDING_STATUS)  # statuses that occupy risk
+ORDER_TERMINAL_STATUSES = ("closed", "cancelled", "expired")
 
 
 def _now() -> str:
@@ -276,6 +284,27 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
     def veto(reason: str, **extra) -> dict:
         return {"veto": True, "reason": reason, "symbol": sym, "side": side, **extra}
 
+    # Order type (S1). Geometry constraints are identical for all types:
+    # stop < entry < tp for buys, mirrored for sells. What differs is the
+    # trigger semantics (S2 fill gate), not the risk geometry.
+    order_type = str(req.get("type") or req.get("order_type") or "market").lower()
+    if order_type not in ORDER_TYPES:
+        return veto(f"unknown order type: {order_type!r} "
+                    f"(supported: {', '.join(ORDER_TYPES)})")
+    expires_raw = req.get("expires_at")
+    expires_ts = None
+    if order_type == "market":
+        if expires_raw is not None:
+            return veto("expires_at is only valid for limit/stop orders")
+    else:
+        # Every pending order must own a finite lifecycle: GTC is not a valid
+        # research-simulation state, unfilled setups must become statistics.
+        if expires_raw is None:
+            return veto(f"{order_type} order requires expires_at")
+        expires_ts = _epoch(expires_raw)
+        if expires_ts is None or not math.isfinite(expires_ts):
+            return veto("expires_at must be a unix timestamp or ISO datetime")
+
     strategy = str(req.get("strategy") or STRATEGY_BY_ACCOUNT[name]).strip().lower()
     if strategy != STRATEGY_BY_ACCOUNT[name]:
         return veto(f"стратегия {strategy} не соответствует счёту {name}")
@@ -320,7 +349,13 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
     if g and not g["enabled"]:
         return veto(g.get("reason") or "holdout не пройден")
 
-    open_orders = [o for o in acct["orders"] if o.get("status") == "open"]
+    # Pending (not yet filled) orders occupy risk exactly like open positions:
+    # otherwise stacked limit entries would silently bypass max_concurrent and
+    # the one-position-per-symbol cap. The Risk Engine itself and its limits
+    # are unchanged (S3 formal margin reservation is a separately approved
+    # change); this only prevents bypassing existing limits.
+    open_orders = [o for o in acct["orders"]
+                   if o.get("status") in ACTIVE_ORDER_STATUSES]
     if any(o.get("symbol") == sym for o in open_orders):
         return veto("уже есть открытая вирт-позиция по символу")
 
@@ -345,10 +380,14 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
     pnl = _pnl_usd(sym, side, entry, stop, lots, prices)
     cost_money = None if pnl is None else abs(pnl) * float(cost["cost_r"])
 
+    setup_id = str(req.get("setup_id") or "").strip() or None
+
     return {
         "veto": False, "reason": "",
         "account": name, "strategy": strategy, "strategy_version": strategy_version,
-        "symbol": sym, "side": side,
+        "symbol": sym, "side": side, "type": order_type,
+        "expires_at": expires_ts,
+        "setup_id": setup_id,
         "entry": entry, "stop": stop, "tp": tp, "rr": rr, "lots": lots,
         "risk_pct": guard["risk_pct"], "risk_money": guard.get("risk_money"),
         "cost_r": cost["cost_r"], "cost_money": cost_money,
@@ -375,11 +414,15 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
     order = {
         "id": str(uuid.uuid4()),
         "opened_at": _now(),
-        "status": "open",
+        "status": "open" if plan["type"] == "market" else PENDING_STATUS,
+        "type": plan["type"],
         "account": name,
         "strategy": plan["strategy"], "strategy_version": plan["strategy_version"],
         "signal_id": plan["signal_id"], "signal": plan["signal"],
         "data_quality": plan["data_quality"],
+        "setup_id": plan.get("setup_id"),
+        "execution_seq": None,
+        "expires_at": plan.get("expires_at"),
         "symbol": plan["symbol"], "side": plan["side"],
         "entry": plan["entry"], "stop": plan["stop"], "tp": plan["tp"],
         "lots": plan["lots"], "rr": plan["rr"],
@@ -389,14 +432,27 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "hypothesis": plan["hypothesis"], "hypothesis_source": plan["hypothesis_source"],
         "plan_source": plan["plan_source"],
         "marked_bars": [],
+        "fill": None,
+        "ambiguous_exit": None,
+        "cancelled_at": None, "cancel_reason": None,
         "closed_at": None, "exit": None, "close_reason": None,
         "gross_r": None, "closed_r": None, "pnl_usd": None,
     }
+    if plan["type"] != "market":
+        # execution_seq: number of this order within its setup (setup-level vs
+        # execution-level statistics, S5). None for setup-less manual orders.
+        if plan.get("setup_id"):
+            order["execution_seq"] = 1 + sum(
+                1 for o in acct["orders"]
+                if o.get("setup_id") == plan["setup_id"])
     acct["orders"].append(order)
-    _event(acct, "order_opened", id=order["id"], symbol=order["symbol"],
-           side=order["side"], entry=order["entry"], stop=order["stop"],
+    _event(acct, "order_opened" if plan["type"] == "market" else "order_pending",
+           id=order["id"], symbol=order["symbol"],
+           side=order["side"], type=order["type"],
+           entry=order["entry"], stop=order["stop"],
            tp=order["tp"], lots=order["lots"], strategy=order["strategy"],
-           strategy_version=order["strategy_version"])
+           strategy_version=order["strategy_version"],
+           setup_id=order["setup_id"], expires_at=order["expires_at"])
     return {"ok": True, "order": order, "account": name}, order
 
 
@@ -470,6 +526,34 @@ def _holding_days(order: dict, exit_epoch: float) -> float:
     return round(max(0.0, (float(exit_epoch) - entry_epoch) / 86400.0), 2)
 
 
+def cancel_order(order_id: str, reason: str = "cancelled by owner", *,
+                 account: str | None = None) -> dict:
+    """Отменить pending-ордер до исполнения. Открытую позицию закрывает
+    close_order, терминальные статусы неизменяемы."""
+    with LOCK:
+        state = load_state()
+        name, order = locate_order(order_id)
+        if name is None:
+            return {"ok": False, "reason": "ордер не найден"}
+        if account is not None and name != _account_name(account):
+            return {"ok": False, "reason": "ордер на другом счёте"}
+        acct = _account(state, name)
+        order = next((o for o in acct["orders"] if o.get("id") == order_id), None)
+        if not order:
+            return {"ok": False, "reason": "ордер не найден"}
+        if order.get("status") != PENDING_STATUS:
+            return {"ok": False,
+                    "reason": f"отменить можно только pending-ордер (текущий: {order.get('status')})"}
+        order["status"] = "cancelled"
+        order["cancelled_at"] = _now()
+        order["cancel_reason"] = str(reason)[:300]
+        _event(acct, "order_cancelled", id=order_id, symbol=order["symbol"],
+               side=order["side"], reason=order["cancel_reason"],
+               setup_id=order.get("setup_id"))
+        save_state(state)
+        return {"ok": True, "order": order, "account": name}
+
+
 def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
             prices: dict, exit_epoch: float | None = None) -> dict:
     import liquidity_desk.core.costs as costs
@@ -509,9 +593,41 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
     return order
 
 
+def _expire_pending(acct: dict, name: str, candles_by_symbol: dict) -> int:
+    """Expire pending orders deterministically: a pending order whose
+    expires_at is at/before the open time of any unprocessed closed bar dies
+    at that boundary — no fill is attempted on or after the expiry bar.
+    Returns the number of expired orders."""
+    expired = 0
+    for order in acct["orders"]:
+        if order.get("status") != PENDING_STATUS:
+            continue
+        exp = _epoch(order.get("expires_at"))
+        if exp is None:
+            continue  # cannot happen post-S1 (validation requires expiry)
+        candles = candles_by_symbol.get(order["symbol"]) or []
+        seen = {_epoch(t) for t in order.get("marked_bars") or []}
+        seen.discard(None)
+        for bar in candles:
+            bar_epoch = _epoch(bar.get("time"))
+            if bar_epoch is None or bar_epoch in seen:
+                continue
+            if bar_epoch >= exp:
+                order["status"] = "expired"
+                order["closed_at"] = _now()
+                order["close_reason"] = "expired unfilled"
+                _event(acct, "order_expired", id=order["id"],
+                       symbol=order["symbol"], side=order["side"],
+                       expires_at=int(exp), setup_id=order.get("setup_id"))
+                expired += 1
+                break
+    return expired
+
+
 def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                   prices: dict) -> dict:
     acct = _account(state, name)
+    expired = _expire_pending(acct, name, candles_by_symbol)
     touched = 0
     for order in acct["orders"]:
         if order.get("status") != "open":
@@ -567,17 +683,20 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
     if equity_updated:
         acct["equity"] = round(float(acct["cash"]) + sum(unrealized), 2)
         acct["updated_at"] = _now()
-    return {"ok": True, "touched": touched, "equity": acct["equity"],
+    return {"ok": True, "touched": touched, "expired": expired,
+            "equity": acct["equity"],
             "open": len(open_orders), "equity_updated": equity_updated}
 
 
 def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
                  account: str | None = None) -> dict:
-    """Проверить открытые ордера по ЗАКРЫТЫМ H1-барам.
+    """Проверить открытые ордера и pending-заявки по ЗАКРЫТЫМ H1-барам.
 
     Консервативный порядок внутри бара: если затронуты и SL, и TP —
     считаем стоп (пессимистично, без внутрибаровой реконструкции).
-    `account="all"` обрабатывает оба независимых счёта.
+    Pending-ордера (S1) истекают по своему expires_at: заявка не исполняется
+    на баре, открытом в момент истечения или позже. `account="all"`
+    обрабатывает оба независимых счёта.
     """
     prices = _flat_prices(prices)
     if str(account or "").strip().lower() == "all":
@@ -612,6 +731,8 @@ def _signal_counts(acct: dict) -> dict:
 def _stats(acct: dict) -> dict:
     orders = acct["orders"]
     closed = [o for o in orders if o.get("status") == "closed"]
+    open_count = sum(1 for o in orders if o.get("status") == "open")
+    pending_count = sum(1 for o in orders if o.get("status") == PENDING_STATUS)
     wins = sum(1 for o in closed if _num(o.get("closed_r")) and o["closed_r"] > 0)
     closed_r = [float(o.get("closed_r") or 0.0) for o in closed]
     gross_usd = sum(float(o["gross_pnl_usd"]) for o in closed
@@ -620,7 +741,10 @@ def _stats(acct: dict) -> dict:
                    if _num(o.get("cost_money")))
     net_usd = sum(float(o["pnl_usd"]) for o in closed if _num(o.get("pnl_usd")))
     return {
-        "closed": len(closed), "open": len(orders) - len(closed),
+        "closed": len(closed), "open": open_count,
+        "pending": pending_count,
+        "expired": sum(1 for o in orders if o.get("status") == "expired"),
+        "cancelled": sum(1 for o in orders if o.get("status") == "cancelled"),
         "wins": wins,
         "winrate": round(100.0 * wins / len(closed), 1) if closed else None,
         "avg_r": round(sum(closed_r) / len(closed), 3) if closed else None,

@@ -363,3 +363,39 @@ def test_paper_page_and_nav_wiring():
     assert '"shell.nav.paper"' in shell
     assert i18n.count('"shell.nav.paper"') == 2
     assert i18n.count('"shell.page.paper"') == 2
+
+
+# ── swap accrual over the actual holding period (days=0 fix) ─────────────────
+
+def _settle_direct(days_offset):
+    result = pe.place_order(order_req(), PRICES)
+    assert result["ok"] is True
+    state = pe.load_state()
+    acct = pe._account(state, "single_entry")
+    order = acct["orders"][0]
+    opened = datetime.fromisoformat(order["opened_at"]).timestamp()
+    return pe._settle(state, acct, order, 208.2, "tp", PRICES,
+                      exit_epoch=opened + days_offset * 86400)
+
+
+def test_settle_charges_swap_for_multi_day_position():
+    import liquidity_desk.core.costs as costs
+    settled = _settle_direct(3)
+    expected = costs.net_r(2.0, "GBPJPY", 206.2, 205.2, days=3)
+    assert settled["holding_days"] == pytest.approx(3.0)
+    assert settled["swap_pct"] == pytest.approx(3 * 0.00002, abs=1e-9)
+    assert settled["closed_r"] == pytest.approx(expected["net_r"], abs=1e-3)
+
+
+def test_settle_same_day_charges_no_swap():
+    import liquidity_desk.core.costs as costs
+    settled = _settle_direct(0)
+    expected = costs.net_r(2.0, "GBPJPY", 206.2, 205.2, days=0)
+    assert settled["holding_days"] == 0.0
+    assert settled["swap_pct"] == pytest.approx(0.0, abs=1e-12)
+    assert settled["closed_r"] == pytest.approx(expected["net_r"], abs=1e-3)
+
+
+def test_settle_before_entry_epoch_is_clamped_to_zero():
+    settled = _settle_direct(-5)
+    assert settled["holding_days"] == 0.0

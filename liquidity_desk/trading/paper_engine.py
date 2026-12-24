@@ -456,8 +456,22 @@ def close_order(order_id: str, prices: dict | None = None, *,
         return {"ok": True, "order": order, "account": name}
 
 
+def _holding_days(order: dict, exit_epoch: float) -> float:
+    """Calendar days held, for swap accrual in settlement.
+
+    Conservative simplification: continuous calendar days including weekends
+    (no Wednesday-triple-charge modeling, no weekend exemption). FX weekend
+    gaps therefore slightly OVERSTATE swap — the error is on the pessimistic
+    side, which is the honest direction for expectancy research.
+    """
+    entry_epoch = _epoch(order.get("opened_at"))
+    if entry_epoch is None:
+        return 0.0
+    return round(max(0.0, (float(exit_epoch) - entry_epoch) / 86400.0), 2)
+
+
 def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
-            prices: dict) -> dict:
+            prices: dict, exit_epoch: float | None = None) -> dict:
     import liquidity_desk.core.costs as costs
     sym, side = order["symbol"], order["side"]
     entry, stop = order["entry"], order["stop"]
@@ -466,7 +480,11 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
     gross_r = (exit - entry) * direction / risk
     gross_usd = _pnl_usd(sym, side, entry, exit, order["lots"], prices)
     risk_usd = _pnl_usd(sym, side, entry, stop, order["lots"], prices)
-    c = costs.cost_r(sym, entry, stop)
+    # Swap accrues over the ACTUAL holding period (fix: the paper path used to
+    # pass days=0, making multi-day positions swap-free). Manual closes settle
+    # at wall-clock time; bar-driven closes settle at the closing bar's time.
+    days = _holding_days(order, exit_epoch if exit_epoch is not None else time.time())
+    c = costs.cost_r(sym, entry, stop, days=days)
     cost_money = (None if risk_usd is None
                   else abs(risk_usd) * float(c["cost_r"]))
     pnl = None if gross_usd is None or cost_money is None else gross_usd - cost_money
@@ -474,6 +492,8 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
         "status": "closed", "closed_at": _now(), "exit": round(exit, 8),
         "close_reason": reason, "gross_r": round(gross_r, 4),
         "closed_r": round(gross_r - float(c["cost_r"]), 4),
+        "holding_days": days,
+        "swap_pct": c.get("swap_pct"),
         "gross_pnl_usd": None if gross_usd is None else round(gross_usd, 2),
         "cost_money": None if cost_money is None else round(cost_money, 2),
         "pnl_usd": None if pnl is None else round(pnl, 2),
@@ -532,7 +552,8 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                     seen.discard(bar_epoch)
                     break
                 reason = "sl" if hit_sl else "tp"
-                _settle(state, acct, order, exit_price, reason, prices)
+                _settle(state, acct, order, exit_price, reason, prices,
+                        exit_epoch=bar_epoch)
                 touched += 1
                 break
         order["marked_bars"] = sorted(seen)[-200:]

@@ -69,6 +69,24 @@ MT5 data export остаётся необязательным исследова
   было; `var/paper_state.json` не изменялся; live/broker execution и платные
   сервисы отсутствуют.
 
+- **Master Execution Task: Phase 3 closure + P0 market/risk improvements
+  (24.12.2026).** Сверка документации с реализацией (source-of-truth таблица в
+  `docs/REPOSITORY_STATE_REPORT.md`): README-счётчик тестов, holdout-статус,
+  SYSTEM_BRIEF — устаревшие; F9/F9b NO-GO и `measured=false` подтверждены.
+  Реализован P0-блок: `trading_gates.validation_snapshot_status()` + per-gate
+  `source`/`owner_override`/`snapshot_age_days`/`snapshot_stale` (stale
+  backtest_grid больше не молчит); opt-in `LD_MEASURED_COSTS` — fail-closed
+  приём измеренных издержек с per-symbol measured/assumption честностью;
+  provider provenance envelope (`fetched_at`, `normalized_symbol`,
+  `asset_class`, `interval_seconds`, `last_bar_final` via
+  `provenance_envelope`). `tests/test_p0_market_risk.py` (11). Полный pytest →
+  **608 passed, 2 skipped, 1 known CRLF fail**. Отчёты A–I выпущены
+  (`REPOSITORY_STATE_REPORT.md`, `PHASE3_FINAL_REPORT.md`,
+  `MARKET_DATA_AND_F1_REPORT.md`, `SIGNAL_AND_STRATEGY_VALIDATION_REPORT.md`,
+  `RISK_ENGINE_REPORT.md`, `AI_AND_ORACLE_REPORT.md`,
+  `PAPER_TRADING_AND_BACKTEST_REPORT.md`, `RESEARCH_LAB_REPORT.md`,
+  `NEXT_STAGE_IMPLEMENTATION_PLAN.md`). Phase 3 вердикт: COMPLETE.
+
 - **Master System Audit: Phase A/B/C/D completed (24.12.2026).** Полная
   инвентаризация кода/тестов/UI/конфигов/артефактов, 16 отчётов в `docs/`
   (`CURRENT_ARCHITECTURE_AUDIT.md` … `RISK_AND_DEPENDENCY_REGISTER.md`).

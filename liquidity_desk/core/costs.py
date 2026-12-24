@@ -17,10 +17,19 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
 COSTS_PATH = HERE / "config" / "costs.json"
+
+# Opt-in measured-cost path (Master Audit P0-2). When this env var points to a
+# validated measured-costs JSON, its values override the assumption config;
+# a broken/incomplete file fails loudly instead of silently degrading back to
+# assumptions. Unset env = documented assumption behaviour (measured=false).
+MEASURED_COSTS_ENV = "LD_MEASURED_COSTS"
+_measured_cache: tuple[str, float, dict] | None = None
 
 # Консервативные оценки (assumption). НЕ измерения: заменяются данными из
 # MT5 demo, когда появится экспорт спредов/комиссий/свопов.
@@ -49,13 +58,46 @@ _META = {
 }
 
 
+def _load_measured(path_str: str) -> dict:
+    """Read and validate a measured-costs file; fail loudly on any problem.
+
+    The file must pass `data.validate_costs` (measured=true, real source,
+    every field present/numeric/finite). Missing universe coverage is allowed
+    but must stay visible: covered symbols are measured, the rest keep
+    assumption values with honest per-symbol flags.
+    """
+    path = Path(path_str).expanduser()
+    if not path.is_file():
+        raise ValueError(f"{MEASURED_COSTS_ENV}: файл не найден: {path}")
+    try:
+        stat = path.stat().st_mtime
+    except OSError as exc:
+        raise ValueError(f"{MEASURED_COSTS_ENV}: файл недоступен: {exc}") from exc
+    global _measured_cache
+    if _measured_cache is not None and _measured_cache[0] == str(path) \
+            and _measured_cache[1] == stat:
+        return _measured_cache[2]
+    from liquidity_desk.data.validate_costs import validate_costs
+    ok, errors = validate_costs(path)
+    if not ok:
+        raise ValueError(f"{MEASURED_COSTS_ENV}: measured costs отклонены: "
+                         + "; ".join(errors))
+    data = json.loads(path.read_text(encoding="utf-8"))
+    _measured_cache = (str(path), stat, data)
+    return data
+
+
 def load_costs(force: bool = False) -> dict:
     """Прочитать costs.json; без файла/битого JSON — встроенные оценки.
 
-    Кэш не обязателен: файл маленький, читается редко. ``force`` оставлен
-    для симметрии с конфигами и тестов.
+    Когда ``LD_MEASURED_COSTS`` указывает на валидированный файл измеренных
+    издержек, его значения перекрывают оценки, а каждый символ честно
+    помечен: покрыт измерением (measured=true) или остался на оценке
+    (measured=false с source=assumption). Невалидный измеренный файл —
+    громкий отказ, не тихий откат к оценкам.
     """
-    if not force and COSTS_PATH.is_file():
+    env_path = os.environ.get(MEASURED_COSTS_ENV, "").strip()
+    if not env_path and not force and COSTS_PATH.is_file():
         try:
             data = json.loads(COSTS_PATH.read_text(encoding="utf-8"))
             if isinstance(data, dict):
@@ -67,18 +109,51 @@ def load_costs(force: bool = False) -> dict:
                 return merged
         except (json.JSONDecodeError, OSError):
             pass
-    return {"_meta": dict(_META), "defaults": dict(DEFAULT_DEFAULTS),
-            "symbols": {k: dict(v) for k, v in DEFAULT_SYMBOLS.items()}}
+    merged = {"_meta": dict(_META), "defaults": dict(DEFAULT_DEFAULTS),
+              "symbols": {k: dict(v) for k, v in DEFAULT_SYMBOLS.items()}}
+    if not env_path:
+        return merged
+    measured = _load_measured(env_path)
+    m_meta = measured.get("_meta") or {}
+    m_defaults = measured.get("defaults") or {}
+    m_symbols = measured.get("symbols") or {}
+    covered = set(m_symbols)
+    missing = sorted(set(DEFAULT_SYMBOLS) - covered)
+    merged["defaults"] = {**merged["defaults"], **m_defaults}
+    merged["symbols"] = {**merged["symbols"], **m_symbols}
+    merged["_meta"] = {
+        "source": str(m_meta.get("source") or "measured"),
+        "measured": not missing,
+        "date": m_meta.get("date"),
+        "measured_file": env_path,
+        "coverage": {
+            "measured_symbols": sorted(covered),
+            "assumption_symbols": missing,
+        },
+        "note": ("Измеренные издержки по покрытым символам; символы вне "
+                 "покрытия остаются на консервативных оценках с "
+                 "measured=false."),
+    }
+    merged["_measured_symbols"] = sorted(covered)
+    return merged
 
 
 def symbol_costs(symbol: str) -> dict:
-    """Фракции издержек для символа + метаданные источника."""
+    """Фракции издержек для символа + метаданные источника.
+
+    Флаг `measured` честен на уровне символа: символ из измеренного файла —
+    measured=true, символ вне покрытия измерения — оценка (false), даже если
+    глобальное покрытие частичное.
+    """
     data = load_costs()
     base = dict(data["defaults"])
+    measured_symbols = set(data.get("_measured_symbols") or [])
+    is_measured = symbol.upper() in measured_symbols
     base.update(data["symbols"].get(symbol.upper()) or {})
     meta = data.get("_meta") or _META
-    base["source"] = meta.get("source", "assumption")
-    base["measured"] = bool(meta.get("measured", False))
+    base["source"] = (meta.get("source", "assumption") if is_measured
+                      else "assumption")
+    base["measured"] = bool(is_measured)
     return base
 
 

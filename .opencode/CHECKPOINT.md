@@ -13,7 +13,7 @@ Complete Phase 1 → Phase 2 Strategy Intelligence & Profitability Optimization 
 - User's `var/paper_state.json` untouched; tests use `tmp_path`.
 
 ## Current point
-Working tree: Phase 1–3 committed/pushed as `e220e11`. Master System Audit Phase A/B/C/D completed; all 16 required reports emitted in `docs/` and currently uncommitted. **Phase E (implementation) NOT started** and requires separate review + authorization.
+Master Execution Task (STEP 1–10) выполнен: docs reconciled, Phase 3 verified COMPLETE, P0 block implemented (gates snapshot-age, LD_MEASURED_COSTS schema, provider provenance envelope), 11 new tests, full suite 608 passed / 2 skipped / 1 known CRLF fail, ruff clean. 9 reports A–I emitted. Follow-up queue (measured costs data, venue specs, signal registry, shadow mode) in `docs/NEXT_STAGE_IMPLEMENTATION_PLAN.md` — not started.
 
 ## Decisions / constraints
 - Strict phase order; Master Audit starts only after Phase 3 verified complete.
@@ -26,8 +26,8 @@ Working tree: Phase 1–3 committed/pushed as `e220e11`. Master System Audit Pha
 - Phase 2 gaps documented honestly: no session breakdown; exit policies limited to 3 OHLC variants; capital growth approximate without instrument specs; governance advisory only.
 
 ## Next step
-1. Deliver/review the 16 audit reports; owner chooses which roadmap tasks to authorize.
-2. Do not start Phase E until explicit authorization.
+1. Owner supplies MT5/broker measured-costs export (optional) → P1 queue.
+2. Then market-state gaps / venue specs / signal registry per the plan.
 
 ## Unknowns
 - Independent OOS validation of any edge remains absent; costs estimated (`measured=false`).

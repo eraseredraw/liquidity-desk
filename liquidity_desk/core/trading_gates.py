@@ -16,10 +16,18 @@ sentinel_config.json и отвечает на один вопрос: включ�
 from __future__ import annotations
 
 import json
+import math
+import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
 CONFIG_PATH = HERE / "config" / "sentinel_config.json"
+BACKTEST_GRID_PATH = HERE / "reports" / "backtest_grid.json"
+
+# Validation snapshot older than this is stale: gates that rely on it must be
+# visibly marked, never silently trusted (Master Audit P0-1).
+SNAPSHOT_STALE_DAYS = 45.0
 
 # Вердикт протокола holdout (backtest_grid.json) на 2026-12: прошёл только
 # GBPJPY; остальные — переобучение на решётке параметров. Источник: docs/PLAN.md
@@ -40,6 +48,9 @@ DEFAULT_GATES: dict[str, dict] = {
 _CACHE: dict | None = None
 _CACHE_MTIME: float | None = None
 _EXTRA: dict = {}
+# Per-symbol gate provenance: "default" | "symbol_gates". Cleared/refreshed
+# together with _CACHE so status() can show where each gate came from.
+_SOURCES: dict[str, str] = {}
 
 
 def holdout_override(symbol: str) -> tuple[bool, str] | None:
@@ -65,6 +76,38 @@ def _cfg_extra() -> dict:
     return _EXTRA
 
 
+def validation_snapshot_status(now: float | None = None) -> dict:
+    """Age/staleness of the validation snapshot behind the gates.
+
+    Gates that rely on `reports/backtest_grid.json` must never be silently
+    trusted when the snapshot is stale or unreadable: the status carries an
+    explicit `stale` flag and the snapshot age instead (Master Audit P0-1).
+    """
+    if now is None:
+        now = time.time()
+    if not BACKTEST_GRID_PATH.is_file():
+        return {"available": False, "stale": True, "age_days": None,
+                "reason": "reports/backtest_grid.json отсутствует"}
+    try:
+        grid = json.loads(BACKTEST_GRID_PATH.read_text(encoding="utf-8"))
+        generated = grid.get("generated")
+        ts = datetime.fromisoformat(str(generated).replace("Z", "+00:00")).timestamp()
+    except (OSError, json.JSONDecodeError, ValueError, TypeError, OverflowError):
+        return {"available": False, "stale": True, "age_days": None,
+                "reason": "backtest_grid.json не разбирается или generated некорректен"}
+    if not math.isfinite(ts):
+        return {"available": False, "stale": True, "age_days": None,
+                "reason": "generated timestamp некорректен"}
+    age_days = max(0.0, (float(now) - ts) / 86400.0)
+    return {
+        "available": True,
+        "generated": str(generated),
+        "age_days": round(age_days, 1),
+        "stale_threshold_days": SNAPSHOT_STALE_DAYS,
+        "stale": bool(age_days > SNAPSHOT_STALE_DAYS),
+    }
+
+
 def load_gates(force: bool = False) -> dict[str, dict]:
     """Gates по символам: {SYMBOL: {"enabled": bool, "reason": str}}.
 
@@ -72,7 +115,7 @@ def load_gates(force: bool = False) -> dict[str, dict]:
     Конфиг перечитывается при изменении mtime файла (живой sentinel видит
     правки без перезапуска), с кэшем на время процесса.
     """
-    global _CACHE, _CACHE_MTIME, _EXTRA
+    global _CACHE, _CACHE_MTIME, _EXTRA, _SOURCES
     try:
         mtime = CONFIG_PATH.stat().st_mtime if CONFIG_PATH.is_file() else None
     except OSError:
@@ -80,6 +123,7 @@ def load_gates(force: bool = False) -> dict[str, dict]:
     if not force and _CACHE is not None and mtime == _CACHE_MTIME:
         return _CACHE
     gates = dict(DEFAULT_GATES)
+    sources = {sym: "default" for sym in gates}
     extra: dict = {}
     if mtime is not None:
         try:
@@ -92,13 +136,15 @@ def load_gates(force: bool = False) -> dict[str, dict]:
             if isinstance(override, dict):
                 for sym, g in override.items():
                     if isinstance(g, dict):
-                        gates[sym.upper()] = {
+                        sym = sym.upper()
+                        gates[sym] = {
                             "enabled": bool(g.get("enabled", True)),
                             "reason": str(g.get("reason", "")),
                         }
+                        sources[sym] = "symbol_gates"
         except (json.JSONDecodeError, OSError, ValueError):
             pass  # битый конфиг не должен ронять торговый путь
-    _CACHE, _CACHE_MTIME, _EXTRA = gates, mtime, extra
+    _CACHE, _CACHE_MTIME, _EXTRA, _SOURCES = gates, mtime, extra, sources
     return gates
 
 
@@ -136,8 +182,25 @@ def gate_reason(symbol: str) -> str | None:
 
 
 def status() -> dict:
-    """Снимок гейтов для UI/статуса: символы без гейта тоже показываем."""
+    """Снимок гейтов для UI/статуса: символы без гейта тоже показываем.
+
+    Каждая запись дополнительно фиксирует: `source` (default | symbol_gates),
+    `owner_override` (явное решение владельца при holdout_override) и
+    возраст/свежесть validation snapshot (`snapshot_age_days`,
+    `snapshot_stale`) — stale-снимок не молчит, а помечает гейт
+    (Master Audit P0-1).
+    """
     gates = load_gates(force=True)
-    return {sym: {"enabled": bool(g.get("enabled", True)),
-                  "reason": g.get("reason", "")}
-            for sym, g in sorted(gates.items())}
+    snap = validation_snapshot_status()
+    out = {}
+    for sym, g in sorted(gates.items()):
+        entry = {
+            "enabled": bool(g.get("enabled", True)),
+            "reason": g.get("reason", ""),
+            "source": _SOURCES.get(sym, "default"),
+            "owner_override": holdout_override(sym) is not None,
+            "snapshot_age_days": snap.get("age_days"),
+            "snapshot_stale": bool(snap.get("stale")),
+        }
+        out[sym] = entry
+    return out

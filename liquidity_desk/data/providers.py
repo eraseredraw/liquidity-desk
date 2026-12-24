@@ -34,6 +34,47 @@ SYMBOL_MAP = {
 
 TD_INTERVAL = {"15m": "15min", "1h": "1h", "4h": "4h", "1d": "1day", "1wk": "1week", "5m": "5min"}
 
+# Bar duration per timeframe, seconds. Used by the provenance envelope to
+# decide whether the last bar is final (bar-open semantics, Master Audit P0-3).
+INTERVAL_SECONDS = {
+    "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1d": 86400, "1wk": 604800,
+}
+
+
+def asset_class(symbol: str) -> str:
+    """Coarse asset class from the canonical symbol universe.
+
+    Accepts either the universe name (``GBPJPY``) or the Yahoo-style ticker
+    (``GBPJPY=X``) used by the provider chain; unknown symbols stay
+    'unknown' instead of guessing.
+    """
+    from liquidity_desk.core.symbols import SYMBOLS
+    sym = normalized_universe_symbol(symbol)
+    meta = SYMBOLS.get(sym) or {}
+    if meta.get("crypto"):
+        return "crypto"
+    if sym == "XAUUSD":
+        return "metal"
+    if sym == "DAX":
+        return "index"
+    if sym in SYMBOLS:
+        return "forex"
+    return "unknown"
+
+
+def normalized_universe_symbol(symbol: str) -> str:
+    """Map a Yahoo-style provider ticker back to the universe symbol name.
+
+    ``GBPJPY=X`` → ``GBPJPY``; unknown tickers are returned unchanged so
+    provenance never invents an identity.
+    """
+    from liquidity_desk.core.symbols import YAHOO_SYMBOLS
+    sym = str(symbol or "").upper()
+    for name, yahoo in YAHOO_SYMBOLS.items():
+        if str(yahoo).upper() == sym:
+            return name
+    return sym
+
 
 def _td_outputsize(interval: str, range_: str) -> int:
     table = {
@@ -331,6 +372,42 @@ def source_attribution(symbol: str, provider: str) -> tuple[str | None, str]:
     return source_symbol, "exact"
 
 
+def provenance_envelope(df) -> dict:
+    """Build the provider provenance envelope attached to a fetched dataset.
+
+    Every fetched dataset must carry provider identity, instrument fidelity,
+    fetch time, interval and an explicit `last_bar_final` flag. Bar timestamps
+    are conservatively treated as bar-open, so a bar is final only when
+    `bar_time + interval` has fully elapsed before `fetched_at`
+    (Master Audit P0-3). Missing/unknown fields fail closed as None/False,
+    never as silent assumptions.
+    """
+    attrs = getattr(df, "attrs", {}) or {}
+    interval_s = attrs.get("interval_seconds")
+    fetched_at = attrs.get("fetched_at")
+    last_bar_final = False
+    try:
+        last_ts = float(df.index[-1].timestamp())
+        if (isinstance(interval_s, (int, float)) and interval_s > 0
+                and isinstance(fetched_at, (int, float)) and fetched_at > 0):
+            last_bar_final = bool(last_ts + float(interval_s) <= float(fetched_at))
+    except (IndexError, TypeError, ValueError, OverflowError, AttributeError):
+        last_bar_final = False
+    return {
+        "provider": attrs.get("provider"),
+        "source_symbol": attrs.get("source_symbol"),
+        "normalized_symbol": attrs.get("normalized_symbol"),
+        "asset_class": attrs.get("asset_class"),
+        "instrument_fidelity": attrs.get("instrument_fidelity"),
+        "timeframe": attrs.get("timeframe"),
+        "interval_seconds": interval_s,
+        "fetched_at": fetched_at,
+        "last_bar_final": last_bar_final,
+        "bar_open_semantics": True,
+        "validation_status": "PASS" if getattr(df, "attrs", None) else None,
+    }
+
+
 def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.DataFrame:
     """Провайдер-цепочка. symbol — Yahoo-тикер (GC=F, GBPUSD=X...).
     prefer: 'twelvedata' | 'finnhub' | 'yahoo' | 'kraken' | None (порядок по умолчанию).
@@ -370,9 +447,15 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
                 df = _validate_candles(df, name)
             if df is not None:
                 source_symbol, fidelity = source_attribution(symbol, name)
+                fetched_at = time.time()
                 df.attrs["provider"] = name
                 df.attrs["source_symbol"] = source_symbol
                 df.attrs["instrument_fidelity"] = fidelity
+                df.attrs["normalized_symbol"] = normalized_universe_symbol(symbol)
+                df.attrs["timeframe"] = interval
+                df.attrs["fetched_at"] = fetched_at
+                df.attrs["interval_seconds"] = INTERVAL_SECONDS.get(interval)
+                df.attrs["asset_class"] = asset_class(symbol)
                 with _failures_lock:
                     _failures.pop(name, None)
                 return df

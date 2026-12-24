@@ -226,6 +226,7 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
         "provider": provider,
         "source_symbol": source_symbol,
         "instrument_fidelity": fidelity,
+        "integrity": attrs.get("integrity"),
         "candles": [{
             "time": int(ts.timestamp()),
             "open": float(row["open"]), "high": float(row["high"]),
@@ -630,10 +631,22 @@ def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
     try:
         payload = _candles_get(symbol, interval, range_)
     except Exception as exc:
+        if interval == "30m":
+            # 30m is served directly by Yahoo only; Kraken/TwelveData have no
+            # 30m base timeframe. Refuse loudly instead of substituting data.
+            raise HTTPException(
+                503, f"interval 30m requires Yahoo availability "
+                     f"(no other provider serves a 30m base timeframe); "
+                     f"refusing to substitute or fabricate: {exc}")
         raise HTTPException(502, f"data fetch failed ({interval}): {exc}")
-    # Контракт ответа не меняется: fetched_at/range — внутренние поля кэша.
+    # Прозрачность ответа: provenance + integrity из fetch-envelope (P0-3, P1-1).
     return {"symbol": symbol, "interval": interval,
-            "candles": payload.get("candles") or []}
+            "candles": payload.get("candles") or [],
+            "provenance": {"provider": payload.get("provider"),
+                           "source_symbol": payload.get("source_symbol"),
+                           "instrument_fidelity": payload.get("instrument_fidelity"),
+                           "fetched_at": payload.get("fetched_at")},
+            "integrity": payload.get("integrity")}
 
 
 @app.get("/api/analysis")
@@ -2281,6 +2294,15 @@ def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None =
     age_s = now - bar_time
     if age_s > PAPER_MAX_BAR_AGE_S:
         return {"ok": False, "reason": f"последняя H1-свеча устарела ({int(age_s)} с)"}
+    # Data-integrity fail-closed gate (P1-1): paper settlement rejects datasets
+    # with gaps / abnormal jumps / stale fetches. Research path stays "flag".
+    integrity = providers.integrity_check(
+        candles, fetched_at=fetched_at, interval_seconds=3600,
+        asset_class=providers.asset_class(symbol), policy="reject")
+    if not integrity.get("ok"):
+        return {"ok": False,
+                "reason": f"целостность данных: {integrity.get('reject_reason')}",
+                "integrity": integrity}
     return {
         "ok": True, "reason": "",
         "symbol": symbol,
@@ -2289,6 +2311,9 @@ def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None =
         "instrument_fidelity": cached.get("instrument_fidelity"),
         "bar_time": int(bar_time), "bar_age_s": int(age_s), "price": price,
         "fetched_at": fetched_at,
+        "integrity": {"stale": integrity.get("stale"),
+                      "gap_count": integrity.get("gap_count"),
+                      "jump_flags": len(integrity.get("jump_flags") or [])},
     }
 
 

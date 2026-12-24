@@ -1,0 +1,110 @@
+# DATA INTEGRITY REPORT
+
+**Дата:** 2026-12-24 | **Задача:** Market Data Integrity Layer (P1-1 + P0-3 completion)  
+**Авторизация:** R14 Next Development Task, подтверждена ревью (HEAD на старте `4e7c843`).
+
+## 1. Реализовано
+
+### `providers.integrity_check(candles, ...)` — детерминированный движок
+
+- **Missing slots:** по `interval_seconds` между парами баров; сессионные
+  календари: crypto 24/7, forex (закрытие Fri 22:00 → Sun 22:00 UTC), metal
+  (Fri 22:00 → Sun 23:00 UTC), index (будни, окно 06–18 UTC — консервативно
+  покрывает CET/CEST). Unknown asset class → gap-детекция честно пропускается
+  (`unknown_session_calendar`), никогда не выдумывается. Cap 200 слотов в
+  списке + полный `gap_count`.
+- **Abnormal jumps:** ATR-baseline от TR последних 14 баров — **median** (не
+  mean: скачок не раздувает собственный baseline); пороги 6×ATR (close-to-close)
+  и 8×ATR (range), конфигурируемые; флаги `{time, kind: close_jump|range_jump,
+  atr_mult}`. Reversion-скачок (возврат к норме) тоже честно флажится.
+  <5 баров → `insufficient_bars_for_atr` (не выдумывается).
+- **Staleness:** last completed bar (`t+interval <= fetched_at`), порог по
+  умолчанию **2×interval_seconds** (строго `>`); `no_completed_bars` → stale.
+- **Никогда не интерполирует, не заполняет, не модифицирует OHLC** — flags only.
+- **Политики:** `flag` (research — никогда не reject'ит) / `reject`
+  (paper settlement — fail-closed на stale/gaps/jumps с `reject_reason`).
+
+### Интеграция
+
+- `fetch()` прикладывает `df.attrs["integrity"]` (policy=flag) на каждый ответ.
+- `_candle_fetch` персистит integrity в chart-cache payload.
+- `/api/chart` теперь возвращает `provenance` (provider/source_symbol/fidelity/
+  fetched_at) + `integrity` — **candles не изменены** (аддитивно).
+- `_paper_data_quality`: reject-гейт перед разрешением settlement — битые/
+  дырявые/устаревшие данные не попадают в paper-путь; успешный ответ несёт
+  integrity-сводку (stale/gap_count/jump count).
+- 30m missing base timeframe: `/api/chart?interval=30m` при недоступности
+  Yahoo → **HTTP 503** с явным reason («no other provider serves a 30m base
+  timeframe; refusing to substitute or fabricate»); прочие интервалы — прежний
+  502. Никакой подмены TF.
+
+## 2. Тесты
+
+`tests/test_data_integrity.py` — **18 новых тестов** (требовалось ≥8):
+
+missing-slot exact, three consecutive, unknown calendar skip, FX weekend
+boundary (Sun 22:00 первый expected), FX full closure без ложных gaps,
+crypto 24/7 через выходные, index-окно, jump detect + OHLC parity, jump
+insufficient bars, stale threshold boundary (ровно 2× = не stale), no
+completed bars, UTC day boundary, determinism + flag-vs-reject, reject на
+jump/stale, fetch-attachment + provenance, `/api/chart` passthrough + candle
+parity, 30m 503 vs 502, paper reject на дырявых данных, paper pass на
+свежих contiguous.
+
+## 3. Результаты верификации
+
+| Проверка | Результат |
+|---|---|
+| Профильный набор (9 файлов) | **119 passed** |
+| Полный `pytest -q` | **627 passed, 2 skipped, 1 failed** (известный CRLF/LF UI-тест — учтён в критериях) |
+| `ruff check` (изменённые) | All checks passed |
+| Node render tests | **11/11 OK** |
+| Новые зависимости | нет |
+
+## 4. Acceptance criteria — таблица
+
+| Критерий | Статус | Evidence |
+|---|---|---|
+| 3-candle gap с exact timestamps | ✅ | `test_three_consecutive_missing_slots_exact` |
+| Jump → jump_flag | ✅ | `test_jump_flag_detected_and_ohlc_untouched` |
+| OHLC unchanged | ✅ | parity snapshot в том же тесте |
+| Stale → stale=true | ✅ | `test_stale_detected...`, boundary strict `>` |
+| `/api/chart` provenance+integrity | ✅ | `test_chart_api_provenance_and_integrity_passthrough` |
+| Агрегация без молчаливой подмены | ✅ | `test_missing_base_timeframe_30m_refuses_loudly` (503) |
+| flag/reject политики | ✅ | `test_deterministic_repeat_and_flag_vs_reject`, `test_reject_policy_on_jump_and_stale` |
+| Candle output compatibility | ✅ | parity + аддитивные поля; `test_chart_cache` обновлён (exact-keys → с новыми полями, candles сравнение сохранено) |
+| Signal/paper fixture parity | ✅ | полный suite 627 passed; сигнальные формулы/параметры не тронуты |
+| ≥8 новых тестов | ✅ | 18 |
+| pytest ≥608 | ✅ | 627 passed (1 known fail учтён) |
+| Ruff clean | ✅ | — |
+| Node 11/11 | ✅ | — |
+| No new dependencies | ✅ | — |
+
+## 5. Изменённые файлы
+
+- `liquidity_desk/data/providers.py` — integrity engine (`integrity_check`,
+  `integrity_report`, `_slot_closed`, session-константы), fetch-attachment.
+- `liquidity_desk/webui.py` — `_candle_fetch` integrity passthrough,
+  `/api/chart` provenance+integrity+30m-guard, `_paper_data_quality` reject-gate.
+- `tests/test_data_integrity.py` — новый (18 тестов).
+- `tests/test_chart_cache.py` — exact-keys assertion расширен аддитивными полями.
+- `tests/test_paper_engine.py` — фикстура `test_paper_prices_...` заменена на
+  contiguous (прежняя содержала искусственную дыру, которую reject-гейт
+  корректно ловит; intent теста сохранён: completed close ≠ live close).
+- `docs/DATA_INTEGRITY_REPORT.md` — этот отчёт.
+
+## 6. Ограничения (честно)
+
+1. Session calendars упрощены: FX weekend — конвенция 22:00 UTC (без учёта
+   DST-сдвига закрытия, который в UTC стабилен по конвенции), index — широкое
+   окно 06–18 UTC без holiday/early-close календаря. Возможные false-missing
+   минимизированы (широкое окно), real holiday gaps будут флажиться —
+   консервативно корректно для reject-политики.
+2. Jump-пороги (6×/8× ATR) — консервативные defaults; легитимные новостные
+   движения могут флажиться — по дизайну (flag → человек смотрит; reject
+   только для paper settlement).
+3. Trailing staleness после последнего бара проверяется от `fetched_at`
+   (payload fetched_at, не атрибут df — расхождение ≤ секунд между fetch и
+   cache-записью).
+4. Провайдер-connectivity не проверялась (offline тесты) — UNVERIFIED, как и
+   раньше зафиксировано.

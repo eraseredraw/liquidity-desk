@@ -8,6 +8,7 @@
 """
 import json
 import math
+import statistics
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -372,6 +373,205 @@ def source_attribution(symbol: str, provider: str) -> tuple[str | None, str]:
     return source_symbol, "exact"
 
 
+SESSION_CLOSURE_UTC = {
+    # Weekly maintenance closure: (Fri close hour, Sun reopen hour), UTC.
+    # FX convention: closed from Fri 22:00 UTC until Sun 22:00 UTC.
+    "forex": {"fri_close_hour": 22, "sun_open_hour": 22},
+    # CME-like metals: closed from Fri 22:00 UTC until Sun 23:00 UTC.
+    "metal": {"fri_close_hour": 22, "sun_open_hour": 23},
+}
+# Conservative index trading window (UTC) covering both CET/CEST variants of
+# Frankfurt/Xetra sessions; bars outside the window are NOT expected to exist.
+# Night slots are therefore never flagged as missing — documented limitation:
+# real session calendars (holidays, early closes) are not modeled yet.
+INDEX_TRADING_WINDOW_UTC = (6, 18)
+
+
+def _slot_closed(epoch: float, asset_class: str) -> bool:
+    """True when the venue is closed at this UTC slot (bar is not expected)."""
+    if asset_class == "crypto":
+        return False  # 24/7
+    if asset_class in SESSION_CLOSURE_UTC:
+        cfg = SESSION_CLOSURE_UTC[asset_class]
+        dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+        wd, hour = dt.weekday(), dt.hour
+        if wd == 4 and hour >= cfg["fri_close_hour"]:
+            return True
+        if wd == 5:
+            return True
+        if wd == 6 and hour < cfg["sun_open_hour"]:
+            return True
+        return False
+    if asset_class == "index":
+        dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+        if dt.weekday() >= 5:
+            return True
+        lo, hi = INDEX_TRADING_WINDOW_UTC
+        return not (lo <= dt.hour < hi)
+    return False  # unknown asset class handled by caller (calendar unknown)
+
+
+def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
+                    policy: str = "flag", stale_mult: float = 2.0,
+                    jump_close_mult: float = 6.0, jump_range_mult: float = 8.0,
+                    atr_period: int = 14, max_gaps: int = 200,
+                    max_jumps: int = 100) -> dict:
+    """Deterministic data-integrity report for a candle series.
+
+    Detects, without ever modifying OHLC or fabricating bars:
+      - missing candle slots (session-aware: FX weekend, index hours,
+        crypto 24/7; unknown calendars skip gap detection honestly);
+      - abnormal price jumps against an ATR baseline (flags only);
+      - stale data (fetched_at vs last completed bar, default 2x interval).
+
+    policy="flag" (research default) never rejects; policy="reject" (paper
+    settlement) fails closed on any integrity violation. All thresholds are
+    configurable; everything is deterministic.
+    """
+    if policy not in ("flag", "reject"):
+        raise ValueError(f"unknown integrity policy: {policy!r}")
+    rows = []
+    for c in candles or []:
+        if not isinstance(c, dict):
+            continue
+        try:
+            t = float(c["time"])
+            o, h = float(c["open"]), float(c["high"])
+            lo, cl = float(c["low"]), float(c["close"])
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if not all(map(math.isfinite, (t, o, h, lo, cl))):
+            continue
+        rows.append({"time": t, "open": o, "high": h, "low": lo, "close": cl})
+    rows.sort(key=lambda r: r["time"])
+
+    report = {
+        "policy": policy,
+        "asset_class": asset_class,
+        "interval_seconds": interval_seconds,
+        "bars": len(rows),
+        "stale": False, "stale_reason": None, "stale_threshold_s": None,
+        "gaps": [], "gap_count": 0, "gap_skipped_reason": None,
+        "jump_flags": [], "jump_skipped_reason": None,
+        "ok": True, "reject_reason": None,
+    }
+
+    # ── missing slots ───────────────────────────────────────────────────────
+    if not rows:
+        report["gap_skipped_reason"] = "no_bars"
+    elif not interval_seconds or interval_seconds <= 0:
+        report["gap_skipped_reason"] = "unknown_interval"
+    elif asset_class not in ("crypto",) and asset_class not in SESSION_CLOSURE_UTC \
+            and asset_class != "index":
+        report["gap_skipped_reason"] = "unknown_session_calendar"
+    else:
+        missing = []
+        for prev, nxt in zip(rows, rows[1:]):
+            span = nxt["time"] - prev["time"]
+            slots = int(span // interval_seconds) - 1
+            for k in range(1, slots + 1):
+                t = prev["time"] + k * interval_seconds
+                if _slot_closed(t, asset_class):
+                    continue
+                if len(missing) < max_gaps:
+                    missing.append({"time": int(t), "after": int(prev["time"]),
+                                    "before": int(nxt["time"])})
+                report["gap_count"] += 1
+        report["gaps"] = missing
+        if report["gap_count"] > max_gaps:
+            report["gap_skipped_reason"] = (
+                f"truncated to first {max_gaps} of {report['gap_count']}")
+
+    # ── abnormal jumps vs ATR baseline ──────────────────────────────────────
+    if len(rows) < max(5, atr_period // 2 + 1):
+        report["jump_skipped_reason"] = "insufficient_bars_for_atr"
+    else:
+        trs = []
+        for prev, cur in zip(rows, rows[1:]):
+            tr = max(cur["high"] - cur["low"],
+                     abs(cur["high"] - prev["close"]),
+                     abs(cur["low"] - prev["close"]))
+            if math.isfinite(tr) and tr >= 0:
+                trs.append(tr)
+        baseline = trs[-min(atr_period, len(trs)):]
+        # Median, not mean: a single abnormal bar must not inflate its own
+        # baseline (self-inflation would swallow the very jump we detect).
+        atr = statistics.median(baseline) if baseline else None
+        if not atr or atr <= 0:
+            report["jump_skipped_reason"] = "atr_baseline_unavailable"
+        else:
+            jumps = []
+            for prev, cur in zip(rows, rows[1:]):
+                close_move = abs(cur["close"] - prev["close"])
+                rng = cur["high"] - cur["low"]
+                if close_move > jump_close_mult * atr:
+                    if len(jumps) < max_jumps:
+                        jumps.append({"time": int(cur["time"]),
+                                      "kind": "close_jump",
+                                      "atr_mult": round(close_move / atr, 2)})
+                if rng > jump_range_mult * atr:
+                    if len(jumps) < max_jumps:
+                        jumps.append({"time": int(cur["time"]),
+                                      "kind": "range_jump",
+                                      "atr_mult": round(rng / atr, 2)})
+            report["jump_flags"] = jumps
+
+    # ── staleness ───────────────────────────────────────────────────────────
+    if fetched_at is None:
+        report["stale_reason"] = "unknown_fetch_time"
+        report["stale"] = True
+    elif not rows:
+        report["stale_reason"] = "no_bars"
+        report["stale"] = True
+    else:
+        threshold = stale_mult * (interval_seconds or 0)
+        report["stale_threshold_s"] = threshold
+        last_closed = None
+        for r in reversed(rows):
+            if (interval_seconds and r["time"] + interval_seconds <= fetched_at):
+                last_closed = r["time"]
+                break
+        if last_closed is None:
+            report["stale_reason"] = "no_completed_bars"
+            report["stale"] = True
+        else:
+            lag = fetched_at - (last_closed + (interval_seconds or 0))
+            if lag > threshold:
+                report["stale_reason"] = (
+                    f"last completed bar {int(last_closed)} is {int(lag)}s stale "
+                    f"(threshold {int(threshold)}s)")
+                report["stale"] = True
+
+    # ── policy verdict ──────────────────────────────────────────────────────
+    if policy == "reject":
+        if report["stale"]:
+            report["ok"] = False
+            report["reject_reason"] = report["stale_reason"]
+        elif report["gaps"] or report["gap_count"]:
+            report["ok"] = False
+            report["reject_reason"] = (
+                f"missing candles: {report['gap_count']} slots")
+        elif report["jump_flags"]:
+            report["ok"] = False
+            report["reject_reason"] = (
+                f"abnormal price jumps: {len(report['jump_flags'])} flags")
+    return report
+
+
+def integrity_report(df, policy: str = "flag", **kwargs) -> dict:
+    """Build an integrity report from a fetched DataFrame + its attrs envelope."""
+    attrs = getattr(df, "attrs", {}) or {}
+    candles = [{"time": ts.timestamp(), "open": row.get("open"),
+                "high": row.get("high"), "low": row.get("low"),
+                "close": row.get("close")} for ts, row in df.iterrows()]
+    return integrity_check(
+        candles,
+        fetched_at=attrs.get("fetched_at"),
+        interval_seconds=attrs.get("interval_seconds"),
+        asset_class=attrs.get("asset_class") or "unknown",
+        policy=policy, **kwargs)
+
+
 def provenance_envelope(df) -> dict:
     """Build the provider provenance envelope attached to a fetched dataset.
 
@@ -456,6 +656,7 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
                 df.attrs["fetched_at"] = fetched_at
                 df.attrs["interval_seconds"] = INTERVAL_SECONDS.get(interval)
                 df.attrs["asset_class"] = asset_class(symbol)
+                df.attrs["integrity"] = integrity_report(df, policy="flag")
                 with _failures_lock:
                     _failures.pop(name, None)
                 return df

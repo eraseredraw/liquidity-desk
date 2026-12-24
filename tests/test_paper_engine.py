@@ -332,21 +332,22 @@ def test_paper_mark_uses_only_completed_bar_when_cache_has_live_bar(monkeypatch)
 def test_paper_prices_uses_completed_close_not_live_bar(monkeypatch):
     now = time.time()
     live_bar = int(now // 3600 * 3600)
+    completed = live_bar - 3600
     cache = fresh_paper_cache()
     cache["fetched_at"] = now
-    cache["candles"].append({
-        "time": live_bar, "open": 207.0, "high": 208.0,
-        "low": 206.0, "close": 207.5,
-    })
+    # Contiguous history: completed close (206.2) + the live (non-final) bar
+    # with a different close (207.5). Quality must use the completed close.
+    cache["candles"] = [
+        {"time": completed, "open": 206.0, "high": 206.5,
+         "low": 205.8, "close": 206.2},
+        {"time": live_bar, "open": 207.0, "high": 208.0,
+         "low": 206.0, "close": 207.5},
+    ]
     monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
 
-    def candles(symbol, *_args, **_kwargs):
-        return cache if symbol == "GBPJPY" else None
-
-    monkeypatch.setattr(webui, "_candles_peek", candles)
     prices = webui._paper_prices()
     assert prices["GBPJPY"]["price"] == 206.2
-    assert prices["GBPJPY"]["bar_time"] == cache["candles"][0]["time"]
+    assert prices["GBPJPY"]["bar_time"] == completed
 
 
 def test_paper_page_and_nav_wiring():

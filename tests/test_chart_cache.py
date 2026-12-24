@@ -33,8 +33,12 @@ def test_chart_cache_hit_keeps_candles_shape(monkeypatch, tmp_path):
     monkeypatch.setattr(webui.providers, "fetch", lambda y, i, r: _DummyDF(ts))
 
     first = webui.chart("GBPJPY", "1h", "2mo")
-    assert set(first) == {"symbol", "interval", "candles"}
+    # P1-1: ответ аддитивно расширен provenance+integrity; candles неизменны.
+    assert set(first) == {"symbol", "interval", "candles",
+                          "provenance", "integrity"}
     assert len(first["candles"]) == 2
+    assert set(first["provenance"]) == {"provider", "source_symbol",
+                                        "instrument_fidelity", "fetched_at"}
 
     # Второй вызов — по кэшу. Баг: раньше он возвращал голый список свечей.
     second = webui.chart("GBPJPY", "1h", "2mo")

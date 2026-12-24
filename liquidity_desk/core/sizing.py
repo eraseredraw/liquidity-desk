@@ -239,7 +239,34 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": 0.0,
                 "reason": "risk_pct=0 (нет положительного эджа)"}
     import liquidity_desk.trading.alerts as alerts
-    lot = alerts.lot_for(sym, entry_f, stop_f, eq, risk, prices or {})
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    quote = SYMBOL_SPECS.get(sym, {}).get("quote", "USD")
+    normalized_prices = {str(k).upper(): (v.get("price") if isinstance(v, dict) else v)
+                         for k, v in (prices or {}).items()}
+    needs_conversion = {
+        "JPY": ("USDJPY", lambda value: 1.0 / value),
+        "CHF": ("USDCHF", lambda value: 1.0 / value),
+        "EUR": ("EURUSD", lambda value: value),
+    }.get(quote)
+    if needs_conversion:
+        conversion_symbol, convert = needs_conversion
+        conversion_rate = normalized_prices.get(conversion_symbol)
+        if not isinstance(conversion_rate, (int, float)) or conversion_rate <= 0:
+            return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                    "reason": f"missing {conversion_symbol} conversion rate"}
+        quote_to_usd = convert(float(conversion_rate))
+    else:
+        quote_to_usd = 1.0 if quote == "USD" else 0.0
+    if quote_to_usd <= 0:
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": "unsupported quote currency"}
+    distance = abs(entry_f - stop_f)
+    risk_money_per_lot = distance * SYMBOL_SPECS[sym]["contract"] * quote_to_usd
+    if risk_money_per_lot <= 0:
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": "invalid risk conversion"}
+    lots = int((eq * risk / 100.0) / risk_money_per_lot * 100) / 100.0
+    lot = lots if lots >= 0.01 else None
     if lot is None:
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "минимальный лот 0.01 превышает допустимый риск"}

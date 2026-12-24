@@ -208,11 +208,14 @@ def quote_to_usd(sym: str, prices: dict[str, float]) -> float:
     if quote == "USD":
         return 1.0
     if quote == "JPY":
-        return 1.0 / (prices.get("USDJPY") or 150.0)
+        rate = prices.get("USDJPY")
+        return 1.0 / rate if isinstance(rate, (int, float)) and rate > 0 else 0.0
     if quote == "CHF":
-        return 1.0 / (prices.get("USDCHF") or 0.9)
+        rate = prices.get("USDCHF")
+        return 1.0 / rate if isinstance(rate, (int, float)) and rate > 0 else 0.0
     if quote == "EUR":
-        return prices.get("EURUSD") or 1.05
+        rate = prices.get("EURUSD")
+        return rate if isinstance(rate, (int, float)) and rate > 0 else 0.0
     return 1.0
 
 

@@ -121,11 +121,12 @@ def pre_trade_check(symbol: str, side: str = "buy", rr: float = 1.0, *,
                     atr_ratio: float | None = None,
                     open_positions: list | int | None = None,
                     corr_pairs: dict | None = None,
-                    entry: float | None = None,
-                    stop: float | None = None,
-                    equity: float = 1000.0,
-                    risk_pct: float | None = None,
-                    winrate: float | None = None,
+                     entry: float | None = None,
+                     stop: float | None = None,
+                     equity: float = 1000.0,
+                     risk_pct: float | None = None,
+                     prices: dict | None = None,
+                     winrate: float | None = None,
                     limits: dict | None = None,
                     rules: dict | None = None,
                     check_holdout: bool = True) -> dict:
@@ -188,7 +189,8 @@ def pre_trade_check(symbol: str, side: str = "buy", rr: float = 1.0, *,
 
     if entry is not None and stop is not None and capped > 0:
         sized = sizing.size_trade(sym, float(entry), float(stop), float(equity),
-                                  capped, check_holdout=False, limits=lim)
+                                  capped, prices=prices,
+                                  check_holdout=False, limits=lim)
         if sized.get("veto"):
             return {**base, "veto": True, "reason": sized.get("reason", "sizing veto")}
         base["lots"] = sized.get("lots")

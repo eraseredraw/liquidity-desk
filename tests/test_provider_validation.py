@@ -52,6 +52,9 @@ def test_invalid_provider_candles_fall_back_to_next_source(monkeypatch, bad_df):
 
     assert calls == ["yahoo", "kraken"]
     assert result.equals(good_candles())
+    assert result.attrs["provider"] == "kraken"
+    assert result.attrs["source_symbol"] == "ZEURZUSD"
+    assert result.attrs["instrument_fidelity"] == "exact"
 
 
 @pytest.mark.parametrize("mutate", [
@@ -86,6 +89,21 @@ def test_provider_chain_rejects_invalid_schema_and_timestamps(monkeypatch, mutat
 def test_valid_candles_are_accepted_unchanged():
     candles = good_candles()
     assert providers._validate_candles(candles, "fixture") is candles
+
+
+@pytest.mark.parametrize(("symbol", "provider", "expected"), [
+    ("EURUSD=X", "yahoo", ("EURUSD=X", "exact")),
+    ("EURUSD=X", "twelvedata", ("EUR/USD", "exact")),
+    ("GC=F", "twelvedata", ("XAU/USD", "proxy")),
+    ("GC=F", "yahoo", ("GC=F", "proxy")),
+    ("^GDAXI", "finnhub", ("OANDA:GER30", "proxy")),
+    ("^GDAXI", "yahoo", ("^GDAXI", "exact")),
+    ("GBPJPY=X", "kraken", (None, "none")),
+    ("not-a-symbol", "unknown-provider", (None, "unknown")),
+])
+def test_source_attribution_preserves_provider_symbol_and_fidelity(
+        symbol, provider, expected):
+    assert providers.source_attribution(symbol, provider) == expected
 
 
 def test_bad_candles_for_one_symbol_do_not_trip_provider_circuit_breaker(monkeypatch):

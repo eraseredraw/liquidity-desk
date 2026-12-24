@@ -11,8 +11,9 @@ import liquidity_desk.webui as webui  # noqa: E402
 
 class _DummyDF:
     """Подмена providers.fetch: два бара, чтобы пройти проверку len>=2."""
-    def __init__(self, ts):
+    def __init__(self, ts, attrs=None):
         self._ts = ts
+        self.attrs = attrs or {}
 
     def __len__(self):
         return len(self._ts)
@@ -39,6 +40,24 @@ def test_chart_cache_hit_keeps_candles_shape(monkeypatch, tmp_path):
     second = webui.chart("GBPJPY", "1h", "2mo")
     assert isinstance(second, dict)
     assert isinstance(second.get("candles"), list) and second["candles"]
+
+
+def test_candle_fetch_preserves_provider_attribution(monkeypatch, tmp_path):
+    import datetime
+    t0 = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
+    frame = _DummyDF(
+        [t0, t0 + datetime.timedelta(hours=1)],
+        {"provider": "yahoo", "source_symbol": "GBPJPY=X",
+         "instrument_fidelity": "exact"},
+    )
+    monkeypatch.setattr(webui, "CANDLE_DIR", tmp_path / "candles")
+    monkeypatch.setattr(webui.providers, "fetch", lambda *args, **kwargs: frame)
+
+    payload = webui._candle_fetch("GBPJPY", "1h", "2mo")
+
+    assert payload["provider"] == "yahoo"
+    assert payload["source_symbol"] == "GBPJPY=X"
+    assert payload["instrument_fidelity"] == "exact"
 
 
 def test_chart_rejects_unknown_interval(monkeypatch):

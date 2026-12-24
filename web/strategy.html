@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // STRATEGY RESEARCH</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.panel h2{font-size:13px;letter-spacing:.05em;color:var(--dom);margin-bottom:8px}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface)}
+.card b{color:var(--dom)}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;margin:1px 2px}
+.badge.warn{border-color:var(--short);color:var(--short)}.badge.ok{border-color:var(--good);color:var(--good)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+.err{color:var(--short)}.ok{color:var(--good)}
+input{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--dom);color:var(--dom)}
+ul{margin:4px 0 4px 18px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// STRATEGY RESEARCH</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <input id="symbol" value="GBPJPY" size="9" aria-label="symbol">
+  <button id="regimeBtn" type="button">режим</button>
+  <button id="reload" type="button">обновить</button>
+  <a href="/">← Деск</a><a href="/paper">Вирт-терминал</a><a href="/research">Research Lab</a><a href="/oracle">Oracle</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="note" id="banner">Phase 2 research dashboard: paper-only диагностика, бюджет $0.
+      Режим рынка и confidence — эвристика, не вероятность и не сигнал. Production-стратегии,
+      лимиты риска и бумажные ордера не изменяются.</div>
+  </div>
+  <div class="panel"><h2>MARKET REGIME ANALYSIS (10 классов)</h2><div id="regime" class="note"></div></div>
+  <div class="panel"><h2>STRATEGY DEGRADATION MONITOR</h2><div id="degradation"></div></div>
+  <div class="panel"><h2>ENTRY QUALITY / CALIBRATION</h2><div id="quality"></div></div>
+  <div class="panel"><h2>SINGLE ENTRY vs LOT ACCELERATION</h2><div id="comparison"></div></div>
+  <div class="panel"><h2>ORACLE RESEARCH FEEDBACK</h2><div id="oracle"></div></div>
+  <div class="panel"><h2>EXPERIMENTS / GOVERNANCE</h2><div id="governance"></div></div>
+  <div class="panel"><h2>LIMITATIONS</h2><div id="limits" class="note"></div></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  function esc(s) {
+    return String(s == null ? "—" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function byId(id) { return document.getElementById(id); }
+  function badge(v) {
+    var cls = v === "HEALTHY" ? "ok" : (v === "DEGRADED" || v === "SUSPENDED" || v === "WARNING") ? "warn" : "";
+    return '<span class="badge ' + cls + '">' + esc(v) + "</span>";
+  }
+  function render(d) {
+    byId("meta").textContent = "paper_only=" + d.paper_only + " · budget $" + d.budget_usd;
+    var deg = d.degradation || {};
+    byId("degradation").innerHTML = Object.keys(deg).map(function (k) {
+      var x = deg[k], r = x.rolling || {};
+      return '<div class="card"><b>' + esc(k) + "</b> " + badge(x.state) +
+        '<div class="note">n=' + esc(x.n) + " · reasons=" + esc((x.reasons || []).join(", ") || "—") +
+        " · flags=" + esc((x.flags || []).join(", ") || "—") + " · recent avg_r=" + esc(r.recent_avg_r) +
+        " · PF=" + esc(r.recent_profit_factor) + " · maxDD=" + esc(r.recent_max_drawdown_r) + "R</div></div>";
+    }).join("");
+    var q = d.entry_quality || {};
+    byId("quality").innerHTML = Object.keys(q).map(function (k) {
+      var x = q[k];
+      return '<div class="card"><b>' + esc(k) + "</b> " + badge(x.calibration_status) +
+        '<div class="note">n=' + esc(x.n) + " · calibration_possible=" + esc(x.calibration_possible) +
+        " · brier=" + esc(x.brier_score) + " · " + esc(x.calibration_reason || "") + "</div>" +
+        '<div class="note">RR buckets: ' + esc(JSON.stringify(x.by_rr_bucket || {})) + "</div></div>";
+    }).join("");
+    var cmp = d.comparison || {};
+    byId("comparison").innerHTML = '<div class="card"><b>' + esc(cmp.verdict) + "</b>" +
+      '<div class="note">leader_by_avg_r=' + esc(cmp.leader_by_avg_r) +
+      " · same_symbols=" + esc(cmp.same_symbols) + " · " + esc(cmp.note) + "</div></div>";
+    var orc = d.oracle_feedback || {}, cats = orc.categories || {};
+    byId("oracle").innerHTML = [
+      ["Observed facts", cats.observed_facts], ["Statistical findings", cats.statistical_findings],
+      ["Hypotheses", cats.hypotheses], ["Recommendations", cats.recommendations],
+      ["Unverified assumptions", cats.unverified_assumptions]
+    ].map(function (pair) {
+      return "<b>" + pair[0] + " (" + ((pair[1] || []).length) + ")</b><ul>" +
+        (pair[1] || []).map(function (x) { return "<li>" + esc(x.statement) + "</li>"; }).join("") + "</ul>";
+    }).join("") + '<div class="note">authority=' + esc(orc.authority) + " · ai_order_authority=" +
+      esc(orc.ai_order_authority) + " · production_change_allowed=" + esc(orc.production_change_allowed) + "</div>";
+    var gov = d.governance || [], exps = d.experiments || [];
+    byId("governance").innerHTML = "<b>Experiments: " + exps.length + "</b><ul>" +
+      exps.slice(-20).map(function (e) { return "<li>" + esc(e.experiment_id) + " · " + esc(e.strategy) + " · " + esc(e.split) + "</li>"; }).join("") +
+      "</ul><b>Governance changes: " + gov.length + "</b><ul>" +
+      gov.slice(-20).map(function (g) { return "<li>" + esc(g.version_id) + " · " + esc(g.strategy) + " · " + esc(g.activation_status) + "</li>"; }).join("") + "</ul>";
+    byId("limits").innerHTML = "<ul>" + (d.limitations || []).map(function (l) { return "<li>" + esc(l) + "</li>"; }).join("") + "</ul>";
+  }
+  function load() {
+    fetch("/api/strategy/research", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ("HTTP " + r.status)); });
+      return r.json();
+    }).then(render).catch(function (e) { byId("meta").innerHTML = '<span class="err">ошибка: ' + esc(e.message) + "</span>"; });
+  }
+  function loadRegime() {
+    var sym = encodeURIComponent((byId("symbol").value || "GBPJPY").trim().toUpperCase());
+    fetch("/api/strategy/regime/detailed?symbol=" + sym, { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ("HTTP " + r.status)); });
+      return r.json();
+    }).then(function (x) {
+      byId("regime").innerHTML = "<b>" + esc(x.symbol) + " · " + esc(x.regime) + "</b> " +
+        badge(x.classified ? "CLASSIFIED" : "UNCLEAR") +
+        '<div class="note">confidence=' + esc(x.confidence) + " (" + esc(x.confidence_label) +
+        ", heuristic, не вероятность) · reason=" + esc(x.reason) + " · volatility=" + esc(x.volatility_state) +
+        " · transitions=" + esc(JSON.stringify(x.transitions || {})) + "</div>";
+    }).catch(function (e) { byId("regime").innerHTML = '<span class="err">ошибка: ' + esc(e.message) + "</span>"; });
+  }
+  byId("reload").addEventListener("click", load);
+  byId("regimeBtn").addEventListener("click", loadRegime);
+  load();
+  loadRegime();
+})();
+</script>
+</body>
+</html>

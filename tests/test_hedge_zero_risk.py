@@ -336,6 +336,10 @@ def test_holdout_enforced(tmp_path, monkeypatch):
     assert blocked["risk_pct"] == 0.0
     allowed = risk_guard.pre_trade_check("GBPJPY", "buy", 2.0, risk_pct=9.0)
     assert allowed["veto"] is False and allowed["risk_pct"] <= 2.0
+    priced = risk_guard.pre_trade_check(
+        "GBPJPY", "buy", 2.0, entry=195.0, stop=194.0, equity=10_000.0,
+        risk_pct=0.5, prices={"GBPJPY": 195.0, "USDJPY": 150.0})
+    assert priced["veto"] is False and priced["lots"] is not None
     dd = risk_guard.pre_trade_check("GBPJPY", "buy", 2.0, week_r=-5.0)
     assert dd["veto"] is True and "DD" in dd["reason"]
     atr = risk_guard.pre_trade_check("GBPJPY", "buy", 2.0, atr_ratio=2.6)

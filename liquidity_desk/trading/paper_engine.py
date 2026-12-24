@@ -1,8 +1,13 @@
 """paper_engine.py — детерминированный терминал виртуальной торговли.
 
-Счёт виртуальный, брокера нет. Ордер открывается ТОЛЬКО по явному решению
+Счёт виртуальный, брокера нет. Ручной ордер открывается ТОЛЬКО по явному решению
 владельца (POST /api/paper/orders); ИИ-агенты не имеют права открывать ордера
 и могут только приложить гипотезу к заявке как аннотацию.
+
+Автоматический paper-only lifecycle (`process_signal`) выключен по умолчанию
+(`LD_PAPER_AUTO=1` — явное включение). Он не имеет доступа к брокеру/реальным
+деньгам, принимает только сигналы с подтверждённым качеством закрытой H1-свечи
+и проходит тот же Risk Engine.
 
 Авторитетность:
   - Risk Engine (`core.risk_guard.pre_trade_check`, `core.sizing.size_trade`,
@@ -13,15 +18,20 @@
   - издержки — `core.costs.cost_r` с честным `measured=false` и без подмены
     gross-результата net-результатом.
 
-Состояние изолировано в `var/paper_state.json` (не трогает архивный
+Счета `single_entry` (ручной/базовый, совместим с прежним форматом файла) и
+`lot_acceleration` независимы: свои cash/equity, ордера, события, сигналы и
+статистика. Состояние изолировано в `var/paper_state.json` (не трогает архивный
 `var/journal.json` и UI-журнал `var/ui_journal.json`).
 """
 
 from __future__ import annotations
 
+import copy
 import json
+import math
 import os
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -33,6 +43,21 @@ RISK_PCT_DEFAULT = 0.5
 MAX_EVENTS = 500
 LOCK = threading.RLock()
 
+STATE_VERSION = 2
+DEFAULT_ACCOUNT = "single_entry"
+ACCOUNTS = ("single_entry", "lot_acceleration")
+STRATEGY_BY_ACCOUNT = {
+    "single_entry": "single_entry",
+    "lot_acceleration": "lot_acceleration",
+}
+STRATEGY_VERSIONS = {
+    "single_entry": "single-entry-v1",
+    "lot_acceleration": "lot-acceleration-v1",
+}
+PAPER_AUTO_ENV = "LD_PAPER_AUTO"
+SIGNAL_TTL_S = 3600
+TERMINAL_SIGNAL_STATUSES = ("opened", "expired", "missed", "rejected")
+
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -42,18 +67,64 @@ def _num(v) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _empty() -> dict:
+def _empty_account() -> dict:
     return {
-        "version": 1,
         "equity": EQUITY_DEFAULT,
         "cash": EQUITY_DEFAULT,
         "realized_pnl": 0.0,
         "realized_r": 0.0,
         "orders": [],
         "events": [],
+        "signals": [],
         "created_at": _now(),
         "updated_at": None,
     }
+
+
+def _empty() -> dict:
+    state = _empty_account()
+    state["version"] = STATE_VERSION
+    state["accounts"] = {"lot_acceleration": _empty_account()}
+    return state
+
+
+def _account_name(account: str | None = None) -> str:
+    name = str(account or DEFAULT_ACCOUNT).strip().lower()
+    if name not in ACCOUNTS:
+        raise ValueError(f"unknown paper account: {account}")
+    return name
+
+
+def _normalize_account(raw: dict | None) -> dict:
+    """Normalize an account dict in place, keeping unknown/legacy fields."""
+    if not isinstance(raw, dict):
+        return _empty_account()
+    defaults = _empty_account()
+    for key, default in defaults.items():
+        raw.setdefault(key, default)
+    for key in ("orders", "events", "signals"):
+        if not isinstance(raw.get(key), list):
+            raw[key] = []
+    for key in ("equity", "cash", "realized_pnl", "realized_r"):
+        if not _num(raw.get(key)):
+            raw[key] = EQUITY_DEFAULT if key in ("equity", "cash") else 0.0
+    return raw
+
+
+def _account(state: dict, account: str | None = None) -> dict:
+    """Return the mutable account view inside the state envelope."""
+    name = _account_name(account)
+    if name == DEFAULT_ACCOUNT:
+        return _normalize_account(state)
+    accounts = state.get("accounts")
+    if not isinstance(accounts, dict):
+        accounts = {}
+        state["accounts"] = accounts
+    acct = accounts.get(name)
+    if not isinstance(acct, dict):
+        acct = _empty_account()
+    accounts[name] = _normalize_account(acct)
+    return accounts[name]
 
 
 def load_state() -> dict:
@@ -65,29 +136,39 @@ def load_state() -> dict:
         return _empty()
     if not isinstance(raw, dict):
         return _empty()
-    base = _empty()
-    base.update({k: v for k, v in raw.items() if k in base})
-    for key in ("orders", "events"):
-        if not isinstance(base[key], list):
-            base[key] = []
-    for key in ("equity", "cash", "realized_pnl", "realized_r"):
-        if not _num(base[key]):
-            base[key] = base["equity"] if key in ("equity", "cash") else 0.0
-    return base
+    # v1 (legacy) хранил один счёт прямо в корне файла. Миграция только в
+    # памяти: файл не перезаписывается до реальной операции сохранения, поэтому
+    # существующая открытая позиция и исходный файл сохраняются как есть.
+    state = _normalize_account(raw)
+    state["version"] = STATE_VERSION
+    accounts = raw.get("accounts") if isinstance(raw.get("accounts"), dict) else {}
+    lot = accounts.get("lot_acceleration")
+    state["accounts"] = {
+        "lot_acceleration": _normalize_account(lot if isinstance(lot, dict) else None),
+    }
+    return state
 
 
 def save_state(state: dict) -> dict:
     STATE.parent.mkdir(parents=True, exist_ok=True)
+    _account(state, DEFAULT_ACCOUNT)
+    state["version"] = STATE_VERSION
+    accounts = state.get("accounts")
+    if not isinstance(accounts, dict):
+        accounts = {}
+        state["accounts"] = accounts
+    accounts["lot_acceleration"] = _normalize_account(accounts.get("lot_acceleration"))
     state["updated_at"] = _now()
+    _account(state, DEFAULT_ACCOUNT)["updated_at"] = state["updated_at"]
     tmp = STATE.with_suffix(".tmp")
     tmp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
     os.replace(tmp, STATE)
     return state
 
 
-def _event(state: dict, kind: str, **kw) -> None:
-    state["events"].append({"ts": _now(), "kind": kind, **kw})
-    state["events"] = state["events"][-MAX_EVENTS:]
+def _event(acct: dict, kind: str, **kw) -> None:
+    acct["events"].append({"ts": _now(), "kind": kind, **kw})
+    acct["events"] = acct["events"][-MAX_EVENTS:]
 
 
 def _flat_prices(prices: dict | None) -> dict:
@@ -99,6 +180,24 @@ def _flat_prices(prices: dict | None) -> dict:
         if _num(val) and val > 0:
             out[str(sym).upper()] = float(val)
     return out
+
+
+def _epoch(value) -> float | None:
+    """Normalize provider/test timestamps to Unix seconds; reject unknown forms."""
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value) if math.isfinite(float(value)) else None
+    if isinstance(value, str):
+        try:
+            parsed = float(value)
+            return parsed if math.isfinite(parsed) else None
+        except ValueError:
+            try:
+                return datetime.fromisoformat(value.replace("Z", "+00:00")).timestamp()
+            except (TypeError, ValueError, OverflowError):
+                return None
+    return None
 
 
 def quote_to_usd(sym: str, prices: dict) -> float:
@@ -131,12 +230,12 @@ def _pnl_usd(sym: str, side: str, entry: float, exit: float, lots: float,
     return (exit - entry) * direction * spec["contract"] * rate * lots
 
 
-def _week_r(state: dict) -> float | None:
+def _week_r(acct: dict) -> float | None:
     """Накопленный R по закрытым сделкам за последние 7 суток."""
     cutoff = datetime.now(timezone.utc).timestamp() - 7 * 86400
     total = 0.0
     found = False
-    for o in state["orders"]:
+    for o in acct["orders"]:
         if o.get("status") != "closed" or not _num(o.get("closed_r")):
             continue
         try:
@@ -149,13 +248,26 @@ def _week_r(state: dict) -> float | None:
     return total if found else None
 
 
-def validate_order(state: dict, req: dict, prices: dict | None = None) -> dict:
+def _freeze_snapshot(raw) -> dict | None:
+    """Return a JSON-serializable independent copy of a snapshot dict."""
+    if not isinstance(raw, dict):
+        return None
+    try:
+        return json.loads(json.dumps(raw, ensure_ascii=False, sort_keys=True))
+    except (TypeError, ValueError):
+        return None
+
+
+def validate_order(state: dict, req: dict, prices: dict | None = None, *,
+                   account: str | None = None) -> dict:
     """Проверка заявки. Никаких сделок не создаёт; возвращает veto или план."""
     import liquidity_desk.core.risk_guard as risk_guard
     import liquidity_desk.core.costs as costs
     import liquidity_desk.core.trading_gates as trading_gates
     from liquidity_desk.core.symbols import SYMBOLS
 
+    name = _account_name(account)
+    acct = _account(state, name)
     prices = _flat_prices(prices)
     sym = str(req.get("symbol") or "").upper()
     side = str(req.get("side") or "").lower()
@@ -164,13 +276,35 @@ def validate_order(state: dict, req: dict, prices: dict | None = None) -> dict:
     def veto(reason: str, **extra) -> dict:
         return {"veto": True, "reason": reason, "symbol": sym, "side": side, **extra}
 
+    strategy = str(req.get("strategy") or STRATEGY_BY_ACCOUNT[name]).strip().lower()
+    if strategy != STRATEGY_BY_ACCOUNT[name]:
+        return veto(f"стратегия {strategy} не соответствует счёту {name}")
+    strategy_version = str(req.get("strategy_version")
+                           or STRATEGY_VERSIONS[strategy]).strip()
+
+    raw_signal = req.get("signal")
+    if raw_signal is not None and not isinstance(raw_signal, dict):
+        return veto("снимок сигнала должен быть объектом")
+    signal_snapshot = _freeze_snapshot(raw_signal) if raw_signal is not None else {}
+    if signal_snapshot is None:
+        return veto("снимок сигнала не сериализуется")
+    signal_id = str(req.get("signal_id") or signal_snapshot.get("signal_id")
+                    or signal_snapshot.get("id") or "").strip()
+    if not signal_id:
+        signal_id = str(uuid.uuid4())
+    signal_snapshot.setdefault("signal_id", signal_id)
+    signal_snapshot.setdefault("source", str(req.get("plan_source") or "manual"))
+
+    raw_quality = req.get("data_quality")
+    data_quality = _freeze_snapshot(raw_quality) if isinstance(raw_quality, dict) else None
+
     if sym not in SYMBOLS:
         return veto("неизвестный символ")
     if side not in ("buy", "sell"):
         return veto("side должен быть buy или sell")
-    for name, val in (("entry", entry), ("stop", stop), ("tp", tp)):
+    for key, val in (("entry", entry), ("stop", stop), ("tp", tp)):
         if not _num(val) or val <= 0:
-            return veto(f"{name} обязан быть положительным числом")
+            return veto(f"{key} обязан быть положительным числом")
     entry, stop, tp = float(entry), float(stop), float(tp)
     risk = abs(entry - stop)
     reward = abs(tp - entry)
@@ -186,19 +320,20 @@ def validate_order(state: dict, req: dict, prices: dict | None = None) -> dict:
     if g and not g["enabled"]:
         return veto(g.get("reason") or "holdout не пройден")
 
-    open_orders = [o for o in state["orders"] if o.get("status") == "open"]
+    open_orders = [o for o in acct["orders"] if o.get("status") == "open"]
     if any(o.get("symbol") == sym for o in open_orders):
         return veto("уже есть открытая вирт-позиция по символу")
 
     # Risk Engine — авторитетный источник вето и размера.
     guard = risk_guard.pre_trade_check(
         sym, side, rr,
-        week_r=_week_r(state),
+        week_r=_week_r(acct),
         open_positions=open_orders,
         entry=entry, stop=stop,
-        equity=float(state["cash"]),
+        equity=float(acct["cash"]),
         risk_pct=float(req.get("risk_pct") or RISK_PCT_DEFAULT),
         check_holdout=False,  # gate уже проверен выше через trading_gates
+        prices=prices,
     )
     if guard.get("veto"):
         return veto(guard["reason"], guard=guard)
@@ -212,6 +347,7 @@ def validate_order(state: dict, req: dict, prices: dict | None = None) -> dict:
 
     return {
         "veto": False, "reason": "",
+        "account": name, "strategy": strategy, "strategy_version": strategy_version,
         "symbol": sym, "side": side,
         "entry": entry, "stop": stop, "tp": tp, "rr": rr, "lots": lots,
         "risk_pct": guard["risk_pct"], "risk_money": guard.get("risk_money"),
@@ -220,49 +356,88 @@ def validate_order(state: dict, req: dict, prices: dict | None = None) -> dict:
         "hypothesis": str(req.get("hypothesis") or "")[:600],
         "hypothesis_source": str(req.get("hypothesis_source") or "owner"),
         "plan_source": str(req.get("plan_source") or "manual"),
+        "signal_id": signal_id, "signal": signal_snapshot,
+        "data_quality": data_quality,
         "guard": guard,
     }
 
 
-def place_order(req: dict, prices: dict | None = None) -> dict:
+def _open_in_state(state: dict, req: dict, prices: dict | None,
+                   account: str | None) -> tuple[dict, dict | None]:
+    name = _account_name(account)
+    acct = _account(state, name)
+    plan = validate_order(state, req, prices, account=name)
+    if plan["veto"]:
+        _event(acct, "order_vetoed", symbol=plan["symbol"], side=plan["side"],
+               reason=plan["reason"], strategy=plan.get("strategy"))
+        return {"ok": False, "veto": True, "reason": plan["reason"],
+                "guard": plan.get("guard"), "account": name}, None
+    order = {
+        "id": str(uuid.uuid4()),
+        "opened_at": _now(),
+        "status": "open",
+        "account": name,
+        "strategy": plan["strategy"], "strategy_version": plan["strategy_version"],
+        "signal_id": plan["signal_id"], "signal": plan["signal"],
+        "data_quality": plan["data_quality"],
+        "symbol": plan["symbol"], "side": plan["side"],
+        "entry": plan["entry"], "stop": plan["stop"], "tp": plan["tp"],
+        "lots": plan["lots"], "rr": plan["rr"],
+        "risk_pct": plan["risk_pct"], "risk_money": plan["risk_money"],
+        "cost_r": plan["cost_r"], "cost_money": plan["cost_money"],
+        "costs_measured": plan["costs_measured"], "costs_source": plan["costs_source"],
+        "hypothesis": plan["hypothesis"], "hypothesis_source": plan["hypothesis_source"],
+        "plan_source": plan["plan_source"],
+        "marked_bars": [],
+        "closed_at": None, "exit": None, "close_reason": None,
+        "gross_r": None, "closed_r": None, "pnl_usd": None,
+    }
+    acct["orders"].append(order)
+    _event(acct, "order_opened", id=order["id"], symbol=order["symbol"],
+           side=order["side"], entry=order["entry"], stop=order["stop"],
+           tp=order["tp"], lots=order["lots"], strategy=order["strategy"],
+           strategy_version=order["strategy_version"])
+    return {"ok": True, "order": order, "account": name}, order
+
+
+def place_order(req: dict, prices: dict | None = None, *,
+                account: str | None = None) -> dict:
     """Открыть вирт-ордер. Только явная заявка + авторитет Risk Engine."""
     with LOCK:
+        name = _account_name(account)
         state = load_state()
-        plan = validate_order(state, req, prices)
-        if plan["veto"]:
-            _event(state, "order_vetoed", symbol=plan["symbol"], side=plan["side"],
-                   reason=plan["reason"])
-            save_state(state)
-            return {"ok": False, "veto": True, "reason": plan["reason"], "guard": plan.get("guard")}
-        order = {
-            "id": str(uuid.uuid4()),
-            "opened_at": _now(),
-            "status": "open",
-            "symbol": plan["symbol"], "side": plan["side"],
-            "entry": plan["entry"], "stop": plan["stop"], "tp": plan["tp"],
-            "lots": plan["lots"], "rr": plan["rr"],
-            "risk_pct": plan["risk_pct"], "risk_money": plan["risk_money"],
-            "cost_r": plan["cost_r"], "cost_money": plan["cost_money"],
-            "costs_measured": plan["costs_measured"], "costs_source": plan["costs_source"],
-            "hypothesis": plan["hypothesis"], "hypothesis_source": plan["hypothesis_source"],
-            "plan_source": plan["plan_source"],
-            "marked_bars": [],
-            "closed_at": None, "exit": None, "close_reason": None,
-            "gross_r": None, "closed_r": None, "pnl_usd": None,
-        }
-        state["orders"].append(order)
-        _event(state, "order_opened", id=order["id"], symbol=order["symbol"],
-               side=order["side"], entry=order["entry"], stop=order["stop"],
-               tp=order["tp"], lots=order["lots"])
+        result, _ = _open_in_state(state, req, prices, name)
         save_state(state)
-        return {"ok": True, "order": order}
+        return result
 
 
-def close_order(order_id: str, prices: dict | None = None) -> dict:
+def locate_order(order_id: str) -> tuple[str | None, dict | None]:
+    """Find an order by id across independent accounts (read-only)."""
+    with LOCK:
+        state = load_state()
+        for name in ACCOUNTS:
+            acct = _account(state, name)
+            for order in acct["orders"]:
+                if order.get("id") == order_id:
+                    return name, copy.deepcopy(order)
+    return None, None
+
+
+def close_order(order_id: str, prices: dict | None = None, *,
+                account: str | None = None) -> dict:
     """Ручное закрытие по последней известной цене закрытого H1-бара."""
     with LOCK:
         state = load_state()
-        order = next((o for o in state["orders"] if o.get("id") == order_id), None)
+        if account is None:
+            name, order = locate_order(order_id)
+            if name is None:
+                return {"ok": False, "reason": "ордер не найден"}
+            acct = _account(state, name)
+            order = next((o for o in acct["orders"] if o.get("id") == order_id), None)
+        else:
+            name = _account_name(account)
+            acct = _account(state, name)
+            order = next((o for o in acct["orders"] if o.get("id") == order_id), None)
         if not order:
             return {"ok": False, "reason": "ордер не найден"}
         if order.get("status") != "open":
@@ -271,106 +446,408 @@ def close_order(order_id: str, prices: dict | None = None) -> dict:
         price = prices.get(order["symbol"])
         if not _num(price) or price <= 0:
             return {"ok": False, "reason": "нет цены закрытого H1-бара для закрытия"}
-        return {"ok": True, "order": _settle(state, order, float(price), "manual", prices)}
+        if (_pnl_usd(order["symbol"], order["side"], order["entry"],
+                     float(price), order["lots"], prices) is None
+                or _pnl_usd(order["symbol"], order["side"], order["entry"],
+                            order["stop"], order["lots"], prices) is None):
+            return {"ok": False, "reason": "нет точного FX-курса для USD settlement"}
+        order = _settle(state, acct, order, float(price), "manual", prices)
+        save_state(state)
+        return {"ok": True, "order": order, "account": name}
 
 
-def _settle(state: dict, order: dict, exit: float, reason: str, prices: dict) -> dict:
+def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
+            prices: dict) -> dict:
     import liquidity_desk.core.costs as costs
     sym, side = order["symbol"], order["side"]
-    entry, stop, tp = order["entry"], order["stop"], order["tp"]
+    entry, stop = order["entry"], order["stop"]
     risk = abs(entry - stop)
     direction = 1.0 if side == "buy" else -1.0
     gross_r = (exit - entry) * direction / risk
     gross_usd = _pnl_usd(sym, side, entry, exit, order["lots"], prices)
+    risk_usd = _pnl_usd(sym, side, entry, stop, order["lots"], prices)
     c = costs.cost_r(sym, entry, stop)
-    pnl = None if gross_usd is None else gross_usd - abs(gross_usd) * float(c["cost_r"])
+    cost_money = (None if risk_usd is None
+                  else abs(risk_usd) * float(c["cost_r"]))
+    pnl = None if gross_usd is None or cost_money is None else gross_usd - cost_money
     order.update({
         "status": "closed", "closed_at": _now(), "exit": round(exit, 8),
         "close_reason": reason, "gross_r": round(gross_r, 4),
         "closed_r": round(gross_r - float(c["cost_r"]), 4),
+        "gross_pnl_usd": None if gross_usd is None else round(gross_usd, 2),
+        "cost_money": None if cost_money is None else round(cost_money, 2),
         "pnl_usd": None if pnl is None else round(pnl, 2),
         "costs_measured": c["measured"], "costs_source": c["source"],
     })
     if pnl is not None:
-        state["cash"] = round(float(state["cash"]) + pnl, 2)
-        state["realized_pnl"] = round(float(state["realized_pnl"]) + pnl, 2)
-    state["realized_r"] = round(float(state["realized_r"]) + order["closed_r"], 4)
-    _event(state, "order_closed", id=order["id"], symbol=sym, side=side,
+        acct["cash"] = round(float(acct["cash"]) + pnl, 2)
+        acct["realized_pnl"] = round(float(acct["realized_pnl"]) + pnl, 2)
+    acct["realized_r"] = round(float(acct["realized_r"]) + order["closed_r"], 4)
+    _event(acct, "order_closed", id=order["id"], symbol=sym, side=side,
            exit=order["exit"], reason=reason, gross_r=order["gross_r"],
            closed_r=order["closed_r"], pnl_usd=order["pnl_usd"])
-    save_state(state)
     return order
 
 
-def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None) -> dict:
+def _mark_account(state: dict, name: str, candles_by_symbol: dict,
+                  prices: dict) -> dict:
+    acct = _account(state, name)
+    touched = 0
+    for order in acct["orders"]:
+        if order.get("status") != "open":
+            continue
+        candles = candles_by_symbol.get(order["symbol"]) or []
+        seen = {_epoch(t) for t in order.get("marked_bars") or []}
+        seen.discard(None)
+        opened_at = _epoch(order.get("opened_at"))
+        for bar in candles:
+            t = bar.get("time")
+            bar_epoch = _epoch(t)
+            if bar_epoch is None or bar_epoch in seen:
+                continue
+            hi, lo = bar.get("high"), bar.get("low")
+            if not (_num(hi) and _num(lo)):
+                continue
+            # Bars stamped at their open can overlap order creation. Ignore
+            # the entry bar and all earlier history: paper fills cannot be
+            # settled by price action that happened before the order existed.
+            if opened_at is None or bar_epoch <= opened_at:
+                seen.add(bar_epoch)
+                continue
+            seen.add(bar_epoch)
+            if order["side"] == "buy":
+                hit_sl = lo <= order["stop"]
+                hit_tp = hi >= order["tp"]
+            else:
+                hit_sl = hi >= order["stop"]
+                hit_tp = lo <= order["tp"]
+            if hit_sl or hit_tp:
+                exit_price = float(order["stop"] if hit_sl else order["tp"])
+                if (_pnl_usd(order["symbol"], order["side"], order["entry"],
+                             exit_price, order["lots"], prices) is None
+                        or _pnl_usd(order["symbol"], order["side"], order["entry"],
+                                    order["stop"], order["lots"], prices) is None):
+                    # Keep the touched bar eligible for retry after its exact
+                    # USD conversion rate becomes available.
+                    seen.discard(bar_epoch)
+                    break
+                reason = "sl" if hit_sl else "tp"
+                _settle(state, acct, order, exit_price, reason, prices)
+                touched += 1
+                break
+        order["marked_bars"] = sorted(seen)[-200:]
+    open_orders = [o for o in acct["orders"] if o.get("status") == "open"]
+    unrealized = [
+        _pnl_usd(o["symbol"], o["side"], o["entry"], prices.get(o["symbol"]),
+                 o["lots"], prices)
+        for o in open_orders
+    ]
+    equity_updated = all(value is not None for value in unrealized)
+    if equity_updated:
+        acct["equity"] = round(float(acct["cash"]) + sum(unrealized), 2)
+        acct["updated_at"] = _now()
+    return {"ok": True, "touched": touched, "equity": acct["equity"],
+            "open": len(open_orders), "equity_updated": equity_updated}
+
+
+def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
+                 account: str | None = None) -> dict:
     """Проверить открытые ордера по ЗАКРЫТЫМ H1-барам.
 
     Консервативный порядок внутри бара: если затронуты и SL, и TP —
     считаем стоп (пессимистично, без внутрибаровой реконструкции).
+    `account="all"` обрабатывает оба независимых счёта.
     """
+    prices = _flat_prices(prices)
+    if str(account or "").strip().lower() == "all":
+        with LOCK:
+            state = load_state()
+            results = {name: _mark_account(state, name, candles_by_symbol, prices)
+                       for name in ACCOUNTS}
+            save_state(state)
+            default = results[DEFAULT_ACCOUNT]
+            return {"ok": True,
+                    "touched": sum(r["touched"] for r in results.values()),
+                    "equity": default["equity"],
+                    "open": sum(r["open"] for r in results.values()),
+                    "equity_updated": all(r["equity_updated"] for r in results.values()),
+                    "accounts": results}
+    name = _account_name(account)
     with LOCK:
         state = load_state()
-        prices = _flat_prices(prices)
-        touched = 0
-        for order in state["orders"]:
-            if order.get("status") != "open":
-                continue
-            candles = candles_by_symbol.get(order["symbol"]) or []
-            seen = set(order.get("marked_bars") or [])
-            for bar in candles:
-                t = bar.get("time")
-                if not t or t in seen:
-                    continue
-                hi, lo = bar.get("high"), bar.get("low")
-                if not (_num(hi) and _num(lo)):
-                    continue
-                seen.add(t)
-                if order["side"] == "buy":
-                    hit_sl = lo <= order["stop"]
-                    hit_tp = hi >= order["tp"]
-                else:
-                    hit_sl = hi >= order["stop"]
-                    hit_tp = lo <= order["tp"]
-                if hit_sl:
-                    _settle(state, order, float(order["stop"]), "sl", prices)
-                    touched += 1
-                    break
-                if hit_tp:
-                    _settle(state, order, float(order["tp"]), "tp", prices)
-                    touched += 1
-                    break
-            order["marked_bars"] = sorted(seen)[-200:]
-        state["equity"] = round(float(state["cash"]) + sum(
-            _pnl_usd(o["symbol"], o["side"], o["entry"], prices.get(o["symbol"]),
-                     o["lots"], prices) or 0.0
-            for o in state["orders"] if o.get("status") == "open"
-            and _num(prices.get(o["symbol"]))
-        ), 2)
+        result = _mark_account(state, name, candles_by_symbol, prices)
         save_state(state)
-        return {"ok": True, "touched": touched, "equity": state["equity"],
-                "open": sum(1 for o in state["orders"] if o["status"] == "open")}
+        return result
 
 
-def snapshot() -> dict:
+def _signal_counts(acct: dict) -> dict:
+    signals = acct.get("signals") or []
+    counts = {"total": len(signals)}
+    for status in ("pending",) + TERMINAL_SIGNAL_STATUSES:
+        counts[status] = sum(1 for s in signals if s.get("status") == status)
+    return counts
+
+
+def _stats(acct: dict) -> dict:
+    orders = acct["orders"]
+    closed = [o for o in orders if o.get("status") == "closed"]
+    wins = sum(1 for o in closed if _num(o.get("closed_r")) and o["closed_r"] > 0)
+    closed_r = [float(o.get("closed_r") or 0.0) for o in closed]
+    gross_usd = sum(float(o["gross_pnl_usd"]) for o in closed
+                    if _num(o.get("gross_pnl_usd")))
+    cost_usd = sum(float(o["cost_money"]) for o in closed
+                   if _num(o.get("cost_money")))
+    net_usd = sum(float(o["pnl_usd"]) for o in closed if _num(o.get("pnl_usd")))
+    return {
+        "closed": len(closed), "open": len(orders) - len(closed),
+        "wins": wins,
+        "winrate": round(100.0 * wins / len(closed), 1) if closed else None,
+        "avg_r": round(sum(closed_r) / len(closed), 3) if closed else None,
+        "costs_measured": any(o.get("costs_measured") for o in closed) if closed else False,
+        "gross_pnl_usd": round(gross_usd, 2), "cost_money": round(cost_usd, 2),
+        "net_pnl_usd": round(net_usd, 2),
+        "signals": _signal_counts(acct),
+    }
+
+
+def snapshot(account: str | None = None) -> dict:
     with LOCK:
         state = load_state()
-        orders = state["orders"]
-        closed = [o for o in orders if o.get("status") == "closed"]
-        wins = sum(1 for o in closed if (o.get("closed_r") or 0) > 0)
+        name = _account_name(account)
+        acct = _account(state, name)
+        summary = {}
+        for acc_name in ACCOUNTS:
+            acc = _account(state, acc_name)
+            stats = _stats(acc)
+            summary[acc_name] = {
+                "strategy": STRATEGY_BY_ACCOUNT[acc_name],
+                "strategy_version": STRATEGY_VERSIONS[acc_name],
+                "equity": acc["equity"], "cash": acc["cash"],
+                "realized_pnl": acc["realized_pnl"], "realized_r": acc["realized_r"],
+                "open": stats["open"], "closed": stats["closed"],
+                "signals": stats["signals"],
+            }
         return {
             "status": "ok",
-            "equity": state["equity"], "cash": state["cash"],
+            "account": name,
+            "strategy": STRATEGY_BY_ACCOUNT[name],
+            "strategy_version": STRATEGY_VERSIONS[name],
+            "equity": acct["equity"], "cash": acct["cash"],
             "initial_equity": EQUITY_DEFAULT,
-            "realized_pnl": state["realized_pnl"], "realized_r": state["realized_r"],
-            "stats": {
-                "closed": len(closed), "open": len(orders) - len(closed),
-                "winrate": round(100.0 * wins / len(closed), 1) if closed else None,
-                "avg_r": round(sum(o.get("closed_r") or 0 for o in closed) / len(closed), 3) if closed else None,
-                "costs_measured": any(o.get("costs_measured") for o in closed) if closed else False,
-            },
-            "orders": list(reversed(orders)),
-            "events": list(reversed(state["events"][-60:])),
+            "realized_pnl": acct["realized_pnl"], "realized_r": acct["realized_r"],
+            "stats": _stats(acct),
+            "orders": list(reversed(acct["orders"])),
+            "signals": list(reversed(acct.get("signals") or []))[:60],
+            "events": list(reversed(acct["events"][-60:])),
+            "accounts": summary,
             "note": ("Виртуальный счёт, брокера нет. Исполнение и SL/TP — только по закрытым "
                      "H1-барам; издержки оценочные (measured=false), доходность не заявляется. "
                      "ИИ не открывает ордера: заявку утверждает детерминированный Risk Engine."),
         }
+
+
+# ── Paper-only сигнальный lifecycle (по умолчанию выключен) ──────────────────
+
+def auto_paper_enabled(enabled: bool | None = None) -> bool:
+    """Explicit opt-in only; never enabled implicitly."""
+    if enabled is not None:
+        return bool(enabled)
+    return os.environ.get(PAPER_AUTO_ENV, "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _find_signal(acct: dict, signal_id: str) -> dict | None:
+    for record in acct.get("signals") or []:
+        if record.get("signal_id") == signal_id:
+            return record
+    return None
+
+
+def _set_signal_status(record: dict, status: str, reason: str = "",
+                       order_id: str | None = None) -> None:
+    record["status"] = status
+    record["reason"] = reason
+    if order_id is not None:
+        record["order_id"] = order_id
+    record["updated_at"] = _now()
+
+
+def _reject_signal(acct: dict, record: dict | None, signal_id: str, reason: str,
+                   *, event: str = "signal_rejected") -> dict:
+    if record is not None:
+        _set_signal_status(record, "rejected", reason)
+    _event(acct, event, signal_id=signal_id, reason=reason)
+    return {"ok": False, "status": "rejected", "opened": False,
+            "reason": reason, "signal_id": signal_id,
+            "signal": record if record is not None else None}
+
+
+def _process_signal_in_state(state: dict, acct: dict, name: str, signal: dict,
+                             prices: dict | None, data_quality: dict | None,
+                             now) -> dict:
+    if not isinstance(signal, dict):
+        return {"ok": False, "status": "rejected", "opened": False,
+                "reason": "сигнал должен быть объектом"}
+    snapshot = _freeze_snapshot(signal)
+    if snapshot is None:
+        return {"ok": False, "status": "rejected", "opened": False,
+                "reason": "сигнал не сериализуется в неизменяемый снимок"}
+    signal_id = str(snapshot.get("signal_id") or snapshot.get("id") or "").strip()
+    if not signal_id:
+        return {"ok": False, "status": "rejected", "opened": False,
+                "reason": "signal_id обязателен"}
+    existing = _find_signal(acct, signal_id)
+    if existing is not None:
+        stored = _freeze_snapshot(existing.get("snapshot"))
+        if stored != snapshot:
+            return {"ok": False, "status": "conflict", "opened": False,
+                    "reason": "signal_id уже записан с другим неизменяемым снимком",
+                    "signal_id": signal_id}
+        if existing.get("status") == "opened":
+            return {"ok": True, "status": "duplicate", "duplicate": True,
+                    "opened": False, "signal_id": signal_id,
+                    "order_id": existing.get("order_id"), "signal": existing}
+        if existing.get("status") in TERMINAL_SIGNAL_STATUSES:
+            return {"ok": False, "status": existing.get("status"),
+                    "duplicate": True, "opened": False,
+                    "reason": existing.get("reason") or "",
+                    "signal_id": signal_id, "signal": existing}
+        record = existing
+    else:
+        record = {
+            "signal_id": signal_id, "received_at": _now(),
+            "snapshot": snapshot, "status": "pending", "reason": "",
+            "order_id": None, "updated_at": _now(),
+        }
+        acct["signals"].append(record)
+
+    now_ts = time.time() if now is None else _epoch(now)
+    if now_ts is None or not math.isfinite(now_ts):
+        return _reject_signal(acct, record, signal_id, "некорректное время обработки")
+
+    sym = str(snapshot.get("symbol") or "").upper()
+    side = str(snapshot.get("side") or "").lower()
+    strategy = str(snapshot.get("strategy") or STRATEGY_BY_ACCOUNT[name]).strip().lower()
+    if strategy != STRATEGY_BY_ACCOUNT[name]:
+        return _reject_signal(
+            acct, record, signal_id,
+            f"стратегия {strategy} не соответствует счёту {name}")
+    strategy_version = str(snapshot.get("strategy_version")
+                           or STRATEGY_VERSIONS[strategy])
+
+    bar_time = snapshot.get("bar_time")
+    if not _num(bar_time) or bar_time <= 0:
+        return _reject_signal(acct, record, signal_id,
+                              "bar_time обязателен (время H1-свечи)")
+    bar_time = float(bar_time)
+    expires_raw = snapshot.get("expires_at")
+    if expires_raw is None:
+        expires_ts = bar_time + 3600.0 + SIGNAL_TTL_S
+    else:
+        expires_ts = _epoch(expires_raw)
+    if expires_ts is None or not math.isfinite(expires_ts):
+        return _reject_signal(acct, record, signal_id,
+                              "expires_at некорректен")
+    if now_ts >= expires_ts:
+        _set_signal_status(record, "expired", "сигнал истёк до обработки")
+        _event(acct, "signal_expired", signal_id=signal_id, symbol=sym, side=side)
+        return {"ok": False, "status": "expired", "opened": False,
+                "reason": record["reason"], "signal_id": signal_id, "signal": record}
+
+    if not isinstance(data_quality, dict) or data_quality.get("ok") is not True:
+        reason = "качество данных: " + str(
+            (data_quality or {}).get("reason") if isinstance(data_quality, dict)
+            else "нет подтверждения качества данных")
+        return _reject_signal(acct, record, signal_id, reason)
+
+    if str(data_quality.get("symbol") or "").upper() != sym:
+        return _reject_signal(acct, record, signal_id,
+                              "качество данных относится к другому символу")
+    q_bar = data_quality.get("bar_time")
+    q_price = data_quality.get("price")
+    if not _num(q_bar) or not math.isfinite(float(q_bar)):
+        return _reject_signal(acct, record, signal_id,
+                              "в качестве данных нет времени завершённой H1-свечи")
+    if not _num(q_price) or not math.isfinite(float(q_price)) or float(q_price) <= 0:
+        return _reject_signal(acct, record, signal_id,
+                              "в качестве данных нет валидной цены закрытой H1-свечи")
+    q_bar, q_price = float(q_bar), float(q_price)
+    if q_bar > bar_time:
+        _set_signal_status(record, "missed",
+                           "сигнал устарел: доступна более новая завершённая H1-свеча")
+        _event(acct, "signal_missed", signal_id=signal_id, symbol=sym, side=side)
+        return {"ok": False, "status": "missed", "opened": False,
+                "reason": record["reason"], "signal_id": signal_id, "signal": record}
+    if q_bar < bar_time:
+        return _reject_signal(acct, record, signal_id,
+                              "нет подтверждённой H1-свечи времени сигнала")
+
+    entry, stop, tp = snapshot.get("entry"), snapshot.get("stop"), snapshot.get("tp")
+    if not all(_num(v) for v in (entry, stop, tp)):
+        return _reject_signal(acct, record, signal_id,
+                              "entry/stop/tp обязательны и должны быть числами")
+    entry, stop, tp = float(entry), float(stop), float(tp)
+    if not math.isclose(entry, q_price, rel_tol=1e-9, abs_tol=1e-9):
+        return _reject_signal(
+            acct, record, signal_id,
+            "entry сигнала не совпадает с ценой подтверждённой закрытой H1-свечи")
+
+    effective_prices = _flat_prices(prices)
+    if sym in effective_prices and not math.isclose(
+            effective_prices[sym], q_price, rel_tol=1e-9, abs_tol=1e-9):
+        return _reject_signal(
+            acct, record, signal_id,
+            "цены не совпадают с подтверждённой закрытой H1-свечой")
+    effective_prices[sym] = q_price
+
+    frozen_quality = _freeze_snapshot(data_quality)
+    if frozen_quality is None:
+        return _reject_signal(acct, record, signal_id,
+                              "снимок качества данных не сериализуется")
+    req = {
+        "symbol": sym, "side": side, "entry": entry, "stop": stop, "tp": tp,
+        "risk_pct": snapshot.get("risk_pct"),
+        "hypothesis": str(snapshot.get("hypothesis") or ""),
+        "hypothesis_source": "strategy",
+        "plan_source": f"auto:{strategy}",
+        "strategy": strategy, "strategy_version": strategy_version,
+        "signal_id": signal_id, "signal": snapshot,
+        "data_quality": frozen_quality,
+    }
+    result, order = _open_in_state(state, req, effective_prices, name)
+    if not result.get("ok") or order is None:
+        reason = str(result.get("reason") or "вето Risk Engine")
+        _set_signal_status(record, "rejected", reason)
+        _event(acct, "signal_rejected", signal_id=signal_id, symbol=sym, side=side,
+               reason=reason)
+        return {"ok": False, "status": "rejected", "opened": False,
+                "reason": reason, "signal_id": signal_id,
+                "signal": record, "guard": result.get("guard")}
+    _set_signal_status(record, "opened", "", order_id=order["id"])
+    _event(acct, "signal_opened", signal_id=signal_id, order_id=order["id"],
+           symbol=sym, side=side)
+    return {"ok": True, "status": "opened", "opened": True,
+            "signal_id": signal_id, "order": order, "signal": record}
+
+
+def process_signal(signal: dict, prices: dict | None = None, *,
+                   account: str | None = None,
+                   data_quality: dict | None = None,
+                   now: float | str | None = None,
+                   enabled: bool | None = None) -> dict:
+    """Paper-only автоматический вход по сигналу закрытой H1-свечи.
+
+    Выключен по умолчанию. Не трогает брокеров/реальные деньги; проходит Risk
+    Engine и требует подтверждённое качество данных. Дубликаты, истёкшие и
+    пропущенные сигналы фиксируются без повторного открытия.
+    """
+    if not auto_paper_enabled(enabled):
+        return {"ok": True, "status": "disabled", "enabled": False, "opened": False,
+                "reason": f"автоматический paper lifecycle выключен ({PAPER_AUTO_ENV}=1)"}
+    with LOCK:
+        name = _account_name(account)
+        state = load_state()
+        acct = _account(state, name)
+        result = _process_signal_in_state(state, acct, name, signal, prices,
+                                          data_quality, now)
+        save_state(state)
+        return result

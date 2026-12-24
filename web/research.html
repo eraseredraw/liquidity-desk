@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // RESEARCH LAB</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.panel h2{font-size:13px;letter-spacing:.05em;color:var(--dom);margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:18px;color:var(--dom)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--dom);color:var(--dom)}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;margin:1px 2px}
+.badge.open{border-color:var(--dom);color:var(--dom)}.badge.warn{border-color:var(--short);color:var(--short)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+.err{color:var(--short)}.ok{color:var(--good)}
+.card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface)}
+.card b{color:var(--dom)}
+ul{margin:4px 0 4px 18px}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// RESEARCH LAB</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <button id="pause" type="button">пауза</button>
+  <button id="resume" type="button">возобновить</button>
+  <button id="reload" type="button">обновить</button>
+  <a href="/">← Деск</a><a href="/paper">Вирт-терминал</a><a href="/strategy">Strategy Research</a><a href="/oracle">Oracle</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="note" id="banner">Research Lab — paper-only, бюджет $0. Гипотезы, эксперименты,
+      находки и рекомендации разделены. Production-approved стратегий здесь нет:
+      предложения не применяются автоматически и требуют отдельной валидации и review.</div>
+    <div class="kpis" id="kpis"></div>
+    <div class="note" id="state"></div>
+  </div>
+  <div class="panel"><h2>RESEARCH OVERVIEW / EVIDENCE</h2><div id="evidence" class="note"></div></div>
+  <div class="panel"><h2>ACTIVE RESEARCH TASKS</h2><div id="tasks"></div></div>
+  <div class="panel"><h2>HYPOTHESIS REGISTRY</h2><div id="hypotheses"></div></div>
+  <div class="panel"><h2>EXPERIMENT REGISTRY / RESULTS</h2><div id="experiments"></div></div>
+  <div class="panel"><h2>EXPERIMENT COMPARISON / CHALLENGES</h2><div id="comparison"></div></div>
+  <div class="panel"><h2>FAILED &amp; REJECTED EXPERIMENTS</h2><div id="failed"></div></div>
+  <div class="panel"><h2>STRATEGY IMPROVEMENT PROPOSALS (NOT APPLIED)</h2><div id="proposals"></div></div>
+  <div class="panel"><h2>RECOMMENDATIONS / NEXT EXPERIMENTS</h2><div id="recs"></div></div>
+  <div class="panel"><h2>RESEARCH HISTORY / AUDIT</h2><div id="audit"></div></div>
+  <div class="panel"><h2>RESEARCH REPORTS</h2><pre id="reports" class="note" style="white-space:pre-wrap"></pre></div>
+  <div class="panel"><h2>LIMITATIONS / REPORTS</h2><div id="limits" class="note"></div></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  function esc(s) {
+    return String(s == null ? "—" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function byId(id) { return document.getElementById(id); }
+  function jsonList(items, render) {
+    if (!items || !items.length) return '<div class="note">нет записей</div>';
+    return items.map(render).join("");
+  }
+  function badge(v) {
+    var cls = (v === "PROPOSED" || v === "OPEN" || v === "PROPOSED_NOT_APPLIED") ? "open" : "";
+    if (String(v || "").indexOf("FAIL") >= 0 || v === "NO_EDGE_PROVEN_PAPER_ONLY") cls = "warn";
+    return '<span class="badge ' + cls + '">' + esc(v) + "</span>";
+  }
+  function render(d) {
+    byId("meta").textContent = (d.version || "") + " · budget $" + d.budget_usd + " · paper_only=" + d.paper_only;
+    var o = d.overview || {};
+    byId("kpis").innerHTML = [
+      ["RUNS", o.runs], ["OPEN TASKS", o.open_tasks], ["HYPOTHESES", o.hypotheses],
+      ["FAILED", o.failed_experiments], ["REJECTED", o.rejected_experiments],
+      ["PROPOSALS", o.proposals], ["RECOMMENDATIONS", o.recommendations]
+    ].map(function (x) { return '<div class="kpi"><div class="m">' + x[0] + "</div><b>" + esc(x[1]) + "</b></div>"; }).join("");
+    var c = d.control || {};
+    byId("state").innerHTML = "Контроль циклов: <b>" + (c.paused ? "PAUSED" : "ACTIVE") +
+      "</b>" + (c.reason ? " · причина: " + esc(c.reason) : "") +
+      " · production_change_allowed=<b>" + esc(d.production_change_allowed) + "</b>";
+    var ev = d.evidence || {};
+    var facts = ev.facts || [];
+    byId("evidence").innerHTML = "<b>Observed facts (" + facts.length + ")</b><ul>" +
+      facts.slice(0, 40).map(function (f) { return "<li>" + esc(f.statement) + " <span class=\"badge\">" + esc(f.source) + "</span></li>"; }).join("") +
+      "</ul><b>Weaknesses:</b> " + esc((ev.weaknesses || []).map(function (w) { return w.category + "/" + w.strategy; }).join(", ") || "нет");
+    byId("tasks").innerHTML = jsonList(d.tasks, function (t) {
+      return '<div class="card"><b>' + esc(t.task_id) + " · " + esc(t.strategy) + "</b> " + badge(t.category) +
+        " <span class=\"badge\">priority " + esc(t.priority_score) + "</span><div>" + esc(t.research_question) +
+        '</div><div class="note">' + esc(t.reason) + "</div></div>";
+    });
+    byId("hypotheses").innerHTML = jsonList(d.hypotheses, function (h) {
+      return '<div class="card"><b>' + esc(h.hypothesis_id) + " · " + esc(h.strategy) + "</b> " + badge(h.status) +
+        ' <span class="badge">HYPOTHESIS</span><div>' + esc(h.research_question) + "</div>" +
+        '<div class="note">Метод: ' + esc(h.proposed_methodology) + "</div>" +
+        '<div class="note">Accept: ' + esc((h.acceptance_criteria || []).join("; ")) +
+        " · Reject: " + esc((h.rejection_criteria || []).join("; ")) + "</div></div>";
+    });
+    byId("experiments").innerHTML = jsonList(d.experiments, function (r) {
+      var m = r.metrics || {};
+      return '<div class="card"><b>' + esc(r.experiment_id) + "</b> " + badge(r.verdict) +
+        " <span class=\"badge\">" + esc(r.strategy) + "</span> <span class=\"badge\">" + esc(r.kind) +
+        " · " + esc(r.symbol) + " · " + esc(r.split) + " · n=" + esc(r.n) +
+        '</span><div class="note">exp=' + esc(m.exp_atr != null ? m.exp_atr : m.mean_atr) +
+        " · PF=" + esc(m.profit_factor) + " · maxDD=" + esc(m.max_drawdown_r) +
+        " · cost2x=" + esc(m.cost_2x_exp_atr) + " · run_id=" + esc(r.run_id) + "</div></div>";
+    });
+    byId("comparison").innerHTML = jsonList(d.comparisons, function (x) {
+      return '<div class="card"><b>' + esc(x.pair_id) + "</b> " + badge(x.verdict) +
+        '<div class="note">factor=' + esc(x.factor) + " · Δ=" + esc(x.delta) +
+        " · control=" + esc(x.estimate && x.estimate.control) + " → experimental=" +
+        esc(x.estimate && x.estimate.experimental) + " · production_change_allowed=" +
+        esc(x.production_change_allowed) + "</div></div>";
+    }) + "<div class=\"note\"><b>Critical review:</b> " +
+      jsonList(d.challenges, function (ch) {
+        return "<div><b>" + esc(ch.experiment_id) + "</b>: " + esc((ch.caveats || []).join("; ")) + "</div>";
+      }) + "</div>";
+    byId("failed").innerHTML = "<b>Неудачные/недостаточные результаты (сохранены):</b>" +
+      jsonList(d.failed_experiments, function (r) {
+        return "<div>" + esc(r.experiment_id) + " · " + esc(r.strategy) + " · " + badge(r.verdict) + "</div>";
+      }) + "<b>Отклонённые до запуска:</b>" + jsonList(d.rejected_experiments, function (r) {
+        return "<div>" + esc(r.experiment_id) + " · " + esc(r.reason) + "</div>";
+      });
+    byId("proposals").innerHTML = jsonList(d.proposals, function (p) {
+      return '<div class="card"><b>' + esc(p.proposal_id) + " · " + esc(p.strategy) + "</b> " + badge(p.status) +
+        " <span class=\"badge\">RECOMMENDATION</span><div>" + esc(p.title) + "</div>" +
+        '<div class="note">' + esc(p.rationale) + "</div><div class=\"note\">Evidence: " +
+        esc((p.supporting_evidence || []).join(", ") || "—") + " · production_change_allowed=" +
+        esc(p.production_change_allowed) + "</div></div>";
+    });
+    byId("recs").innerHTML = jsonList(d.recommendations, function (r) {
+      return '<div class="card"><b>' + esc(r.hypothesis_id) + " · " + esc(r.strategy) + "</b> " +
+        badge(r.status) + "<div>" + esc(r.research_question) + "</div>" +
+        '<div class="note">' + esc(r.reason) + " · suggested: " +
+        esc((r.suggested_experiment_ids || []).join(", ") || "—") + "</div></div>";
+    });
+    byId("audit").innerHTML = jsonList(d.audit, function (a) {
+      return '<div class="card"><b>' + esc(a.event) + "</b> <span class=\"badge\">" + esc(a.saved_at) +
+        '</span><div class="note">' + esc(JSON.stringify(a.payload || {})) + "</div></div>";
+    });
+    byId("limits").innerHTML = "<ul>" + (d.limitations || []).map(function (l) {
+      return "<li>" + esc(l) + "</li>";
+    }).join("") + "</ul><div><b>Summary:</b> " + esc(JSON.stringify(d.summary || {})) + "</div>";
+    byId("reports").textContent = "Triggers: " + JSON.stringify((d.triggers || []).map(function (t) {
+      return t.event + "/" + t.strategy;
+    })) + "\n\n" + ((d.reports || [])[0] && (d.reports || [])[0].markdown || "нет отчёта");
+  }
+  function load() {
+    fetch("/api/research/overview", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) return r.text().then(function (t) { throw new Error(t || ("HTTP " + r.status)); });
+      return r.json();
+    }).then(render).catch(function (e) {
+      byId("meta").innerHTML = '<span class="err">ошибка: ' + esc(e.message) + "</span>";
+    });
+  }
+  function control(paused) {
+    fetch("/api/research/control", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ paused: paused, reason: paused ? "operator pause from UI" : "operator resume from UI" })
+    }).then(function () { load(); });
+  }
+  byId("pause").addEventListener("click", function () { control(true); });
+  byId("resume").addEventListener("click", function () { control(false); });
+  byId("reload").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>

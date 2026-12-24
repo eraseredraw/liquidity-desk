@@ -23,6 +23,52 @@ MT5 data export остаётся необязательным исследова
 
 ## СДЕЛАНО
 
+- **Phase 1: Paper Core stabilization (24.12.2026).** `paper_engine.py` v2 хранит
+  независимые счета `single_entry` и `lot_acceleration` (свой cash/equity/ордера/
+  события/сигналы/статистика); v1 state мигрирует в памяти без перезаписи файла и
+  потери открытой позиции. Ордер фиксирует неизменяемые `strategy`,
+  `strategy_version`, `signal_id`, `signal`, `data_quality`. Добавлен opt-in
+  paper-only `process_signal()` (по умолчанию выключен, `LD_PAPER_AUTO=1`) с
+  обработкой opened/duplicate/conflict/expired/missed/rejected и
+  восстановлением после рестарта. WebUI paper-маршруты поддерживают `account`,
+  mark обслуживает оба счёта. `tests/test_paper_lifecycle.py` (8 регрессий);
+  профильный набор → **108 passed**; полный `pytest -q` → **562 passed,
+  2 skipped, 1 failed** (известный независимый Windows CRLF/LF тест UI assets).
+  См. `docs/PHASE1_AUDIT.md`. Коммитов/push не было; `var/paper_state.json` не
+  изменялся; F9/F9b остаются NO-GO; live/broker execution отсутствует.
+
+- **Phase 2: Strategy Intelligence & Profitability Optimization (24.12.2026).**
+  `strategy_intelligence.py`: `build_signal` поверх `strategy.analyze_symbol`/
+  `signal_from_features`, `account_diagnostics` (Wilson/bootstrap/cost stress),
+  `compare_accounts` на общем окне, append-only реестр экспериментов с запретом
+  HOLDOUT. `strategy_research.py`: 10-классовая диагностика режима с heuristic
+  confidence и transitions (без future leak), degradation states
+  HEALTHY/WARNING/DEGRADED/SUSPENDED/RESEARCH_REQUIRED, portfolio exposure,
+  entry quality/calibration (Brier/ECE только при объявленной вероятности),
+  5-политическая capital-growth симуляция с пометкой approximate без specs,
+  сравнение 3 exit-политик через `reversal_lab.payoff`, append-only governance
+  без активации, Oracle feedback с evidence ids и категориями. WebUI:
+  `/api/strategy/*` и `/strategy`. `tests/test_strategy_intelligence.py` (8) +
+  `tests/test_strategy_research.py` (9). См. `docs/PHASE2_STRATEGY_INTELLIGENCE.md`.
+  Ограничения: сессии не разбиты; partial TP/intrabar не доказаны; прибыльность
+  не заявлена; F9/F9b NO-GO.
+
+- **Phase 3: Autonomous Research Lab (24.12.2026).** `research_lab.py` v2:
+  воспроизводимый `run_id`, chronological dev/oos split, HOLDOUT запрещён,
+  control/experimental design, расширенные метрики (PF, max DD, recovery factor,
+  consecutive losses, cost 2x, stability halves, regime/instrument/timeframe
+  breakdown), Holm-Bonferroni, append-only JSONL. `research_orchestrator.py`:
+  evidence/weaknesses → tasks → hypotheses → controlled pairs → runs →
+  compare/challenge → advisory proposals → recommendations, audit, pause/resume,
+  resource limits, event triggers, roles/reports, opt-in/resumable cycle.
+  CLI `scripts/research_lab.py` (`--orchestrate`, `--overview` и прежний режим),
+  WebUI `/research` + `/api/research/*`, `tests/test_research_lab.py` +
+  `tests/test_research_orchestrator.py`. Профильный набор → **70 passed**;
+  полный pytest → **597 passed, 2 skipped, 1 failed** (известный Windows CRLF/LF
+  UI assets). См. `docs/PHASE3_AUTONOMOUS_RESEARCH_LAB.md`. Коммитов/push не
+  было; `var/paper_state.json` не изменялся; live/broker execution и платные
+  сервисы отсутствуют.
+
 - **Запуск UI на Windows: файловая блокировка verdict journal (24.12.2026).**
   При запуске webui `/api/health` падал, а autograde выдавал
   `ModuleNotFoundError: fcntl`, потому что `verdict_log.py` импортировал Unix-only

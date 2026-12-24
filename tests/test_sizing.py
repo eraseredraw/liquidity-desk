@@ -110,16 +110,19 @@ def test_size_trade_enforces_holdout(tmp_path, monkeypatch):
     assert res["veto"] is True
     assert res["lots"] is None
     assert "holdout" in res["reason"].lower()
-    ok = sizing.size_trade("GBPJPY", 195.0, 196.0, 10000.0, 0.5)
+    ok = sizing.size_trade("GBPJPY", 195.0, 196.0, 10000.0, 0.5,
+                           prices={"USDJPY": 150.0})
     assert ok["veto"] is False
     assert ok["lots"] is not None and ok["lots"] >= 0.01
 
 
 def test_size_trade_caps_risk_and_rejects_tiny_equity(tmp_path, monkeypatch):
     _gates(tmp_path, monkeypatch)
-    res = sizing.size_trade("GBPJPY", 195.0, 196.0, 1000.0, 99.0)
+    res = sizing.size_trade("GBPJPY", 195.0, 196.0, 1000.0, 99.0,
+                            prices={"USDJPY": 150.0})
     assert res["risk_pct"] == 2.0
-    tiny = sizing.size_trade("GBPJPY", 195.0, 196.0, 1.0, 0.5)
+    tiny = sizing.size_trade("GBPJPY", 195.0, 196.0, 1.0, 0.5,
+                             prices={"USDJPY": 150.0})
     assert tiny["veto"] is True and tiny["lots"] is None
 
 

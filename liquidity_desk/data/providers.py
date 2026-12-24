@@ -309,6 +309,28 @@ def kraken_fidelity(symbol: str) -> str:
     return KRACKEN_MAP.get(symbol, (None, "none"))[1]
 
 
+def source_attribution(symbol: str, provider: str) -> tuple[str | None, str]:
+    """Return the configured source ticker and instrument fidelity."""
+    if provider == "kraken":
+        source_symbol, fidelity = KRACKEN_MAP.get(symbol, (None, "none"))
+        return source_symbol, fidelity
+    if provider == "twelvedata":
+        source_symbol = SYMBOL_MAP.get(symbol, (None, None))[0]
+    elif provider == "finnhub":
+        source_symbol = SYMBOL_MAP.get(symbol, (None, None))[1]
+    elif provider == "yahoo":
+        source_symbol = symbol
+    else:
+        return None, "unknown"
+    if not source_symbol:
+        return None, "unknown"
+    if (symbol == "GC=F" and provider in ("yahoo", "twelvedata")):
+        return source_symbol, "proxy"
+    if symbol == "^GDAXI" and provider in ("finnhub",):
+        return source_symbol, "proxy"
+    return source_symbol, "exact"
+
+
 def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.DataFrame:
     """Провайдер-цепочка. symbol — Yahoo-тикер (GC=F, GBPUSD=X...).
     prefer: 'twelvedata' | 'finnhub' | 'yahoo' | 'kraken' | None (порядок по умолчанию).
@@ -347,6 +369,10 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
             if df is not None:
                 df = _validate_candles(df, name)
             if df is not None:
+                source_symbol, fidelity = source_attribution(symbol, name)
+                df.attrs["provider"] = name
+                df.attrs["source_symbol"] = source_symbol
+                df.attrs["instrument_fidelity"] = fidelity
                 with _failures_lock:
                     _failures.pop(name, None)
                 return df

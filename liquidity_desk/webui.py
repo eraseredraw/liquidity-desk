@@ -8,6 +8,7 @@ import binascii
 import hmac
 import html
 import json
+import math
 import os
 import re
 import sys
@@ -215,9 +216,16 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
         df = providers.fetch(YAHOO_SYMBOLS[symbol], interval, range_)
     if df is None or len(df) < 2:
         raise RuntimeError(f"no candles for {symbol} {interval}/{range_}")
+    attrs = getattr(df, "attrs", {})
+    provider = attrs.get("provider")
+    source_symbol = attrs.get("source_symbol")
+    fidelity = attrs.get("instrument_fidelity")
     payload = {
         "symbol": symbol, "interval": interval, "range": range_,
         "fetched_at": time.time(),
+        "provider": provider,
+        "source_symbol": source_symbol,
+        "instrument_fidelity": fidelity,
         "candles": [{
             "time": int(ts.timestamp()),
             "open": float(row["open"]), "high": float(row["high"]),
@@ -2175,12 +2183,113 @@ def heat_data(symbol: str | None = None, window: str = "2y",
 def _paper_prices() -> dict:
     """Последние закрытые H1-бары для пересчёта PnL и курсов."""
     out = {}
-    for sym in YAHOO_SYMBOLS:
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    required = set(YAHOO_SYMBOLS)
+    if any(SYMBOL_SPECS.get(sym, {}).get("quote") == "JPY" for sym in required):
+        required.add("USDJPY")
+    if any(SYMBOL_SPECS.get(sym, {}).get("quote") == "CHF" for sym in required):
+        required.add("USDCHF")
+    if any(SYMBOL_SPECS.get(sym, {}).get("quote") == "EUR" for sym in required):
+        required.add("EURUSD")
+    for sym in required:
         cached = _candles_peek(sym, "1h", "2mo")
         candles = (cached or {}).get("candles") or []
-        if candles:
-            out[sym] = {"price": candles[-1]["close"], "bar_time": candles[-1]["time"]}
+        quality = _paper_data_quality(sym, cached)
+        if candles and quality["ok"]:
+            if sym not in YAHOO_SYMBOLS:
+                out[sym] = {"price": quality["price"], "bar_time": quality["bar_time"]}
+                continue
+            candle = next((bar for bar in reversed(candles)
+                           if int(bar.get("time", -1)) == quality["bar_time"]), None)
+            if candle is None:
+                continue
+            out[sym] = {
+                "price": candle["close"],
+                "bar_time": candle["time"],
+                "fetched_at": cached.get("fetched_at"),
+                "provider": cached.get("provider"),
+                "source_symbol": cached.get("source_symbol"),
+                "instrument_fidelity": cached.get("instrument_fidelity"),
+                "interval": cached.get("interval"),
+            }
     return out
+
+
+PAPER_MAX_BAR_AGE_S = int(os.environ.get("LD_PAPER_MAX_H1_AGE_S", "10800"))
+
+
+def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None = None) -> dict:
+    """Fail closed unless a recent, closed H1 bar is attributed to this instrument."""
+    now = time.time() if now is None else float(now)
+    if not isinstance(cached, dict):
+        return {"ok": False, "reason": "нет кэшированных H1-данных"}
+    if cached.get("symbol") != symbol:
+        return {"ok": False, "reason": "символ кэшированного источника не совпадает"}
+    if cached.get("interval") != "1h":
+        return {"ok": False, "reason": "источник не подтверждает интервал H1"}
+    if cached.get("instrument_fidelity") != "exact":
+        return {"ok": False, "reason": "инструмент источника не подтверждён как точный"}
+    if not isinstance(cached.get("provider"), str) or not cached["provider"]:
+        return {"ok": False, "reason": "не атрибутирован провайдер данных"}
+    if cached["provider"] not in ("yahoo", "twelvedata", "finnhub", "kraken"):
+        return {"ok": False, "reason": "неизвестный провайдер данных"}
+    if not isinstance(cached.get("source_symbol"), str) or not cached["source_symbol"]:
+        return {"ok": False, "reason": "не атрибутирован символ источника"}
+    source_symbol, fidelity = providers.source_attribution(
+        YAHOO_SYMBOLS.get(symbol, ""), cached["provider"])
+    if fidelity != "exact" or source_symbol != cached["source_symbol"]:
+        return {"ok": False, "reason": "атрибуция источника не соответствует инструменту"}
+    candles = cached.get("candles")
+    if not isinstance(candles, list) or not candles:
+        return {"ok": False, "reason": "нет H1-свечей"}
+    try:
+        fetched_at = float(cached["fetched_at"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return {"ok": False, "reason": "нет времени снимка свечей"}
+    if not math.isfinite(fetched_at):
+        return {"ok": False, "reason": "время снимка свечей некорректно"}
+    fetch_age_s = now - fetched_at
+    if fetch_age_s < 0 or fetch_age_s > PAPER_MAX_BAR_AGE_S:
+        return {"ok": False, "reason": "снимок свечей устарел или имеет время из будущего"}
+    completed = []
+    previous_time = None
+    for candle in candles:
+        if not isinstance(candle, dict):
+            return {"ok": False, "reason": "H1-свеча повреждена"}
+        try:
+            bar_time = float(candle["time"])
+            values = [float(candle[key]) for key in ("open", "high", "low", "close")]
+        except (KeyError, TypeError, ValueError, OverflowError):
+            return {"ok": False, "reason": "нет времени или OHLC последней H1-свечи"}
+        if (not math.isfinite(bar_time)
+                or not all(map(math.isfinite, values))
+                or any(value <= 0 for value in values)):
+            return {"ok": False, "reason": "время или OHLC H1-свечи некорректны"}
+        if previous_time is not None and bar_time <= previous_time:
+            return {"ok": False, "reason": "H1-свечи не упорядочены по времени"}
+        previous_time = bar_time
+        open_, high, low, close = values
+        if low > high or low > min(open_, close) or high < max(open_, close):
+            return {"ok": False, "reason": "геометрия OHLC H1-свечи некорректна"}
+        if bar_time + 3600 <= now:
+            completed.append((bar_time, close))
+    if not completed:
+        return {"ok": False, "reason": "нет завершённой H1-свечи"}
+    bar_time, price = completed[-1]
+    if fetched_at < bar_time + 3600:
+        return {"ok": False, "reason": "снимок получен до закрытия последней H1-свечи"}
+    age_s = now - bar_time
+    if age_s > PAPER_MAX_BAR_AGE_S:
+        return {"ok": False, "reason": f"последняя H1-свеча устарела ({int(age_s)} с)"}
+    return {
+        "ok": True, "reason": "",
+        "symbol": symbol,
+        "provider": cached.get("provider"),
+        "source_symbol": cached.get("source_symbol"),
+        "instrument_fidelity": cached.get("instrument_fidelity"),
+        "bar_time": int(bar_time), "bar_age_s": int(age_s), "price": price,
+        "fetched_at": fetched_at,
+    }
 
 
 @app.get("/paper", response_class=HTMLResponse)
@@ -2190,10 +2299,13 @@ def paper_page():
 
 
 @app.get("/api/paper")
-def paper_snapshot():
-    """Счёт, ордера, события терминала."""
+def paper_snapshot(account: str | None = None):
+    """Счёт, ордера, события терминала (account: single_entry | lot_acceleration)."""
     import liquidity_desk.trading.paper_engine as paper_engine
-    return paper_engine.snapshot()
+    try:
+        return paper_engine.snapshot(account)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
 
 
 @app.post("/api/paper/mark")
@@ -2202,12 +2314,15 @@ def paper_mark():
     import liquidity_desk.trading.paper_engine as paper_engine
     prices = _paper_prices()
     candles = {}
+    quality = {}
     for sym in YAHOO_SYMBOLS:
         cached = _candles_peek(sym, "1h", "2mo")
-        if cached:
-            candles[sym] = cached.get("candles") or []
-    res = paper_engine.mark_to_bars(candles, prices)
-    return {**res, "snapshot": paper_engine.snapshot()}
+        quality[sym] = _paper_data_quality(sym, cached)
+        if cached and quality[sym]["ok"]:
+            candles[sym] = [bar for bar in cached.get("candles") or []
+                            if float(bar["time"]) <= quality[sym]["bar_time"]]
+    res = paper_engine.mark_to_bars(candles, prices, account="all")
+    return {**res, "data_quality": quality, "snapshot": paper_engine.snapshot()}
 
 
 @app.post("/api/paper/validate")
@@ -2216,7 +2331,19 @@ def paper_validate(body: object = Body(...)):
     import liquidity_desk.trading.paper_engine as paper_engine
     if not isinstance(body, dict):
         raise HTTPException(422, "body must be an object")
-    return paper_engine.validate_order(paper_engine.load_state(), body, _paper_prices())
+    sym = str(body.get("symbol") or "").upper()
+    cached = _candles_peek(sym, "1h", "2mo") if sym in YAHOO_SYMBOLS else None
+    quality = _paper_data_quality(sym, cached)
+    if not quality["ok"]:
+        return {"veto": True, "reason": f"качество данных: {quality['reason']}",
+                "symbol": sym, "data_quality": quality}
+    try:
+        result = paper_engine.validate_order(
+            paper_engine.load_state(), body, _paper_prices(),
+            account=body.get("account"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {**result, "data_quality": quality}
 
 
 @app.post("/api/paper/orders")
@@ -2225,14 +2352,311 @@ def paper_open(body: object = Body(...)):
     import liquidity_desk.trading.paper_engine as paper_engine
     if not isinstance(body, dict):
         raise HTTPException(422, "body must be an object")
-    return paper_engine.place_order(body, _paper_prices())
+    sym = str(body.get("symbol") or "").upper()
+    cached = _candles_peek(sym, "1h", "2mo") if sym in YAHOO_SYMBOLS else None
+    quality = _paper_data_quality(sym, cached)
+    if not quality["ok"]:
+        return {"ok": False, "veto": True,
+                "reason": f"качество данных: {quality['reason']}",
+                "data_quality": quality}
+    prices = _paper_prices()
+    if sym not in prices:
+        return {"ok": False, "veto": True,
+                "reason": "нет валидных цен закрытых H1-свечей для расчёта риска",
+                "data_quality": quality}
+    try:
+        result = paper_engine.place_order(
+            {**body, "data_quality": quality}, prices, account=body.get("account"))
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {**result, "data_quality": quality}
 
 
 @app.post("/api/paper/orders/{order_id}/close")
-def paper_close(order_id: str):
+def paper_close(order_id: str, account: str | None = None):
     """Закрыть вирт-ордер по последнему закрытому H1-бару."""
     import liquidity_desk.trading.paper_engine as paper_engine
-    return paper_engine.close_order(order_id, _paper_prices())
+    try:
+        if account is None:
+            account, order = paper_engine.locate_order(order_id)
+        else:
+            account, order = account.strip().lower(), None
+            state = paper_engine.load_state()
+            order = next((o for o in paper_engine._account(state, account)["orders"]
+                          if o.get("id") == order_id), None)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if order and order.get("status") == "open":
+        sym = str(order.get("symbol") or "").upper()
+        cached = _candles_peek(sym, "1h", "2mo") if sym in YAHOO_SYMBOLS else None
+        quality = _paper_data_quality(sym, cached)
+        if not quality["ok"]:
+            return {"ok": False, "reason": f"качество данных: {quality['reason']}",
+                    "data_quality": quality}
+    else:
+        quality = {"ok": False, "reason": "ордер отсутствует или уже закрыт"}
+    result = paper_engine.close_order(order_id, _paper_prices(), account=account)
+    return {**result, "data_quality": quality}
+
+
+@app.get("/api/strategy/regime")
+def strategy_regime(symbol: str):
+    """Рыночный режим по закрытым H1-барам — только диагностика, не сигнал."""
+    import liquidity_desk.trading.strategy_intelligence as si
+    sym = symbol.strip().upper()
+    if sym not in YAHOO_SYMBOLS:
+        raise HTTPException(422, f"неизвестный символ: {sym}")
+    cached = _candles_peek(sym, "1h", "2mo")
+    quality = _paper_data_quality(sym, cached)
+    if not quality["ok"]:
+        return {"symbol": sym, "regime": "unknown",
+                "reason": f"качество данных: {quality['reason']}",
+                "diagnostic_only": True, "data_quality": quality}
+    bars = [bar for bar in cached.get("candles") or []
+            if float(bar["time"]) <= quality["bar_time"]]
+    return {"symbol": sym, **si.classify_regime(bars), "data_quality": quality}
+
+
+@app.get("/api/strategy/paper")
+def strategy_paper():
+    """Диагностика и сравнение paper-счетов без заявлений о прибыльности."""
+    import liquidity_desk.trading.strategy_intelligence as si
+    return si.compare_accounts()
+
+
+@app.get("/strategy", response_class=HTMLResponse)
+def strategy_page():
+    """Strategy research dashboard (Phase 2): regime, degradation, quality, exposure."""
+    return _page("strategy.html")
+
+
+@app.get("/api/strategy/regime/detailed")
+def strategy_regime_detailed(symbol: str):
+    """Детальная диагностика режима (10 классов, heuristic confidence)."""
+    import liquidity_desk.trading.strategy_research as sr
+    sym = symbol.strip().upper()
+    if sym not in YAHOO_SYMBOLS:
+        raise HTTPException(422, f"неизвестный символ: {sym}")
+    cached = _candles_peek(sym, "1h", "2mo")
+    quality = _paper_data_quality(sym, cached)
+    if not quality["ok"]:
+        return {"symbol": sym, "regime": "unclear", "classified": False,
+                "confidence": 0.0,
+                "reason": f"качество данных: {quality['reason']}",
+                "diagnostic_only": True, "data_quality": quality}
+    bars = [bar for bar in cached.get("candles") or []
+            if float(bar["time"]) <= quality["bar_time"]]
+    detail = sr.classify_regime_detailed(bars)
+    transitions = sr.regime_transitions(bars, window=120, step=40)
+    return {"symbol": sym, **detail,
+            "transitions": transitions["transitions"],
+            "transition_windows": transitions["windows"],
+            "data_quality": quality}
+
+
+def _strategy_snapshots():
+    import liquidity_desk.trading.paper_engine as paper_engine
+    errors = []
+    snaps = {}
+    for name in ("single_entry", "lot_acceleration"):
+        try:
+            snaps[name] = paper_engine.snapshot(name)
+        except Exception as exc:  # surfaced, not hidden
+            snaps[name] = None
+            errors.append(f"{name}: {type(exc).__name__}: {exc}")
+    return snaps["single_entry"], snaps["lot_acceleration"], errors
+
+
+@app.get("/api/strategy/research")
+def strategy_research():
+    """Read-only Phase 2 research dashboard payload (never mutates state)."""
+    import liquidity_desk.trading.strategy_intelligence as si
+    import liquidity_desk.trading.strategy_research as sr
+    single, lot, errors = _strategy_snapshots()
+    out = {
+        "paper_only": True, "budget_usd": 0.0,
+        "production_change_allowed": False,
+        "degradation": {
+            "single_entry": sr.degradation_monitor(single),
+            "lot_acceleration": sr.degradation_monitor(lot),
+        },
+        "entry_quality": {
+            "single_entry": sr.entry_quality_report(single),
+            "lot_acceleration": sr.entry_quality_report(lot),
+        },
+        "oracle_feedback": sr.oracle_feedback(single, lot,
+                                              experiments=si.load_experiments()),
+        "comparison": si.compare_accounts(single, lot),
+        "limitations": [
+            "Все метрики — paper/diagnostics; costs measured=false.",
+            "Режим рынка и confidence — эвристика, не вероятность и не сигнал.",
+            "Капитал-симуляция доступна только как offline функция без API.",
+            "Production-стратегии и лимиты риска не изменяются.",
+        ],
+        "note": sr.NOTE,
+    }
+    try:
+        out["governance"] = sr.load_governance()
+        out["experiments"] = si.load_experiments()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if errors:
+        out["snapshot_errors"] = errors
+    return out
+
+
+@app.get("/api/strategy/degradation")
+def strategy_degradation():
+    """Strategy degradation monitor for both independent paper accounts."""
+    import liquidity_desk.trading.strategy_research as sr
+    single, lot, errors = _strategy_snapshots()
+    out = {"paper_only": True,
+           "degradation": {"single_entry": sr.degradation_monitor(single),
+                           "lot_acceleration": sr.degradation_monitor(lot)},
+           "production_change_allowed": False}
+    if errors:
+        out["snapshot_errors"] = errors
+    return out
+
+
+@app.get("/api/strategy/quality")
+def strategy_quality():
+    """Entry quality / calibration report from closed paper trades."""
+    import liquidity_desk.trading.strategy_research as sr
+    single, lot, errors = _strategy_snapshots()
+    out = {"paper_only": True,
+           "entry_quality": {"single_entry": sr.entry_quality_report(single),
+                             "lot_acceleration": sr.entry_quality_report(lot)},
+           "production_change_allowed": False}
+    if errors:
+        out["snapshot_errors"] = errors
+    return out
+
+
+@app.get("/api/strategy/exposure")
+def strategy_exposure():
+    """Aggregate open exposure in R units (advisory, does not hit Risk Engine)."""
+    import liquidity_desk.trading.strategy_research as sr
+    single, lot, errors = _strategy_snapshots()
+    orders = []
+    for snap in (single, lot):
+        if isinstance(snap, dict):
+            orders.extend(o for o in snap.get("orders") or []
+                          if isinstance(o, dict) and o.get("status") == "open")
+    out = {"paper_only": True, **sr.portfolio_exposure(orders)}
+    if errors:
+        out["snapshot_errors"] = errors
+    return out
+
+
+@app.get("/api/strategy/governance")
+def strategy_governance():
+    """Append-only research governance records (changes are never auto-activated)."""
+    import liquidity_desk.trading.strategy_research as sr
+    try:
+        rows = sr.load_governance()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {"changes": rows, "production_change_allowed": False}
+
+
+@app.post("/api/strategy/governance")
+def strategy_governance_register(body: object = Body(...)):
+    """Register a proposed strategy change record; active status is forbidden."""
+    import liquidity_desk.trading.strategy_research as sr
+    if not isinstance(body, dict):
+        raise HTTPException(422, "body must be an object")
+    result = sr.register_governance_change(body)
+    if not result.get("ok"):
+        raise HTTPException(422, result.get("reason") or "governance rejected")
+    return result
+
+
+@app.get("/api/strategy/experiments")
+def strategy_experiments():
+    """Append-only реестр paper-экспериментов."""
+    import liquidity_desk.trading.strategy_intelligence as si
+    try:
+        rows = si.load_experiments()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {"experiments": rows}
+
+
+@app.post("/api/strategy/experiments")
+def strategy_experiment_register(body: object = Body(...)):
+    """Зарегистрировать paper-эксперимент; HOLDOUT запрещён."""
+    import liquidity_desk.trading.strategy_intelligence as si
+    if not isinstance(body, dict):
+        raise HTTPException(422, "body must be an object")
+    result = si.register_experiment(
+        str(body.get("experiment_id") or ""),
+        strategy=str(body.get("strategy") or ""),
+        hypothesis=str(body.get("hypothesis") or ""),
+        params_fp=str(body.get("params_fp") or ""),
+        split=str(body.get("split") or "paper"),
+    )
+    if not result.get("ok"):
+        raise HTTPException(422, result.get("reason") or "experiment rejected")
+    return result
+
+
+@app.get("/api/research/results")
+def research_results():
+    """Append-only результаты offline research lab (paper-only, budget 0)."""
+    import liquidity_desk.research.research_lab as lab
+    try:
+        rows = lab.load_results()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    return {"results": rows, "summary": lab.results_summary(rows)}
+
+
+@app.get("/research", response_class=HTMLResponse)
+def research_page():
+    """Autonomous Research Lab: read-only overview, proposals, audit."""
+    return _page("research.html")
+
+
+@app.get("/api/research/overview")
+def research_overview():
+    """Research Overview: evidence, hypotheses, experiments, proposals, audit.
+
+    Read-only: paper snapshots are loaded only for diagnostics, never mutated.
+    """
+    import liquidity_desk.research.research_orchestrator as orch
+    import liquidity_desk.trading.paper_engine as paper_engine
+    snapshot_error = None
+    try:
+        single = paper_engine.snapshot("single_entry")
+        lot = paper_engine.snapshot("lot_acceleration")
+    except Exception as exc:  # surfaced, not hidden
+        single = lot = None
+        snapshot_error = f"{type(exc).__name__}: {exc}"
+    try:
+        data = orch.build_overview(single, lot)
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc))
+    if snapshot_error:
+        data["snapshot_error"] = snapshot_error
+    return data
+
+
+@app.post("/api/research/control")
+def research_control(body: object = Body(...)):
+    """Pause/resume future research cycles (explicit operator control, audited)."""
+    import liquidity_desk.research.research_orchestrator as orch
+    if not isinstance(body, dict) or not isinstance(body.get("paused"), bool):
+        raise HTTPException(422, "paused must be boolean")
+    try:
+        payload = orch.set_research_paused(
+            body["paused"], str(body.get("reason") or ""))
+        orch.append_audit(
+            "control_paused" if body["paused"] else "control_resumed",
+            {"reason": payload.get("reason") or ""})
+    except (ValueError, OSError) as exc:
+        raise HTTPException(422, str(exc))
+    return {"ok": True, **payload}
 
 
 if __name__ == "__main__":

@@ -76,8 +76,9 @@ def test_gap_detection_skipped_for_unknown_calendar():
 # ── session calendars ────────────────────────────────────────────────────────
 
 def test_fx_weekend_is_not_missing_and_boundary_slot_is():
-    # Fri 2023-11-17 20:00 UTC; closed Fri 22:00 … Sun 22:00 (exclusive on the
-    # reopen side): Sun 22:00 is the first expected slot again.
+    # EST week (Nov 2023): NY 17:00 EST = 22:00 UTC. Fri 2023-11-17 20:00 UTC;
+    # closed Fri 22:00 … Sun 22:00 (exclusive on the reopen side): Sun 22:00 is
+    # the first expected slot again.
     fri = datetime(2023, 11, 17, 20, tzinfo=timezone.utc).timestamp()
     bars = [
         {"time": int(fri), "open": 100, "high": 101, "low": 99, "close": 100.1},
@@ -105,6 +106,128 @@ def test_fx_weekend_full_closure_produces_no_gaps():
     ]
     rep = check(bars, fetched_at=fri + 50 * H, asset_class="forex")
     assert rep["gap_count"] == 0 and rep["gaps"] == []
+
+
+# ── FX session calendar: DST correctness (NY-anchored, zoneinfo) ─────────────
+
+def test_fx_edt_summer_friday_close_and_sunday_open():
+    # EDT (UTC-4): NY 17:00 = 21:00 UTC. Fri 2023-06-16: last expected slot is
+    # Fri 20:00 UTC; Fri 21:00 is closure (must NOT be flagged as missing);
+    # Sun 2023-06-18 21:00 UTC is the first expected slot of the new week.
+    fri = datetime(2023, 6, 16, 19, tzinfo=timezone.utc).timestamp()
+    bars = [
+        {"time": int(fri), "open": 100, "high": 101, "low": 99, "close": 100.1},
+        {"time": int(fri + H), "open": 100.1, "high": 101, "low": 99,
+         "close": 100.2},  # Fri 20:00 UTC — last summer bar
+        # Market reopens Sun 21:00 UTC (17:00 EDT); absent here, next present
+        # bar is Sun 22:00 UTC.
+        {"time": int(fri + 51 * H), "open": 100.2, "high": 101, "low": 99,
+         "close": 100.3},
+    ]
+    rep = check(bars, fetched_at=fri + 52 * H, asset_class="forex")
+    assert rep["gap_count"] == 1
+    assert rep["gaps"][0]["time"] == int(fri + 50 * H)  # Sun 21:00 UTC
+
+
+def test_fx_edt_summer_full_weekend_no_false_gap():
+    # Summer weekend with contiguous session bars around the closure:
+    # Fri 20:00 UTC (last EDT bar) directly followed by Sun 21:00 UTC (reopen)
+    # must produce zero gaps — the old fixed-22:00-UTC calendar flagged the
+    # Fri 21:00 UTC slot as a false missing candle.
+    fri = datetime(2023, 6, 16, 20, tzinfo=timezone.utc).timestamp()
+    bars = [
+        {"time": int(fri), "open": 100, "high": 101, "low": 99, "close": 100.1},
+        {"time": int(fri + 49 * H), "open": 100.1, "high": 101, "low": 99,
+         "close": 100.2},  # Sun 21:00 UTC
+        {"time": int(fri + 50 * H), "open": 100.2, "high": 101, "low": 99,
+         "close": 100.3},
+    ]
+    rep = check(bars, fetched_at=fri + 51 * H, asset_class="forex")
+    assert rep["gap_count"] == 0 and rep["gaps"] == []
+
+
+def test_fx_us_dst_spring_transition_week():
+    # US DST starts 2nd Sunday of March (2023-03-12): Fri 2023-03-10 is still
+    # EST (close Fri 22:00 UTC), Fri 2023-03-17 is already EDT (close 21:00 UTC).
+    # Fri 18:00 UTC is open in both regimes; bars end at the last realistic
+    # hourly slot before each regime's NY-close.
+    for fri_utc, n_bars in ((datetime(2023, 3, 10, 21,
+                                        tzinfo=timezone.utc).timestamp(), 4),  # 18…21 UTC (EST)
+                            (datetime(2023, 3, 17, 21,
+                                      tzinfo=timezone.utc).timestamp(), 3)):  # 18…20 UTC (EDT)
+        bars = hourly_bars(int(fri_utc - 3 * H), n_bars)
+        rep = check(bars, fetched_at=fri_utc + H, asset_class="forex")
+        # Closure begins at NY 17:00; slots at/after the close must not be gaps.
+        assert rep["gap_count"] == 0, (fri_utc, rep["gaps"])
+
+
+def test_fx_us_dst_fall_transition_week():
+    # US DST ends 1st Sunday of November (2023-11-05): Fri 2023-11-03 is EDT
+    # (close Fri 21:00 UTC), Fri 2023-11-10 is EST (close Fri 22:00 UTC).
+    for fri_utc, n_bars in ((datetime(2023, 11, 3, 21,
+                                      tzinfo=timezone.utc).timestamp(), 3),  # EDT
+                            (datetime(2023, 11, 10, 21,
+                                      tzinfo=timezone.utc).timestamp(), 4)):  # EST
+        bars = hourly_bars(int(fri_utc - 3 * H), n_bars)
+        rep = check(bars, fetched_at=fri_utc + H, asset_class="forex")
+        assert rep["gap_count"] == 0, (fri_utc, rep["gaps"])
+
+
+def test_fx_us_and_eu_dst_differ_ny_anchor_wins():
+    # Weeks when US and EU DST differ: FX closes at NY 17:00 regardless of
+    # European time.
+    #   2023-03-24: US on EDT, EU still CET → close Fri 21:00 UTC.
+    #   2023-10-27: EU already CET, US still EDT → close Fri 21:00 UTC.
+    for fri_utc in (datetime(2023, 3, 24, 21, tzinfo=timezone.utc).timestamp(),
+                    datetime(2023, 10, 27, 21, tzinfo=timezone.utc).timestamp()):
+        bars = hourly_bars(int(fri_utc - 3 * H), 3)  # Fri 18:00…20:00 UTC (EDT)
+        rep = check(bars, fetched_at=fri_utc + H, asset_class="forex")
+        assert rep["gap_count"] == 0, (fri_utc, rep["gaps"])
+        # And the slot after NY close is genuinely not expected:
+        assert providers._slot_closed(fri_utc, "forex") is True
+
+
+def test_fx_sunday_open_boundary_tracks_dst():
+    # First expected Sunday slot: Sun 17:00 ET = 22:00 UTC (EST) / 21:00 UTC
+    # (EDT). One hour before each boundary the market must be closed.
+    est_sun = datetime(2023, 11, 19, 21, tzinfo=timezone.utc)
+    edt_sun = datetime(2023, 6, 18, 20, tzinfo=timezone.utc)
+    assert providers._slot_closed(est_sun.timestamp(), "forex") is True
+    assert providers._slot_closed(edt_sun.timestamp(), "forex") is True
+    assert providers._slot_closed(
+        est_sun.timestamp() + H, "forex") is False  # Sun 22:00 UTC open
+    assert providers._slot_closed(
+        edt_sun.timestamp() + H, "forex") is False  # Sun 21:00 UTC open
+
+
+def test_fx_friday_close_boundary_tracks_dst():
+    # Last expected Friday slot: Fri 16:59 ET (21:00/22:00 UTC minus the bar);
+    # Fri 17:00 ET itself is closure.
+    assert providers._slot_closed(
+        datetime(2023, 11, 17, 22, tzinfo=timezone.utc).timestamp(),
+        "forex") is True  # Fri 17:00 EST
+    assert providers._slot_closed(
+        datetime(2023, 6, 16, 21, tzinfo=timezone.utc).timestamp(),
+        "forex") is True  # Fri 17:00 EDT
+    assert providers._slot_closed(
+        datetime(2023, 6, 16, 20, tzinfo=timezone.utc).timestamp(),
+        "forex") is False  # Fri 16:00 EDT — last expected hourly slot
+
+
+def test_metal_weekend_reopen_tracks_dst():
+    # CME metals reopen Sun 18:00 ET: 23:00 UTC in EST, 22:00 UTC in EDT.
+    assert providers._slot_closed(
+        datetime(2023, 11, 19, 22, tzinfo=timezone.utc).timestamp(),
+        "metal") is True  # Sun 17:00 EST — still closed
+    assert providers._slot_closed(
+        datetime(2023, 11, 19, 23, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Sun 18:00 EST — reopened
+    assert providers._slot_closed(
+        datetime(2023, 6, 18, 21, tzinfo=timezone.utc).timestamp(),
+        "metal") is True  # Sun 17:00 EDT — still closed
+    assert providers._slot_closed(
+        datetime(2023, 6, 18, 22, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Sun 18:00 EDT — reopened
 
 
 def test_crypto_247_across_weekend_has_no_gaps():

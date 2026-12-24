@@ -12,6 +12,7 @@ import statistics
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pandas as pd
 import requests
@@ -373,12 +374,22 @@ def source_attribution(symbol: str, provider: str) -> tuple[str | None, str]:
     return source_symbol, "exact"
 
 
-SESSION_CLOSURE_UTC = {
-    # Weekly maintenance closure: (Fri close hour, Sun reopen hour), UTC.
-    # FX convention: closed from Fri 22:00 UTC until Sun 22:00 UTC.
-    "forex": {"fri_close_hour": 22, "sun_open_hour": 22},
-    # CME-like metals: closed from Fri 22:00 UTC until Sun 23:00 UTC.
-    "metal": {"fri_close_hour": 22, "sun_open_hour": 23},
+# Weekly maintenance closure, anchored to New York local time. The FX session
+# (and CME metals) follows NY 17:00, so the equivalent UTC boundary shifts with
+# US daylight saving time: Fri 22:00 UTC in EST, Fri 21:00 UTC in EDT. A fixed
+# UTC boundary would flag the last summer Friday hour as a false missing slot
+# (and, under policy="reject", reject paper settlement every weekly cycle).
+# All fetch-chain providers (twelvedata/finnhub/yahoo/kraken) return unix-epoch
+# timestamps, i.e. true UTC instants — so the NY anchor is authoritative here.
+# MT5 (optional external research data only) is NOT part of this fetch chain;
+# its fixed-offset server-time convention would need its own mapping if ever
+# integrated.
+SESSION_TZ_ET = ZoneInfo("America/New_York")
+SESSION_CLOSURE_ET = {
+    # Closed from Fri 17:00 ET until Sun 17:00 ET (exclusive on the reopen side).
+    "forex": {"fri_close": (17, 0), "sun_open": (17, 0)},
+    # CME-like metals reopen one hour later: closed Fri 17:00 ET … Sun 18:00 ET.
+    "metal": {"fri_close": (17, 0), "sun_open": (18, 0)},
 }
 # Conservative index trading window (UTC) covering both CET/CEST variants of
 # Frankfurt/Xetra sessions; bars outside the window are NOT expected to exist.
@@ -391,15 +402,16 @@ def _slot_closed(epoch: float, asset_class: str) -> bool:
     """True when the venue is closed at this UTC slot (bar is not expected)."""
     if asset_class == "crypto":
         return False  # 24/7
-    if asset_class in SESSION_CLOSURE_UTC:
-        cfg = SESSION_CLOSURE_UTC[asset_class]
-        dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
-        wd, hour = dt.weekday(), dt.hour
-        if wd == 4 and hour >= cfg["fri_close_hour"]:
+    if asset_class in SESSION_CLOSURE_ET:
+        cfg = SESSION_CLOSURE_ET[asset_class]
+        local = datetime.fromtimestamp(epoch, tz=timezone.utc).astimezone(
+            SESSION_TZ_ET)
+        hm = (local.hour, local.minute)
+        if local.weekday() == 4 and hm >= cfg["fri_close"]:
             return True
-        if wd == 5:
+        if local.weekday() == 5:
             return True
-        if wd == 6 and hour < cfg["sun_open_hour"]:
+        if local.weekday() == 6 and hm < cfg["sun_open"]:
             return True
         return False
     if asset_class == "index":
@@ -461,7 +473,7 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
         report["gap_skipped_reason"] = "no_bars"
     elif not interval_seconds or interval_seconds <= 0:
         report["gap_skipped_reason"] = "unknown_interval"
-    elif asset_class not in ("crypto",) and asset_class not in SESSION_CLOSURE_UTC \
+    elif asset_class not in ("crypto",) and asset_class not in SESSION_CLOSURE_ET \
             and asset_class != "index":
         report["gap_skipped_reason"] = "unknown_session_calendar"
     else:

@@ -24,8 +24,12 @@ optimization:
 | **HOLDOUT 6m** | the last 180 days, excluded from fitting | **the only honest answer to whether the config works** |
 
 Positive expectancy on DEV with a negative holdout is a sign of overfitting, not a signal.
-That is why the dashboard shows the holdout as a large number. Current snapshot:
-`holdout_ok = true` only for GBPJPY; the other configs are overfitted — see the "Validation" tab.
+That is why the dashboard shows the holdout as a large number. The grid snapshot
+(`reports/backtest_grid.json`, generated 2026-08-18) is stale; runtime gates now
+expose snapshot age and owner overrides explicitly (`/api/gates` — see
+`docs/RISK_ENGINE_REPORT.md`). In that snapshot `holdout_ok = true` for GBPJPY,
+EURJPY and USDCHF; stale validation never silently enables trading — see the
+"Validation" tab and `docs/REPOSITORY_STATE_REPORT.md`.
 
 **The symbol set changes only through recalibration (`grid_backtest.py`), never by hand.**
 Grid conclusions are sensitive to the data source and the sample.
@@ -64,6 +68,27 @@ machine-readable run: `reports/f9b_validation_report.json`.
 
 Current 12-section validation summary (F9 H70 rejected, F9b fallback rejected,
 combined MT, assumption costs, F1 BLOCKED): [`docs/SIGNALS_UPDATE.md`](docs/SIGNALS_UPDATE.md).
+
+## Current status (2026-12-24)
+
+Phase 1–3 (paper core, strategy intelligence, autonomous research lab) are complete
+and verified; Master System Audit (Phase A–D) and the Master Execution Task are done.
+Key reports:
+
+- [`docs/PHASE3_FINAL_REPORT.md`](docs/PHASE3_FINAL_REPORT.md) — Research Lab verdict: COMPLETE.
+- [`docs/REPOSITORY_STATE_REPORT.md`](docs/REPOSITORY_STATE_REPORT.md) — source-of-truth table (docs vs code).
+- [`docs/MARKET_DATA_AND_F1_REPORT.md`](docs/MARKET_DATA_AND_F1_REPORT.md) — providers,
+  provenance envelope, opt-in measured-costs path (`LD_MEASURED_COSTS`).
+- [`docs/RISK_ENGINE_REPORT.md`](docs/RISK_ENGINE_REPORT.md) — controls, missing venue
+  specs, gate snapshot-age.
+- [`docs/PAPER_TRADING_AND_BACKTEST_REPORT.md`](docs/PAPER_TRADING_AND_BACKTEST_REPORT.md) —
+  execution assumptions and honest limits.
+- [`docs/RESEARCH_LAB_REPORT.md`](docs/RESEARCH_LAB_REPORT.md),
+  [`docs/NEXT_STAGE_IMPLEMENTATION_PLAN.md`](docs/NEXT_STAGE_IMPLEMENTATION_PLAN.md) — what's next.
+- [`docs/TRADINGVIEW_INTEGRATION_REPORT.md`](docs/TRADINGVIEW_INTEGRATION_REPORT.md) —
+  Lightweight Charts (Apache-2.0) status; deep integration deferred to P2.
+
+Measured costs remain `measured=false`; F9/F9b stay NO-GO; no profitability claim.
 
 ## Modules
 
@@ -154,9 +179,10 @@ python -m liquidity_desk.trading.signals_watch
 python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (338 tests — the candle transport is
-replaced with fixtures via `_FETCH_OVERRIDE`, no network), and CI also runs pytest on
-3.11/3.12 plus the dashboard render test on Node.
+Tests are offline in both senses: `python -m pytest -q` (611 collected: 608 passed,
+2 skipped, 1 known Windows CRLF/LF UI-asset byte-compare failure as of 2026-12-24 —
+the candle transport is replaced with fixtures via `_FETCH_OVERRIDE`, no network), and
+CI also runs pytest on 3.11/3.12 plus the dashboard render test on Node.
 
 Dashboard check without a browser (Chromium does not start in this environment, the renderer
 dies with GPU exit_code=5):
@@ -220,7 +246,9 @@ Runtime artifacts (`advices/`, `alerts/`, `snapshots/`, caches, `journal.json`,
 ## Backlog
 
 Current development priorities are defined in
-[`docs/PRIORITY_TRADING_INTELLIGENCE.md`](docs/PRIORITY_TRADING_INTELLIGENCE.md):
+[`docs/PRIORITY_TRADING_INTELLIGENCE.md`](docs/PRIORITY_TRADING_INTELLIGENCE.md),
+with the concrete next-step queue in
+[`docs/NEXT_STAGE_IMPLEMENTATION_PLAN.md`](docs/NEXT_STAGE_IMPLEMENTATION_PLAN.md):
 market-data quality, the existing signal engine, independently measured SINGLE ENTRY
 and E5b/E5c paper strategies, Oracle/agent evaluation, reproducible paper research,
 and honest OOS validation. This supersedes the older backlog ordering below.

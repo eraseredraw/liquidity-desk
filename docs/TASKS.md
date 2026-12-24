@@ -69,6 +69,16 @@ MT5 data export остаётся необязательным исследова
   было; `var/paper_state.json` не изменялся; live/broker execution и платные
   сервисы отсутствуют.
 
+- **Master System Audit: Phase A/B/C/D completed (24.12.2026).** Полная
+  инвентаризация кода/тестов/UI/конфигов/артефактов, 16 отчётов в `docs/`
+  (`CURRENT_ARCHITECTURE_AUDIT.md` … `RISK_AND_DEPENDENCY_REGISTER.md`).
+  Замеры: 600 pytest collected, 597 passed/2 skipped/1 known CRLF UI fail,
+  ruff clean, 11/11 Node OK; core-бенчмарки задокументированы. Ключевые выводы:
+  F9/F9b NO-GO и costs measured=false; издержки/исполнение не реалистичны;
+  gates/backtest snapshot/config расхождение; нет venue specs/margin/swap;
+  `/strategy` и `/research` отсутствуют в shell NAV; README/SYSTEM_BRIEF устарели.
+  Phase E (реализация) **не начата** — требуется отдельный ревью и авторизация.
+
 - **Запуск UI на Windows: файловая блокировка verdict journal (24.12.2026).**
   При запуске webui `/api/health` падал, а autograde выдавал
   `ModuleNotFoundError: fcntl`, потому что `verdict_log.py` импортировал Unix-only

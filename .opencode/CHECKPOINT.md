@@ -13,7 +13,7 @@ Complete Phase 1 → Phase 2 Strategy Intelligence & Profitability Optimization 
 - User's `var/paper_state.json` untouched; tests use `tmp_path`.
 
 ## Current point
-Working tree has uncommitted Phase 1–3 changes and docs; no commit/push yet. Verification complete except known UI CRLF/LF baseline failure. Ready for final commit/push, then Master System Audit Phase A discovery.
+Working tree: Phase 1–3 committed/pushed as `e220e11`. Master System Audit Phase A/B/C/D completed; all 16 required reports emitted in `docs/` and currently uncommitted. **Phase E (implementation) NOT started** and requires separate review + authorization.
 
 ## Decisions / constraints
 - Strict phase order; Master Audit starts only after Phase 3 verified complete.
@@ -26,8 +26,8 @@ Working tree has uncommitted Phase 1–3 changes and docs; no commit/push yet. V
 - Phase 2 gaps documented honestly: no session breakdown; exit policies limited to 3 OHLC variants; capital growth approximate without instrument specs; governance advisory only.
 
 ## Next step
-1. Stage all Phase 1–3 work, review `git status`/diff summary, commit and push.
-2. Master System Audit strictly Phase A discovery → Phase B audit → Phase C target design → Phase D roadmap; emit the 16 named reports in `docs/`; do NOT start Phase E.
+1. Deliver/review the 16 audit reports; owner chooses which roadmap tasks to authorize.
+2. Do not start Phase E until explicit authorization.
 
 ## Unknowns
 - Independent OOS validation of any edge remains absent; costs estimated (`measured=false`).

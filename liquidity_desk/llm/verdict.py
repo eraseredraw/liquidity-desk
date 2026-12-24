@@ -80,7 +80,11 @@ PROVIDERS = [
      # модель ~60 с (две попытки + бэк-офф) и только потом доходит до отвечающей.
      # Ценой этого — stale-ответ отдаётся мгновенно, поэтому страница больше не
      # висит. Ждать ответа gemini или сменить порядок — решает владелец.
-     "models": ["gemini-3.7-flash", "qwen3.8-flash", "claude-haiku-5-5"]},
+     # 24.12.2026 по указанию владельца бюджетная модель каскада заменена:
+     # qwen3.8-flash больше не используется, вместо неё hy4-flash (дешевле
+     # по тарифу, см. RATES). Старая ставка qwen оставлена в RATES для
+     # пересчёта стоимости исторических записей.
+     "models": ["gemini-3.7-flash", "hy4-flash", "claude-haiku-5-5"]},
     {"name": "openrouter-free", "base": "https://openrouter.ai/api/v1",
      "key_env": ("OPENROUTER_API_KEY", "VERDICT_API_KEY"),
      "models": ["nvidia/nemotron-3-ultra-550b-a55b:free",
@@ -601,6 +605,9 @@ RATES = {
     "gemini-3.7-flash": (96.43, 482.14),
     "qwen3.8-flash": (19.29, 60.43),
     "claude-haiku-5-5": (12.86, 64.28),
+    # hy4-flash — тариф neuroapi (cheap chat), источник: neuroapi.host/price;
+    # заменила qwen3.8-flash в каскаде 24.12.2026 по решению владельца.
+    "hy4-flash": (7.65, 30.60),
 }
 
 
@@ -673,9 +680,12 @@ def get_verdict(thesis: dict, force: bool = False) -> dict:
             continue
         for model in prov["models"]:
             models_tried.append(f"{prov['name']}/{model}")
-            # qwen-семейство на neuroapi принимает только max_completion_tokens
+            # qwen-семейство на neuroapi принимает только max_completion_tokens;
+            # hy4-flash (новая бюджетная модель) — семейство не подтверждено,
+            # поэтому пробуем оба поля в порядке [completion, plain]:
+            # первый же успешный ответ фиксирует рабочее поле.
             fields = (["max_completion_tokens", "max_tokens"]
-                      if "qwen" in model else ["max_tokens"])
+                      if "qwen" in model or "hy4" in model else ["max_tokens"])
             for mf in fields:
                 for attempt in range(RETRIES + 1):
                     if time.time() > deadline:

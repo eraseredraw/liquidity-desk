@@ -1048,4 +1048,23 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     пустая выборка — `None`; execution-level не смешивается с setup-level;
   - legacy-ордера/сигналы без setup видны как `unassigned_*`, не прячутся.
   Новый `tests/test_paper_setup_stats.py` (4 теста). Проверка: ruff clean,
-  полный `pytest -q` → **692 passed** (см. итог прогона). S3 gated; S6–S8 далее.
+  полный `pytest -q` → **692 passed**. S3 gated; S6–S8 далее.
+
+- ВЫПОЛНЕНО 25.12: **Phase D (S6) — cost scenarios + expectancy sensitivity**
+  в `costs.py`, `strategy_intelligence.py`, `paper_engine.py`,
+  `web/paper.html`:
+  - `cost_scenarios()` → `base`, `pessimistic` (2×), `optimistic` (0.5×) на
+    configured spread/commission/swap; `measured=false`; базовый сохраняет
+    measured исходника, масштабированные всегда `assumption_scenario`/
+    `measured=false`; `symbol_costs/cost_r/net_r` не тронуты;
+  - `expectancy_under_scenarios(trades)` — средний net R, avg gross/cost,
+    total, winrate, PF по сценариям; пустая выборка → `no_data`/`None`,
+    некорректные строки видны в `skipped_trades`, все сценарии
+    `measured=false`;
+  - `account_diagnostics.cost_scenarios`, `stress_2x_cost_net_r` = pessimistic;
+    `snapshot.cost_scenarios` по закрытым ордерам;
+  - UI-индикатор `#costScenarios` в `web/paper.html` (оптим/база/пессим,
+    `assumption, measured=false`, честное «нет закрытых сделок»).
+  Новый `tests/test_cost_scenarios.py` (5 тестов). Проверка: ruff clean,
+  полный `pytest -q` → **697 passed**, node soon render ok. S3 gated;
+  S7–S8 далее.

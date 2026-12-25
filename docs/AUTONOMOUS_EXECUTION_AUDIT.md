@@ -377,4 +377,30 @@ pending), которая формально меняет Risk-поведение
     setup-level и помечен как учёт/симуляция, не измеренный факт.
   Проверка: `tests/test_paper_setup_stats.py` (4 теста: build/derived
   setup_id, группировка сигналов и bases, setup winrate при 2 исполнениях
-  одного setup, legacy без setup), ruff clean. S3 gated; S6–S8 не начаты.
+  одного setup, legacy без setup), ruff clean. S3 gated.
+- **S6 — реализовано (25.12.2026)** в `costs.py`, `strategy_intelligence.py`,
+  `paper_engine.py`, `web/paper.html`:
+  - `cost_scenarios()` → `base/pessimistic/optimistic` (множители 1.0×/2.0×/
+    0.5× на configured `spread_pct`/`commission_pct`/`swap_pct_per_day` по
+    всем символам); `_meta.measured=false`; базовый сценарий сохраняет
+    per-symbol measured-флаг исходных значений, масштабированные всегда
+    `measured=false`, `source=assumption_scenario`; существующие
+    `symbol_costs()/cost_r()/net_r()` и их measured-флаги не изменены;
+  - `expectancy_under_scenarios(trades)` считает средний net R (expectancy),
+    avg cost/gross, total R, winrate, profit factor по сценариям; принимает
+    список сделок или snapshot с `orders`, выводит cost_r из
+    `gross_r - closed_r` при отсутствии явного `cost_r`, пропускает
+    некорректные строки с явным `skipped_trades`; пустая выборка →
+    `status=no_data` и `None`-метрики; все сценарные результаты
+    `measured=false`, `base_costs_measured` отдельно;
+  - `account_diagnostics` добавляет `cost_scenarios` и берёт
+    `stress_2x_cost_net_r` из pessimistic-сценария (согласовано с
+    множителем 2×); `paper_engine.snapshot` добавляет аддитивный
+    `cost_scenarios` по закрытым ордерам;
+  - UI-индикатор в `web/paper.html` (`#costScenarios`) показывает
+    оптим./база/пессим. ожидание и явно `assumption, measured=false`; при
+    отсутствии закрытых сделок — честное «ожидание не считается».
+  Проверка: `tests/test_cost_scenarios.py` (5 тестов: множители и честность
+  measured, measured-base → scaled-assumption, математика/пустая выборка,
+  выравнивание account_diagnostics, snapshot/API), node soon render ok,
+  ruff clean. S3 gated; S7–S8 не начаты.

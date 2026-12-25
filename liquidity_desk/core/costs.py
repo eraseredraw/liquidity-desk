@@ -193,3 +193,195 @@ def net_r(gross_r: float, symbol: str, entry_price: float, stop_price: float,
         "measured": c["measured"],
         "source": c["source"],
     }
+
+
+# ── Phase D (S6): cost scenarios + expectancy sensitivity ───────────────────
+# Scenario multipliers are applied to the configured cost values above. A
+# scaled scenario is ALWAYS an assumption, even when the base values came from
+# a validated measured-costs file: multiplying a measurement by a stress
+# factor is a scenario, not a measurement. Existing `measured` flags in
+# symbol_costs()/cost_r()/net_r() are left untouched.
+COST_SCENARIO_MULTIPLIERS = {
+    "base": 1.0,
+    "pessimistic": 2.0,
+    "optimistic": 0.5,
+}
+
+
+def _finite(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
+def cost_scenarios() -> dict:
+    """Configured-cost scenarios: base / pessimistic / optimistic multipliers.
+
+    Top-level keys are exactly ``base``, ``pessimistic`` and ``optimistic``
+    (plus ``_meta``). Each scenario maps every configured symbol to
+    spread/commission/swap fractions and explicit provenance flags. Non-base
+    scenarios are never marked measured; base keeps the per-symbol measured
+    flag of the configured values so the source stays honest.
+    """
+    data = load_costs()
+    symbols = sorted(data.get("symbols") or {})
+    base_by_symbol = {}
+    base_measured = []
+    for symbol in symbols:
+        c = symbol_costs(symbol)
+        entry = {
+            "spread_pct": c["spread_pct"],
+            "commission_pct": c["commission_pct"],
+            "swap_pct_per_day": c["swap_pct_per_day"],
+            "measured": bool(c["measured"]),
+            "source": c["source"],
+            "base_measured": bool(c["measured"]),
+        }
+        base_by_symbol[symbol] = entry
+        if entry["measured"]:
+            base_measured.append(symbol)
+
+    out = {
+        "_meta": {
+            "source": "assumption_scenario",
+            "measured": False,
+            "base_costs_measured": bool(base_measured),
+            "measured_base_symbols": base_measured,
+            "multipliers": dict(COST_SCENARIO_MULTIPLIERS),
+            "rate_unit": "cost_fraction_of_price_round_trip",
+            "note": ("Сценарии — множители на configured costs; это оценки/"
+                     "допущения, не измеренные издержки. Базовый сценарий "
+                     "сохраняет measured-флаг исходных значений, остальные "
+                     "всегда assumption_scenario/measured=false."),
+        }
+    }
+    for name, mult in COST_SCENARIO_MULTIPLIERS.items():
+        table = {}
+        for symbol in symbols:
+            c = base_by_symbol[symbol]
+            if name == "base":
+                scaled = {
+                    "spread_pct": c["spread_pct"],
+                    "commission_pct": c["commission_pct"],
+                    "swap_pct_per_day": c["swap_pct_per_day"],
+                }
+                measured = c["measured"]
+                source = c["source"]
+            else:
+                scaled = {
+                    "spread_pct": round(c["spread_pct"] * mult, 12),
+                    "commission_pct": round(c["commission_pct"] * mult, 12),
+                    "swap_pct_per_day": round(c["swap_pct_per_day"] * mult, 12),
+                }
+                measured = False
+                source = "assumption_scenario"
+            table[symbol] = {
+                **scaled,
+                "scenario": name,
+                "multiplier": mult,
+                "measured": measured,
+                "source": source,
+                "base_measured": c["base_measured"],
+            }
+        out[name] = table
+    return out
+
+
+def _trade_cost_rows(trades) -> tuple[list[dict], int]:
+    """Extract finite gross_r/cost_r pairs; unknown rows are skipped, not invented."""
+    if isinstance(trades, dict):
+        trades = trades.get("orders")
+    if not isinstance(trades, (list, tuple)):
+        return [], 0
+    rows = []
+    skipped = 0
+    for trade in trades:
+        if not isinstance(trade, dict):
+            skipped += 1
+            continue
+        gross = trade.get("gross_r")
+        cost = trade.get("cost_r")
+        closed = trade.get("closed_r")
+        if not _finite(gross) and _finite(closed) and _finite(cost):
+            gross = float(closed) + float(cost)
+        if not _finite(cost) and _finite(gross) and _finite(closed):
+            cost = float(gross) - float(closed)
+        if not _finite(gross) or not _finite(cost):
+            skipped += 1
+            continue
+        gross_f, cost_f = float(gross), float(cost)
+        if cost_f < 0:
+            skipped += 1
+            continue
+        rows.append({
+            "gross_r": gross_f,
+            "cost_r": cost_f,
+            "costs_measured": bool(trade.get("costs_measured")),
+        })
+    return rows, skipped
+
+
+def expectancy_under_scenarios(trades) -> dict:
+    """Average net R (expectancy) of closed trades under cost scenarios.
+
+    Accepts a list of trade/order dicts (or a snapshot dict with ``orders``).
+    Each trade needs ``gross_r`` plus either ``cost_r`` or a ``closed_r``
+    consistent with gross-cost. Missing/non-finite rows are skipped and
+    reported, never fabricated. Every scenario result is explicitly
+    ``measured=False``; the base-source flag is reported separately.
+    """
+    rows, skipped = _trade_cost_rows(trades)
+    n = len(rows)
+    out = {
+        "_meta": {
+            "source": "assumption_scenario",
+            "measured": False,
+            "multipliers": dict(COST_SCENARIO_MULTIPLIERS),
+            "note": ("Ожидание под сценарными издержками — sensitivity к "
+                     "допущениям, не измерение и не заявление о прибыльности."),
+        },
+        "status": "ok" if n else "no_data",
+        "n_trades": n,
+        "skipped_trades": skipped,
+        "base_costs_measured": any(r["costs_measured"] for r in rows) if n else False,
+    }
+    for name, mult in COST_SCENARIO_MULTIPLIERS.items():
+        if not n:
+            out[name] = {
+                "scenario": name,
+                "multiplier": mult,
+                "n_trades": 0,
+                "avg_gross_r": None,
+                "avg_cost_r": None,
+                "expectancy_r": None,
+                "total_r": None,
+                "winrate_pct": None,
+                "profit_factor": None,
+                "n_wins": 0,
+                "n_losses": 0,
+                "measured": False,
+                "base_costs_measured": False,
+            }
+            continue
+        gross_values = [r["gross_r"] for r in rows]
+        nets = [r["gross_r"] - r["cost_r"] * mult for r in rows]
+        wins = sum(1 for v in nets if v > 0)
+        losses = n - wins
+        gross_wins = sum(v for v in nets if v > 0)
+        gross_losses = -sum(v for v in nets if v < 0)
+        out[name] = {
+            "scenario": name,
+            "multiplier": mult,
+            "n_trades": n,
+            "avg_gross_r": round(sum(gross_values) / n, 4),
+            "avg_cost_r": round(sum(r["cost_r"] for r in rows) / n * mult, 4),
+            "expectancy_r": round(sum(nets) / n, 4),
+            "total_r": round(sum(nets), 4),
+            "winrate_pct": round(100.0 * wins / n, 2),
+            "profit_factor": (round(gross_wins / gross_losses, 3)
+                              if gross_losses > 0 else None),
+            "n_wins": wins,
+            "n_losses": losses,
+            "measured": False,
+            "base_costs_measured": any(r["costs_measured"] for r in rows),
+        }
+    return out

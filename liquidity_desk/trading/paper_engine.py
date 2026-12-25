@@ -1093,6 +1093,8 @@ def snapshot(account: str | None = None) -> dict:
                 "open": stats["open"], "closed": stats["closed"],
                 "signals": stats["signals"],
             }
+        import liquidity_desk.core.costs as costs
+        closed_orders = [o for o in acct["orders"] if o.get("status") == "closed"]
         return {
             "status": "ok",
             "account": name,
@@ -1102,6 +1104,7 @@ def snapshot(account: str | None = None) -> dict:
             "initial_equity": EQUITY_DEFAULT,
             "realized_pnl": acct["realized_pnl"], "realized_r": acct["realized_r"],
             "stats": _stats(acct),
+            "cost_scenarios": costs.expectancy_under_scenarios(closed_orders),
             "orders": list(reversed(acct["orders"])),
             "signals": list(reversed(acct.get("signals") or []))[:60],
             "events": list(reversed(acct["events"][-60:])),

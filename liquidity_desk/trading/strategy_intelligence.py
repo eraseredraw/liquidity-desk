@@ -22,6 +22,7 @@ import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from liquidity_desk.core import costs
 from liquidity_desk.core.signals_log import wilson
 from liquidity_desk.core.symbols import SYMBOL_PARAMS
 from liquidity_desk.trading.setups_backtest import bootstrap_ci
@@ -331,8 +332,9 @@ def account_diagnostics(snapshot: dict, *, min_trades: int = MIN_SAMPLE_TRADES,
     avg_cost_r = sum(cost_r_values) / len(cost_r_values) if cost_r_values else None
     breakeven_cost = (round(avg_gross_r, 4) if avg_gross_r is not None
                       else None)
-    stress_2x = (round(avg_gross_r - 2.0 * avg_cost_r, 4)
-                 if avg_gross_r is not None and avg_cost_r is not None else None)
+    scenario_report = costs.expectancy_under_scenarios(closed)
+    stress_2x = (scenario_report["pessimistic"]["expectancy_r"] if n
+                 else None)
     sources = sorted({str(o.get("costs_source")) for o in closed if o.get("costs_source")})
     return {
         "account": snapshot.get("account"),
@@ -350,6 +352,7 @@ def account_diagnostics(snapshot: dict, *, min_trades: int = MIN_SAMPLE_TRADES,
         "avg_cost_r": round(avg_cost_r, 4) if avg_cost_r is not None else None,
         "breakeven_cost_r": breakeven_cost,
         "stress_2x_cost_net_r": stress_2x,
+        "cost_scenarios": scenario_report,
         "avg_r_bootstrap_95": ([boot["low"], boot["high"]] if closed_r else None),
         "net_r_sum": round(sum(closed_r), 4) if n else 0.0,
         "gross_r_sum": round(sum(gross_r), 4) if gross_r else 0.0,

@@ -9,5 +9,7 @@
   "chain_max_depth": 10,
   "growth_cap": 1.25,
   "chain_margin_reserve": 0.25,
-  "chain_brier_gate": false
+  "chain_brier_gate": false,
+  "margin_leverage": 30,
+  "max_margin_pct": 50.0
 }

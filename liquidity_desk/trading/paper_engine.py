@@ -280,6 +280,98 @@ def _freeze_snapshot(raw) -> dict | None:
         return None
 
 
+def _active_margin(acct: dict, prices: dict, leverage: float) -> dict:
+    """Sum margin reserved by active (pending + open) orders (S3).
+
+    Stored `order["margin"]["required_usd"]` is authoritative for the life of
+    the order. Legacy orders without it are recomputed from symbol/lots/entry
+    when a conversion rate is available; otherwise they are reported as
+    unknown (fail-closed at order validation, visible as incomplete snapshot).
+    """
+    import liquidity_desk.core.sizing as sizing
+
+    reserved = 0.0
+    pending = 0.0
+    open_margin = 0.0
+    active = 0
+    priced = 0
+    unknown = 0
+    unknown_ids = []
+    for order in acct.get("orders") or []:
+        if not isinstance(order, dict):
+            continue
+        status = order.get("status")
+        if status not in ACTIVE_ORDER_STATUSES:
+            continue
+        active += 1
+        margin = order.get("margin")
+        value = margin.get("required_usd") if isinstance(margin, dict) else None
+        if not (_num(value) and math.isfinite(float(value)) and float(value) >= 0):
+            calc = sizing.margin_required(
+                order.get("symbol"), order.get("lots"), order.get("entry"),
+                prices=prices, leverage=leverage)
+            if calc.get("ok"):
+                value = calc["required_usd"]
+            else:
+                unknown += 1
+                unknown_ids.append(order.get("id"))
+                continue
+        value_f = float(value)
+        reserved += value_f
+        priced += 1
+        if status == PENDING_STATUS:
+            pending += value_f
+        else:
+            open_margin += value_f
+    return {
+        "reserved_usd": round(reserved, 2),
+        "pending_reserved_usd": round(pending, 2),
+        "open_reserved_usd": round(open_margin, 2),
+        "active_orders": active,
+        "priced_orders": priced,
+        "unknown_orders": unknown,
+        "unknown_order_ids": unknown_ids,
+        "complete": unknown == 0,
+    }
+
+
+def _margin_snapshot(acct: dict) -> dict:
+    """Margin reservation view for snapshot/API (S3, assumption not venue)."""
+    import liquidity_desk.core.risk_guard as risk_guard
+
+    settings = risk_guard.margin_settings()
+    cash = acct.get("cash")
+    equity = float(cash) if _num(cash) and float(cash) > 0 else None
+    if not settings.get("valid"):
+        return {
+            "status": "invalid_config",
+            "reserved_usd": None, "pending_reserved_usd": None,
+            "open_reserved_usd": None,
+            "active_orders": None, "priced_orders": None,
+            "unknown_orders": None, "unknown_order_ids": [],
+            "complete": False,
+            "leverage": None, "max_margin_pct": None,
+            "cap_usd": None, "margin_equity_usd": equity,
+            "measured": False, "source": "assumption",
+            "note": "Конфиг маржи некорректен: резервирование не считается.",
+        }
+    active = _active_margin(acct, {}, float(settings["leverage"]))
+    cap = (round(equity * float(settings["max_margin_pct"]) / 100.0, 2)
+           if equity is not None else None)
+    return {
+        "status": "ok" if active["complete"] else "incomplete",
+        **active,
+        "leverage": settings["leverage"],
+        "max_margin_pct": settings["max_margin_pct"],
+        "cap_usd": cap,
+        "margin_equity_usd": round(equity, 2) if equity is not None else None,
+        "measured": False,
+        "source": "assumption",
+        "note": ("Резерв маржи pending/open ордеров — настроенное допущение "
+                 "(assumption, measured=false), не спецификация брокера/биржи."),
+    }
+
+
 def validate_order(state: dict, req: dict, prices: dict | None = None, *,
                    account: str | None = None) -> dict:
     """Проверка заявки. Никаких сделок не создаёт; возвращает veto или план."""
@@ -363,15 +455,26 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
     if g and not g["enabled"]:
         return veto(g.get("reason") or "holdout не пройден")
 
-    # Pending (not yet filled) orders occupy risk exactly like open positions:
-    # otherwise stacked limit entries would silently bypass max_concurrent and
-    # the one-position-per-symbol cap. The Risk Engine itself and its limits
-    # are unchanged (S3 formal margin reservation is a separately approved
-    # change); this only prevents bypassing existing limits.
+    # Pending (not yet filled) and open paper orders both occupy risk exactly
+    # like positions: one order per symbol, max_concurrent, and formal margin
+    # reservation (S3, approved by owner 25.12.2026). Margin is a configured
+    # assumption (`measured=false`), never broker/venue specs; missing FX
+    # conversion or margin config fails closed.
     open_orders = [o for o in acct["orders"]
                    if o.get("status") in ACTIVE_ORDER_STATUSES]
     if any(o.get("symbol") == sym for o in open_orders):
         return veto("уже есть открытая вирт-позиция по символу")
+
+    margin_rules = risk_guard.load_rules()
+    settings = risk_guard.margin_settings(margin_rules)
+    if not settings.get("valid"):
+        return veto("margin config invalid (leverage/max_margin_pct)")
+    active_margin = _active_margin(acct, prices, settings["leverage"])
+    if not active_margin["complete"]:
+        return veto(
+            "расчёт резерва маржи неполон: активные ордера без маржи "
+            f"({', '.join(str(i) for i in active_margin['unknown_order_ids'][:3])})",
+            margin=active_margin)
 
     # Risk Engine — авторитетный источник вето и размера.
     guard = risk_guard.pre_trade_check(
@@ -383,12 +486,17 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
         risk_pct=float(req.get("risk_pct") or RISK_PCT_DEFAULT),
         check_holdout=False,  # gate уже проверен выше через trading_gates
         prices=prices,
+        rules=margin_rules,
+        reserved_margin_usd=active_margin["reserved_usd"],
     )
     if guard.get("veto"):
         return veto(guard["reason"], guard=guard)
     lots = guard.get("lots")
     if not _num(lots) or lots < 0.01:
         return veto("размер не проходит через минимальный лот", guard=guard)
+    margin_detail = guard.get("margin")
+    if not isinstance(margin_detail, dict) or not margin_detail.get("ok"):
+        return veto("margin reservation missing from risk guard", guard=guard)
 
     cost = costs.cost_r(sym, entry, stop)
     pnl = _pnl_usd(sym, side, entry, stop, lots, prices)
@@ -404,6 +512,7 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
         "setup_id": setup_id,
         "entry": entry, "stop": stop, "tp": tp, "rr": rr, "lots": lots,
         "risk_pct": guard["risk_pct"], "risk_money": guard.get("risk_money"),
+        "margin": margin_detail,
         "cost_r": cost["cost_r"], "cost_money": cost_money,
         "costs_measured": cost["measured"], "costs_source": cost["source"],
         "hypothesis": str(req.get("hypothesis") or "")[:600],
@@ -442,6 +551,7 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "stop": plan["stop"], "tp": plan["tp"],
         "lots": plan["lots"], "rr": plan["rr"],
         "risk_pct": plan["risk_pct"], "risk_money": plan["risk_money"],
+        "margin": plan.get("margin"),
         "cost_r": plan["cost_r"], "cost_money": plan["cost_money"],
         "costs_measured": plan["costs_measured"], "costs_source": plan["costs_source"],
         "hypothesis": plan["hypothesis"], "hypothesis_source": plan["hypothesis_source"],
@@ -1104,6 +1214,7 @@ def snapshot(account: str | None = None) -> dict:
             "initial_equity": EQUITY_DEFAULT,
             "realized_pnl": acct["realized_pnl"], "realized_r": acct["realized_r"],
             "stats": _stats(acct),
+            "margin": _margin_snapshot(acct),
             "cost_scenarios": costs.expectancy_under_scenarios(closed_orders),
             "orders": list(reversed(acct["orders"])),
             "signals": list(reversed(acct.get("signals") or []))[:60],

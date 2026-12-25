@@ -273,7 +273,7 @@ setup-уровне; execution-level публикуется отдельно и �
 |---|---|---|---|
 | **S1** | Модель ордера: `type/status/setup_id/expires_at` + `cancel_order()` + expiration в `mark_to_bars` (pending пока не fill'ится, только истекает/отменяется) | новые тесты; полный pytest; paper_state back-compat тест | низкий |
 | **S2** | Limit/stop fill-симуляция по закрытым барам: penetration buffer, gap-fill по open, slippage, `ambiguous_exit`, pending→open→SL/TP | детерминированные тесты fill/gap/ambiguity | средний |
-| **S3** | Риск-резервирование pending (учёт в max_concurrent/symbol-limit) — **требует вашего одобрения**, т.к. меняет Risk-поведение | тесты лимитов | средний, gated |
+| **S3** | Риск-резервирование pending (учёт в max_concurrent/symbol-limit) + маржа/плечо как настроенное допущение — **одобрено владельцем 25.12, реализовано после S8** | тесты лимитов | средний, gated |
 | **S4** | Автономный цикл: `POST /api/paper/tick` + opt-in фоновый поток; integrity gate перед mark | smoke + тесты тика | низкий |
 | **S5** | Phase C: setup_id→executions, fill/expiry/missed/rejection статистика, setup-level vs execution-level отчёты | тесты статистики | низкий |
 | **S6** | Phase D: cost scenarios + sensitivity в `costs.py` + UI-индикатор | тесты сценариев | низкий |
@@ -433,3 +433,39 @@ pending), которая формально меняет Risk-поведение
   definition of done для будущего этапа. Кода адаптера и активации live нет;
   paper-only остаётся единственным включённым режимом. S3 по-прежнему gated
   до явного одобрения владельца и отдельного решения по марже/плечу.
+- **S3 — реализовано (25.12.2026, после S8, по явному одобрению владельца
+  «давай»)** в `risk_guard.py`, `sizing.py`, `paper_engine.py`,
+  `config/risk_guard.json`, `web/paper.html`:
+  - `margin_leverage=30` и `max_margin_pct=50.0` добавлены в
+    `config/risk_guard.json`/`DEFAULT`/`sizing.DEFAULTS` как **настроенное
+    допущение** (`measured=false`, `source=assumption`), не спецификация
+    брокера/биржи; `margin_required()` считает
+    `notional_usd = lots * contract * price * quote_to_usd`, затем
+    `required_usd = notional_usd / leverage`; неточная конверсия
+    (USDJPY/USDCHF/EURUSD) или невалидный конфиг — fail-closed без
+    выдуманных курсов;
+  - `pre_trade_check` проверяет `reserved_margin_usd + required_usd <=
+    equity * max_margin_pct / 100`; в ответе `margin` с
+    `required/notional/reserved_before/reserved_after/cap/allowed/
+    measured=false`; превышение лимита/невалидный конфиг → veto;
+  - pending и open ордера теперь вместе занимают `max_concurrent`
+    (pending больше не обходит лимит) и резервируют маржу; каждый ордер
+    хранит снимок `order["margin"]` как авторитетный резерв на всё время
+    жизни (изменение конфига позже не переоценивает старый ордер);
+    освобождение резерва происходит автоматически при cancel/expire/close
+    (активны только `open`/`pending`);
+  - legacy-ордера без сохранённой маржи пересчитываются по
+    symbol/lots/entry, при отсутствии конверсии заявка veto-ится
+    (`расчёт резерва маржи неполон`), а snapshot показывает
+    `margin.status=incomplete`/`unknown_order_ids`; при валидных данных —
+    `margin.status=ok`, `reserved_usd`, `pending_reserved_usd`,
+    `open_reserved_usd`, `cap_usd`, `leverage`, `complete`, `measured=false`;
+  - `web/paper.html`: KPI «маржа $» и строка `#marginInfo` с резервом/
+    лимитом/плечом и явной пометкой `assumption, measured=false` /
+    «не спецификация брокера»; при неполном расчёте — честное сообщение.
+  Проверка: новый `tests/test_paper_margin_reservation.py` (6 тестов:
+  assumption-математика и fail-closed, cap/reserved veto, pending-слоты и
+  cancel, fill/expiry/close, сохранённый резерв при смене конфига, legacy/
+  missing FX); `ruff check .` clean; полный `pytest -q` → **707 passed**;
+  node soon render `17 ok` (+ margin assertions); live `/api/paper*` smoke
+  выполнен после перезапуска webui. Paper-only и S8 live не активированы.

@@ -60,6 +60,7 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
     <div class="sub">Ордера открываются только явной заявкой и проходят детерминированный Risk Engine. Исполнение и SL/TP — по закрытым H1-барам; издержки оценочные (measured=false). Брокера нет.</div>
     <div class="sub" id="costScenarios"></div>
     <div class="sub" id="execStats"></div>
+    <div class="sub" id="marginInfo"></div>
   </div>
   <div class="cols">
     <div class="panel">
@@ -122,13 +123,15 @@ let DATA=null,GATES=null,PRICES={};
 function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
 function render(){
   const d=DATA||{},st=d.stats||{},orders=d.orders||[],ev=d.events||[];
+  const mg=d.margin||{};
   $("meta").textContent=`счёт ${esc(d.equity)} · закрыто ${esc(st.closed)} · открыто ${esc(st.open)}`;
   $("kpis").innerHTML=kpi("эквити $",d.equity)+kpi("реализовано $",d.realized_pnl)
     +kpi("реализовано R",d.realized_r)+kpi("winrate закрытых",st.winrate==null?"—":st.winrate+"%")
     +kpi("средний net R",st.avg_r==null?"—":sign(st.avg_r))
     +kpi("pending",st.pending==null?0:st.pending)
     +kpi("истекло",st.expired==null?0:st.expired)
-    +kpi("ambiguous",st.ambiguous_exits==null?0:st.ambiguous_exits);
+    +kpi("ambiguous",st.ambiguous_exits==null?0:st.ambiguous_exits)
+    +kpi("маржа $",mg.reserved_usd==null?"—":v(mg.reserved_usd,2));
   const cs=d.cost_scenarios||{};
   const scR=x=>x==null?"—":sign(x)+"R";
   $("costScenarios").textContent=cs.n_trades
@@ -137,6 +140,11 @@ function render(){
   const ex=st.execution_level||{},sig=st.signals||{};
   const rate=x=>x==null?"—":x+"%";
   $("execStats").textContent=`Сигналы: ${sig.total==null?0:sig.total} (rejected ${sig.rejected==null?0:sig.rejected}) · fill-rate ордеров ${rate(ex.fill_rate)} · expiration ${rate(ex.expiration_rate)} · отмена ${rate(ex.cancel_rate)} · missed-сигналов ${rate(ex.missed_rate)} · базы: orders/signals, симуляция`;
+  $("marginInfo").textContent=!d.margin
+    ? "Маржа (assumption, measured=false): нет данных"
+    : (mg.complete===false
+      ? `Маржа (assumption, measured=false): резерв неполон (unknown ${mg.unknown_orders==null?"—":mg.unknown_orders}, активных ${mg.active_orders==null?"—":mg.active_orders})`
+      : `Маржа (assumption, measured=false): резерв ${v(mg.reserved_usd,2)}$ / лимит ${v(mg.cap_usd,2)}$ (плечо ${mg.leverage==null?"—":mg.leverage+"x"}, max ${mg.max_margin_pct==null?"—":mg.max_margin_pct+"%"}); pending ${v(mg.pending_reserved_usd,2)}$ · open ${v(mg.open_reserved_usd,2)}$; не спецификация брокера`);
   $("ordersMeta").textContent=`${orders.length} записей`;
   const fillCell=o=>{
     const f=o.fill;

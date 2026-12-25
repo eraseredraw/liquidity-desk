@@ -16,6 +16,7 @@ defaults).
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parents[2]
@@ -25,6 +26,10 @@ DEFAULTS = {
     "max_risk_pct": 2.0,
     "min_risk_pct": 0.5,
     "kelly_fraction": 0.25,
+    # Paper margin model (S3): global configured assumption, NOT venue specs.
+    # Required margin = notional_usd / leverage; cap = margin_pct * equity.
+    "margin_leverage": 30.0,
+    "max_margin_pct": 50.0,
 }
 
 
@@ -33,13 +38,16 @@ def load_limits() -> dict:
     try:
         if RISK_FILE.exists():
             raw = json.loads(RISK_FILE.read_text(encoding="utf-8"))
-            for key in ("max_risk_pct", "min_risk_pct", "kelly_fraction"):
+            for key in ("max_risk_pct", "min_risk_pct", "kelly_fraction",
+                        "margin_leverage", "max_margin_pct"):
                 if isinstance(raw.get(key), (int, float)) and raw[key] > 0:
                     limits[key] = float(raw[key])
     except (OSError, ValueError, TypeError):
         pass
     if limits["min_risk_pct"] > limits["max_risk_pct"]:
         limits["min_risk_pct"] = limits["max_risk_pct"]
+    if limits["max_margin_pct"] > 100.0:
+        limits["max_margin_pct"] = 100.0
     return limits
 
 
@@ -274,4 +282,88 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
         "symbol": sym, "veto": False, "lots": lot, "risk_pct": risk,
         "risk_money": round(eq * risk / 100.0, 2),
         "reason": "",
+    }
+
+
+def margin_required(symbol: str, lots: float, price: float,
+                    prices: dict | None = None,
+                    leverage: float | None = None,
+                    limits: dict | None = None) -> dict:
+    """Required paper margin for a position (S3), in USD.
+
+    This is an explicit *configured assumption*, never a venue fact:
+        notional_usd = lots * contract * price * quote_to_usd
+        required_usd = notional_usd / leverage
+
+    Missing FX conversion or invalid geometry fails closed (`ok=False`);
+    no fallback rates are invented. `measured` is always False.
+    """
+    if limits is not None:
+        lim = limits
+    elif leverage is None:
+        lim = load_limits()
+    else:
+        lim = DEFAULTS
+    sym = str(symbol).upper()
+    lev_raw = lim.get("margin_leverage", DEFAULTS["margin_leverage"]) \
+        if leverage is None else leverage
+    base = {
+        "ok": False, "symbol": sym, "lots": None, "price": None,
+        "notional_usd": None, "quote_to_usd": None,
+        "required_usd": None, "leverage": lev_raw,
+        "measured": False, "source": "assumption", "reason": "",
+    }
+    try:
+        lever = float(lev_raw)
+        lots_f = float(lots)
+        price_f = float(price)
+    except (TypeError, ValueError):
+        return {**base, "reason": "invalid margin inputs"}
+    if (not math.isfinite(lever) or lever <= 0
+            or not math.isfinite(lots_f) or lots_f <= 0
+            or not math.isfinite(price_f) or price_f <= 0):
+        return {**base, "reason": "invalid margin inputs"}
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+
+    spec = SYMBOL_SPECS.get(sym)
+    if not spec or not isinstance(spec.get("contract"), (int, float)) \
+            or isinstance(spec.get("contract"), bool) or spec["contract"] <= 0:
+        return {**base, "leverage": lever, "reason": f"unknown symbol: {sym}"}
+    quote = spec.get("quote", "USD")
+    normalized = {str(k).upper(): (v.get("price") if isinstance(v, dict) else v)
+                  for k, v in (prices or {}).items()}
+    conversion = {
+        "USD": (None, lambda: 1.0),
+        "JPY": ("USDJPY", lambda p: 1.0 / p),
+        "CHF": ("USDCHF", lambda p: 1.0 / p),
+        "EUR": ("EURUSD", lambda p: p),
+    }.get(quote)
+    if conversion is None:
+        return {**base, "leverage": lever,
+                "reason": f"unsupported quote currency: {quote}"}
+    conversion_symbol, convert = conversion
+    if conversion_symbol is None:
+        rate_f = 1.0
+    else:
+        raw_rate = normalized.get(conversion_symbol)
+        if (isinstance(raw_rate, bool)
+                or not isinstance(raw_rate, (int, float))
+                or not math.isfinite(float(raw_rate)) or float(raw_rate) <= 0):
+            return {**base, "leverage": lever,
+                    "reason": f"missing {conversion_symbol} conversion rate"}
+        rate_f = float(convert(float(raw_rate)))
+        if not math.isfinite(rate_f) or rate_f <= 0:
+            return {**base, "leverage": lever,
+                    "reason": f"invalid {conversion_symbol} conversion rate"}
+    notional = lots_f * float(spec["contract"]) * price_f * rate_f
+    if not math.isfinite(notional) or notional <= 0:
+        return {**base, "leverage": lever, "reason": "invalid notional"}
+    return {
+        "ok": True, "symbol": sym, "lots": round(lots_f, 2),
+        "price": round(price_f, 8),
+        "notional_usd": round(notional, 2),
+        "quote_to_usd": round(rate_f, 8),
+        "required_usd": round(notional / lever, 2),
+        "leverage": lever,
+        "measured": False, "source": "assumption", "reason": "",
     }

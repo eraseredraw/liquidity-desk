@@ -1091,3 +1091,25 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Signal/Risk/Adapter, kill-switch/arming без кода активации, маппинг на
   paper-контур и definition of done. Live-режим не реализован и не включён.
   S3 остаётся gated до явного одобрения владельца.
+
+- ВЫПОЛНЕНО 25.12: **S3 — формальное резервирование маржи/плеча (paper,
+  assumption)** по явному одобрению владельца, в `risk_guard.py`,
+  `sizing.py`, `paper_engine.py`, `config/risk_guard.json`, `web/paper.html`:
+  - `margin_leverage=30`, `max_margin_pct=50.0` — настроенное допущение
+    (`measured=false`, `source=assumption`), не venue-спека; формула
+    `required_usd = lots * contract * price * quote_to_usd / leverage`,
+    отсутствие FX-конверсии/невалидный конфиг → fail-closed veto;
+  - `pre_trade_check` проверяет `reserved_margin_usd + required_usd <=
+    equity * max_margin_pct / 100`, отдаёт детали `margin`; pending/open
+    ордера занимают `max_concurrent` и резервируют маржу; `order["margin"]`
+    авторитетен на весь срок жизни ордера; cancel/expire/close освобождают
+    резерв; legacy без маржи пересчитывается, при отсутствии FX — veto и
+    `margin.status=incomplete` в snapshot; snapshot отдаёт `margin`
+    (`reserved_usd`, `pending_reserved_usd`, `open_reserved_usd`,
+    `cap_usd`, `leverage`, `complete`, `measured=false`);
+  - UI: KPI «маржа $» + `#marginInfo` с явной пометкой assumption/
+    measured=false и «не спецификация брокера».
+  Новый `tests/test_paper_margin_reservation.py` (6 тестов). Проверка:
+  ruff clean, node soon render `17 ok`, полный `pytest -q` → **707 passed**,
+  live `/api/paper*` smoke после перезапуска. Paper-only; live/S8 не
+  активированы.

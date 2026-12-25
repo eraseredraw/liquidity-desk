@@ -30,9 +30,11 @@ signal/plan → Risk Engine (authoritative) → ExecutionAdapter.submit()
 - не заменяет F9/F9b, holdout-гейты, measured-costs и карантин;
 - не вводит «умное» усреднение, мартингейл, partial-fill эвристики без
   данных venue;
-- не является реализацией S3: формальное резервирование маржи/плеча
-  остаётся gated до явного одобрения владельца. `risk_money` — риск-бюджет
-  сделки, а не маржа площадки.
+- не является реализацией venue-маржи/плеча: S3 в paper-контуре — только
+  настроенное допущение (`margin_leverage`/`max_margin_pct`,
+  `measured=false`), не спецификация брокера. Для live adapter нужны
+  реальные venue-спеки и отдельное одобрение владельца; `risk_money` —
+  риск-бюджет сделки, а не маржа площадки.
 
 ## 2. Контракт (концептуальные типы)
 
@@ -184,7 +186,7 @@ Future `PaperExecutionAdapter` должен быть обёрткой над с�
 3. Аудит append-only, без секретов; health-поля адаптера в `/api/health`
    аддитивно.
 4. Явное одобрение владельца на demo/live этап, F1 measured costs,
-   F9/F9b, отдельное решение по S3 (маржа/плечо), проверенный kill-switch и
-   reconciliation.
+   F9/F9b, отдельное решение по live-марже/плечу (paper-S3 assumption не
+   является venue-спекой), проверенный kill-switch и reconciliation.
 5. До выполнения этих условий любые упоминания `LiveExecutionAdapter` —
    только этот документ; кода активации нет и не добавляется.

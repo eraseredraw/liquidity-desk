@@ -1,0 +1,275 @@
+"""Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
+
+The tick never fetches or invents bars: it reads cached closed H1 data, runs
+the existing fail-closed quality/integrity gate, optionally feeds confirmed
+signals through strategy_intelligence.build_signal + paper_engine.process_signal
+only when LD_PAPER_AUTO is enabled, then marks orders on closed H1 bars.
+"""
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+import liquidity_desk.trading.paper_engine as pe  # noqa: E402
+import liquidity_desk.webui as webui  # noqa: E402
+from liquidity_desk.core.symbols import SYMBOL_PARAMS  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _isolate(tmp_path, monkeypatch):
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    monkeypatch.delenv(pe.PAPER_AUTO_ENV, raising=False)
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
+    monkeypatch.setattr(webui, "_last_paper_tick",
+                        {"at": 0.0, "error": None, "ticked": 0})
+
+
+def _cache(symbol="GBPJPY", *, price=206.2, now=None, live=False):
+    now = int(time.time()) if now is None else int(now)
+    closed = now // 3600 * 3600 - 3600
+    source_symbols = {"GBPJPY": "GBPJPY=X", "EURUSD": "EURUSD=X"}
+    candles = [{"time": closed, "open": price, "high": price + 0.2,
+                "low": price - 0.2, "close": price}]
+    if live:
+        candles.append({"time": closed + 3600, "open": price, "high": price + 2.0,
+                        "low": price - 2.0, "close": price + 1.5})
+    return {
+        "symbol": symbol, "interval": "1h", "fetched_at": now,
+        "provider": "yahoo", "source_symbol": source_symbols[symbol],
+        "instrument_fidelity": "exact", "candles": candles,
+    }
+
+
+def _prices(price=206.2):
+    return {"GBPJPY": {"price": price}, "USDJPY": {"price": 150.0},
+            "EURUSD": {"price": 1.1}}
+
+
+def _buy_analysis(price=206.2):
+    return {
+        "symbol": "GBPJPY", "last_price": price, "signal": "buy", "tradable": True,
+        "params": dict(SYMBOL_PARAMS["GBPJPY"]), "h1_ema200": price + 3.0,
+        "trend_h4": "bullish", "trend_d1": "bullish", "trend_w1": "bullish",
+        "liquidity_pool_below": price - 0.2, "liquidity_pool_above": price + 10.0,
+        "nearest_support": price - 6.0, "nearest_resistance": price + 4.0,
+        "atr_h1": 0.4, "rsi_h1": 40.0, "volume_z_d1": 1.1,
+        "confluence": True, "gate_mode": "trade",
+    }
+
+
+def test_tick_uses_only_quality_ok_closed_bars_and_cache_only(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda sym, *a, **kw: (
+        _cache("GBPJPY", live=True) if sym == "GBPJPY" else None))
+    captured = {}
+
+    def fake_mark(candles, prices, account=None):
+        captured.update(candles=candles, prices=prices, account=account)
+        return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
+                "equity": 100000.0, "open": 0, "equity_updated": True}
+
+    monkeypatch.setattr(pe, "mark_to_bars", fake_mark)
+
+    def must_not_analyze(*a, **kw):
+        raise AssertionError("auto analysis must stay disabled without LD_PAPER_AUTO")
+
+    monkeypatch.setattr(webui, "_paper_tick_analysis", must_not_analyze)
+
+    result = webui.paper_tick()
+
+    assert result["ok"] is True
+    assert result["auto_lifecycle"]["enabled"] is False
+    assert captured["account"] == "all"
+    assert set(captured["candles"]) == {"GBPJPY"}
+    quality = result["data_quality"]["GBPJPY"]
+    assert quality["ok"] is True
+    # The live last bar must never reach mark_to_bars.
+    assert [bar["time"] for bar in captured["candles"]["GBPJPY"]] == [quality["bar_time"]]
+    assert result["snapshot"]["status"] == "ok"
+    assert webui._last_paper_tick["ticked"] == 1
+    assert webui._last_paper_tick["error"] is None
+    assert not pe.STATE.exists()
+
+
+def test_tick_integrity_gate_excludes_bad_symbol_but_reports_it(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS",
+                        {"GBPJPY": "GBPJPY=X", "EURUSD": "EURUSD=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    stale = _cache("EURUSD", price=1.1)
+    stale["fetched_at"] = 1
+    caches = {"GBPJPY": _cache("GBPJPY"), "EURUSD": stale}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, *a, **kw: caches.get(sym))
+    captured = {}
+
+    def fake_mark(candles, prices, account=None):
+        captured.update(candles=candles, account=account)
+        return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
+                "equity": 100000.0, "open": 0, "equity_updated": True}
+
+    monkeypatch.setattr(pe, "mark_to_bars", fake_mark)
+
+    result = webui.paper_tick()
+
+    assert result["ok"] is True
+    assert result["data_quality"]["GBPJPY"]["ok"] is True
+    assert result["data_quality"]["EURUSD"]["ok"] is False
+    assert "устарел" in result["data_quality"]["EURUSD"]["reason"]
+    assert set(captured["candles"]) == {"GBPJPY"}
+    assert captured["account"] == "all"
+
+
+def test_tick_auto_path_opens_only_confirmed_signal_and_is_idempotent(monkeypatch):
+    monkeypatch.setattr(pe, "STATE", pe.STATE)
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    cache = _cache("GBPJPY")
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setenv(pe.PAPER_AUTO_ENV, "1")
+    analysis = _buy_analysis()
+    monkeypatch.setattr(webui, "_paper_tick_analysis",
+                        lambda sym, cached, q: (analysis, ""))
+
+    first = webui.paper_tick()
+
+    auto = first["auto_lifecycle"]
+    assert auto["enabled"] is True and auto["account"] == "single_entry"
+    assert auto["attempted"] == 1
+    assert auto["results"][0]["status"] == "opened"
+    assert auto["results"][0]["ok"] is True
+    snap = pe.snapshot()
+    assert snap["stats"]["open"] == 1
+    assert snap["stats"]["signals"]["opened"] == 1
+    order = snap["orders"][0]
+    assert order["strategy"] == "single_entry"
+    assert order["plan_source"] == "auto:single_entry"
+    bar_time = int(cache["candles"][0]["time"])
+    assert order["signal_id"] == f"paper-tick:GBPJPY:{bar_time}"
+    assert order["entry"] == pytest.approx(206.2)
+
+    # Same closed bar replayed: duplicate signal, no second order.
+    second = webui.paper_tick()
+    replay = second["auto_lifecycle"]["results"][0]
+    assert replay["status"] == "duplicate"
+    assert replay["opened"] is False
+    snap = pe.snapshot()
+    assert snap["stats"]["open"] == 1
+    assert snap["stats"]["signals"]["total"] == 1
+    assert webui._last_paper_tick["ticked"] == 2
+
+
+def test_tick_auto_path_respects_engine_veto_for_unconfirmed_signal(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    cache = _cache("GBPJPY")
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setenv(pe.PAPER_AUTO_ENV, "1")
+    # WAIT/NO TRADE: build_signal returns None and nothing is sent to the engine.
+    wait = _buy_analysis()
+    wait.update(signal="neutral", trend_w1="bearish")
+    monkeypatch.setattr(webui, "_paper_tick_analysis",
+                        lambda sym, cached, q: (wait, ""))
+
+    result = webui.paper_tick()
+
+    auto = result["auto_lifecycle"]
+    assert auto["enabled"] is True and auto["attempted"] == 0
+    assert auto["skipped"][0]["symbol"] == "GBPJPY"
+    assert "WAIT/NO TRADE" in auto["skipped"][0]["reason"]
+    assert pe.snapshot()["stats"]["open"] == 0
+    assert pe.snapshot()["stats"]["signals"]["total"] == 0
+
+
+def test_paper_tick_analysis_reads_cache_only_and_overrides_entry_after_analysis(monkeypatch):
+    now = int(time.time())
+    closed = now // 3600 * 3600 - 3600
+    cached_h1 = {"candles": [
+        {"time": closed - 3600, "open": 206.0, "high": 206.4,
+         "low": 205.8, "close": 206.1},
+        {"time": closed, "open": 206.1, "high": 206.4,
+         "low": 206.0, "close": 206.2},
+        {"time": closed + 3600, "open": 206.2, "high": 208.0,
+         "low": 206.0, "close": 207.5},
+    ]}
+    d1 = {"candles": [{"time": closed - 86400, "open": 205.0, "high": 207.0,
+                        "low": 204.0, "close": 206.2}]}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: d1 if (sym, interval, range_)
+                        == ("GBPJPY", "1d", "6mo") else None)
+    captured = {}
+    original = {"symbol": "GBPJPY", "last_price": 999.0, "signal": "neutral",
+                "params": dict(SYMBOL_PARAMS["GBPJPY"]), "tradable": True}
+
+    def fake_analyze(name, yahoo, fetcher=None):
+        captured["fetcher"] = fetcher
+        h1 = fetcher(yahoo, "1h", "2mo")
+        d = fetcher(yahoo, "1d", "6mo")
+        captured["h1_len"] = len(h1)
+        captured["d1_len"] = len(d)
+        with pytest.raises(RuntimeError, match="cache only"):
+            fetcher(yahoo, "4h", "3mo")
+        return original
+
+    monkeypatch.setattr(webui, "analyze_symbol", fake_analyze)
+
+    analysis, error = webui._paper_tick_analysis(
+        "GBPJPY", cached_h1, {"bar_time": closed, "price": 206.2})
+
+    assert error == ""
+    assert captured["h1_len"] == 2  # live bar above quality.bar_time excluded
+    assert captured["d1_len"] == 1
+    assert analysis["last_price"] == 206.2
+    assert original["last_price"] == 999.0  # engine result copied, not mutated
+
+
+def test_paper_tick_analysis_reports_missing_or_malformed_cache_honestly(monkeypatch):
+    now = int(time.time())
+    closed = now // 3600 * 3600 - 3600
+    valid_h1 = {"candles": [{"time": closed, "open": 206.0, "high": 206.4,
+                              "low": 205.8, "close": 206.2}]}
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
+
+    missing_d1, err = webui._paper_tick_analysis(
+        "GBPJPY", valid_h1, {"bar_time": closed, "price": 206.2})
+    assert missing_d1 is None and "D1" in err
+
+    broken_h1 = {"candles": [{"time": "not-a-number", "open": 206.0,
+                              "high": 206.4, "low": 205.8, "close": 206.2}]}
+    broken, err = webui._paper_tick_analysis(
+        "GBPJPY", broken_h1, {"bar_time": closed, "price": 206.2})
+    assert broken is None and "H1" in err
+
+
+def test_tick_route_and_health_fields_are_registered():
+    routes = {getattr(route, "path", None): getattr(route, "methods", set())
+              for route in webui.app.routes}
+    assert "POST" in routes["/api/paper/tick"]
+    assert webui.PAPER_TICK_MIN_INTERVAL_S == 3600
+    assert webui.PAPER_TICK_REFRESH_WAIT_S < webui.PAPER_TICK_MIN_INTERVAL_S
+    health = webui.health()
+    for key in ("paper_tick_interval_s", "paper_tick_min_interval_s",
+                "last_paper_tick_at", "last_paper_tick_count",
+                "last_paper_tick_error"):
+        assert key in health
+
+
+def test_tick_records_error_state_when_mark_fails(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+
+    def broken_mark(*a, **kw):
+        raise RuntimeError("mark exploded")
+
+    monkeypatch.setattr(pe, "mark_to_bars", broken_mark)
+
+    with pytest.raises(RuntimeError, match="mark exploded"):
+        webui.paper_tick()
+    assert "RuntimeError" in webui._last_paper_tick["error"]
+    assert webui._last_paper_tick["ticked"] == 0

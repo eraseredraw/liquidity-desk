@@ -298,7 +298,7 @@ pending), которая формально меняет Risk-поведение
 
 ## 8. Статус реализации (2026-12-25)
 
-- **S1 — реализовано** (`ad422c5`): типы market/limit/stop, статусы
+- **S1 — реализовано** (`4dc97c8`): типы market/limit/stop, статусы
   pending/open/closed/cancelled/expired, `setup_id`/`execution_seq`,
   `expires_at`, `cancel_order`; pending уже занимает слоты существующих
   лимитов (`max_concurrent`, один ордер на символ), сам Risk Engine не
@@ -327,4 +327,31 @@ pending), которая формально меняет Risk-поведение
   - `mark_to_bars` возвращает `filled`; `account="all"` суммирует по счетам.
   Проверка: `tests/test_paper_fills.py` (15 тестов), полный `pytest -q` →
   680 passed, ruff clean, node render tests ok. Partial fills остаются
-  честным ограничением OHLC-симуляции; S4–S8 не начаты.
+  честным ограничением OHLC-симуляции.
+- **S4 — реализовано (25.12.2026)** в `webui.py`:
+  - `POST /api/paper/tick` (`_paper_tick_once`) — единая детерминированная
+    точка: кэшированные H1-свечи → `_paper_data_quality` (fail-closed
+    integrity gate) → opt-in авто-сигнал → `mark_to_bars(account="all")`;
+  - тик не ходит в сеть и не выдумывает бары: только закрытые H1-бары из
+    кэша; символы с `ok=false` (устаревший снимок, гэп, скачок, плохая
+    атрибуция) в `mark_to_bars` не попадают и возвращаются в `data_quality`;
+  - опциональный фоновый поток `paper-tick` запускается только при
+    `LD_PAPER_TICK_S > 0` (по умолчанию выключен), интервал зажимается
+    минимум до одной закрытой H1-свечи (3600 с); перед тиком поток
+    асинхронно обновляет кэш H1 (и D1 при включённом `LD_PAPER_AUTO`),
+    ждёт 15 с и вызывает тот же `_paper_tick_once`;
+  - авто-сигнал (`LD_PAPER_AUTO=1`) использует существующий
+    `strategy.analyze_symbol` поверх кэшированных закрытых H1/D1 (fetcher
+    только из кэша), затем `strategy_intelligence.build_signal` и
+    `paper_engine.process_signal`; `entry` — подтверждённый close закрытой
+    H1-свечи, геометрия/направление повторно проверяются `build_signal`,
+    WAIT/NO TRADE и вето Risk Engine не обходятся; `signal_id` =
+    `paper-tick:<symbol>:<bar_time>` даёт идемпотентность на баре;
+  - состояние тика отдаётся в `/api/health` (`paper_tick_interval_s`,
+    `paper_tick_min_interval_s`, `last_paper_tick_at`,
+    `last_paper_tick_count`, `last_paper_tick_error`); ошибка тика
+    записывается в `last_paper_tick_error` и пробрасывается вызывающему.
+  Проверка: `tests/test_paper_tick.py` (8 тестов: cache-only mark, integrity
+  gate, opt-in open + duplicate replay, WAIT skip, cache-only analysis,
+  честные ошибки кэша, route/health, ошибка mark); ruff clean. S3 остаётся
+  gated; S5–S8 не начаты.

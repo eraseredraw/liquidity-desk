@@ -32,6 +32,23 @@ from contextlib import asynccontextmanager
 HERE = Path(__file__).resolve().parents[1]
 GRADE_INTERVAL_S = int(os.environ.get("LD_GRADE_INTERVAL_S", "300"))
 _last_auto_grade = {"at": 0.0, "graded": 0, "error": None}
+# Autonomous paper cycle (S4). Disabled by default: no background thread runs
+# unless LD_PAPER_TICK_S is explicitly set to a positive interval. The
+# interval is clamped to >= one closed H1 bar (3600 s).
+PAPER_TICK_ENV = "LD_PAPER_TICK_S"
+PAPER_TICK_MIN_INTERVAL_S = 3600
+PAPER_TICK_REFRESH_WAIT_S = 15
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, str(default)) or default)
+    except (TypeError, ValueError):
+        return default
+
+
+PAPER_TICK_INTERVAL_S = _env_int(PAPER_TICK_ENV, 0)
+_last_paper_tick = {"at": 0.0, "error": None, "ticked": 0}
 
 
 @asynccontextmanager
@@ -73,11 +90,43 @@ async def lifespan(app):
             _candle_refresh_async(sym, "1h", "2mo")
 
     threading.Thread(target=warm, daemon=True, name="candle-warm").start()
+
+    tick_thread = None
+    if PAPER_TICK_INTERVAL_S > 0:
+        def paper_tick_loop():
+            import logging
+            import liquidity_desk.trading.paper_engine as paper_engine
+            interval = max(PAPER_TICK_MIN_INTERVAL_S, PAPER_TICK_INTERVAL_S)
+            while not stop.is_set():
+                for sym in YAHOO_SYMBOLS:
+                    _candle_refresh_async(sym, "1h", "2mo")
+                if paper_engine.auto_paper_enabled():
+                    # Auto-signal analysis needs the higher timeframe cache too.
+                    for sym in YAHOO_SYMBOLS:
+                        _candle_refresh_async(sym, "1d", "6mo")
+                if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
+                    return
+                try:
+                    _paper_tick_once()
+                except Exception as exc:  # noqa: BLE001 — цикл не должен умирать
+                    _last_paper_tick.update(
+                        at=time.time(), error=f"{type(exc).__name__}: {exc}")
+                    logging.getLogger("webui.papertick").warning(
+                        "paper tick failed: %s: %s", type(exc).__name__, exc)
+                if stop.wait(max(1.0, interval - PAPER_TICK_REFRESH_WAIT_S)):
+                    return
+
+        tick_thread = threading.Thread(
+            target=paper_tick_loop, daemon=True, name="paper-tick")
+        tick_thread.start()
+
     try:
         yield
     finally:
         stop.set()
         thread.join(timeout=5)
+        if tick_thread is not None:
+            tick_thread.join(timeout=5)
 
 
 app = FastAPI(title="Trading Dashboard", lifespan=lifespan)
@@ -1459,6 +1508,11 @@ def health():
                           if _last_auto_grade["at"] else None),
         "last_auto_grade_count": _last_auto_grade["graded"],
         "last_grade_error": _last_auto_grade.get("error"),
+        "paper_tick_interval_s": PAPER_TICK_INTERVAL_S,
+        "paper_tick_min_interval_s": PAPER_TICK_MIN_INTERVAL_S,
+        "last_paper_tick_at": _last_paper_tick["at"] or None,
+        "last_paper_tick_count": _last_paper_tick.get("ticked", 0),
+        "last_paper_tick_error": _last_paper_tick.get("error"),
     }
 
 
@@ -2356,6 +2410,179 @@ def paper_mark():
                             if float(bar["time"]) <= quality[sym]["bar_time"]]
     res = paper_engine.mark_to_bars(candles, prices, account="all")
     return {**res, "data_quality": quality, "snapshot": paper_engine.snapshot()}
+
+
+_paper_tick_lock = threading.Lock()
+
+
+def _paper_cached_df(cached: dict | None):
+    """Closed-candle cache → DataFrame for the existing strategy engine.
+
+    Uses cache only (no network): the tick never invents bars. Missing volume
+    stays NaN; `analyze_symbol` already treats unavailable volume honestly.
+    """
+    if not isinstance(cached, dict):
+        return None
+    bars = cached.get("candles")
+    if not isinstance(bars, list) or not bars:
+        return None
+    try:
+        import pandas as pd
+        rows = []
+        for bar in bars:
+            if not isinstance(bar, dict):
+                return None
+            ts = float(bar["time"])
+            values = {key: float(bar[key]) for key in ("open", "high", "low", "close")}
+            if not (math.isfinite(ts) and all(math.isfinite(v) and v > 0
+                                               for v in values.values())):
+                return None
+            volume = bar.get("volume")
+            values["volume"] = (float(volume)
+                                if _num_finite(volume) else float("nan"))
+            values["time"] = ts
+            rows.append(values)
+        df = pd.DataFrame(rows)
+        df["time"] = pd.to_datetime(df["time"], unit="s", utc=True)
+        return df.set_index("time").sort_index()
+    except Exception:
+        return None
+
+
+def _num_finite(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
+def _paper_tick_analysis(symbol: str, cached_h1: dict | None,
+                         quality: dict) -> tuple[dict | None, str]:
+    """Run the canonical `analyze_symbol` on cached closed H1/D1 snapshots."""
+    h1 = None
+    q_bar = quality.get("bar_time")
+    if isinstance(cached_h1, dict) and _num_finite(q_bar):
+        closed_bars = []
+        for bar in cached_h1.get("candles") or []:
+            if not isinstance(bar, dict) or not _num_finite(bar.get("time")):
+                closed_bars = []
+                break
+            if float(bar["time"]) <= float(q_bar):
+                closed_bars.append(bar)
+        if closed_bars:
+            h1 = _paper_cached_df({"candles": closed_bars})
+    if h1 is None or h1.empty:
+        return None, "нет закрытых H1-баров для анализа"
+    d1 = _paper_cached_df(_candles_peek(symbol, "1d", "6mo"))
+    if d1 is None or d1.empty:
+        return None, "нет кэша D1 для анализа (сеть в тике не используется)"
+
+    def fetcher(_yahoo_symbol, interval, range_):
+        if interval == "1h" and range_ == "2mo":
+            return h1
+        if interval == "1d" and range_ == "6mo":
+            return d1
+        raise RuntimeError(f"paper tick uses cache only: {interval}/{range_}")
+
+    try:
+        analysis = analyze_symbol(symbol, YAHOO_SYMBOLS[symbol], fetcher=fetcher)
+    except Exception as exc:  # noqa: BLE001 — surfaced per symbol, never fabricated
+        return None, f"анализ невозможен: {type(exc).__name__}: {str(exc)[:160]}"
+    if not isinstance(analysis, dict):
+        return None, "анализ не вернул объект"
+    analysis = dict(analysis)
+    # The execution reference is the confirmed closed H1 close. `analyze_symbol`
+    # uses the last D1 close as `last_price`; override it only after the engine
+    # produced its features, then `build_signal` re-runs signal_from_features
+    # and rejects the signal if geometry/direction no longer matches.
+    analysis["last_price"] = float(quality["price"])
+    return analysis, ""
+
+
+def _paper_auto_tick(quality: dict, prices: dict) -> dict:
+    """Opt-in auto lifecycle: existing engine signal → process_signal."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    if not paper_engine.auto_paper_enabled():
+        return {"enabled": False, "account": None, "attempted": 0,
+                "results": [], "skipped": []}
+    import liquidity_desk.trading.strategy_intelligence as si
+    results = []
+    skipped = []
+    for sym in YAHOO_SYMBOLS:
+        q = quality.get(sym) or {}
+        if q.get("ok") is not True:
+            skipped.append({"symbol": sym,
+                            "reason": f"качество данных: {q.get('reason', 'нет')}"})
+            continue
+        try:
+            cached = _candles_peek(sym, "1h", "2mo")
+            analysis, error = _paper_tick_analysis(sym, cached, q)
+            if analysis is None:
+                skipped.append({"symbol": sym, "reason": error})
+                continue
+            bar_time = int(q["bar_time"])
+            signal_id = f"paper-tick:{sym}:{bar_time}"
+            sig = si.build_signal(
+                analysis, symbol=sym, strategy="single_entry",
+                signal_id=signal_id, bar_time=bar_time)
+            if sig is None:
+                skipped.append({"symbol": sym,
+                                "reason": "WAIT/NO TRADE (сигнал не подтверждён)"})
+                continue
+            res = paper_engine.process_signal(
+                sig, prices, account="single_entry", data_quality=q,
+                enabled=True)
+            results.append({
+                "symbol": sym, "signal_id": signal_id,
+                "ok": res.get("ok"), "status": res.get("status"),
+                "opened": res.get("opened"), "reason": res.get("reason"),
+                "order_id": res.get("order_id"),
+            })
+        except Exception as exc:  # noqa: BLE001 — one symbol cannot kill the tick
+            skipped.append({"symbol": sym,
+                            "reason": f"ошибка: {type(exc).__name__}: {str(exc)[:160]}"})
+    return {"enabled": True, "account": "single_entry",
+            "attempted": len(results), "results": results, "skipped": skipped}
+
+
+def _paper_tick_once() -> dict:
+    """One deterministic paper tick: cached bars → quality gate → auto → mark."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    with _paper_tick_lock:
+        try:
+            quality = {}
+            candles = {}
+            for sym in YAHOO_SYMBOLS:
+                cached = _candles_peek(sym, "1h", "2mo")
+                q = _paper_data_quality(sym, cached)
+                quality[sym] = q
+                if cached and q["ok"]:
+                    candles[sym] = [bar for bar in cached.get("candles") or []
+                                    if float(bar["time"]) <= q["bar_time"]]
+            prices = _paper_prices()
+            auto = _paper_auto_tick(quality, prices)
+            res = paper_engine.mark_to_bars(candles, prices, account="all")
+            now = time.time()
+            result = {
+                **res,
+                "ok": True,
+                "ticked_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
+                "data_quality": quality,
+                "auto_lifecycle": auto,
+                "snapshot": paper_engine.snapshot(),
+            }
+            _last_paper_tick.update(
+                at=now, error=None,
+                ticked=int(_last_paper_tick.get("ticked", 0)) + 1)
+            return result
+        except Exception as exc:  # noqa: BLE001 — honest state, endpoint still surfaces it
+            _last_paper_tick.update(
+                at=time.time(), error=f"{type(exc).__name__}: {exc}")
+            raise
+
+
+@app.post("/api/paper/tick")
+def paper_tick():
+    """Автономный тик: quality/integrity gate → opt-in process_signal → mark."""
+    return _paper_tick_once()
 
 
 @app.post("/api/paper/validate")

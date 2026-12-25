@@ -979,7 +979,7 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
 
 
 - ВЫПОЛНЕНО 25.12: **Autonomous Execution S2 — fill-симуляция pending limit/stop**
-  в `liquidity_desk/trading/paper_engine.py` (S1 был `ad422c5`). Только закрытые
+  в `liquidity_desk/trading/paper_engine.py` (S1 был `4dc97c8`). Только закрытые
   H1-бары, детерминированно, без сети/брокера:
   - pending заполняется лишь на барах после размещения и до `expires_at`
     (бар, открытый на границе истечения, сначала истекает, не заполняется);
@@ -1008,4 +1008,24 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Проверка: `pytest -q` → **680 passed**; `/opt/venv/bin/ruff check .` clean;
   `node tests/*.mjs` ok (`soon pages render: 17 ok`); `git diff --check` clean.
   S3 (формальное резервирование маржи) по-прежнему ждёт явного одобрения
-  владельца; S4–S8 не начаты.
+  владельца.
+
+- ВЫПОЛНЕНО 25.12: **Autonomous Execution S4 — автономный paper-тик**
+  в `liquidity_desk/webui.py`. Кэш-онли, детерминированно, без сети/брокера:
+  - `POST /api/paper/tick` → `_paper_tick_once`: закрытые H1-бары из кэша →
+    `_paper_data_quality` (fail-closed integrity gate) → opt-in авто-сигнал →
+    `paper_engine.mark_to_bars(account="all")`;
+  - символы с `ok=false` не попадают в mark и остаются видны в
+    `data_quality` с честной причиной; live-бар в mark не передаётся;
+  - фоновый поток `paper-tick` только при `LD_PAPER_TICK_S > 0` (по
+    умолчанию выключен), интервал ≥ 3600 с; перед тиком асинхронное
+    обновление кэша H1 (D1 — если включён `LD_PAPER_AUTO`), ожидание 15 с;
+  - `LD_PAPER_AUTO=1`: `analyze_symbol` на кэше закрытых H1/D1 (fetcher
+    только из кэша) → `build_signal` → `process_signal`; entry = close
+    подтверждённой закрытой H1, WAIT и вето Risk Engine не обходятся;
+    `signal_id=paper-tick:<symbol>:<bar_time>` (повторный тик — duplicate);
+  - `/api/health` аддитивно отдаёт `paper_tick_interval_s`,
+    `paper_tick_min_interval_s`, `last_paper_tick_at`,
+    `last_paper_tick_count`, `last_paper_tick_error`.
+  Новый `tests/test_paper_tick.py` (8 тестов). Проверка: ruff clean, полный
+  `pytest -q` → **688 passed**, node render tests ok. S3 gated; S5–S8 далее.

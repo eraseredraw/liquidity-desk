@@ -1547,6 +1547,8 @@ def health():
         "last_grade_error": _last_auto_grade.get("error"),
         "paper_tick_interval_s": PAPER_TICK_INTERVAL_S,
         "paper_tick_min_interval_s": PAPER_TICK_MIN_INTERVAL_S,
+        "started_at": STARTED_AT,
+        "uptime_s": round(time.time() - STARTED_AT, 1),
         "last_paper_tick_at": _last_paper_tick["at"] or None,
         "last_paper_tick_count": _last_paper_tick.get("ticked", 0),
         "last_paper_tick_error": _last_paper_tick.get("error"),

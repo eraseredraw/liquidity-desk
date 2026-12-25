@@ -144,16 +144,34 @@ def summary(*, path: Path | str | None = None) -> dict:
         "signals": {}, "orders": {}, "closed_trades": 0,
         "net_pnl_usd": 0.0, "equity_first": None, "equity_last": None,
         "equity_min": None, "equity_max": None,
+        "integrity": {"ok": True, "seq_ok": True, "issues": [], "issue_count": 0},
         "note": ("Виртуальный paper-журнал, издержки measured=false; "
                  "малая выборка не является статистическим доказательством."),
     }
     closed_pnl = {}
+    seq_expected = 1
+    issues = []
     try:
         with target.open("r", encoding="utf-8") as fh:
-            for line in fh:
+            for lineno, line in enumerate(fh, 1):
                 if not line.strip():
                     continue
-                r = json.loads(line)
+                try:
+                    r = json.loads(line)
+                except ValueError as exc:
+                    issues.append(f"line {lineno}: invalid JSON: {exc}")
+                    continue
+                if not isinstance(r, dict):
+                    issues.append(f"line {lineno}: record is not an object")
+                    continue
+                seq = r.get("seq")
+                if seq != seq_expected:
+                    issues.append(f"line {lineno}: seq {seq!r}, expected {seq_expected}")
+                seq_expected = (seq + 1) if isinstance(seq, int) else seq_expected + 1
+                for key in ("ticked_at", "quality", "mark", "equity",
+                            "auto_results", "auto_skipped"):
+                    if key not in r:
+                        issues.append(f"line {lineno}: missing {key}")
                 out["ticks"] += 1
                 if out["first_ticked_at"] is None:
                     out["first_ticked_at"] = r.get("ticked_at")
@@ -193,8 +211,13 @@ def summary(*, path: Path | str | None = None) -> dict:
                         if order.get("status") == "closed" and isinstance(
                                 order.get("pnl_usd"), (int, float)):
                             closed_pnl[order["id"]] = float(order["pnl_usd"])
-    except (OSError, ValueError, TypeError):
-        return out
+    except (OSError, ValueError, TypeError) as exc:
+        issues.append(f"read error: {type(exc).__name__}: {exc}")
+    issue_count = len(issues)
+    out["integrity"]["issues"] = issues[:20]
+    out["integrity"]["issue_count"] = issue_count
+    out["integrity"]["seq_ok"] = not any("seq " in i for i in issues)
+    out["integrity"]["ok"] = issue_count == 0
     out["net_pnl_usd"] = round(sum(closed_pnl.values()), 2)
     statuses = {}
     for status in out["signals"].values():

@@ -45,7 +45,9 @@ err = d.get('last_paper_tick_error')
 sample_err = d.get('last_paper_tick_sample_error')
 at = d.get('last_paper_tick_at')
 interval = max(3600, int(d.get('paper_tick_interval_s') or 3600))
-if err:
+if float(d.get('uptime_s') or 0) < 180:
+    print('OK: startup grace, uptime %.0fs' % float(d.get('uptime_s') or 0))
+elif err:
     print('DEAD: last tick error:', str(err)[:160])
 elif sample_err:
     print('DEGRADED: sample write error:', str(sample_err)[:160])

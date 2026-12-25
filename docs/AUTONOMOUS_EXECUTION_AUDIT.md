@@ -526,11 +526,16 @@ pending), которая формально меняет Risk-поведение
   `last_paper_tick_sample_error` (ошибка записи выборки не роняет уже
   исполненный тик и не маскируется под успех; успешная запись очищает поле).
   `scripts/watchdog_services.sh` проверяет свежесть `last_paper_tick_at`
-  (допуск `interval + 300 с` на обновление кеша), `last_paper_tick_error` и
-  `last_paper_tick_sample_error`; при «мёртвом» тике перезапускает `ld`
+  (допуск `interval + 300 с` на обновление кеша, стартовый grace 180 с по
+  `uptime_s`), `last_paper_tick_error` и `last_paper_tick_sample_error`; при «мёртвом» тике перезапускает `ld`
   (поддерживается `--dry-run`).
+- **Целостность самой выборки (S12)**: `paper_samples.summary()` проверяет
+  валидность JSONL, обязательные поля и непрерывность `seq`, отдавая
+  `integrity` (`ok`, `seq_ok`, `issue_count`, `issues`); `web/paper.html`
+  показывает статус журнала. Офлайн-аудит: `python scripts/paper_samples_audit.py`
+  (выход 1 при повреждении, без сети и без записи).
 
-Проверка: `ruff check .` clean; `python -m pytest -q` → **724 passed**;
+Проверка: `ruff check .` clean; `python -m pytest -q` → **725 passed**;
 node render-тесты 12/12; live `/api/health` (`paper_tick_interval_s=3600`,
 `last_paper_tick_error=None`), `GET /api/paper/samples` и
 `var/paper_samples.jsonl` проверены после рестарта деска.

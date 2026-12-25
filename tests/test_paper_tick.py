@@ -494,3 +494,25 @@ def test_health_surfaces_and_clears_sample_write_error(monkeypatch):
     webui.paper_tick()
     assert webui.health()["last_paper_tick_sample_error"] is None
     assert webui.health()["last_paper_tick_count"] == 2
+
+
+def test_sample_summary_detects_broken_seq_and_invalid_json(tmp_path):
+    import json
+    import liquidity_desk.trading.paper_samples as ps
+
+    path = tmp_path / "samples.jsonl"
+    rec = lambda seq: {"seq": seq, "ticked_at": "2026-12-25T00:00:00+00:00",
+                       "quality": {}, "mark": {}, "equity": 100000.0,
+                       "auto_results": [], "auto_skipped": []}
+    path.write_text("\n".join(json.dumps(r) for r in (rec(1), rec(2))), encoding="utf-8")
+    ok = ps.summary(path=path)
+    assert ok["integrity"]["ok"] is True and ok["integrity"]["seq_ok"] is True
+    assert ok["ticks"] == 2
+
+    path.write_text("\n".join([
+        json.dumps(rec(1)), "{not json", json.dumps(rec(3))]), encoding="utf-8")
+    bad = ps.summary(path=path)
+    assert bad["integrity"]["ok"] is False
+    assert bad["integrity"]["seq_ok"] is False
+    assert bad["integrity"]["issue_count"] == 2
+    assert bad["ticks"] == 2  # valid records still aggregated

@@ -131,7 +131,7 @@ function renderSample(){
   $("sampleMeta").textContent=s.ticks==null?"нет данных":`${s.ticks} тиков · последний ${ts(s.last_ticked_at)}`;
   $("sampleInfo").textContent=s.ticks==null
     ? "Выборка ещё не накоплена — автономный paper-тик записывает наблюдения в var/paper_samples.jsonl"
-    : `Качество: ok ${s.quality_ok||0} / reject ${s.quality_rejected||0} · анализ: WAIT ${s.auto_wait||0}, блок quality ${s.auto_blocked_by_quality||0}, попыток ${s.auto_attempts||0} · D1 ${JSON.stringify(s.d1_sources||{})} · сигналов ${(s.signals||{}).total||0} · ордеров ${(s.orders||{}).total||0} (закрыто ${s.closed_trades||0}, net PnL ${v(s.net_pnl_usd,2)}$) · equity ${v(s.equity_first,2)}→${v(s.equity_last,2)} [${v(s.equity_min,2)}..${v(s.equity_max,2)}]`;
+    : `Качество: ok ${s.quality_ok||0} / reject ${s.quality_rejected||0} · анализ: WAIT ${s.auto_wait||0}, блок quality ${s.auto_blocked_by_quality||0}, попыток ${s.auto_attempts||0} · D1 ${JSON.stringify(s.d1_sources||{})} · сигналов ${(s.signals||{}).total||0} · ордеров ${(s.orders||{}).total||0} (закрыто ${s.closed_trades||0}, net PnL ${v(s.net_pnl_usd,2)}$) · equity ${v(s.equity_first,2)}→${v(s.equity_last,2)} [${v(s.equity_min,2)}..${v(s.equity_max,2)}] · журнал: ${(s.integrity||{}).ok===false?"НАРУШЕН ("+((s.integrity||{}).issue_count||0)+")":"цел"}`;
   $("sampleNote").textContent=s.note||"";
 }
 function render(){

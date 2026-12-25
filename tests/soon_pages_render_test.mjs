@@ -145,6 +145,7 @@ const FIXTURES = {
     closed_trades: 0, net_pnl_usd: 0,
     equity_first: 100000, equity_last: 100000, equity_min: 100000, equity_max: 100000,
     note: "Виртуальный paper-журнал, издержки measured=false; малая выборка не является статистическим доказательством.",
+    integrity: { ok: true, seq_ok: true, issues: [], issue_count: 0 },
   },
   "/api/paper": {
     status: "ok", equity: 100000, cash: 100000, initial_equity: 100000,
@@ -414,7 +415,8 @@ const CASES = [
     ["marginInfo", "assumption"], ["marginInfo", "3390.80"],
     ["marginInfo", "не спецификация брокера"], ["kpis", "маржа"],
     ["sampleInfo", "Качество"], ["sampleInfo", "WAIT"],
-    ["sampleNote", "measured=false"], ["sampleMeta", "12 тиков"] ]],
+    ["sampleNote", "measured=false"], ["sampleMeta", "12 тиков"],
+    ["sampleInfo", "журнал: цел"] ]],
   ["heat.html", "/heat", [["disclaimer", "Не стакан"], ["kpis", "12353"],
     ["bins", "420"], ["hotZones", "206.2"], ["levels", "205.0"]]],
   ["validation.html", "/validation", [["grid", "XAUUSD"], ["grid", "FAILED"],

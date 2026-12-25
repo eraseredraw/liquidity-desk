@@ -14,7 +14,9 @@
     `core.trading_gates.is_enabled`) — единственный источник вето и размера;
   - геометрия стопа/цели — из явной заявки, никогда не выдумывается;
   - цена исполнения и проверка SL/TP — только по ЗАКРЫТЫМ H1-барам провайдера
-    (`/api/chart?interval=1h`), без тиков и без симуляции внутри бара;
+    (`/api/chart?interval=1h`), без тиков; market исполняется по entry при
+    размещении, limit/stop — оценочная fill-симуляция (S2) с penetration
+    buffer и slippage (assumption, не измерение), без знания пути внутри бара;
   - издержки — `core.costs.cost_r` с честным `measured=false` и без подмены
     gross-результата net-результатом.
 
@@ -65,6 +67,18 @@ ORDER_TYPES = ("market", "limit", "stop")
 PENDING_STATUS = "pending"
 ACTIVE_ORDER_STATUSES = ("open", PENDING_STATUS)  # statuses that occupy risk
 ORDER_TERMINAL_STATUSES = ("closed", "cancelled", "expired")
+
+# Fill simulation (S2) is an explicit closed-H1-bar assumption, never a
+# measured execution fact. The configured spread fraction (assumption itself
+# until F1) sets both the penetration buffer and stop-order slippage:
+#   - a trigger must be penetrated by at least buffer, a bare touch is not a
+#     guaranteed fill;
+#   - limit fills never slip beyond the limit price; a gap through the limit
+#     gets the bar open (price improvement);
+#   - stop fills use the bar open on a gap (worse) plus adverse slippage,
+#     clamped to the observed bar range; intrabar path is unknowable on OHLC.
+FILL_PENETRATION_BUFFER_SPREAD_MULT = 1.0
+FILL_STOP_SLIPPAGE_SPREAD_MULT = 1.0
 
 
 def _now() -> str:
@@ -424,7 +438,8 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "execution_seq": None,
         "expires_at": plan.get("expires_at"),
         "symbol": plan["symbol"], "side": plan["side"],
-        "entry": plan["entry"], "stop": plan["stop"], "tp": plan["tp"],
+        "entry": plan["entry"], "requested_entry": plan["entry"],
+        "stop": plan["stop"], "tp": plan["tp"],
         "lots": plan["lots"], "rr": plan["rr"],
         "risk_pct": plan["risk_pct"], "risk_money": plan["risk_money"],
         "cost_r": plan["cost_r"], "cost_money": plan["cost_money"],
@@ -555,7 +570,8 @@ def cancel_order(order_id: str, reason: str = "cancelled by owner", *,
 
 
 def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
-            prices: dict, exit_epoch: float | None = None) -> dict:
+            prices: dict, exit_epoch: float | None = None,
+            ambiguous_exit: bool = False) -> dict:
     import liquidity_desk.core.costs as costs
     sym, side = order["symbol"], order["side"]
     entry, stop = order["entry"], order["stop"]
@@ -582,6 +598,7 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
         "cost_money": None if cost_money is None else round(cost_money, 2),
         "pnl_usd": None if pnl is None else round(pnl, 2),
         "costs_measured": c["measured"], "costs_source": c["source"],
+        "ambiguous_exit": bool(ambiguous_exit),
     })
     if pnl is not None:
         acct["cash"] = round(float(acct["cash"]) + pnl, 2)
@@ -589,30 +606,152 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
     acct["realized_r"] = round(float(acct["realized_r"]) + order["closed_r"], 4)
     _event(acct, "order_closed", id=order["id"], symbol=sym, side=side,
            exit=order["exit"], reason=reason, gross_r=order["gross_r"],
-           closed_r=order["closed_r"], pnl_usd=order["pnl_usd"])
+           closed_r=order["closed_r"], pnl_usd=order["pnl_usd"],
+           ambiguous_exit=order["ambiguous_exit"])
     return order
 
 
-def _expire_pending(acct: dict, name: str, candles_by_symbol: dict) -> int:
-    """Expire pending orders deterministically: a pending order whose
-    expires_at is at/before the open time of any unprocessed closed bar dies
-    at that boundary — no fill is attempted on or after the expiry bar.
-    Returns the number of expired orders."""
+def _symbol_spread_pct(sym: str) -> float:
+    """Configured spread fraction for fill assumptions (not a measurement)."""
+    try:
+        import liquidity_desk.core.costs as costs
+        raw = costs.symbol_costs(sym).get("spread_pct")
+    except (OSError, ValueError, TypeError, KeyError):
+        return 0.0
+    return float(raw) if _num(raw) and float(raw) > 0 else 0.0
+
+
+def _bar_ohlc(bar: dict) -> tuple[float, float, float] | None:
+    """Validated (open, high, low) for a closed bar; fail closed otherwise."""
+    if not isinstance(bar, dict):
+        return None
+    values = (bar.get("open"), bar.get("high"), bar.get("low"))
+    if not all(_num(v) and float(v) > 0 for v in values):
+        return None
+    open_, high, low = (float(v) for v in values)
+    if high < low or not (low <= open_ <= high):
+        return None
+    return open_, high, low
+
+
+def _pending_fill_plan(order: dict, bar_epoch: float,
+                       ohlc: tuple[float, float, float]) -> dict | None:
+    """Fill one pending limit/stop order on a closed H1 bar (S2 assumption).
+
+    Trigger depth must exceed a spread-sized penetration buffer; stop fills
+    pay adverse slippage (clamped to the observed bar range), limit fills never
+    slip beyond the limit and get price improvement on a gap through it.
+    Returns None when the bar does not fill the order.
+    """
+    open_, high, low = ohlc
+    side = order.get("side")
+    order_type = order.get("type")
+    requested = order.get("requested_entry")
+    if not _num(requested):
+        requested = order.get("entry")
+    if not _num(requested) or float(requested) <= 0:
+        return None
+    trigger_price = float(requested)
+    spread_pct = _symbol_spread_pct(order["symbol"])
+    buffer = abs(trigger_price) * spread_pct * FILL_PENETRATION_BUFFER_SPREAD_MULT
+    slip_budget = abs(trigger_price) * spread_pct * FILL_STOP_SLIPPAGE_SPREAD_MULT
+
+    trigger = "level"
+    slippage = 0.0
+    if order_type == "limit":
+        if side == "buy":
+            if low > trigger_price - buffer:
+                return None
+            depth = trigger_price - low
+            if open_ < trigger_price:
+                trigger = "gap_open"
+                fill_price = open_
+            else:
+                fill_price = trigger_price
+        elif side == "sell":
+            if high < trigger_price + buffer:
+                return None
+            depth = high - trigger_price
+            if open_ > trigger_price:
+                trigger = "gap_open"
+                fill_price = open_
+            else:
+                fill_price = trigger_price
+        else:
+            return None
+    elif order_type == "stop":
+        if side == "buy":
+            if high < trigger_price + buffer:
+                return None
+            depth = high - trigger_price
+            if open_ > trigger_price:
+                trigger = "gap_open"
+                base = open_
+            else:
+                base = trigger_price
+            fill_price = min(high, base + slip_budget)
+            slippage = max(0.0, fill_price - base)
+        elif side == "sell":
+            if low > trigger_price - buffer:
+                return None
+            depth = trigger_price - low
+            if open_ < trigger_price:
+                trigger = "gap_open"
+                base = open_
+            else:
+                base = trigger_price
+            fill_price = max(low, base - slip_budget)
+            slippage = max(0.0, base - fill_price)
+        else:
+            return None
+    else:
+        return None
+    if not math.isfinite(fill_price) or fill_price <= 0:
+        return None
+    return {
+        "price": round(fill_price, 8),
+        "bar_time": bar_epoch,
+        "trigger": trigger,
+        "requested_entry": trigger_price,
+        "penetration": round(max(0.0, depth), 8),
+        "penetration_excess": round(max(0.0, depth - buffer), 8),
+        "buffer": round(buffer, 8),
+        "slippage": round(slippage, 8),
+        "spread_pct": spread_pct,
+        "measured": False,
+        "model": "closed_h1_ohlc_assumption",
+    }
+
+
+def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
+    """Expire and/or fill pending limit/stop orders deterministically.
+
+    Bars are processed chronologically. A bar opening at/after expires_at
+    expires an unfilled order before any fill test (S1 boundary kept). Bars at
+    or before the order's placement timestamp are ignored for fills so a new
+    pending order can never fill from historical candles; then the S2 fill
+    gate runs on subsequent bars. Returns (filled, expired).
+    """
+    filled = 0
     expired = 0
     for order in acct["orders"]:
         if order.get("status") != PENDING_STATUS:
             continue
         exp = _epoch(order.get("expires_at"))
-        if exp is None:
-            continue  # cannot happen post-S1 (validation requires expiry)
-        candles = candles_by_symbol.get(order["symbol"]) or []
+        opened_at = _epoch(order.get("opened_at"))
         seen = {_epoch(t) for t in order.get("marked_bars") or []}
         seen.discard(None)
-        for bar in candles:
+        rows = []
+        for bar in candles_by_symbol.get(order["symbol"]) or []:
+            if not isinstance(bar, dict):
+                continue
             bar_epoch = _epoch(bar.get("time"))
             if bar_epoch is None or bar_epoch in seen:
                 continue
-            if bar_epoch >= exp:
+            rows.append((bar_epoch, bar))
+        rows.sort(key=lambda item: item[0])
+        for bar_epoch, bar in rows:
+            if exp is not None and bar_epoch >= exp:
                 order["status"] = "expired"
                 order["closed_at"] = _now()
                 order["close_reason"] = "expired unfilled"
@@ -621,13 +760,39 @@ def _expire_pending(acct: dict, name: str, candles_by_symbol: dict) -> int:
                        expires_at=int(exp), setup_id=order.get("setup_id"))
                 expired += 1
                 break
-    return expired
+            if opened_at is not None and bar_epoch <= opened_at:
+                continue
+            ohlc = _bar_ohlc(bar)
+            if ohlc is None:
+                continue
+            plan = _pending_fill_plan(order, bar_epoch, ohlc)
+            if plan is None:
+                seen.add(bar_epoch)
+                continue
+            requested = float(plan["requested_entry"])
+            order["requested_entry"] = requested
+            order["entry"] = plan["price"]
+            order["fill"] = plan
+            order["status"] = "open"
+            order["filled_at"] = _now()
+            seen.add(bar_epoch)
+            _event(acct, "order_filled", id=order["id"],
+                   symbol=order["symbol"], side=order["side"],
+                   type=order.get("type"), requested_entry=requested,
+                   fill_price=plan["price"], bar_time=plan["bar_time"],
+                   trigger=plan["trigger"], penetration=plan["penetration"],
+                   slippage=plan["slippage"],
+                   setup_id=order.get("setup_id"))
+            filled += 1
+            break
+        order["marked_bars"] = sorted(seen)[-200:]
+    return filled, expired
 
 
 def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                   prices: dict) -> dict:
     acct = _account(state, name)
-    expired = _expire_pending(acct, name, candles_by_symbol)
+    filled, expired = _process_pending(acct, candles_by_symbol)
     touched = 0
     for order in acct["orders"]:
         if order.get("status") != "open":
@@ -636,6 +801,11 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
         seen = {_epoch(t) for t in order.get("marked_bars") or []}
         seen.discard(None)
         opened_at = _epoch(order.get("opened_at"))
+        fill = order.get("fill") if isinstance(order.get("fill"), dict) else {}
+        fill_bar = _epoch(fill.get("bar_time"))
+        cutoff = opened_at
+        if fill_bar is not None and (cutoff is None or fill_bar > cutoff):
+            cutoff = fill_bar
         for bar in candles:
             t = bar.get("time")
             bar_epoch = _epoch(t)
@@ -644,10 +814,10 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
             hi, lo = bar.get("high"), bar.get("low")
             if not (_num(hi) and _num(lo)):
                 continue
-            # Bars stamped at their open can overlap order creation. Ignore
-            # the entry bar and all earlier history: paper fills cannot be
-            # settled by price action that happened before the order existed.
-            if opened_at is None or bar_epoch <= opened_at:
+            # Bars stamped at their open can overlap order creation/fill.
+            # Ignore the entry bar and all earlier history: paper exits cannot
+            # be settled by price action that happened before the fill.
+            if cutoff is None or bar_epoch <= cutoff:
                 seen.add(bar_epoch)
                 continue
             seen.add(bar_epoch)
@@ -669,7 +839,8 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                     break
                 reason = "sl" if hit_sl else "tp"
                 _settle(state, acct, order, exit_price, reason, prices,
-                        exit_epoch=bar_epoch)
+                        exit_epoch=bar_epoch,
+                        ambiguous_exit=bool(hit_sl and hit_tp))
                 touched += 1
                 break
         order["marked_bars"] = sorted(seen)[-200:]
@@ -684,7 +855,7 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
         acct["equity"] = round(float(acct["cash"]) + sum(unrealized), 2)
         acct["updated_at"] = _now()
     return {"ok": True, "touched": touched, "expired": expired,
-            "equity": acct["equity"],
+            "filled": filled, "equity": acct["equity"],
             "open": len(open_orders), "equity_updated": equity_updated}
 
 
@@ -692,11 +863,12 @@ def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
                  account: str | None = None) -> dict:
     """Проверить открытые ордера и pending-заявки по ЗАКРЫТЫМ H1-барам.
 
-    Консервативный порядок внутри бара: если затронуты и SL, и TP —
-    считаем стоп (пессимистично, без внутрибаровой реконструкции).
-    Pending-ордера (S1) истекают по своему expires_at: заявка не исполняется
-    на баре, открытом в момент истечения или позже. `account="all"`
-    обрабатывает оба независимых счёта.
+    Pending limit/stop (S2) fill по закрытому бару с penetration buffer и
+    оценочным slippage; после заполнения SL/TP проверяются со следующего
+    бара. Если в одном баре затронуты и SL, и TP — консервативно считается
+    стоп и выставляется `ambiguous_exit=true` (OHLC не знает порядок).
+    Pending-ордера истекают по expires_at: на баре открытия момента истечения
+    или позже заявка не исполняется. `account="all"` обрабатывает оба счёта.
     """
     prices = _flat_prices(prices)
     if str(account or "").strip().lower() == "all":
@@ -708,6 +880,8 @@ def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
             default = results[DEFAULT_ACCOUNT]
             return {"ok": True,
                     "touched": sum(r["touched"] for r in results.values()),
+                    "filled": sum(r["filled"] for r in results.values()),
+                    "expired": sum(r["expired"] for r in results.values()),
                     "equity": default["equity"],
                     "open": sum(r["open"] for r in results.values()),
                     "equity_updated": all(r["equity_updated"] for r in results.values()),
@@ -745,6 +919,8 @@ def _stats(acct: dict) -> dict:
         "pending": pending_count,
         "expired": sum(1 for o in orders if o.get("status") == "expired"),
         "cancelled": sum(1 for o in orders if o.get("status") == "cancelled"),
+        "ambiguous_exits": sum(1 for o in closed
+                               if o.get("ambiguous_exit") is True),
         "wins": wins,
         "winrate": round(100.0 * wins / len(closed), 1) if closed else None,
         "avg_r": round(sum(closed_r) / len(closed), 3) if closed else None,
@@ -785,8 +961,9 @@ def snapshot(account: str | None = None) -> dict:
             "signals": list(reversed(acct.get("signals") or []))[:60],
             "events": list(reversed(acct["events"][-60:])),
             "accounts": summary,
-            "note": ("Виртуальный счёт, брокера нет. Исполнение и SL/TP — только по закрытым "
-                     "H1-барам; издержки оценочные (measured=false), доходность не заявляется. "
+            "note": ("Виртуальный счёт, брокера нет. Исполнение limit/stop и SL/TP — оценочная "
+                     "симуляция по закрытым H1-барам (penetration buffer/slippage — assumption, "
+                     "не измерено); издержки оценочные (measured=false), доходность не заявляется. "
                      "ИИ не открывает ордера: заявку утверждает детерминированный Risk Engine."),
         }
 

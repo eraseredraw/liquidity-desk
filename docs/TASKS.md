@@ -1,7 +1,7 @@
 # TASKS — где мы находимся
 
 Обновляется в каждой рабочей сессии. Формат: СДЕЛАНО / В РАБОТЕ / ЖДЁТ / ДАЛЕЕ.
-Дата последней ревизии: 24.12.2026.
+Дата последней ревизии: 25.12.2026.
 
 ## АКТИВНЫЙ ПРИОРИТЕТ (2026-12-24)
 
@@ -976,3 +976,36 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
 - Меню: все 16 пунктов активны в `web/shell.js`, RU/EN `shell.page.*` в
   `web/i18n.js`, `ACTIVE_PAGES` 22, node render 17 ok; API ничего не пишут на
   диск, сигналов и ордеров не создают.
+
+
+- ВЫПОЛНЕНО 25.12: **Autonomous Execution S2 — fill-симуляция pending limit/stop**
+  в `liquidity_desk/trading/paper_engine.py` (S1 был `ad422c5`). Только закрытые
+  H1-бары, детерминированно, без сети/брокера:
+  - pending заполняется лишь на барах после размещения и до `expires_at`
+    (бар, открытый на границе истечения, сначала истекает, не заполняется);
+  - penetration buffer = `spread_pct * trigger * 1.0` (та же оценочная
+    `config/costs.json`, `measured=false`), простое касание уровня не fill;
+  - limit: исполнение по limit, при гэпе сквозь лимит — по `open` (price
+    improvement); limit никогда не проскальзывает хуже своего уровня;
+  - stop: гэп — по `open`, иначе по триггеру; adverse slippage =
+    `spread_pct * trigger * 1.0`, зажат в диапазон `high/low` бара (OHLC не
+    знает путь внутри бара);
+  - `order["fill"] = {price, bar_time, trigger, requested_entry, penetration,
+    penetration_excess, buffer, slippage, spread_pct, measured: false,
+    model: "closed_h1_ohlc_assumption"}`; `entry` становится фактической ценой
+    fill, исходный триггер сохранён в `requested_entry`;
+  - после fill ордер становится `open`; SL/TP проверяются со следующего бара
+    (бар fill не закрывает сделку тем же баром — путь внутри бара неизвестен);
+  - если в одном баре затронуты и SL, и TP — консервативно SL +
+    `ambiguous_exit=true`; у однозначного выхода `false`; в stats добавлен
+    `ambiguous_exits`; `mark_to_bars` возвращает `filled` (и по счетам при
+    `account="all"`);
+  - `cancel_order`/expiry/статусы S1 не менялись; partial fills по-прежнему
+    не симулируются (честное ограничение OHLC).
+  Новый `tests/test_paper_fills.py` (15 тестов: buffer, limit level/gap,
+  stop level/gap/slippage, sell-симметрия, pending→TP, запрет same-bar exit,
+  expiry, исторические бары, ambiguous_exit, account="all").
+  Проверка: `pytest -q` → **680 passed**; `/opt/venv/bin/ruff check .` clean;
+  `node tests/*.mjs` ok (`soon pages render: 17 ok`); `git diff --check` clean.
+  S3 (формальное резервирование маржи) по-прежнему ждёт явного одобрения
+  владельца; S4–S8 не начаты.

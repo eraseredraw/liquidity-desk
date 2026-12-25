@@ -292,3 +292,39 @@ setup-уровне; execution-level публикуется отдельно и �
 автономный тик. Наиболее чувствительная точка — S3 (риск-резервирование
 pending), которая формально меняет Risk-поведение и требует явного
 одобрения до реализации.
+
+
+---
+
+## 8. Статус реализации (2026-12-25)
+
+- **S1 — реализовано** (`ad422c5`): типы market/limit/stop, статусы
+  pending/open/closed/cancelled/expired, `setup_id`/`execution_seq`,
+  `expires_at`, `cancel_order`; pending уже занимает слоты существующих
+  лимитов (`max_concurrent`, один ордер на символ), сам Risk Engine не
+  менялся. Формальное резервирование маржи (S3) остаётся gated и ждёт
+  одобрения владельца.
+- **S2 — реализовано (25.12.2026)** в `paper_engine.py`:
+  - fill только по закрытым H1-барам после размещения и строго до
+    `expires_at`; бар на границе истечения истекает без fill;
+  - penetration buffer = `spread_pct * trigger * 1.0`; касание уровня без
+    проникновения на буфер не исполняет заявку;
+  - limit buy/sell: fill по лимиту; гэп сквозь лимит исполняется по `open`
+    (price improvement), лимитная заявка не получает цену хуже лимита;
+  - stop buy/sell: гэп — по `open`, иначе по триггеру; adverse slippage =
+    `spread_pct * trigger * 1.0`, зажимается в наблюдаемый диапазон
+    `high/low` бара. Знак исправлен относительно черновика §3.2: для buy
+    adverse slippage увеличивает цену, для sell — уменьшает; лимит не может
+    исполниться хуже своего уровня;
+  - `fill` хранит `price/bar_time/trigger/requested_entry/penetration/
+    penetration_excess/buffer/slippage/spread_pct/model/measured=false`;
+    `entry` после fill — фактическая цена, `requested_entry` — исходный
+    триггер;
+  - после fill SL/TP проверяются со следующего бара (путь внутри бара по
+    OHLC неизвестен); при одновременном касании SL и TP в одном баре
+    сохраняется консервативный SL и ставится `ambiguous_exit=true`
+    (однозначный выход — `false`), в `_stats` добавлен `ambiguous_exits`;
+  - `mark_to_bars` возвращает `filled`; `account="all"` суммирует по счетам.
+  Проверка: `tests/test_paper_fills.py` (15 тестов), полный `pytest -q` →
+  680 passed, ruff clean, node render tests ok. Partial fills остаются
+  честным ограничением OHLC-симуляции; S4–S8 не начаты.

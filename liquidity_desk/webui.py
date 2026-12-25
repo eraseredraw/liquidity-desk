@@ -2343,7 +2343,7 @@ def paper_snapshot(account: str | None = None):
 
 @app.post("/api/paper/mark")
 def paper_mark():
-    """Проверить SL/TP открытых ордеров по закрытым H1-барам."""
+    """Проверить pending-исполнение и SL/TP по закрытым H1-барам."""
     import liquidity_desk.trading.paper_engine as paper_engine
     prices = _paper_prices()
     candles = {}

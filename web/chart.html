@@ -104,6 +104,7 @@ tr:last-child td{border-bottom:0}
         <span><i class="hollow"></i><span data-i18n="chart.legend.projections">УСЛ — условный вход (не ордер)</span></span>
         <a href="/faq#ema" data-i18n="chart.legend.howto">как читать EMA / SHORT / LONG ↗</a>
       </div>
+      <div id="dataQuality" class="note"></div>
       <div id="levels" class="detail-only"></div>
       <div class="simple-only note" data-i18n="chart.simpleNote">Зелёная линия — где входить, красная — где отменять, жёлтая — зона разворота, голубая — текущая цена. Стрелки — входы, которые уже сработали. Полые метки УСЛ — условные сценарии, они ещё не сработали.</div>
     </div>
@@ -585,6 +586,25 @@ function renderHistory(){
     location.href="/chart?symbol="+encodeURIComponent(SYM)+"&record="+encodeURIComponent(tr.dataset.id);
   });
 }
+function renderDataQuality(chart){
+  const p=(chart&&chart.provenance)||{}, ig=(chart&&chart.integrity)||{};
+  const bits=[];
+  if(p.provider)bits.push(`источник ${esc(String(p.provider))}`);
+  if(p.instrument_fidelity)bits.push(`fidelity ${esc(String(p.instrument_fidelity))}`);
+  if(p.last_bar_final===true)bits.push("бар закрыт");
+  else if(p.last_bar_final===false)bits.push("бар не финален");
+  const flags=[];
+  if(ig.stale)flags.push("stale");
+  if(ig.gap_count)flags.push(`gaps ${ig.gap_count}`);
+  if(ig.future_count)flags.push(`future ${ig.future_count}`);
+  if(Array.isArray(ig.jump_flags)&&ig.jump_flags.length)flags.push(`jumps ${ig.jump_flags.length}`);
+  const known=!!(p.provider||p.last_bar_final!=null||ig.policy);
+  const bad=flags.length>0||p.last_bar_final===false;
+  const label=!known?"НЕТ МЕТАДАННЫХ":bad?"ДАННЫЕ С ОГРАНИЧЕНИЯМИ":"ДАННЫЕ OK";
+  const cls=!known?"badge":bad?"badge miss":"badge hit";
+  $("#dataQuality").innerHTML=`<span class="${cls}">${label}</span> `+
+    esc(bits.join(" · "))+(flags.length?` · <span class="warnc">${esc(flags.join(", "))}</span>`:"");
+}
 function renderHeaderReview(){
   const a=REVIEW.actual||{};
   const last=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
@@ -623,6 +643,7 @@ async function load(){
   CANDLES=(chart&&chart.candles)||[];
   REVIEW=rev;
   renderHeaderReview();
+  renderDataQuality(chart);
   draw();
 
   const [mk,hist,proj,alerts,events]=await Promise.all([markersP,histP,projP,alertsP,eventsP]);

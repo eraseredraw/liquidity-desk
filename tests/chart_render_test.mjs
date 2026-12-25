@@ -60,7 +60,10 @@ const review2 = { ...review, record_id: "rec2", verdict: "hit", actual: { ...rev
 
 const routes = {
   "/api/assistant-forecast/latest": { symbols: { EURUSD: {}, GBPUSD: {} } },
-  "/api/chart": { symbol: "EURUSD", interval: "1h", candles },
+  "/api/chart": { symbol: "EURUSD", interval: "1h", candles,
+    provenance: { provider: "yahoo", instrument_fidelity: "exact",
+      last_bar_final: true, validation_status: "PASS" },
+    integrity: { policy: "flag", stale: false, gap_count: 0, future_count: 0, jump_flags: [] } },
   "/api/entry-markers": { markers: [] },
   "/api/verdict-review": review,
   "/api/verdict-reviews": { count: 2, reviews: [review, review2] },
@@ -116,6 +119,8 @@ const text = (id) => String(get(id).innerHTML || "") + String(get(id).textConten
 const failures = [];
 const chk = (ok, msg) => { if (!ok) failures.push(msg); };
 chk(/EURUSD/.test(text("status") + text("hSym")), "статус/символ не отрисованы");
+chk(/ДАННЫЕ OK/.test(text("dataQuality")) && /источник yahoo/.test(text("dataQuality")),
+    "provenance/integrity бейдж не показан");
 chk(/НЕ СРАБОТАЛ/.test(text("outcome") + text("hVerdict")), "вердикт miss не показан");
 chk(/направление не совпало/.test(text("review")), "причина промаха не показана");
 chk(/продать и держать/.test(text("review")), "альтернативный путь не показан");

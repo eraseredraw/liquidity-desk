@@ -148,6 +148,10 @@ parity, 30m 503 vs 502, paper reject на дырявых данных, paper pas
    `integrity`. `/api/chart` отдаёт их в `provenance` аддитивно; старые
    дисковые cache-payload'ы без новых ключей возвращают `None` (честное
    отсутствие, без выдуманных значений), `candles` не изменяются.
+   `web/chart.html` (существующий единственный график, без дублирования)
+   показывает компактный бейдж `renderDataQuality`: источник/fidelity/
+   финальность последнего бара и флаги `stale`, `gaps`, `future`, `jumps`;
+   при отсутствии метаданных — честно `НЕТ МЕТАДАННЫХ`.
 4. **Тесты (10 новых, offline):** 9 в `tests/test_data_integrity.py`
    (`test_future_timestamps_flagged_and_reject_fails_closed`,
    `test_timezone_mismatch_naive_rejected_and_aware_offsets_normalized`,
@@ -179,5 +183,10 @@ parity, 30m 503 vs 502, paper reject на дырявых данных, paper pas
 **Остающиеся ограничения:** cross-source helper не заменяет автоматическую
 двойную загрузку у провайдеров (нужны реальные данные нескольких источников);
 календарь металлов не моделирует ежедневный maintenance-час; live
-connectivity провайдеров по-прежнему UNVERIFIED (offline-аудит); `web/chart.html`
-не отрисовывает provenance/integrity поля (они отдаются `/api/chart` JSON).
+connectivity провайдеров по-прежнему UNVERIFIED (offline-аудит).
+Live-смоук 25.12.2026 на `/api/chart?symbol=EURUSD&interval=1h&range_=2mo`
+(Yahoo) получил полный `provenance` + `integrity` и честно пометил
+`stale=true` (последний закрытый бар на ~7 ч старше `fetched_at`) при
+`gap_count=17` (воскресные 22:00/23:00 UTC и праздничный слот 24.12 23:00),
+`future_count=0`; бейдж в UI показывает эти ограничения, paper-settlement
+такие данные отклоняет.

@@ -62,6 +62,11 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
     <div class="sub" id="execStats"></div>
     <div class="sub" id="marginInfo"></div>
   </div>
+  <div class="panel">
+    <b>Накопление выборки (автономный paper-тик)</b> <span class="sub" id="sampleMeta"></span>
+    <div class="sub" id="sampleInfo">загрузка…</div>
+    <div class="note" id="sampleNote"></div>
+  </div>
   <div class="cols">
     <div class="panel">
       <b>Ордера</b> <span class="sub" id="ordersMeta"></span>
@@ -119,8 +124,16 @@ const ts=s=>{
   if(typeof s==="number"&&isFinite(s)) return esc(new Date(s*1000).toISOString().slice(0,19).replace("T"," "));
   return esc(String(s||"").slice(0,19).replace("T"," "));
 };
-let DATA=null,GATES=null,PRICES={};
+let DATA=null,GATES=null,PRICES={},SAMPLE=null;
 function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
+function renderSample(){
+  const s=SAMPLE||{};
+  $("sampleMeta").textContent=s.ticks==null?"нет данных":`${s.ticks} тиков · последний ${ts(s.last_ticked_at)}`;
+  $("sampleInfo").textContent=s.ticks==null
+    ? "Выборка ещё не накоплена — автономный paper-тик записывает наблюдения в var/paper_samples.jsonl"
+    : `Качество: ok ${s.quality_ok||0} / reject ${s.quality_rejected||0} · анализ: WAIT ${s.auto_wait||0}, блок quality ${s.auto_blocked_by_quality||0}, попыток ${s.auto_attempts||0} · D1 ${JSON.stringify(s.d1_sources||{})} · сигналов ${(s.signals||{}).total||0} · ордеров ${(s.orders||{}).total||0} (закрыто ${s.closed_trades||0}, net PnL ${v(s.net_pnl_usd,2)}$) · equity ${v(s.equity_first,2)}→${v(s.equity_last,2)} [${v(s.equity_min,2)}..${v(s.equity_max,2)}]`;
+  $("sampleNote").textContent=s.note||"";
+}
 function render(){
   const d=DATA||{},st=d.stats||{},orders=d.orders||[],ev=d.events||[];
   const mg=d.margin||{};
@@ -200,12 +213,13 @@ function fillForm(){
 }
 async function load(){
   try{
-    const [p,g,q]=await Promise.all([
+    const [p,g,q,s]=await Promise.all([
       fetch("/api/paper",{cache:"no-store"}).then(r=>r.json()),
       fetch("/api/gates",{cache:"no-store"}).then(r=>r.json()),
       fetch("/api/market/quotes",{cache:"no-store"}).then(r=>r.json()),
+      fetch("/api/paper/samples/summary",{cache:"no-store"}).then(r=>r.json()).catch(()=>null),
     ]);
-    DATA=p;GATES=g;PRICES=q.quotes||{};render();fillForm();
+    DATA=p;GATES=g;PRICES=q.quotes||{};SAMPLE=s;render();renderSample();fillForm();
   }catch(e){$("meta").textContent="ошибка: "+e.message;}
 }
 function body(){

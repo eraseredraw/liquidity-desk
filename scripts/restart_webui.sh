@@ -35,8 +35,8 @@ sleep 1
 tmux new-session -d -s ld \
   "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT LD_PAPER_TICK_S=$PAPER_TICK_S LD_PAPER_AUTO=$PAPER_AUTO exec /root/venvs/ld/bin/python -u -m liquidity_desk.webui > /tmp/opencode/webui.log 2>&1"
 
-# прогрев кэша свечей занимает несколько секунд
-for _ in $(seq 1 12); do
+# прогрев кэша свечей и импортов занимает до ~1 мин при медленной сети
+for _ in $(seq 1 30); do
   code=$(curl -s -m 3 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$PORT/api/health")
   [ "$code" = "200" ] && break
   sleep 2

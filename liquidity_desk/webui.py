@@ -1550,6 +1550,7 @@ def health():
         "last_paper_tick_at": _last_paper_tick["at"] or None,
         "last_paper_tick_count": _last_paper_tick.get("ticked", 0),
         "last_paper_tick_error": _last_paper_tick.get("error"),
+        "last_paper_tick_sample_error": _last_paper_tick.get("sample_error"),
         "paper_samples_path": str(PAPER_SAMPLES_PATH),
         "paper_samples_count": paper_samples.count_samples(path=PAPER_SAMPLES_PATH),
     }
@@ -2679,6 +2680,7 @@ def _paper_tick_once() -> dict:
                 ticked=int(_last_paper_tick.get("ticked", 0)) + 1)
             try:
                 paper_samples.append_tick(result, path=PAPER_SAMPLES_PATH)
+                _last_paper_tick["sample_error"] = None
             except Exception as exc:  # noqa: BLE001 — never lose a settled tick
                 result["sample_error"] = f"{type(exc).__name__}: {exc}"
                 _last_paper_tick["sample_error"] = result["sample_error"]

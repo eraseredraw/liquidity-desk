@@ -32,12 +32,40 @@ if [ "$failed" = "0" ]; then
   echo "watchdog: все 4 сессии живы"
 fi
 
-curl -s -m 5 http://127.0.0.1:8000/api/health | /root/venvs/ld/bin/python -c "
-import sys, json
+HEALTH=$(curl -s -m 5 http://127.0.0.1:8000/api/health)
+PAPER_TICK=$(printf '%s' "$HEALTH" | /root/venvs/ld/bin/python -c "
+import json, sys, time
 try:
     d = json.load(sys.stdin)
 except Exception:
-    print('watchdog: /api/health недоступен'); sys.exit(1)
+    print('unavailable'); sys.exit(0)
 s = d.get('services', {})
-print('watchdog: health ok=', d.get('ok'), '|', {k: v.get('alive') for k, v in s.items()})
-" || true
+print('watchdog: health ok=', d.get('ok'), '|', {k: v.get('alive') for k, v in s.items()}, file=sys.stderr)
+err = d.get('last_paper_tick_error')
+sample_err = d.get('last_paper_tick_sample_error')
+at = d.get('last_paper_tick_at')
+interval = max(3600, int(d.get('paper_tick_interval_s') or 3600))
+if err:
+    print('DEAD: last tick error:', str(err)[:160])
+elif sample_err:
+    print('DEGRADED: sample write error:', str(sample_err)[:160])
+elif not at:
+    print('DEAD: paper tick never ran')
+else:
+    age = time.time() - float(at)
+    if age > interval + 300:
+        print('DEAD: last tick %.0fs ago (interval %ds)' % (age, interval))
+    else:
+        print('OK: tick age %.0fs / %ds, samples %s' % (age, interval, d.get('paper_samples_count')))
+") || true
+
+case "$PAPER_TICK" in
+  OK:*|DEGRADED:*|"") echo "watchdog: paper-tick ${PAPER_TICK:-unavailable}" ;;
+  DEAD:*)
+    echo "watchdog: paper-tick $PAPER_TICK"
+    if [ "$DRY_RUN" = "0" ]; then
+      bash "scripts/restart_webui.sh" || echo "watchdog: ld не поднялась"
+    fi
+    ;;
+  unavailable) echo "watchdog: /api/health недоступен (paper-tick не проверен)" ;;
+esac

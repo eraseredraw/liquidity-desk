@@ -522,7 +522,15 @@ pending), которая формально меняет Risk-поведение
   сигналы/ордера, закрытые сделки, `net_pnl_usd`, диапазон equity и источники
   D1; сам журнал остаётся append-only.
 
-Проверка: `ruff check .` clean; `python -m pytest -q` → **723 passed**;
+- **Живость автономного контура (S11)**: `/api/health` дополнительно отдаёт
+  `last_paper_tick_sample_error` (ошибка записи выборки не роняет уже
+  исполненный тик и не маскируется под успех; успешная запись очищает поле).
+  `scripts/watchdog_services.sh` проверяет свежесть `last_paper_tick_at`
+  (допуск `interval + 300 с` на обновление кеша), `last_paper_tick_error` и
+  `last_paper_tick_sample_error`; при «мёртвом» тике перезапускает `ld`
+  (поддерживается `--dry-run`).
+
+Проверка: `ruff check .` clean; `python -m pytest -q` → **724 passed**;
 node render-тесты 12/12; live `/api/health` (`paper_tick_interval_s=3600`,
 `last_paper_tick_error=None`), `GET /api/paper/samples` и
 `var/paper_samples.jsonl` проверены после рестарта деска.

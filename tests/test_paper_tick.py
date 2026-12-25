@@ -471,3 +471,26 @@ def test_tick_records_signal_features_and_sample_summary(monkeypatch):
     assert wait["features"]["signal"] == "buy"
     summary2 = ps.summary(path=webui.PAPER_SAMPLES_PATH)
     assert summary2["ticks"] == 2 and summary2["auto_wait"] == 1
+
+
+def test_health_surfaces_and_clears_sample_write_error(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+    monkeypatch.setattr(pe, "mark_to_bars", lambda *a, **kw: {
+        "ok": True, "touched": 0, "filled": 0, "expired": 0,
+        "equity": 100000.0, "open": 0, "equity_updated": True})
+
+    def broken_append(*a, **kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(webui.paper_samples, "append_tick", broken_append)
+    webui.paper_tick()
+    assert "disk full" in webui.health()["last_paper_tick_sample_error"]
+
+    # Next successful write clears the stale error without erasing the tick count.
+    monkeypatch.setattr(webui.paper_samples, "append_tick",
+                        lambda *a, **kw: {"seq": 1})
+    webui.paper_tick()
+    assert webui.health()["last_paper_tick_sample_error"] is None
+    assert webui.health()["last_paper_tick_count"] == 2

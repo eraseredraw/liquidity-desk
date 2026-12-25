@@ -453,13 +453,12 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "closed_at": None, "exit": None, "close_reason": None,
         "gross_r": None, "closed_r": None, "pnl_usd": None,
     }
-    if plan["type"] != "market":
-        # execution_seq: number of this order within its setup (setup-level vs
-        # execution-level statistics, S5). None for setup-less manual orders.
-        if plan.get("setup_id"):
-            order["execution_seq"] = 1 + sum(
-                1 for o in acct["orders"]
-                if o.get("setup_id") == plan["setup_id"])
+    # execution_seq: number of this order within its setup (setup-level vs
+    # execution-level statistics, S5). None for setup-less manual orders.
+    if plan.get("setup_id"):
+        order["execution_seq"] = 1 + sum(
+            1 for o in acct["orders"]
+            if o.get("setup_id") == plan["setup_id"])
     acct["orders"].append(order)
     _event(acct, "order_opened" if plan["type"] == "market" else "order_pending",
            id=order["id"], symbol=order["symbol"],
@@ -902,6 +901,150 @@ def _signal_counts(acct: dict) -> dict:
     return counts
 
 
+def _rate_pct(numerator: int, denominator: int) -> float | None:
+    """Percent rate with an explicit None for an empty sample."""
+    if not denominator:
+        return None
+    return round(100.0 * numerator / denominator, 1)
+
+
+def _setup_level(acct: dict) -> dict:
+    """Setup-level report (S5 Phase C): independent sample unit = setup.
+
+    Groups every setup-tagged signal and order by setup_id. A setup is
+    resolved when at least one of its executions has closed; win = aggregate
+    closed_r of that setup > 0. Execution count never inflates n_setups.
+    Legacy/untagged records are counted separately, never silently mixed in.
+    """
+    orders = [o for o in acct.get("orders") or [] if isinstance(o, dict)]
+    signals = [s for s in acct.get("signals") or [] if isinstance(s, dict)]
+    groups: dict[str, dict] = {}
+    unassigned_signals = 0
+    unassigned_orders = 0
+    for record in signals:
+        setup_id = str(record.get("setup_id") or "").strip()
+        if not setup_id:
+            snapshot = record.get("snapshot")
+            if isinstance(snapshot, dict):
+                setup_id = str(snapshot.get("setup_id") or "").strip()
+        if not setup_id:
+            unassigned_signals += 1
+            continue
+        groups.setdefault(setup_id, {"signals": [], "orders": []})["signals"].append(record)
+    for order in orders:
+        setup_id = str(order.get("setup_id") or "").strip()
+        if not setup_id:
+            unassigned_orders += 1
+            continue
+        groups.setdefault(setup_id, {"signals": [], "orders": []})["orders"].append(order)
+
+    resolved = 0
+    wins = 0
+    closed_totals = []
+    with_signal = 0
+    with_order = 0
+    active_setups = 0
+    pending_setups = 0
+    for group in groups.values():
+        group_orders = group["orders"]
+        if group["signals"]:
+            with_signal += 1
+        if group_orders:
+            with_order += 1
+        if any(o.get("status") == "open" for o in group_orders):
+            active_setups += 1
+        if any(o.get("status") == PENDING_STATUS for o in group_orders):
+            pending_setups += 1
+        closed_r = [float(o["closed_r"]) for o in group_orders
+                    if o.get("status") == "closed" and _num(o.get("closed_r"))]
+        if closed_r:
+            resolved += 1
+            total_r = sum(closed_r)
+            closed_totals.append(total_r)
+            if total_r > 0:
+                wins += 1
+    n_setups = len(groups)
+    return {
+        "unit": "setup",
+        "independence_unit": "setup",
+        "n_setups": n_setups,
+        "n_with_signal": with_signal,
+        "n_with_order": with_order,
+        "n_resolved": resolved,
+        "n_open": active_setups,
+        "n_pending": pending_setups,
+        "wins": wins,
+        "winrate": _rate_pct(wins, resolved),
+        "setup_winrate": _rate_pct(wins, resolved),
+        "avg_closed_r": (round(sum(closed_totals) / resolved, 3)
+                         if resolved else None),
+        "unassigned_signals": unassigned_signals,
+        "unassigned_orders": unassigned_orders,
+        "rate_unit": "percent_0_100",
+        "note": ("Независимая единица выборки — setup; исполнения одного setup "
+                 "не считаются отдельными наблюдениями."),
+    }
+
+
+def _execution_level(acct: dict) -> dict:
+    """Execution-level report (S5 Phase C), kept separate from setup-level.
+
+    Orders and signals have different denominators; each rate carries its
+    basis. Rates are simulated/accounting metrics, not measured market facts.
+    """
+    orders = [o for o in acct.get("orders") or [] if isinstance(o, dict)]
+    signals = _signal_counts(acct)
+    counts = {"open": 0, "pending": 0, "closed": 0, "expired": 0, "cancelled": 0}
+    n_fills = 0
+    for order in orders:
+        status = str(order.get("status") or "")
+        if status in counts:
+            counts[status] += 1
+        # A fill exists for open/closed executions and for any order carrying
+        # an explicit fill record (market orders fill at placement).
+        if status in ("open", "closed") or isinstance(order.get("fill"), dict):
+            n_fills += 1
+    n_orders = len(orders)
+    n_signals = signals.get("total", 0)
+    opened_signals = signals.get("opened", 0)
+    return {
+        "unit": "execution",
+        "independence_unit": "setup",
+        "n_orders": n_orders,
+        "n_fills": n_fills,
+        "n_open": counts["open"],
+        "n_pending": counts["pending"],
+        "n_closed": counts["closed"],
+        "n_expired": counts["expired"],
+        "n_cancelled": counts["cancelled"],
+        "n_signals": n_signals,
+        "signal_pending": signals.get("pending", 0),
+        "signal_opened": opened_signals,
+        "signal_expired": signals.get("expired", 0),
+        "signal_missed": signals.get("missed", 0),
+        "signal_rejected": signals.get("rejected", 0),
+        "fill_rate": _rate_pct(n_fills, n_orders),
+        "expiration_rate": _rate_pct(counts["expired"], n_orders),
+        "cancel_rate": _rate_pct(counts["cancelled"], n_orders),
+        "signal_fill_rate": _rate_pct(opened_signals, n_signals),
+        "signal_expiration_rate": _rate_pct(signals.get("expired", 0), n_signals),
+        "rejection_rate": _rate_pct(signals.get("rejected", 0), n_signals),
+        "missed_rate": _rate_pct(signals.get("missed", 0), n_signals),
+        "rate_unit": "percent_0_100",
+        "rate_bases": {
+            "fill_rate": "orders (all statuses, including pending)",
+            "expiration_rate": "orders (all statuses, including pending)",
+            "cancel_rate": "orders (all statuses, including pending)",
+            "signal_fill_rate": "signals",
+            "signal_expiration_rate": "signals",
+            "rejection_rate": "signals",
+            "missed_rate": "signals",
+        },
+        "note": ("Исполнения не независимы внутри setup; rates — учёт/sim, "
+                 "не измеренный рыночный факт; не суммировать с setup-level."),
+    }
+
+
 def _stats(acct: dict) -> dict:
     orders = acct["orders"]
     closed = [o for o in orders if o.get("status") == "closed"]
@@ -928,6 +1071,8 @@ def _stats(acct: dict) -> dict:
         "gross_pnl_usd": round(gross_usd, 2), "cost_money": round(cost_usd, 2),
         "net_pnl_usd": round(net_usd, 2),
         "signals": _signal_counts(acct),
+        "setup_level": _setup_level(acct),
+        "execution_level": _execution_level(acct),
     }
 
 
@@ -1017,6 +1162,11 @@ def _process_signal_in_state(state: dict, acct: dict, name: str, signal: dict,
     if not signal_id:
         return {"ok": False, "status": "rejected", "opened": False,
                 "reason": "signal_id обязателен"}
+    # S5: every automatic signal belongs to a setup. Explicit snapshot
+    # setup_id wins (multiple executions of one setup); otherwise derive a
+    # stable id from signal_id so replayed signals stay identical.
+    setup_id = (str(snapshot.get("setup_id") or "").strip()
+                or f"setup:{signal_id}")
     existing = _find_signal(acct, signal_id)
     if existing is not None:
         stored = _freeze_snapshot(existing.get("snapshot"))
@@ -1034,9 +1184,12 @@ def _process_signal_in_state(state: dict, acct: dict, name: str, signal: dict,
                     "reason": existing.get("reason") or "",
                     "signal_id": signal_id, "signal": existing}
         record = existing
+        if not str(record.get("setup_id") or "").strip():
+            record["setup_id"] = setup_id
     else:
         record = {
-            "signal_id": signal_id, "received_at": _now(),
+            "signal_id": signal_id, "setup_id": setup_id,
+            "received_at": _now(),
             "snapshot": snapshot, "status": "pending", "reason": "",
             "order_id": None, "updated_at": _now(),
         }
@@ -1132,7 +1285,7 @@ def _process_signal_in_state(state: dict, acct: dict, name: str, signal: dict,
         "hypothesis_source": "strategy",
         "plan_source": f"auto:{strategy}",
         "strategy": strategy, "strategy_version": strategy_version,
-        "signal_id": signal_id, "signal": snapshot,
+        "signal_id": signal_id, "signal": snapshot, "setup_id": setup_id,
         "data_quality": frozen_quality,
     }
     result, order = _open_in_state(state, req, effective_prices, name)

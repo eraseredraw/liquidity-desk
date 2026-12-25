@@ -354,4 +354,27 @@ pending), которая формально меняет Risk-поведение
   Проверка: `tests/test_paper_tick.py` (8 тестов: cache-only mark, integrity
   gate, opt-in open + duplicate replay, WAIT skip, cache-only analysis,
   честные ошибки кэша, route/health, ошибка mark); ruff clean. S3 остаётся
-  gated; S5–S8 не начаты.
+  gated.
+- **S5 — реализовано (25.12.2026)** в `paper_engine.py` и
+  `strategy_intelligence.py`:
+  - `build_signal(..., setup_id=...)` присваивает `setup_id` (по умолчанию
+    равен `signal_id`, можно передать общий setup для нескольких исполнений);
+  - `process_signal` сохраняет `setup_id` в записи сигнала и передаёт его в
+    ордер; без явного id выводит стабильный `setup:<signal_id>`;
+  - `execution_seq` теперь присваивается любому ордеру с `setup_id`
+    (включая market), а не только limit/stop; `None` у ручных без setup;
+  - в `stats` добавлены аддитивные отчёты `setup_level` и `execution_level`:
+    setup-level — `n_setups`, `n_with_signal`, `n_with_order`, `n_resolved`,
+    `wins`, `winrate`/`setup_winrate`, `avg_closed_r`,
+    `unassigned_signals`/`unassigned_orders`; winrate считается по setup
+    (сумма `closed_r` исполнений setup > 0), независимая единица — setup;
+    execution-level — `n_orders`, `n_fills`, `n_open/pending/closed/expired/
+    cancelled`, `n_signals` + статусы сигналов, `fill_rate`,
+    `expiration_rate`, `cancel_rate`, `signal_fill_rate`,
+    `signal_expiration_rate`, `rejection_rate`, `missed_rate`;
+  - у каждого rate явно указана база (`rate_bases`, `percent_0_100`),
+    пустая выборка даёт `None`, а не 0; execution-level не смешивается с
+    setup-level и помечен как учёт/симуляция, не измеренный факт.
+  Проверка: `tests/test_paper_setup_stats.py` (4 теста: build/derived
+  setup_id, группировка сигналов и bases, setup winrate при 2 исполнениях
+  одного setup, legacy без setup), ruff clean. S3 gated; S6–S8 не начаты.

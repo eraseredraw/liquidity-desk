@@ -1029,3 +1029,23 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     `last_paper_tick_count`, `last_paper_tick_error`.
   Новый `tests/test_paper_tick.py` (8 тестов). Проверка: ruff clean, полный
   `pytest -q` → **688 passed**, node render tests ok. S3 gated; S5–S8 далее.
+
+- ВЫПОЛНЕНО 25.12: **Phase C (S5) — setup-level vs execution-level статистика**
+  в `paper_engine.py` + `strategy_intelligence.py`:
+  - `build_signal` получил `setup_id` (default = `signal_id`, можно задать
+    общий setup); `process_signal` пишет `setup_id` в сигнал и ордер, без
+    явного id выводит `setup:<signal_id>`;
+  - `execution_seq` присваивается любому ордеру с `setup_id` (включая
+    market), `None` у ручных без setup;
+  - `stats.setup_level`: `n_setups`, `n_with_signal`, `n_with_order`,
+    `n_resolved`, `wins`, `winrate`/`setup_winrate`, `avg_closed_r`,
+    `unassigned_signals`, `unassigned_orders`; winrate по setup (агрегат
+    `closed_r` исполнений setup > 0), независимая единица — setup;
+  - `stats.execution_level`: `n_orders`, `n_fills`, статусы ордеров и
+    сигналов, `fill_rate`, `expiration_rate`, `cancel_rate`,
+    `signal_fill_rate`, `signal_expiration_rate`, `rejection_rate`,
+    `missed_rate`, явные `rate_bases` (orders vs signals) и `percent_0_100`;
+    пустая выборка — `None`; execution-level не смешивается с setup-level;
+  - legacy-ордера/сигналы без setup видны как `unassigned_*`, не прячутся.
+  Новый `tests/test_paper_setup_stats.py` (4 теста). Проверка: ruff clean,
+  полный `pytest -q` → **692 passed** (см. итог прогона). S3 gated; S6–S8 далее.

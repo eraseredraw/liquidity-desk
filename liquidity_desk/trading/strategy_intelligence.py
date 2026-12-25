@@ -157,6 +157,7 @@ def classify_regime(bars: list[dict], *, fast: int = 20, slow: int = 50,
 def build_signal(analysis: dict, *, symbol: str, strategy: str = "single_entry",
                  signal_id: str, bar_time: int, expires_at: int | None = None,
                  risk_pct: float | None = None,
+                 setup_id: str | None = None,
                  regime: dict | None = None) -> dict | None:
     """Convert an existing `analyze_symbol` result into a paper signal snapshot.
 
@@ -216,6 +217,9 @@ def build_signal(analysis: dict, *, symbol: str, strategy: str = "single_entry",
     expires = float(bar_ts + 7200 if expires_at is None else expires_at)
     if not math.isfinite(expires) or expires <= bar_ts:
         return None
+    setup = str(setup_id or "").strip() or str(signal_id)
+    if not setup:
+        return None
     risk = 0.5 if risk_pct is None else float(risk_pct)
     if not math.isfinite(risk) or risk <= 0:
         return None
@@ -231,6 +235,7 @@ def build_signal(analysis: dict, *, symbol: str, strategy: str = "single_entry",
     }
     snapshot = {
         "signal_id": signal_id,
+        "setup_id": setup,
         "strategy": strategy,
         "strategy_version": strategy_version(strategy),
         "symbol": sym,

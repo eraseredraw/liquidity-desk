@@ -371,6 +371,10 @@ def test_chart_api_provenance_and_integrity_passthrough(monkeypatch, tmp_path):
                "fetched_at": BASE + 6 * H,
                "provider": "kraken", "source_symbol": "ZGBPZJPY",
                "instrument_fidelity": "exact",
+               "normalized_symbol": "GBPJPY", "asset_class": "forex",
+               "timeframe": "1h", "interval_seconds": H,
+               "last_bar_final": True, "bar_open_semantics": True,
+               "validation_status": "PASS",
                "integrity": {"policy": "flag", "stale": False, "gap_count": 0,
                              "jump_flags": []},
                "candles": bars}
@@ -381,7 +385,38 @@ def test_chart_api_provenance_and_integrity_passthrough(monkeypatch, tmp_path):
     assert out["candles"] == bars
     assert out["provenance"]["provider"] == "kraken"
     assert out["provenance"]["fetched_at"] == BASE + 6 * H
+    assert out["provenance"]["normalized_symbol"] == "GBPJPY"
+    assert out["provenance"]["asset_class"] == "forex"
+    assert out["provenance"]["timeframe"] == "1h"
+    assert out["provenance"]["interval_seconds"] == H
+    assert out["provenance"]["last_bar_final"] is True
+    assert out["provenance"]["bar_open_semantics"] is True
+    assert out["provenance"]["validation_status"] == "PASS"
     assert out["integrity"]["policy"] == "flag"
+
+
+def test_candle_fetch_persists_full_provenance_envelope(monkeypatch, tmp_path):
+    webui._chart_cache.clear()
+    monkeypatch.setattr(webui, "CANDLE_DIR", tmp_path / "candles")
+    bars = hourly_bars(BASE, 4)
+    df = pd.DataFrame(bars).set_index(
+        pd.to_datetime([bar["time"] for bar in bars], unit="s", utc=True))
+    df.attrs.update({
+        "provider": "kraken", "source_symbol": "ZGBPZJPY",
+        "instrument_fidelity": "exact", "normalized_symbol": "GBPJPY",
+        "asset_class": "forex", "timeframe": "1h", "interval_seconds": H,
+        "fetched_at": BASE + 5 * H,
+    })
+    monkeypatch.setattr(webui.providers, "fetch", lambda *a, **k: df)
+    payload = webui._candle_fetch("GBPJPY", "1h", "2mo")
+    assert payload["normalized_symbol"] == "GBPJPY"
+    assert payload["asset_class"] == "forex"
+    assert payload["timeframe"] == "1h"
+    assert payload["interval_seconds"] == H
+    assert payload["bar_open_semantics"] is True
+    assert payload["validation_status"] == "PASS"
+    assert payload["last_bar_final"] is True
+    assert payload["candles"][0]["time"] == BASE
 
 
 def test_missing_base_timeframe_30m_refuses_loudly(monkeypatch, tmp_path):
@@ -433,3 +468,225 @@ def test_paper_quality_passes_contiguous_fresh_data(monkeypatch):
     assert q["ok"] is True, q
     assert q["integrity"]["stale"] is False
     assert q["integrity"]["gap_count"] == 0
+
+
+# ── hardening: future timestamps, timezone mismatch, invalid OHLC ───────────
+
+def test_future_timestamps_flagged_and_reject_fails_closed():
+    bars = hourly_bars(BASE, 5)
+    fetched_at = BASE + 3 * H + 100  # bar at BASE+4H is after the fetch instant
+    snapshot = [dict(bar) for bar in bars]
+    rep = check(bars, fetched_at=fetched_at)
+    assert rep["future_count"] == 1
+    assert rep["future_bars"] == [BASE + 4 * H]
+    assert rep["ok"] is True  # policy flag reports without rejecting
+    assert bars == snapshot  # never modified / dropped
+
+    rejected = check(bars, fetched_at=fetched_at, policy="reject")
+    assert rejected["ok"] is False
+    assert "future timestamps" in rejected["reject_reason"]
+
+    # An unclosed (live) bar whose open is <= fetched_at is not a future bar.
+    live = check(hourly_bars(BASE, 4), fetched_at=BASE + 3 * H + 1800)
+    assert live["future_count"] == 0 and live["future_bars"] == []
+
+    # Without fetch time, future detection is skipped honestly.
+    unknown = check(bars, fetched_at=None)
+    assert unknown["future_skipped_reason"] == "unknown_fetch_time"
+
+
+def test_timezone_mismatch_naive_rejected_and_aware_offsets_normalized():
+    index = pd.to_datetime([BASE, BASE + H], unit="s", utc=True)
+    utc_df = pd.DataFrame({
+        "open": [100.0, 100.1], "high": [101.0, 101.1],
+        "low": [99.0, 99.1], "close": [100.1, 100.2],
+        "volume": [10.0, 10.0],
+    }, index=index)
+    msk_df = utc_df.copy()
+    msk_df.index = msk_df.index.tz_convert("Europe/Moscow")
+
+    # A timezone-naive index is rejected instead of silently assumed UTC.
+    naive = utc_df.copy()
+    naive.index = naive.index.tz_localize(None)
+    with pytest.raises(providers.InvalidCandlesError, match="timezone-naive"):
+        providers._validate_candles(naive, "fixture")
+
+    # Aware non-UTC timestamps keep true UTC instants and identical reports.
+    validated = providers._validate_candles(msk_df, "fixture")
+    assert [int(ts.timestamp()) for ts in validated.index] == [BASE, BASE + H]
+    attrs = {"fetched_at": BASE + 3 * H, "interval_seconds": H,
+             "asset_class": "forex", "provider": "yahoo",
+             "source_symbol": "GBPJPY=X", "normalized_symbol": "GBPJPY",
+             "instrument_fidelity": "exact", "timeframe": "1h"}
+    utc_df.attrs = dict(attrs)
+    msk_df.attrs = dict(attrs)
+    assert providers.integrity_report(utc_df) == providers.integrity_report(msk_df)
+    env_utc = providers.provenance_envelope(utc_df)
+    env_msk = providers.provenance_envelope(msk_df)
+    assert env_msk == env_utc
+    assert env_msk["last_bar_final"] is True
+
+    # Mixed provider offset strings are normalized to the same UTC instants.
+    rows = providers._df_from_rows([
+        {"ts": "2023-11-14T22:00:00+03:00", "open": 1, "high": 1, "low": 1,
+         "close": 1, "volume": 0},
+        {"ts": "2023-11-14T20:00:00Z", "open": 1, "high": 1, "low": 1,
+         "close": 1, "volume": 0},
+    ])
+    assert str(rows.index.tz) == "UTC"
+    assert [ts.strftime("%H:%M") for ts in rows.index] == ["19:00", "20:00"]
+
+
+def test_unclosed_candle_not_final_and_paper_quality_rejects_it():
+    now = int(time.time())
+    live = now // 3600 * 3600
+    df = pd.DataFrame({
+        "open": [205.9, 206.0], "high": [206.3, 206.4],
+        "low": [205.7, 205.8], "close": [206.0, 206.1],
+    }, index=pd.to_datetime([live - H, live], unit="s", utc=True))
+    df.attrs.update({
+        "provider": "yahoo", "source_symbol": "GBPJPY=X",
+        "normalized_symbol": "GBPJPY", "asset_class": "forex",
+        "instrument_fidelity": "exact", "timeframe": "1h",
+        "interval_seconds": H, "fetched_at": now,
+    })
+    assert providers.provenance_envelope(df)["last_bar_final"] is False
+
+    unclosed_only = [{"time": live, "open": 206.0, "high": 206.4,
+                      "low": 205.8, "close": 206.1}]
+    q = webui._paper_data_quality(
+        "GBPJPY", _paper_cache(unclosed_only, fetched_at=now), now=now)
+    assert q["ok"] is False
+    assert "завершённой" in q["reason"]
+
+
+def test_invalid_ohlc_rejected_by_provider_and_paper_quality():
+    index = pd.to_datetime([BASE, BASE + H], unit="s", utc=True)
+    bad_df = pd.DataFrame({
+        "open": [100.0, 100.1], "high": [101.0, 100.0],
+        "low": [99.0, 100.05], "close": [100.1, 100.2],
+    }, index=index)
+    with pytest.raises(providers.InvalidCandlesError, match="geometry"):
+        providers._validate_candles(bad_df, "fixture")
+
+    now = int(time.time())
+    closed = now // 3600 * 3600 - H
+    bars = [{"time": closed, "open": 206.0, "high": 206.4,
+             "low": 207.0, "close": 206.2}]  # low above high
+    q = webui._paper_data_quality(
+        "GBPJPY", _paper_cache(bars, fetched_at=now), now=now)
+    assert q["ok"] is False
+    assert "геометрия" in q["reason"]
+
+
+# ── provider failure and cross-source disagreement ──────────────────────────
+
+def test_provider_failure_cascade_attaches_integrity_and_never_silent_empty(monkeypatch):
+    providers._failures.clear()
+    try:
+        bars = hourly_bars(BASE, 8)
+        del bars[3]  # deliberate single missing candle in fallback provider
+        frame = pd.DataFrame(bars).set_index(
+            pd.to_datetime([bar["time"] for bar in bars], unit="s", utc=True))
+        frame.attrs = {}
+
+        def broken(*_a, **_k):
+            raise RuntimeError("provider down")
+
+        def yahoo_good(*_a, **_k):
+            return frame
+
+        monkeypatch.setattr(providers, "_real_key", lambda name: True)
+        monkeypatch.setattr(providers, "twelvedata", broken)
+        monkeypatch.setattr(providers, "finnhub", broken)
+        monkeypatch.setattr(providers, "kraken", broken)
+        import liquidity_desk.trading.strategy as strategy_mod
+        monkeypatch.setattr(strategy_mod, "fetch_candles_yahoo", yahoo_good)
+
+        df = providers.fetch("EURUSD=X", "1h", "2mo")
+        assert df.attrs["provider"] == "yahoo"
+        assert df.attrs["integrity"]["gap_count"] == 1
+        assert len(df) == 7
+
+        # Every source failing raises; never a silent empty DataFrame.
+        monkeypatch.setattr(strategy_mod, "fetch_candles_yahoo", broken)
+        with pytest.raises(RuntimeError, match="все источники"):
+            providers.fetch("EURUSD=X", "1h", "2mo")
+    finally:
+        providers._failures.clear()
+
+
+def test_cross_source_disagreement_flags_price_and_fidelity_mismatch():
+    left = hourly_bars(BASE, 6)
+    right = [dict(bar) for bar in left]
+    right[3]["close"] = round(right[3]["close"] * 1.02, 4)  # +2% > 0.5%
+    right[3]["high"] = right[3]["close"] + 1.0
+    payload_left = {"candles": left, "normalized_symbol": "GBPJPY",
+                    "instrument_fidelity": "exact", "interval_seconds": H}
+    payload_right = {"candles": right, "normalized_symbol": "GBPJPY",
+                     "instrument_fidelity": "proxy", "interval_seconds": H}
+
+    rep = providers.cross_source_check(
+        {"yahoo": payload_left, "kraken": payload_right}, policy="flag")
+    assert rep["status"] == "disagreement"
+    assert rep["overlap_bars"] == 6
+    assert rep["disagreement_count"] >= 1
+    close_flags = [d for d in rep["disagreements"]
+                   if d["field"] == "close" and d["time"] == right[3]["time"]]
+    assert close_flags and close_flags[0]["sources"] == ["kraken", "yahoo"]
+    assert close_flags[0]["diff_pct"] > 0.5
+    assert rep["metadata_mismatch_count"] == 1
+    assert rep["metadata_mismatches"][0]["key"] == "instrument_fidelity"
+    assert rep["metadata_mismatches"][0]["values"] == ["proxy", "exact"]
+    assert rep["ok"] is True  # flag reports without rejecting
+
+    rejected = providers.cross_source_check(
+        {"yahoo": payload_left, "kraken": payload_right}, policy="reject")
+    assert rejected["ok"] is False
+    assert "cross-source disagreement" in rejected["reject_reason"]
+
+
+def test_cross_source_within_tolerance_and_fail_closed_edges():
+    left = hourly_bars(BASE, 6)
+    right = [dict(bar) for bar in left]
+    right[2]["close"] = round(right[2]["close"] * 1.001, 4)  # 0.1% < 0.5%
+    right[2]["high"] = right[2]["close"] + 1.0
+    ok = providers.cross_source_check({"a": left, "b": right}, policy="reject")
+    assert ok["status"] == "ok" and ok["ok"] is True
+    assert ok["overlap_bars"] == 6 and ok["disagreement_count"] == 0
+    assert ok["missing_by_source"] == {"a": 0, "b": 0}
+
+    single = providers.cross_source_check({"a": left}, policy="reject")
+    assert single["status"] == "insufficient_sources"
+    assert single["ok"] is False and "at least 2" in single["reject_reason"]
+
+    no_overlap = providers.cross_source_check(
+        {"a": left, "b": hourly_bars(BASE + 6 * H, 4)}, policy="reject")
+    assert no_overlap["status"] == "no_overlap"
+    assert no_overlap["overlap_bars"] == 0 and no_overlap["ok"] is False
+
+    malformed = providers.cross_source_check(
+        {"a": left, "b": [{"time": BASE, "open": 1, "high": 0.5,
+                           "low": 0.4, "close": 1}]},
+        policy="reject")
+    assert malformed["status"] == "malformed_sources"
+    assert malformed["ok"] is False
+    assert malformed["malformed_sources"] == ["b"]
+
+
+def test_cross_source_accepts_dataframe_sources_and_flags_symbol_mismatch():
+    bars = hourly_bars(BASE, 5)
+    frame = pd.DataFrame(bars).set_index(
+        pd.to_datetime([bar["time"] for bar in bars], unit="s", utc=True))
+    frame.attrs = {"normalized_symbol": "GBPJPY",
+                   "instrument_fidelity": "exact", "interval_seconds": H}
+    other = frame.copy()
+    other.attrs = {"normalized_symbol": "EURUSD",
+                   "instrument_fidelity": "exact", "interval_seconds": H}
+    rep = providers.cross_source_check(
+        {"a": frame, "b": other}, policy="reject")
+    assert rep["disagreement_count"] == 0
+    assert rep["metadata_mismatch_count"] == 1
+    assert rep["metadata_mismatches"][0]["key"] == "normalized_symbol"
+    assert rep["metadata_mismatches"][0]["values"] == ["GBPJPY", "EURUSD"]
+    assert rep["status"] == "disagreement" and rep["ok"] is False

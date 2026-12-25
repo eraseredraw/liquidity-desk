@@ -108,3 +108,76 @@ parity, 30m 503 vs 502, paper reject на дырявых данных, paper pas
    cache-записью).
 4. Провайдер-connectivity не проверялась (offline тесты) — UNVERIFIED, как и
    раньше зафиксировано.
+
+---
+
+## 7. Дополнение 25.12.2026 — post-review hardening
+
+Базовая реализация P1-1 + P0-3 уже в истории (`6642d3a`, DST-фикс `d8af012`,
+см. `docs/DATA_INTEGRITY_POST_REVIEW.md`; конвенция из §6.1 выше про 22:00 UTC
+заменена NY-якорем через `zoneinfo`). Поверх неё добавлены пробелы из
+проверочного чеклиста текущей задачи (изменения не закоммичены до
+подтверждения владельца):
+
+1. **`providers.integrity_check` — future timestamps.**
+   Новые поля отчёта: `future_bars` (cap `max_gaps`), `future_count`,
+   `future_skipped_reason` (`unknown_fetch_time` / `invalid_fetch_time`).
+   Бар с `time > fetched_at` не модифицируется и не удаляется; `policy="flag"`
+   только помечает, `policy="reject"` (paper settlement) отклоняет набор с
+   причиной `future timestamps: N bars after fetched_at`. Живой (незакрытый)
+   бар с `open <= fetched_at` не считается future — для него работает
+   `last_bar_final=False` и фильтр закрытых баров.
+2. **`providers.cross_source_check` — provider disagreement (offline,
+   детерминированно, без сети).** Принимает `{source: candles | payload |
+   DataFrame}`, сравнивает пересекающиеся бары по OHLC с допуском
+   `close_tolerance_pct` (default 0.5%, относительно большего значения) и
+   проверяет метаданные `normalized_symbol`, `instrument_fidelity`,
+   `interval_seconds`. Отчёт: `status` (`ok`, `disagreement`,
+   `insufficient_sources`, `no_overlap`, `malformed_sources`),
+   `disagreements` (time/field/values/diff_pct/sources), `disagreement_count`,
+   `metadata_mismatches`, `overlap_bars`, `missing_by_source`,
+   `policy="flag"|"reject"`. `reject` fail-closed на malformed, <2 источниках,
+   отсутствии пересечения, ценовом/метаданном расхождении. В `fetch()` не
+   встроен (никакого второго сетевого запроса/двойного расхода); вызывается
+   явно для аудита/исследований.
+3. **`/api/chart` — полный provenance envelope (P0-3 completion).**
+   `_candle_fetch` персистит все поля `providers.provenance_envelope(df)`:
+   `normalized_symbol`, `asset_class`, `timeframe`, `interval_seconds`,
+   `last_bar_final`, `bar_open_semantics`, `validation_status` — поверх
+   прежних `provider/source_symbol/instrument_fidelity/fetched_at` и
+   `integrity`. `/api/chart` отдаёт их в `provenance` аддитивно; старые
+   дисковые cache-payload'ы без новых ключей возвращают `None` (честное
+   отсутствие, без выдуманных значений), `candles` не изменяются.
+4. **Тесты (10 новых, offline):** 9 в `tests/test_data_integrity.py`
+   (`test_future_timestamps_flagged_and_reject_fails_closed`,
+   `test_timezone_mismatch_naive_rejected_and_aware_offsets_normalized`,
+   `test_unclosed_candle_not_final_and_paper_quality_rejects_it`,
+   `test_invalid_ohlc_rejected_by_provider_and_paper_quality`,
+   `test_provider_failure_cascade_attaches_integrity_and_never_silent_empty`,
+   `test_cross_source_disagreement_flags_price_and_fidelity_mismatch`,
+   `test_cross_source_within_tolerance_and_fail_closed_edges`,
+   `test_cross_source_accepts_dataframe_sources_and_flags_symbol_mismatch`,
+   `test_candle_fetch_persists_full_provenance_envelope`) и
+   1 в `tests/test_paper_tick.py`
+   (`test_tick_bad_data_blocks_auto_lifecycle_without_false_signal` — при
+   `LD_PAPER_AUTO=1` битые данные не доходят до анализа/сигнала/ордера).
+   Существующие тесты покрывают stale, missing candles, invalid OHLC,
+   provider failure, provenance, unclosed bar/live bar filtering и отсутствие
+   look-ahead (`tests/test_data_integrity.py`, `test_provider_validation.py`,
+   `test_fault_injection.py`, `test_p0_market_risk.py`,
+   `test_paper_tick.py`, `test_paper_engine.py`); `tests/test_chart_cache.py`
+   проверяет exact-keys полного provenance и неизменность candles.
+
+**Фактические результаты проверки (25.12.2026):** `ruff check .` — clean;
+`python -m pytest -q` — **717 passed**; все 12 `node tests/*.mjs` — OK
+(`soon pages render: 17 ok`); `git diff --check` — clean; новых зависимостей
+нет; `strategy_signal`/`risk_guard`/`sizing`/`paper_engine` не изменялись;
+`var/paper_state.json` не изменялся (584 байта, `created_at`/`updated_at`
+25.12.2026 01:31 UTC). Live webui не перезапускался: процесс обслуживает
+закоммиченный HEAD, uncommitted-код проверен offline-тестами.
+
+**Остающиеся ограничения:** cross-source helper не заменяет автоматическую
+двойную загрузку у провайдеров (нужны реальные данные нескольких источников);
+календарь металлов не моделирует ежедневный maintenance-час; live
+connectivity провайдеров по-прежнему UNVERIFIED (offline-аудит); `web/chart.html`
+не отрисовывает provenance/integrity поля (они отдаются `/api/chart` JSON).

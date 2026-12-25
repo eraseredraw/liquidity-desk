@@ -266,6 +266,7 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
     if df is None or len(df) < 2:
         raise RuntimeError(f"no candles for {symbol} {interval}/{range_}")
     attrs = getattr(df, "attrs", {})
+    env = providers.provenance_envelope(df)
     provider = attrs.get("provider")
     source_symbol = attrs.get("source_symbol")
     fidelity = attrs.get("instrument_fidelity")
@@ -275,6 +276,13 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
         "provider": provider,
         "source_symbol": source_symbol,
         "instrument_fidelity": fidelity,
+        "normalized_symbol": env.get("normalized_symbol"),
+        "asset_class": env.get("asset_class"),
+        "timeframe": env.get("timeframe"),
+        "interval_seconds": env.get("interval_seconds"),
+        "last_bar_final": env.get("last_bar_final"),
+        "bar_open_semantics": env.get("bar_open_semantics"),
+        "validation_status": env.get("validation_status"),
         "integrity": attrs.get("integrity"),
         "candles": [{
             "time": int(ts.timestamp()),
@@ -688,13 +696,20 @@ def chart(symbol: str, interval: str = "1h", range_: str = "2mo"):
                      f"(no other provider serves a 30m base timeframe); "
                      f"refusing to substitute or fabricate: {exc}")
         raise HTTPException(502, f"data fetch failed ({interval}): {exc}")
-    # Прозрачность ответа: provenance + integrity из fetch-envelope (P0-3, P1-1).
+    # Прозрачность ответа: полный provenance-envelope + integrity (P0-3, P1-1).
     return {"symbol": symbol, "interval": interval,
             "candles": payload.get("candles") or [],
             "provenance": {"provider": payload.get("provider"),
                            "source_symbol": payload.get("source_symbol"),
                            "instrument_fidelity": payload.get("instrument_fidelity"),
-                           "fetched_at": payload.get("fetched_at")},
+                           "fetched_at": payload.get("fetched_at"),
+                           "normalized_symbol": payload.get("normalized_symbol"),
+                           "asset_class": payload.get("asset_class"),
+                           "timeframe": payload.get("timeframe"),
+                           "interval_seconds": payload.get("interval_seconds"),
+                           "last_bar_final": payload.get("last_bar_final"),
+                           "bar_open_semantics": payload.get("bar_open_semantics"),
+                           "validation_status": payload.get("validation_status")},
             "integrity": payload.get("integrity")}
 
 

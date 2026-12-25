@@ -37,8 +37,10 @@ def test_chart_cache_hit_keeps_candles_shape(monkeypatch, tmp_path):
     assert set(first) == {"symbol", "interval", "candles",
                           "provenance", "integrity"}
     assert len(first["candles"]) == 2
-    assert set(first["provenance"]) == {"provider", "source_symbol",
-                                        "instrument_fidelity", "fetched_at"}
+    assert set(first["provenance"]) == {
+        "provider", "source_symbol", "instrument_fidelity", "fetched_at",
+        "normalized_symbol", "asset_class", "timeframe", "interval_seconds",
+        "last_bar_final", "bar_open_semantics", "validation_status"}
 
     # Второй вызов — по кэшу. Баг: раньше он возвращал голый список свечей.
     second = webui.chart("GBPJPY", "1h", "2mo")

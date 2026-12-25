@@ -434,7 +434,8 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
       - missing candle slots (session-aware: FX weekend, index hours,
         crypto 24/7; unknown calendars skip gap detection honestly);
       - abnormal price jumps against an ATR baseline (flags only);
-      - stale data (fetched_at vs last completed bar, default 2x interval).
+      - stale data (fetched_at vs last completed bar, default 2x interval);
+      - bars timestamped after `fetched_at` (future timestamps, flags only).
 
     policy="flag" (research default) never rejects; policy="reject" (paper
     settlement) fails closed on any integrity violation. All thresholds are
@@ -462,6 +463,8 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
         "asset_class": asset_class,
         "interval_seconds": interval_seconds,
         "bars": len(rows),
+        "future_bars": [], "future_count": 0,
+        "future_skipped_reason": None,
         "stale": False, "stale_reason": None, "stale_threshold_s": None,
         "gaps": [], "gap_count": 0, "gap_skipped_reason": None,
         "jump_flags": [], "jump_skipped_reason": None,
@@ -528,6 +531,21 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
                                       "atr_mult": round(rng / atr, 2)})
             report["jump_flags"] = jumps
 
+    # ── future timestamps (bar open after fetch instant) ───────────────────
+    if fetched_at is None:
+        report["future_skipped_reason"] = "unknown_fetch_time"
+    else:
+        try:
+            fetched_ts = float(fetched_at)
+        except (TypeError, ValueError, OverflowError):
+            fetched_ts = None
+        if fetched_ts is None or not math.isfinite(fetched_ts):
+            report["future_skipped_reason"] = "invalid_fetch_time"
+        else:
+            future = [int(r["time"]) for r in rows if r["time"] > fetched_ts]
+            report["future_count"] = len(future)
+            report["future_bars"] = future[:max_gaps]
+
     # ── staleness ───────────────────────────────────────────────────────────
     if fetched_at is None:
         report["stale_reason"] = "unknown_fetch_time"
@@ -556,7 +574,11 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
 
     # ── policy verdict ──────────────────────────────────────────────────────
     if policy == "reject":
-        if report["stale"]:
+        if report["future_count"]:
+            report["ok"] = False
+            report["reject_reason"] = (
+                f"future timestamps: {report['future_count']} bars after fetched_at")
+        elif report["stale"]:
             report["ok"] = False
             report["reject_reason"] = report["stale_reason"]
         elif report["gaps"] or report["gap_count"]:
@@ -582,6 +604,153 @@ def integrity_report(df, policy: str = "flag", **kwargs) -> dict:
         interval_seconds=attrs.get("interval_seconds"),
         asset_class=attrs.get("asset_class") or "unknown",
         policy=policy, **kwargs)
+
+
+def cross_source_check(sources, *, close_tolerance_pct: float = 0.5,
+                       policy: str = "flag", max_disagreements: int = 100) -> dict:
+    """Deterministic disagreement report between two or more providers' candles.
+
+    Input is a mapping ``{source_name: candles}`` where each value is a list of
+    ``{time, open, high, low, close}`` dicts, a downloaded chart-cache payload
+    (dict with ``"candles"`` + optional provenance metadata), or a DataFrame.
+    Overlapping timestamps are compared field by field; relative differences
+    are measured against the larger value. Provenance metadata mismatches
+    (``normalized_symbol``, ``instrument_fidelity``, ``interval_seconds``) are
+    flagged as well (e.g. proxy vs exact source for the same universe symbol).
+    No network access, no auto-fill, no candle mutation.
+
+    policy="flag" (research/diagnostics default) reports but never rejects;
+    policy="reject" fails closed on malformed inputs, missing overlap, price
+    disagreement, or provenance mismatch.
+    """
+    if policy not in ("flag", "reject"):
+        raise ValueError(f"unknown cross-source policy: {policy!r}")
+    if not math.isfinite(close_tolerance_pct) or close_tolerance_pct < 0:
+        raise ValueError("close_tolerance_pct must be finite and >= 0")
+
+    def normalize(value):
+        meta = {}
+        if isinstance(value, pd.DataFrame):
+            attrs = getattr(value, "attrs", {}) or {}
+            raw = [{"time": ts.timestamp(), "open": row.get("open"),
+                    "high": row.get("high"), "low": row.get("low"),
+                    "close": row.get("close")} for ts, row in value.iterrows()]
+            source_meta = attrs
+        elif isinstance(value, dict) and isinstance(value.get("candles"), list):
+            raw = value["candles"]
+            source_meta = value
+        elif isinstance(value, (list, tuple)):
+            raw = value
+            source_meta = {}
+        else:
+            return None, None
+        for key in ("normalized_symbol", "instrument_fidelity",
+                    "interval_seconds"):
+            if source_meta.get(key) is not None:
+                meta[key] = source_meta[key]
+        bars = {}
+        for item in raw:
+            if not isinstance(item, dict):
+                return None, None
+            try:
+                t = float(item["time"])
+                o, h, lo, cl = (float(item[k])
+                                for k in ("open", "high", "low", "close"))
+            except (KeyError, TypeError, ValueError, OverflowError):
+                return None, None
+            if (not all(map(math.isfinite, (t, o, h, lo, cl)))
+                    or min(o, h, lo, cl) <= 0
+                    or h < lo or h < max(o, cl) or lo > min(o, cl)):
+                return None, None
+            bars[int(t)] = (o, h, lo, cl)
+        if not bars:
+            return None, None
+        return bars, meta
+
+    raw_sources = ({str(key): value for key, value in sources.items()}
+                   if isinstance(sources, dict) else {})
+    names = sorted(raw_sources)
+    parsed = {}
+    malformed = []
+    for name in names:
+        bars, meta = normalize(raw_sources[name])
+        if bars is None:
+            malformed.append(name)
+        else:
+            parsed[name] = (bars, meta)
+
+    valid_names = sorted(parsed)
+    report = {
+        "policy": policy,
+        "tolerance_pct": float(close_tolerance_pct),
+        "sources": valid_names,
+        "malformed_sources": malformed,
+        "bars_by_source": {name: len(parsed[name][0]) for name in valid_names},
+        "overlap_bars": 0,
+        "missing_by_source": {},
+        "disagreements": [],
+        "disagreement_count": 0,
+        "metadata_mismatches": [],
+        "metadata_mismatch_count": 0,
+        "status": "ok",
+        "ok": True,
+        "reject_reason": None,
+    }
+
+    union = set()
+    for bars, _meta in parsed.values():
+        union.update(bars)
+    report["missing_by_source"] = {
+        name: len(union - set(parsed[name][0])) for name in valid_names}
+    report["overlap_bars"] = sum(
+        1 for t in union
+        if sum(1 for name in valid_names if t in parsed[name][0]) >= 2)
+
+    fields = ("open", "high", "low", "close")
+    for i, left in enumerate(valid_names):
+        for right in valid_names[i + 1:]:
+            a_bars, a_meta = parsed[left]
+            b_bars, b_meta = parsed[right]
+            for t in sorted(set(a_bars) & set(b_bars)):
+                for idx, field in enumerate(fields):
+                    va, vb = a_bars[t][idx], b_bars[t][idx]
+                    denom = max(abs(va), abs(vb))
+                    diff_pct = abs(va - vb) / denom * 100.0 if denom else 0.0
+                    if diff_pct > close_tolerance_pct:
+                        report["disagreement_count"] += 1
+                        if len(report["disagreements"]) < max_disagreements:
+                            report["disagreements"].append({
+                                "time": t, "sources": [left, right],
+                                "field": field, "values": [va, vb],
+                                "diff_pct": round(diff_pct, 4)})
+            for key in ("normalized_symbol", "instrument_fidelity",
+                        "interval_seconds"):
+                if key in a_meta and key in b_meta \
+                        and a_meta[key] != b_meta[key]:
+                    report["metadata_mismatches"].append({
+                        "key": key, "sources": [left, right],
+                        "values": [a_meta[key], b_meta[key]]})
+    report["metadata_mismatch_count"] = len(report["metadata_mismatches"])
+
+    reject_reason = None
+    if malformed:
+        report["status"] = "malformed_sources"
+        reject_reason = "malformed source candles: " + ", ".join(malformed)
+    elif len(valid_names) < 2:
+        report["status"] = "insufficient_sources"
+        reject_reason = "cross-source check requires at least 2 valid sources"
+    elif report["overlap_bars"] == 0:
+        report["status"] = "no_overlap"
+        reject_reason = "no overlapping bars across sources"
+    elif report["disagreement_count"] or report["metadata_mismatch_count"]:
+        report["status"] = "disagreement"
+        reject_reason = (
+            f"cross-source disagreement: {report['disagreement_count']} price "
+            f"mismatches, {report['metadata_mismatch_count']} metadata mismatches")
+    if policy == "reject" and reject_reason:
+        report["ok"] = False
+        report["reject_reason"] = reject_reason
+    return report
 
 
 def provenance_envelope(df) -> dict:

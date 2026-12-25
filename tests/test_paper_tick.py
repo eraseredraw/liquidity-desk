@@ -273,3 +273,54 @@ def test_tick_records_error_state_when_mark_fails(monkeypatch):
         webui.paper_tick()
     assert "RuntimeError" in webui._last_paper_tick["error"]
     assert webui._last_paper_tick["ticked"] == 0
+
+
+def test_tick_bad_data_blocks_auto_lifecycle_without_false_signal(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"BTCUSD": "BTC-USD"})
+    now = int(time.time())
+    live = now // 3600 * 3600
+    cache = {**_cache("GBPJPY", price=206.2, now=now),
+             "symbol": "BTCUSD", "source_symbol": "BTC-USD",
+             "candles": [
+                 {"time": live - 3 * 3600, "open": 206.0, "high": 206.4,
+                  "low": 205.8, "close": 206.1},
+                 {"time": live - 3600, "open": 206.1, "high": 206.5,
+                  "low": 205.9, "close": 206.2},  # live-2h slot missing
+                 {"time": live, "open": 206.2, "high": 206.6,
+                  "low": 206.0, "close": 206.3},
+             ]}
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setenv(pe.PAPER_AUTO_ENV, "1")
+    called = []
+
+    def must_not_analyze(*a, **kw):
+        called.append(True)
+        raise AssertionError("no analysis on integrity-rejected data")
+
+    monkeypatch.setattr(webui, "_paper_tick_analysis", must_not_analyze)
+    captured = {}
+
+    def fake_mark(candles, prices, account=None):
+        captured["candles"] = candles
+        return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
+                "equity": 100000.0, "open": 0, "equity_updated": True}
+
+    monkeypatch.setattr(pe, "mark_to_bars", fake_mark)
+
+    result = webui.paper_tick()
+
+    quality = result["data_quality"]["BTCUSD"]
+    assert quality["ok"] is False
+    assert "целостность данных" in quality["reason"]
+    assert "missing candles" in quality["reason"]
+    auto = result["auto_lifecycle"]
+    assert auto["enabled"] is True
+    assert auto["attempted"] == 0 and auto["results"] == []
+    assert any(item["symbol"] == "BTCUSD" and "качество данных" in item["reason"]
+               for item in auto["skipped"])
+    assert captured["candles"] == {}
+    assert called == []
+    snap = pe.snapshot()
+    assert snap["stats"]["open"] == 0
+    assert snap["stats"]["signals"]["total"] == 0

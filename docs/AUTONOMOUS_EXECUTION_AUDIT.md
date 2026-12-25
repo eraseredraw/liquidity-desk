@@ -512,7 +512,17 @@ pending), которая формально меняет Risk-поведение
   `build_signal` сейчас отдаёт WAIT/NO TRADE, поэтому ордеров пока 0.
   Выборка signals/WAIT/quality/equity при этом копится непрерывно.
 
-Проверка: `ruff check .` clean; `python -m pytest -q` → **721+ passed**;
+- **Признаки и сводка выборки (S10)**: `auto_results` / `auto_skipped` теперь
+  несут канонический набор признаков `features` (`signal`, `tradable`,
+  `gate_mode`, `confluence`, `trend_h1/h4/d1/w1`, `h1_ema200`, `h4_ema50`,
+  `atr_h1`, `rsi_h1`, `volume_z_d1`, уровни ликвидности, `d1_source`,
+  `d1_integrity`) — только из реального `analyze_symbol`, без выдуманных
+  значений. Новый `GET /api/paper/samples/summary` (`paper_samples.summary`)
+  агрегирует тики, качество, WAIT/блокировки, дедуплицированные по id
+  сигналы/ордера, закрытые сделки, `net_pnl_usd`, диапазон equity и источники
+  D1; сам журнал остаётся append-only.
+
+Проверка: `ruff check .` clean; `python -m pytest -q` → **723 passed**;
 node render-тесты 12/12; live `/api/health` (`paper_tick_interval_s=3600`,
 `last_paper_tick_error=None`), `GET /api/paper/samples` и
 `var/paper_samples.jsonl` проверены после рестарта деска.

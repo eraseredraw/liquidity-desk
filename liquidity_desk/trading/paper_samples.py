@@ -128,5 +128,85 @@ def read_samples(*, path: Path | str | None = None, limit: int = 20) -> dict:
     }
 
 
+def summary(*, path: Path | str | None = None) -> dict:
+    """Aggregate the accumulated sample without modifying it.
+
+    Deduplicates signals and orders by id (latest observation wins), so
+    repeated per-tick ledger snapshots never inflate counts.
+    """
+    target = Path(path) if path is not None else DEFAULT_PATH
+    out = {
+        "path": str(target), "ticks": 0,
+        "first_ticked_at": None, "last_ticked_at": None,
+        "quality_ok": 0, "quality_rejected": 0,
+        "auto_attempts": 0, "auto_wait": 0, "auto_blocked_by_quality": 0,
+        "d1_sources": {},
+        "signals": {}, "orders": {}, "closed_trades": 0,
+        "net_pnl_usd": 0.0, "equity_first": None, "equity_last": None,
+        "equity_min": None, "equity_max": None,
+        "note": ("Виртуальный paper-журнал, издержки measured=false; "
+                 "малая выборка не является статистическим доказательством."),
+    }
+    closed_pnl = {}
+    try:
+        with target.open("r", encoding="utf-8") as fh:
+            for line in fh:
+                if not line.strip():
+                    continue
+                r = json.loads(line)
+                out["ticks"] += 1
+                if out["first_ticked_at"] is None:
+                    out["first_ticked_at"] = r.get("ticked_at")
+                    out["equity_first"] = r.get("equity")
+                out["last_ticked_at"] = r.get("ticked_at")
+                eq = r.get("equity")
+                if isinstance(eq, (int, float)):
+                    out["equity_last"] = eq
+                    out["equity_min"] = eq if out["equity_min"] is None else min(out["equity_min"], eq)
+                    out["equity_max"] = eq if out["equity_max"] is None else max(out["equity_max"], eq)
+                for q in (r.get("quality") or {}).values():
+                    if isinstance(q, dict):
+                        if q.get("ok") is True:
+                            out["quality_ok"] += 1
+                        else:
+                            out["quality_rejected"] += 1
+                out["auto_attempts"] += len(r.get("auto_results") or [])
+                for item in r.get("auto_results") or []:
+                    src = item.get("d1_source")
+                    if src:
+                        out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
+                for item in r.get("auto_skipped") or []:
+                    reason = str(item.get("reason") or "")
+                    if "WAIT/NO TRADE" in reason:
+                        out["auto_wait"] += 1
+                    elif "качество данных" in reason:
+                        out["auto_blocked_by_quality"] += 1
+                    src = item.get("features", {}).get("d1_source")
+                    if src:
+                        out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
+                for sig in r.get("signals") or []:
+                    if isinstance(sig, dict) and sig.get("signal_id"):
+                        out["signals"][sig["signal_id"]] = sig.get("status")
+                for order in r.get("orders") or []:
+                    if isinstance(order, dict) and order.get("id"):
+                        out["orders"][order["id"]] = order.get("status")
+                        if order.get("status") == "closed" and isinstance(
+                                order.get("pnl_usd"), (int, float)):
+                            closed_pnl[order["id"]] = float(order["pnl_usd"])
+    except (OSError, ValueError, TypeError):
+        return out
+    out["net_pnl_usd"] = round(sum(closed_pnl.values()), 2)
+    statuses = {}
+    for status in out["signals"].values():
+        statuses[status] = statuses.get(status, 0) + 1
+    order_statuses = {}
+    for status in out["orders"].values():
+        order_statuses[status] = order_statuses.get(status, 0) + 1
+    out["signals"] = {"total": len(out["signals"]), "by_status": statuses}
+    out["orders"] = {"total": len(out["orders"]), "by_status": order_statuses}
+    out["closed_trades"] = order_statuses.get("closed", 0)
+    return out
+
+
 def samples_path() -> Path:
     return DEFAULT_PATH

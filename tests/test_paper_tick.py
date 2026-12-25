@@ -428,3 +428,46 @@ def test_paper_d1_fallback_resamples_validated_h1_6mo_without_network(monkeypatc
                         lambda *a, **kw: slight if a[1:] == ("1h", "6mo") else None)
     df3, source3, diag3 = webui._paper_d1_for_analysis("GBPJPY")
     assert source3 == "resampled_h1_6mo" and diag3["gap_count"] == 2
+
+
+def test_tick_records_signal_features_and_sample_summary(monkeypatch):
+    import liquidity_desk.trading.paper_samples as ps
+
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+    monkeypatch.setattr(pe, "mark_to_bars", lambda *a, **kw: {
+        "ok": True, "touched": 0, "filled": 0, "expired": 0,
+        "equity": 100000.0, "open": 0, "equity_updated": True})
+    monkeypatch.setenv(pe.PAPER_AUTO_ENV, "1")
+    monkeypatch.setattr(
+        webui, "_paper_tick_analysis",
+        lambda *a, **kw: ({**_buy_analysis(), "d1_source": "native_d1"}, ""))
+    import liquidity_desk.trading.strategy_intelligence as si
+    # Force a confirmed signal so auto_results carries features too.
+    monkeypatch.setattr(si, "build_signal", lambda *a, **kw: {
+        "signal_id": "paper-tick:GBPJPY:1", "symbol": "GBPJPY",
+        "side": "buy", "strategy": "single_entry", "bar_time": 1,
+        "entry": 206.2, "stop": 205.0, "target": 209.0, "lots": 0.1})
+    monkeypatch.setattr(pe, "process_signal", lambda *a, **kw: {
+        "ok": True, "status": "opened", "opened": True, "order_id": "o-1"})
+
+    result = webui.paper_tick()
+    assert result["auto_lifecycle"]["results"][0]["features"]["signal"] == "buy"
+    assert result["auto_lifecycle"]["results"][0]["features"]["d1_source"] == "native_d1"
+    summary = webui.paper_samples_summary_route()
+    assert summary["ticks"] == 1
+    assert summary["auto_attempts"] == 1
+    assert summary["quality_ok"] == 1
+    assert summary["equity_first"] == 100000.0
+    assert summary["d1_sources"] == {"native_d1": 1}
+    assert summary["signals"] == {"total": 0, "by_status": {}}
+
+    # WAIT branch also records canonical features.
+    monkeypatch.setattr(si, "build_signal", lambda *a, **kw: None)
+    result2 = webui.paper_tick()
+    wait = result2["auto_lifecycle"]["skipped"][0]
+    assert "WAIT/NO TRADE" in wait["reason"]
+    assert wait["features"]["signal"] == "buy"
+    summary2 = ps.summary(path=webui.PAPER_SAMPLES_PATH)
+    assert summary2["ticks"] == 2 and summary2["auto_wait"] == 1

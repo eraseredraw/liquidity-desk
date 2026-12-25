@@ -2583,6 +2583,21 @@ def _paper_tick_analysis(symbol: str, cached_h1: dict | None,
     return analysis, ""
 
 
+def _paper_analysis_features(analysis: dict | None) -> dict:
+    """Compact canonical signal features for the research sample (no fabrication)."""
+    if not isinstance(analysis, dict):
+        return {}
+    keys = (
+        "symbol", "signal", "tradable", "gate_mode", "confluence",
+        "trend_h1", "trend_h4", "trend_d1", "trend_w1",
+        "last_price", "h1_ema200", "h4_ema50", "atr_h1", "rsi_h1",
+        "volume_z_d1", "liquidity_pool_below", "liquidity_pool_above",
+        "nearest_support", "nearest_resistance", "equilibrium",
+        "d1_source", "d1_integrity",
+    )
+    return {k: analysis[k] for k in keys if k in analysis}
+
+
 def _paper_auto_tick(quality: dict, prices: dict) -> dict:
     """Opt-in auto lifecycle: existing engine signal → process_signal."""
     import liquidity_desk.trading.paper_engine as paper_engine
@@ -2612,8 +2627,7 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
             if sig is None:
                 skipped.append({"symbol": sym,
                                 "reason": "WAIT/NO TRADE (сигнал не подтверждён)",
-                                "d1_source": analysis.get("d1_source"),
-                                "d1_integrity": analysis.get("d1_integrity")})
+                                "features": _paper_analysis_features(analysis)})
                 continue
             res = paper_engine.process_signal(
                 sig, prices, account="single_entry", data_quality=q,
@@ -2625,6 +2639,7 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
                 "order_id": res.get("order_id"),
                 "d1_source": analysis.get("d1_source"),
                 "d1_integrity": analysis.get("d1_integrity"),
+                "features": _paper_analysis_features(analysis),
             })
         except Exception as exc:  # noqa: BLE001 — one symbol cannot kill the tick
             skipped.append({"symbol": sym,
@@ -2684,6 +2699,12 @@ def paper_tick():
 def paper_samples_route(limit: int = 20):
     """Накопленная выборка автономных paper-тиков (JSONL, новые сверху)."""
     return paper_samples.read_samples(path=PAPER_SAMPLES_PATH, limit=limit)
+
+
+@app.get("/api/paper/samples/summary")
+def paper_samples_summary_route():
+    """Сводка накопленной выборки: тики, качество, WAIT, сигналы, ордера, PnL."""
+    return paper_samples.summary(path=PAPER_SAMPLES_PATH)
 
 
 @app.post("/api/paper/validate")

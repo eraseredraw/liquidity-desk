@@ -469,3 +469,50 @@ pending), которая формально меняет Risk-поведение
   missing FX); `ruff check .` clean; полный `pytest -q` → **707 passed**;
   node soon render `17 ok` (+ margin assertions); live `/api/paper*` smoke
   выполнен после перезапуска webui. Paper-only и S8 live не активированы.
+
+### S9 — включение автономного paper-контура внутри деска и накопление выборки (25.12.2026)
+
+По прямой просьбе владельца автономный **paper-only** контур включён в
+штатном запуске деска (`scripts/restart_webui.sh`):
+`LD_PAPER_TICK_S=3600`, `LD_PAPER_AUTO=1` (переопределяются из окружения).
+Брокер, реальные деньги, LIVE AUTOPILOT и `1:500` по-прежнему вне скоупа;
+`var/paper_state.json` и S3-резервирование маржи не изменены.
+
+- **Накопление выборки**: `liquidity_desk/trading/paper_samples.py` пишет
+  append-only JSONL `var/paper_samples.jsonl` (`LD_PAPER_SAMPLES` — override),
+  одну строку на тик: `ticked_at`, `seq`, `quality` (атрибуция, бар,
+  integrity), `auto_results` / `auto_skipped` (с `d1_source` и
+  `d1_integrity`), `mark`, `equity`, `margin`, `stats`, полные `orders` и
+  `signals`, последние `events`. Никаких выдуманных данных; ошибка записи
+  выборки не теряет уже исполненный тик и честно отражается в
+  `result["sample_error"]` / `last_paper_tick_error`.
+- **API**: `GET /api/paper/samples?limit=20` (новые сверху, `count`),
+  `/api/health` дополнительно отдаёт `paper_samples_count` и
+  `paper_samples_path`.
+- **Календарь Yahoo FX (`P1-1`)**: `session_calendar(provider, asset_class)`
+  и `integrity_check(..., provider=...)` различают фактический каденс
+  Yahoo FX (`yahoo_fx`: закрыт Fri ≥22:00 UTC … Mon 00:00 UTC) и
+  NY-якорь площадки для остальных провайдеров; `policy="reject"` и все
+  пороги гэпов/скачков/сталости не ослаблены. Убирает 16 ложных
+  двухчасовых «гэпов» на двухмесячном H1 без подавления реальных
+  пропусков (праздничные бары по-прежнему флажатся).
+- **D1-фолбэк для анализа**: Yahoo FX D1 системно отдаёт 8 невалидных
+  OHLC-баров на 6 мес и отвергается `_validate_candles` (fail-closed).
+  `_paper_d1_for_analysis` при отсутствии нативного D1 ресэмплирует
+  валидированный `1h/6mo` кеш в дневные OHLC (`d1_source=resampled_h1_6mo`),
+  требуя ≥60 дней, свежесть, точную атрибуцию, ≤6 H1-пропусков, без
+  аномальных скачков и future-баров; диагностика пишется в выборку.
+  Settlement/ордера по-прежнему проходят строгий `policy="reject"` на
+  `1h/2mo`.
+- **Защита от rate-limit**: фоновый `paper-tick` запускает обновления кеша
+  со стаггером 0.5 с и отдельно дожидается H1 и D1-фолбэка до тика.
+- **Честное состояние на 25.12**: Yahoo FX H1 для EURUSD/GBPJPY/GBPUSD/
+  USDJPY/USDCHF отстаёт на 8–10 ч → reject-gate блокирует эти символы;
+  AUDUSD и EURJPY проходят гейт и анализируются каждый тик, но канонический
+  `build_signal` сейчас отдаёт WAIT/NO TRADE, поэтому ордеров пока 0.
+  Выборка signals/WAIT/quality/equity при этом копится непрерывно.
+
+Проверка: `ruff check .` clean; `python -m pytest -q` → **721+ passed**;
+node render-тесты 12/12; live `/api/health` (`paper_tick_interval_s=3600`,
+`last_paper_tick_error=None`), `GET /api/paper/samples` и
+`var/paper_samples.jsonl` проверены после рестарта деска.

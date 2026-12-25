@@ -690,3 +690,46 @@ def test_cross_source_accepts_dataframe_sources_and_flags_symbol_mismatch():
     assert rep["metadata_mismatches"][0]["key"] == "normalized_symbol"
     assert rep["metadata_mismatches"][0]["values"] == ["GBPJPY", "EURUSD"]
     assert rep["status"] == "disagreement" and rep["ok"] is False
+
+
+# ── provider-specific Yahoo FX session cadence ──────────────────────────────
+
+def test_yahoo_fx_calendar_matches_empirical_feed_without_weakening_gaps():
+    """Yahoo FX H1 has no Sun 22:00/23:00 UTC bars in EST winter.
+
+    The NY venue calendar stays authoritative for other providers; only
+    Yahoo forex uses its empirical fixed-UTC cadence. Real missing slots
+    inside the expected cadence are still detected exactly.
+    """
+    sun = datetime(2023, 11, 19, 21, tzinfo=timezone.utc).timestamp()
+    bars = [
+        {"time": int(sun), "open": 100.0, "high": 101.0, "low": 99.0,
+         "close": 100.1},  # Sun 21:00 UTC (last Yahoo bar of the weekend)
+        {"time": int(sun + 3 * H), "open": 100.1, "high": 101.0,
+         "low": 99.0, "close": 100.2},  # Mon 00:00 UTC (reopen)
+    ]
+    default = check(bars, fetched_at=sun + 4 * H, asset_class="forex")
+    yahoo = check(bars, fetched_at=sun + 4 * H, asset_class="forex",
+                  provider="yahoo")
+    assert default["calendar"] is None and default["gap_count"] == 2
+    assert yahoo["calendar"] == "yahoo_fx" and yahoo["gap_count"] == 0
+
+    # A real mid-week missing bar is still flagged under yahoo_fx.
+    midweek = hourly_bars(BASE, 8)
+    victim = midweek.pop(4)
+    rep = check(midweek, fetched_at=BASE + 8 * H, asset_class="forex",
+                provider="yahoo", policy="reject")
+    assert rep["gap_count"] == 1
+    assert rep["gaps"][0]["time"] == victim["time"]
+    assert rep["ok"] is False and "missing candles" in rep["reject_reason"]
+
+
+def test_integrity_report_inherits_provider_calendar_from_attrs():
+    bars = hourly_bars(BASE, 6)
+    frame = pd.DataFrame(bars).set_index(
+        pd.to_datetime([bar["time"] for bar in bars], unit="s", utc=True))
+    frame.attrs = {"provider": "yahoo", "asset_class": "forex",
+                   "fetched_at": BASE + 6 * H, "interval_seconds": H}
+    rep = providers.integrity_report(frame)
+    assert rep["calendar"] == "yahoo_fx"
+    assert rep["gap_count"] == 0

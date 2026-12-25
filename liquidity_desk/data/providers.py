@@ -398,8 +398,29 @@ SESSION_CLOSURE_ET = {
 INDEX_TRADING_WINDOW_UTC = (6, 18)
 
 
-def _slot_closed(epoch: float, asset_class: str) -> bool:
+def session_calendar(provider: str | None, asset_class: str) -> str | None:
+    """Provider-specific gap calendar override; None keeps the default NY anchor.
+
+    Yahoo's FX H1 feed has no Sunday 22:00/23:00 UTC bars in winter EST (its
+    first weekly bar is Mon 00:00 UTC), unlike the venue's Sun 17:00 ET reopen.
+    Keeping the empirical Yahoo convention avoids flagging 16 false-positive
+    gaps per two months while preserving full gap detection inside Yahoo's
+    actual bar cadence and the stricter NY calendar for other providers.
+    """
+    if provider == "yahoo" and asset_class == "forex":
+        return "yahoo_fx"
+    return None
+
+
+def _slot_closed(epoch: float, asset_class: str, calendar: str | None = None) -> bool:
     """True when the venue is closed at this UTC slot (bar is not expected)."""
+    if calendar == "yahoo_fx":
+        dt = datetime.fromtimestamp(epoch, tz=timezone.utc)
+        if dt.weekday() == 4 and dt.hour >= 22:
+            return True
+        if dt.weekday() in (5, 6):
+            return True
+        return False
     if asset_class == "crypto":
         return False  # 24/7
     if asset_class in SESSION_CLOSURE_ET:
@@ -427,12 +448,14 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
                     policy: str = "flag", stale_mult: float = 2.0,
                     jump_close_mult: float = 6.0, jump_range_mult: float = 8.0,
                     atr_period: int = 14, max_gaps: int = 200,
-                    max_jumps: int = 100) -> dict:
+                    max_jumps: int = 100, provider: str | None = None,
+                    calendar: str | None = None) -> dict:
     """Deterministic data-integrity report for a candle series.
 
     Detects, without ever modifying OHLC or fabricating bars:
       - missing candle slots (session-aware: FX weekend, index hours,
-        crypto 24/7; unknown calendars skip gap detection honestly);
+        crypto 24/7; provider-specific Yahoo FX cadence when `provider` is
+        given; unknown calendars skip gap detection honestly);
       - abnormal price jumps against an ATR baseline (flags only);
       - stale data (fetched_at vs last completed bar, default 2x interval);
       - bars timestamped after `fetched_at` (future timestamps, flags only).
@@ -458,9 +481,11 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
         rows.append({"time": t, "open": o, "high": h, "low": lo, "close": cl})
     rows.sort(key=lambda r: r["time"])
 
+    calendar = calendar or session_calendar(provider, asset_class)
     report = {
         "policy": policy,
         "asset_class": asset_class,
+        "calendar": calendar,
         "interval_seconds": interval_seconds,
         "bars": len(rows),
         "future_bars": [], "future_count": 0,
@@ -477,7 +502,7 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
     elif not interval_seconds or interval_seconds <= 0:
         report["gap_skipped_reason"] = "unknown_interval"
     elif asset_class not in ("crypto",) and asset_class not in SESSION_CLOSURE_ET \
-            and asset_class != "index":
+            and asset_class != "index" and calendar is None:
         report["gap_skipped_reason"] = "unknown_session_calendar"
     else:
         missing = []
@@ -486,7 +511,7 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
             slots = int(span // interval_seconds) - 1
             for k in range(1, slots + 1):
                 t = prev["time"] + k * interval_seconds
-                if _slot_closed(t, asset_class):
+                if _slot_closed(t, asset_class, calendar):
                     continue
                 if len(missing) < max_gaps:
                     missing.append({"time": int(t), "after": int(prev["time"]),
@@ -598,6 +623,7 @@ def integrity_report(df, policy: str = "flag", **kwargs) -> dict:
     candles = [{"time": ts.timestamp(), "open": row.get("open"),
                 "high": row.get("high"), "low": row.get("low"),
                 "close": row.get("close")} for ts, row in df.iterrows()]
+    kwargs.setdefault("provider", attrs.get("provider"))
     return integrity_check(
         candles,
         fetched_at=attrs.get("fetched_at"),

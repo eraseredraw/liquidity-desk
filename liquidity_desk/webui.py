@@ -26,6 +26,7 @@ from fastapi.staticfiles import StaticFiles
 sys.path.insert(0, str(Path(__file__).parent))
 from liquidity_desk.trading.strategy import SYMBOL_PARAMS, YAHOO_SYMBOLS, analyze_symbol
 import liquidity_desk.data.providers as providers
+import liquidity_desk.trading.paper_samples as paper_samples
 
 from contextlib import asynccontextmanager
 
@@ -38,6 +39,7 @@ _last_auto_grade = {"at": 0.0, "graded": 0, "error": None}
 PAPER_TICK_ENV = "LD_PAPER_TICK_S"
 PAPER_TICK_MIN_INTERVAL_S = 3600
 PAPER_TICK_REFRESH_WAIT_S = 15
+PAPER_TICK_REFRESH_STAGGER_S = 0.5
 
 
 def _env_int(name: str, default: int) -> int:
@@ -49,6 +51,7 @@ def _env_int(name: str, default: int) -> int:
 
 PAPER_TICK_INTERVAL_S = _env_int(PAPER_TICK_ENV, 0)
 _last_paper_tick = {"at": 0.0, "error": None, "ticked": 0}
+PAPER_SAMPLES_PATH = paper_samples.DEFAULT_PATH
 
 
 @asynccontextmanager
@@ -98,14 +101,33 @@ async def lifespan(app):
             import liquidity_desk.trading.paper_engine as paper_engine
             interval = max(PAPER_TICK_MIN_INTERVAL_S, PAPER_TICK_INTERVAL_S)
             while not stop.is_set():
+                # Stagger launches: a simultaneous burst of ~20 Yahoo requests
+                # gets rate-limited and leaves the D1 cache empty.
                 for sym in YAHOO_SYMBOLS:
+                    if stop.is_set():
+                        return
                     _candle_refresh_async(sym, "1h", "2mo")
-                if paper_engine.auto_paper_enabled():
-                    # Auto-signal analysis needs the higher timeframe cache too.
-                    for sym in YAHOO_SYMBOLS:
-                        _candle_refresh_async(sym, "1d", "6mo")
+                    if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                        return
                 if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
                     return
+                if paper_engine.auto_paper_enabled():
+                    # Auto-signal analysis needs the higher timeframe cache too;
+                    # D1 bars are daily, so only fetch when missing.
+                    for sym in YAHOO_SYMBOLS:
+                        if stop.is_set():
+                            return
+                        if _candles_peek(sym, "1d", "6mo") is None:
+                            # Yahoo FX D1 is often rejected by OHLC validation;
+                            # keep a validated H1 6mo fallback for D1 resampling.
+                            _candle_refresh_async(sym, "1h", "6mo")
+                            if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                                return
+                            _candle_refresh_async(sym, "1d", "6mo")
+                            if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                                return
+                    if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
+                        return
                 try:
                     _paper_tick_once()
                 except Exception as exc:  # noqa: BLE001 — цикл не должен умирать
@@ -1528,6 +1550,8 @@ def health():
         "last_paper_tick_at": _last_paper_tick["at"] or None,
         "last_paper_tick_count": _last_paper_tick.get("ticked", 0),
         "last_paper_tick_error": _last_paper_tick.get("error"),
+        "paper_samples_path": str(PAPER_SAMPLES_PATH),
+        "paper_samples_count": paper_samples.count_samples(path=PAPER_SAMPLES_PATH),
     }
 
 
@@ -2308,7 +2332,8 @@ def _paper_prices() -> dict:
 PAPER_MAX_BAR_AGE_S = int(os.environ.get("LD_PAPER_MAX_H1_AGE_S", "10800"))
 
 
-def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None = None) -> dict:
+def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None = None,
+                        integrity_policy: str = "reject") -> dict:
     """Fail closed unless a recent, closed H1 bar is attributed to this instrument."""
     now = time.time() if now is None else float(now)
     if not isinstance(cached, dict):
@@ -2375,7 +2400,8 @@ def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None =
     # with gaps / abnormal jumps / stale fetches. Research path stays "flag".
     integrity = providers.integrity_check(
         candles, fetched_at=fetched_at, interval_seconds=3600,
-        asset_class=providers.asset_class(symbol), policy="reject")
+        asset_class=providers.asset_class(symbol), policy=integrity_policy,
+        provider=cached.get("provider"))
     if not integrity.get("ok"):
         return {"ok": False,
                 "reason": f"целостность данных: {integrity.get('reject_reason')}",
@@ -2469,6 +2495,48 @@ def _num_finite(value) -> bool:
             and math.isfinite(float(value)))
 
 
+def _paper_d1_for_analysis(symbol: str) -> tuple[object | None, str, dict]:
+    """Higher-timeframe D1 input for `analyze_symbol`, cache-only.
+
+    Prefers native validated D1 cache. Yahoo FX D1 often contains malformed
+    OHLC bars rejected by `_validate_candles` (fail-closed, never relaxed);
+    in that case a validated 6-month H1 cache is resampled to daily OHLC —
+    derived from real closed bars, explicitly labeled `resampled_h1_6mo`.
+    D1-resampling allows at most 6 H1 missing slots over 6 months (holiday
+    gaps) but rejects staleness, future bars and abnormal jumps; the exact
+    integrity summary is attached to the analysis and sample record.
+    Settlement/orders still use the strict `policy="reject"` gate on H1 2mo.
+    No network call, no fabricated prices.
+    """
+    native = _paper_cached_df(_candles_peek(symbol, "1d", "6mo"))
+    if native is not None and not native.empty:
+        return native, "native_d1", {}
+    cached_h1 = _candles_peek(symbol, "1h", "6mo")
+    quality = _paper_data_quality(symbol, cached_h1, integrity_policy="flag")
+    if not quality["ok"]:
+        return None, "", {"reason": quality["reason"]}
+    integrity = quality.get("integrity") or {}
+    diagnostics = {
+        "gap_count": integrity.get("gap_count"),
+        "jump_flags": integrity.get("jump_flags"),
+        "stale": integrity.get("stale"),
+        "bar_age_s": quality.get("bar_age_s"),
+    }
+    if (integrity.get("stale") is True
+            or integrity.get("jump_flags")
+            or (integrity.get("gap_count") or 0) > 6):
+        return None, "", diagnostics
+    h1 = _paper_cached_df(cached_h1)
+    if h1 is None or h1.empty:
+        return None, "", diagnostics
+    d1 = h1.resample("1D").agg(
+        {"open": "first", "high": "max", "low": "min",
+         "close": "last", "volume": "sum"}).dropna()
+    if len(d1) < 60:
+        return None, "", diagnostics
+    return d1, "resampled_h1_6mo", diagnostics
+
+
 def _paper_tick_analysis(symbol: str, cached_h1: dict | None,
                          quality: dict) -> tuple[dict | None, str]:
     """Run the canonical `analyze_symbol` on cached closed H1/D1 snapshots."""
@@ -2486,9 +2554,10 @@ def _paper_tick_analysis(symbol: str, cached_h1: dict | None,
             h1 = _paper_cached_df({"candles": closed_bars})
     if h1 is None or h1.empty:
         return None, "нет закрытых H1-баров для анализа"
-    d1 = _paper_cached_df(_candles_peek(symbol, "1d", "6mo"))
+    d1, d1_source, d1_diagnostics = _paper_d1_for_analysis(symbol)
     if d1 is None or d1.empty:
-        return None, "нет кэша D1 для анализа (сеть в тике не используется)"
+        return None, ("нет валидного кэша D1/H1-6mo для анализа "
+                      f"(сеть в тике не используется: {d1_diagnostics})")
 
     def fetcher(_yahoo_symbol, interval, range_):
         if interval == "1h" and range_ == "2mo":
@@ -2509,6 +2578,8 @@ def _paper_tick_analysis(symbol: str, cached_h1: dict | None,
     # produced its features, then `build_signal` re-runs signal_from_features
     # and rejects the signal if geometry/direction no longer matches.
     analysis["last_price"] = float(quality["price"])
+    analysis["d1_source"] = d1_source
+    analysis["d1_integrity"] = d1_diagnostics
     return analysis, ""
 
 
@@ -2540,7 +2611,9 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
                 signal_id=signal_id, bar_time=bar_time)
             if sig is None:
                 skipped.append({"symbol": sym,
-                                "reason": "WAIT/NO TRADE (сигнал не подтверждён)"})
+                                "reason": "WAIT/NO TRADE (сигнал не подтверждён)",
+                                "d1_source": analysis.get("d1_source"),
+                                "d1_integrity": analysis.get("d1_integrity")})
                 continue
             res = paper_engine.process_signal(
                 sig, prices, account="single_entry", data_quality=q,
@@ -2550,6 +2623,8 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
                 "ok": res.get("ok"), "status": res.get("status"),
                 "opened": res.get("opened"), "reason": res.get("reason"),
                 "order_id": res.get("order_id"),
+                "d1_source": analysis.get("d1_source"),
+                "d1_integrity": analysis.get("d1_integrity"),
             })
         except Exception as exc:  # noqa: BLE001 — one symbol cannot kill the tick
             skipped.append({"symbol": sym,
@@ -2587,6 +2662,11 @@ def _paper_tick_once() -> dict:
             _last_paper_tick.update(
                 at=now, error=None,
                 ticked=int(_last_paper_tick.get("ticked", 0)) + 1)
+            try:
+                paper_samples.append_tick(result, path=PAPER_SAMPLES_PATH)
+            except Exception as exc:  # noqa: BLE001 — never lose a settled tick
+                result["sample_error"] = f"{type(exc).__name__}: {exc}"
+                _last_paper_tick["sample_error"] = result["sample_error"]
             return result
         except Exception as exc:  # noqa: BLE001 — honest state, endpoint still surfaces it
             _last_paper_tick.update(
@@ -2598,6 +2678,12 @@ def _paper_tick_once() -> dict:
 def paper_tick():
     """Автономный тик: quality/integrity gate → opt-in process_signal → mark."""
     return _paper_tick_once()
+
+
+@app.get("/api/paper/samples")
+def paper_samples_route(limit: int = 20):
+    """Накопленная выборка автономных paper-тиков (JSONL, новые сверху)."""
+    return paper_samples.read_samples(path=PAPER_SAMPLES_PATH, limit=limit)
 
 
 @app.post("/api/paper/validate")

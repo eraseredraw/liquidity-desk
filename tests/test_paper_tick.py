@@ -26,7 +26,10 @@ def _isolate(tmp_path, monkeypatch):
     monkeypatch.delenv(pe.PAPER_AUTO_ENV, raising=False)
     monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
     monkeypatch.setattr(webui, "_last_paper_tick",
-                        {"at": 0.0, "error": None, "ticked": 0})
+                        {"at": 0.0, "error": None, "ticked": 0,
+                         "sample_error": None})
+    monkeypatch.setattr(webui, "PAPER_SAMPLES_PATH",
+                        tmp_path / "paper_samples.jsonl")
 
 
 def _cache(symbol="GBPJPY", *, price=206.2, now=None, live=False):
@@ -324,3 +327,104 @@ def test_tick_bad_data_blocks_auto_lifecycle_without_false_signal(monkeypatch):
     snap = pe.snapshot()
     assert snap["stats"]["open"] == 0
     assert snap["stats"]["signals"]["total"] == 0
+
+
+def test_tick_appends_immutable_sample_observation_and_exposes_route(monkeypatch):
+    import json
+    import liquidity_desk.trading.paper_samples as ps
+
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+    monkeypatch.setattr(pe, "mark_to_bars", lambda *a, **kw: {
+        "ok": True, "touched": 0, "filled": 0, "expired": 0,
+        "equity": 100000.0, "open": 0, "equity_updated": True})
+
+    first = webui.paper_tick()
+    second = webui.paper_tick()
+    path = webui.PAPER_SAMPLES_PATH
+    assert path.exists()
+    lines = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    assert [r["seq"] for r in lines] == [1, 2]
+    assert lines[0]["ticked_at"] and lines[1]["ticked_at"]
+    assert lines[0]["quality"]["GBPJPY"]["ok"] is True
+    assert lines[0]["auto_enabled"] is False
+    assert lines[0]["equity"] == 100000.0
+    assert lines[0]["orders"] == [] and lines[0]["signals"] == []
+    assert not pe.STATE.exists()  # samples never mutate paper_state.json
+
+    route = webui.paper_samples_route(limit=1)
+    assert route["count"] == 2
+    assert len(route["records"]) == 1
+    assert route["records"][0]["seq"] == 2
+    assert webui.health()["paper_samples_count"] == 2
+    assert webui.health()["paper_samples_path"] == str(path)
+
+    # New process / path switch resumes seq from the last written line.
+    monkeypatch.setattr(ps, "_STATE", {"path": None, "seq": 0})
+    ps.append_tick({"snapshot": {}}, path=path)
+    assert ps.count_samples(path=path) == 3
+
+
+def test_sample_write_failure_never_loses_settled_tick(monkeypatch):
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+    monkeypatch.setattr(pe, "mark_to_bars", lambda *a, **kw: {
+        "ok": True, "touched": 0, "filled": 0, "expired": 0,
+        "equity": 100000.0, "open": 0, "equity_updated": True})
+
+    def broken_append(*a, **kw):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(webui.paper_samples, "append_tick", broken_append)
+    result = webui.paper_tick()
+    assert result["ok"] is True
+    assert "disk full" in result["sample_error"]
+    assert "disk full" in webui._last_paper_tick["sample_error"]
+
+
+def test_paper_d1_fallback_resamples_validated_h1_6mo_without_network(monkeypatch):
+    import pandas as pd
+
+    now = int(time.time())
+    closed = now // 3600 * 3600 - 3600
+    # 70 consecutive days of hourly bars, exact H1 boundary cadence.
+    rows = []
+    for day in range(70):
+        for hour in range(24):
+            t = closed - (69 * 24 + 23 - (day * 24 + hour)) * 3600
+            price = 100.0 + day * 0.05
+            rows.append({"time": t, "open": price, "high": price + 0.2,
+                         "low": price - 0.2, "close": price + 0.1})
+    base = _cache("GBPJPY", price=206.2, now=now)
+    h1_6mo = {**base, "candles": rows, "fetched_at": now}
+    seen = []
+
+    def fake_peek(sym, interval, range_):
+        seen.append((interval, range_))
+        if (interval, range_) == ("1h", "6mo"):
+            return h1_6mo
+        return None
+
+    monkeypatch.setattr(webui, "_candles_peek", fake_peek)
+    df, source, diag = webui._paper_d1_for_analysis("GBPJPY")
+    assert source == "resampled_h1_6mo"
+    assert df is not None and len(df) >= 60
+    assert float(df["close"].iloc[-1]) > float(df["close"].iloc[0])
+    assert ("1d", "6mo") in seen and ("1h", "6mo") in seen
+    assert isinstance(diag.get("gap_count"), int)
+
+    # Reject fallback when holiday-gap tolerance is exceeded (>6 H1 slots).
+    broken = {**h1_6mo, "candles": rows[:100] + rows[108:]}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda *a, **kw: broken if a[1:] == ("1h", "6mo") else None)
+    df2, source2, diag2 = webui._paper_d1_for_analysis("GBPJPY")
+    assert df2 is None and source2 == "" and diag2["gap_count"] == 8
+
+    # A small holiday gap (<6) is tolerated but reported in diagnostics.
+    slight = {**h1_6mo, "candles": rows[:100] + rows[102:]}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda *a, **kw: slight if a[1:] == ("1h", "6mo") else None)
+    df3, source3, diag3 = webui._paper_d1_for_analysis("GBPJPY")
+    assert source3 == "resampled_h1_6mo" and diag3["gap_count"] == 2

@@ -12,6 +12,12 @@ cd /root/work/liquidity-desk || exit 1
 
 HOST="${LD_HOST:-127.0.0.1}"
 PORT="${LD_PORT:-8000}"
+# Автономный paper-контур внутри деска (без брокера и реальных денег):
+# фоновый тик раз в закрытую H1-свечу + paper-only сигнал/ордер-лайфсайкл.
+# Каждый тик пишет наблюдаемую выборку в var/paper_samples.jsonl через
+# fail-closed quality/integrity gate; LD_PAPER_* можно переопределить снаружи.
+PAPER_TICK_S="${LD_PAPER_TICK_S:-3600}"
+PAPER_AUTO="${LD_PAPER_AUTO:-1}"
 
 command -v termux-wake-lock >/dev/null 2>&1 && termux-wake-lock
 
@@ -27,7 +33,7 @@ done
 sleep 1
 
 tmux new-session -d -s ld \
-  "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT exec /root/venvs/ld/bin/python -u -m liquidity_desk.webui > /tmp/opencode/webui.log 2>&1"
+  "cd $(pwd) && LD_HOST=$HOST LD_PORT=$PORT LD_PAPER_TICK_S=$PAPER_TICK_S LD_PAPER_AUTO=$PAPER_AUTO exec /root/venvs/ld/bin/python -u -m liquidity_desk.webui > /tmp/opencode/webui.log 2>&1"
 
 # прогрев кэша свечей занимает несколько секунд
 for _ in $(seq 1 12); do

@@ -66,6 +66,7 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
     <b>Накопление выборки (автономный paper-тик)</b> <span class="sub" id="sampleMeta"></span>
     <div class="sub" id="sampleInfo">загрузка…</div>
     <div class="note" id="sampleNote"></div>
+    <div class="note" id="sampleDiagnostics"></div>
   </div>
   <div class="cols">
     <div class="panel">
@@ -133,6 +134,12 @@ function renderSample(){
     ? "Выборка ещё не накоплена — автономный paper-тик записывает наблюдения в var/paper_samples.jsonl"
     : `Качество: ok ${s.quality_ok||0} / reject ${s.quality_rejected||0} · анализ: WAIT ${s.auto_wait||0}, блок quality ${s.auto_blocked_by_quality||0}, попыток ${s.auto_attempts||0} · D1 ${JSON.stringify(s.d1_sources||{})} · сигналов ${(s.signals||{}).total||0} · ордеров ${(s.orders||{}).total||0} (закрыто ${s.closed_trades||0}, net PnL ${v(s.net_pnl_usd,2)}$) · equity ${v(s.equity_first,2)}→${v(s.equity_last,2)} [${v(s.equity_min,2)}..${v(s.equity_max,2)}] · журнал: ${(s.integrity||{}).ok===false?"НАРУШЕН ("+((s.integrity||{}).issue_count||0)+")":"цел"}`;
   $("sampleNote").textContent=s.note||"";
+  const waitBy=Object.entries(s.auto_wait_by_symbol||{});
+  const rejects=Object.entries(s.quality_reject_reasons||{}).slice(0,3)
+    .map(([r,by])=>`${esc(r)} [${Object.keys(by).join(",")}]`);
+  $("sampleDiagnostics").textContent=waitBy.length||rejects.length
+    ? `WAIT по символам: ${waitBy.map(([k,n])=>`${esc(k)} ${n}`).join(" · ")||"—"} · топ причины reject: ${rejects.join(" | ")||"—"}`
+    : "Диагностика появится после первых тиков.";
 }
 function render(){
   const d=DATA||{},st=d.stats||{},orders=d.orders||[],ev=d.events||[];

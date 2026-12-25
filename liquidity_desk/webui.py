@@ -101,16 +101,38 @@ async def lifespan(app):
             import liquidity_desk.trading.paper_engine as paper_engine
             interval = max(PAPER_TICK_MIN_INTERVAL_S, PAPER_TICK_INTERVAL_S)
             while not stop.is_set():
-                # Stagger launches: a simultaneous burst of ~20 Yahoo requests
+                # Stagger launches: a simultaneous burst of ~10 Yahoo requests
                 # gets rate-limited and leaves the D1 cache empty.
                 for sym in YAHOO_SYMBOLS:
                     if stop.is_set():
                         return
+                    # _candle_refresh_async deduplicates in-flight requests,
+                    # so repeat calls only wait on caches still in flight.
                     _candle_refresh_async(sym, "1h", "2mo")
                     if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
                         return
                 if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
                     return
+                # Fetch completion is asynchronous; wait up to 60 s for missing
+                # caches (slow Yahoo responses) before settling the tick.
+                deadline = time.monotonic() + 60.0
+                while time.monotonic() < deadline:
+                    missing = [s for s in YAHOO_SYMBOLS
+                               if _candles_peek(s, "1h", "2mo") is None]
+                    if not missing or stop.wait(1.0):
+                        break
+                if any(_candles_peek(s, "1h", "2mo") is None
+                       for s in YAHOO_SYMBOLS):
+                    # First pass timed out: one short retry for empty caches.
+                    for sym in YAHOO_SYMBOLS:
+                        if stop.is_set():
+                            return
+                        if _candles_peek(sym, "1h", "2mo") is None:
+                            _candle_refresh_async(sym, "1h", "2mo")
+                            if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                                return
+                    if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
+                        return
                 if paper_engine.auto_paper_enabled():
                     # Auto-signal analysis needs the higher timeframe cache too;
                     # D1 bars are daily, so only fetch when missing.

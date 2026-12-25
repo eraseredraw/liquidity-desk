@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import threading
 from collections import deque
 from pathlib import Path
@@ -141,6 +142,8 @@ def summary(*, path: Path | str | None = None) -> dict:
         "quality_ok": 0, "quality_rejected": 0,
         "auto_attempts": 0, "auto_wait": 0, "auto_blocked_by_quality": 0,
         "d1_sources": {},
+        "auto_wait_by_symbol": {},
+        "quality_reject_reasons": {},
         "signals": {}, "orders": {}, "closed_trades": 0,
         "net_pnl_usd": 0.0, "equity_first": None, "equity_last": None,
         "equity_min": None, "equity_max": None,
@@ -182,12 +185,16 @@ def summary(*, path: Path | str | None = None) -> dict:
                     out["equity_last"] = eq
                     out["equity_min"] = eq if out["equity_min"] is None else min(out["equity_min"], eq)
                     out["equity_max"] = eq if out["equity_max"] is None else max(out["equity_max"], eq)
-                for q in (r.get("quality") or {}).values():
-                    if isinstance(q, dict):
-                        if q.get("ok") is True:
-                            out["quality_ok"] += 1
-                        else:
-                            out["quality_rejected"] += 1
+                for sym, q in (r.get("quality") or {}).items():
+                    if not isinstance(q, dict):
+                        continue
+                    if q.get("ok") is True:
+                        out["quality_ok"] += 1
+                    else:
+                        out["quality_rejected"] += 1
+                        reason = re.sub(r"\(\d+ с\)", "(N с)", str(q.get("reason") or "нет"))
+                        bucket = out["quality_reject_reasons"].setdefault(reason, {})
+                        bucket[sym] = bucket.get(sym, 0) + 1
                 out["auto_attempts"] += len(r.get("auto_results") or [])
                 for item in r.get("auto_results") or []:
                     src = item.get("d1_source")
@@ -197,6 +204,10 @@ def summary(*, path: Path | str | None = None) -> dict:
                     reason = str(item.get("reason") or "")
                     if "WAIT/NO TRADE" in reason:
                         out["auto_wait"] += 1
+                        sym = str(item.get("symbol") or "")
+                        if sym:
+                            out["auto_wait_by_symbol"][sym] = (
+                                out["auto_wait_by_symbol"].get(sym, 0) + 1)
                     elif "качество данных" in reason:
                         out["auto_blocked_by_quality"] += 1
                     src = item.get("features", {}).get("d1_source")
@@ -218,6 +229,10 @@ def summary(*, path: Path | str | None = None) -> dict:
     out["integrity"]["issue_count"] = issue_count
     out["integrity"]["seq_ok"] = not any("seq " in i for i in issues)
     out["integrity"]["ok"] = issue_count == 0
+    out["auto_wait_by_symbol"] = dict(sorted(out["auto_wait_by_symbol"].items()))
+    out["quality_reject_reasons"] = dict(sorted(
+        out["quality_reject_reasons"].items(),
+        key=lambda kv: -sum(kv[1].values())))
     out["net_pnl_usd"] = round(sum(closed_pnl.values()), 2)
     statuses = {}
     for status in out["signals"].values():

@@ -471,6 +471,29 @@ def test_tick_records_signal_features_and_sample_summary(monkeypatch):
     assert wait["features"]["signal"] == "buy"
     summary2 = ps.summary(path=webui.PAPER_SAMPLES_PATH)
     assert summary2["ticks"] == 2 and summary2["auto_wait"] == 1
+    assert summary2["auto_wait_by_symbol"] == {"GBPJPY": 1}
+
+
+def test_sample_summary_aggregates_diagnostics(tmp_path):
+    import json
+    import liquidity_desk.trading.paper_samples as ps
+
+    path = tmp_path / "diag.jsonl"
+    rec = lambda seq: {"seq": seq, "ticked_at": "2026-12-25T00:00:00+00:00",
+                       "quality": {
+                           "AUDUSD": {"ok": True, "reason": ""},
+                           "EURUSD": {"ok": False, "reason": "последняя H1-свеча устарела (36000 с)"},
+                       }, "mark": {}, "equity": 100000.0,
+                       "auto_results": [],
+                       "auto_skipped": [{"symbol": "AUDUSD",
+                                         "reason": "WAIT/NO TRADE (сигнал не подтверждён)"}]}
+    path.write_text("\n".join(json.dumps(r) for r in (rec(1), rec(2))), encoding="utf-8")
+    s = ps.summary(path=path)
+    assert s["auto_wait"] == 2
+    assert s["auto_wait_by_symbol"] == {"AUDUSD": 2}
+    assert s["quality_reject_reasons"] == {
+        "последняя H1-свеча устарела (N с)": {"EURUSD": 2}}
+    assert s["integrity"]["ok"] is True
 
 
 def test_health_surfaces_and_clears_sample_write_error(monkeypatch):

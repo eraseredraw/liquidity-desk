@@ -35,6 +35,9 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
 .f2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px}
 .badge.open{border-color:var(--dom);color:var(--dom)}.badge.closed{border-color:var(--good);color:var(--good)}
+.badge.pending{border-color:var(--dom);color:var(--dom)}
+.badge.expired,.badge.cancelled{border-color:var(--mut);color:var(--mut)}
+.badge.ambiguous{border-color:var(--short);color:var(--short)}
 .badge.veto{border-color:var(--short);color:var(--short)}
 .pos{color:var(--good)}.neg{color:var(--short)}
 .note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
@@ -56,12 +59,13 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
     <div class="kpis" id="kpis"></div>
     <div class="sub">Ордера открываются только явной заявкой и проходят детерминированный Risk Engine. Исполнение и SL/TP — по закрытым H1-барам; издержки оценочные (measured=false). Брокера нет.</div>
     <div class="sub" id="costScenarios"></div>
+    <div class="sub" id="execStats"></div>
   </div>
   <div class="cols">
     <div class="panel">
       <b>Ордера</b> <span class="sub" id="ordersMeta"></span>
       <table>
-        <thead><tr><th>id</th><th>символ</th><th>сторона</th><th>вход</th><th>стоп</th><th>цель</th><th>лот</th><th>RR</th><th>статус</th><th>выход</th><th>gross R</th><th>net R</th><th>PnL $</th><th>действие</th></tr></thead>
+        <thead><tr><th>id</th><th>символ</th><th>тип</th><th>сторона</th><th>вход</th><th>стоп</th><th>цель</th><th>лот</th><th>RR</th><th>setup</th><th>статус</th><th>fill / expiry</th><th>выход</th><th>gross R</th><th>net R</th><th>издержки</th><th>PnL $</th><th>действие</th></tr></thead>
         <tbody id="orders"></tbody>
       </table>
       <div class="note" id="ordersNote"></div>
@@ -74,6 +78,10 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
           <div><label for="side">сторона</label><select id="side"><option value="buy">buy</option><option value="sell">sell</option></select></div>
         </div>
         <div class="f2">
+          <div><label for="type">тип ордера</label><select id="type"><option value="market">market</option><option value="limit">limit</option><option value="stop">stop</option></select></div>
+          <div><label for="expires_h">expires_at (часов; только limit/stop)</label><input id="expires_h" type="number" min="1" step="1" value="48"></div>
+        </div>
+        <div class="f2">
           <div><label for="entry">вход</label><input id="entry" type="number" step="any" required></div>
           <div><label for="stop">стоп</label><input id="stop" type="number" step="any" required></div>
         </div>
@@ -81,6 +89,8 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
           <div><label for="tp">цель</label><input id="tp" type="number" step="any" required></div>
           <div><label for="risk_pct">риск % (кап 2%)</label><input id="risk_pct" type="number" step="0.1" min="0.1" max="2" value="0.5"></div>
         </div>
+        <label for="setup_id">setup_id (необязательно; общий id для нескольких исполнений)</label>
+        <input id="setup_id" type="text" placeholder="например setup-zone-1">
         <label for="hypothesis">гипотеза (только аннотация, не источник решения)</label>
         <textarea id="hypothesis" rows="2" placeholder="почему эта геометрия; ИИ не утверждает ордер"></textarea>
         <div style="display:flex;gap:8px;margin-top:10px">
@@ -104,7 +114,10 @@ const esc=s=>String(s==null?"—":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt
 const v=(x,d=3)=>typeof x==="number"&&isFinite(x)?x.toFixed(d):"—";
 const sign=x=>typeof x==="number"&&isFinite(x)?(x>=0?"+":"")+x.toFixed(3):"—";
 const cls=x=>typeof x==="number"?(x>=0?"pos":"neg"):"";
-const ts=s=>esc(String(s||"").slice(0,19).replace("T"," "));
+const ts=s=>{
+  if(typeof s==="number"&&isFinite(s)) return esc(new Date(s*1000).toISOString().slice(0,19).replace("T"," "));
+  return esc(String(s||"").slice(0,19).replace("T"," "));
+};
 let DATA=null,GATES=null,PRICES={};
 function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
 function render(){
@@ -112,23 +125,54 @@ function render(){
   $("meta").textContent=`счёт ${esc(d.equity)} · закрыто ${esc(st.closed)} · открыто ${esc(st.open)}`;
   $("kpis").innerHTML=kpi("эквити $",d.equity)+kpi("реализовано $",d.realized_pnl)
     +kpi("реализовано R",d.realized_r)+kpi("winrate закрытых",st.winrate==null?"—":st.winrate+"%")
-    +kpi("средний net R",st.avg_r==null?"—":sign(st.avg_r));
+    +kpi("средний net R",st.avg_r==null?"—":sign(st.avg_r))
+    +kpi("pending",st.pending==null?0:st.pending)
+    +kpi("истекло",st.expired==null?0:st.expired)
+    +kpi("ambiguous",st.ambiguous_exits==null?0:st.ambiguous_exits);
   const cs=d.cost_scenarios||{};
   const scR=x=>x==null?"—":sign(x)+"R";
   $("costScenarios").textContent=cs.n_trades
     ? `Издержки-сценарии (assumption, measured=false, n=${cs.n_trades}): оптим ${scR((cs.optimistic||{}).expectancy_r)} · база ${scR((cs.base||{}).expectancy_r)} · пессим ${scR((cs.pessimistic||{}).expectancy_r)}`
     : "Издержки-сценарии: нет закрытых сделок (ожидание не считается)";
+  const ex=st.execution_level||{},sig=st.signals||{};
+  const rate=x=>x==null?"—":x+"%";
+  $("execStats").textContent=`Сигналы: ${sig.total==null?0:sig.total} (rejected ${sig.rejected==null?0:sig.rejected}) · fill-rate ордеров ${rate(ex.fill_rate)} · expiration ${rate(ex.expiration_rate)} · отмена ${rate(ex.cancel_rate)} · missed-сигналов ${rate(ex.missed_rate)} · базы: orders/signals, симуляция`;
   $("ordersMeta").textContent=`${orders.length} записей`;
+  const fillCell=o=>{
+    const f=o.fill;
+    if(f&&typeof f==="object"){
+      return `fill ${v(f.price,5)} · ${esc(f.trigger||"—")} · slip ${v(f.slippage,5)}`+(o.ambiguous_exit?" · <span class=\"badge ambiguous\">ambiguous</span>":"");
+    }
+    if(o.status==="pending") return o.expires_at?`ожидает fill · exp ${ts(o.expires_at)}`:"ожидает fill";
+    if(o.status==="expired") return `истёк${o.close_reason?" · "+esc(o.close_reason):""}`;
+    if(o.status==="cancelled") return `отменён${o.cancel_reason?" · "+esc(o.cancel_reason):""}`;
+    if(o.ambiguous_exit) return '<span class="badge ambiguous">ambiguous</span>';
+    return o.close_reason?esc(o.close_reason):"—";
+  };
+  const costCell=o=>{
+    const flag=o.costs_measured===true?"measured":"assump";
+    return `${o.cost_r==null?"—":v(o.cost_r,4)+"R"} <span class="badge">${flag}</span>`;
+  };
+  const actionCell=o=>{
+    if(o.status==="pending") return `<button data-cancel="${esc(o.id)}" type="button">отменить</button>`;
+    if(o.status==="open") return `<button data-close="${esc(o.id)}" type="button">закрыть</button>`;
+    return esc(o.close_reason||o.cancel_reason||"—");
+  };
   $("orders").innerHTML=orders.map(o=>`<tr data-id="${esc(o.id)}">
     <td>${esc(String(o.id).slice(0,8))}</td><td><b>${esc(o.symbol)}</b></td>
-    <td>${esc(o.side)}</td><td>${v(o.entry,5)}</td><td>${v(o.stop,5)}</td><td>${v(o.tp,5)}</td>
+    <td>${esc(o.type||"market")}</td><td>${esc(o.side)}</td>
+    <td>${v(o.entry,5)}</td><td>${v(o.stop,5)}</td><td>${v(o.tp,5)}</td>
     <td>${v(o.lots,2)}</td><td>${v(o.rr,2)}</td>
-    <td><span class="badge ${o.status==="open"?"open":"closed"}">${esc(o.status)}</span></td>
+    <td>${o.setup_id?esc(String(o.setup_id)+(o.execution_seq!=null?"#"+o.execution_seq:"")):"—"}</td>
+    <td><span class="badge ${esc(o.status)}">${esc(o.status)}</span></td>
+    <td>${fillCell(o)}</td>
     <td>${o.exit==null?"—":v(o.exit,5)}</td><td>${sign(o.gross_r)}</td>
-    <td class="${cls(o.closed_r)}">${sign(o.closed_r)}</td><td class="${cls(o.pnl_usd)}">${o.pnl_usd==null?"—":v(o.pnl_usd,2)}</td>
-    <td>${o.status==="open"?`<button data-close="${esc(o.id)}" type="button">закрыть</button>`:esc(o.close_reason)}</td>
-  </tr>`).join("")||'<tr><td colspan="14" class="sub">ордеров нет</td></tr>';
+    <td class="${cls(o.closed_r)}">${sign(o.closed_r)}</td><td>${costCell(o)}</td>
+    <td class="${cls(o.pnl_usd)}">${o.pnl_usd==null?"—":v(o.pnl_usd,2)}</td>
+    <td>${actionCell(o)}</td>
+  </tr>`).join("")||'<tr><td colspan="18" class="sub">ордеров нет</td></tr>';
   document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>closeOrder(b.dataset.close));
+  document.querySelectorAll("[data-cancel]").forEach(b=>b.onclick=()=>cancelOrder(b.dataset.cancel));
   $("ordersNote").textContent=d.note||"";
   $("eventsMeta").textContent=`${ev.length} последних`;
   $("events").innerHTML=ev.map(e=>`<tr><td>${ts(e.ts)}</td><td>${esc(e.kind)}</td>
@@ -157,10 +201,18 @@ async function load(){
   }catch(e){$("meta").textContent="ошибка: "+e.message;}
 }
 function body(){
-  const sym=$("symbol").value;
-  return {symbol:sym,side:$("side").value,entry:Number($("entry").value),
-    stop:Number($("stop").value),tp:Number($("tp").value),
-    risk_pct:Number($("risk_pct").value),hypothesis:$("hypothesis").value};
+  const sym=$("symbol").value,type=$("type").value||"market";
+  const payload={symbol:sym,side:$("side").value,type:type,
+    entry:Number($("entry").value),stop:Number($("stop").value),
+    tp:Number($("tp").value),risk_pct:Number($("risk_pct").value),
+    hypothesis:$("hypothesis").value};
+  const sid=($("setup_id").value||"").trim();
+  if(sid) payload.setup_id=sid;
+  if(type!=="market"){
+    const hours=Number($("expires_h").value||48);
+    payload.expires_at=new Date(Date.now()+Math.max(1,hours)*3600000).toISOString();
+  }
+  return payload;
 }
 async function post(url,payload){
   const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
@@ -179,7 +231,7 @@ $("form").onsubmit=async(e)=>{
   try{
     const d=await post("/api/paper/orders",body());
     $("formResult").className="note "+(d.ok?"ok":"err");
-    $("formResult").textContent=d.ok?`Ордер ${d.order.id.slice(0,8)} открыт · лот ${d.order.lots}`:`ВЕТО: ${d.reason}`;
+    $("formResult").textContent=d.ok?`Ордер ${d.order.id.slice(0,8)} · ${d.order.status||"open"} · ${d.order.type||"market"} · лот ${d.order.lots}`:`ВЕТО: ${d.reason}`;
     await load();
   }catch(err){$("formResult").className="note err";$("formResult").textContent=err.message;}
 };
@@ -188,6 +240,14 @@ async function closeOrder(id){
     const d=await post("/api/paper/orders/"+encodeURIComponent(id)+"/close",{});
     $("formResult").className="note "+(d.ok?"ok":"err");
     $("formResult").textContent=d.ok?`Закрыт: ${d.order.close_reason} · net R ${sign(d.order.closed_r)}`:d.reason;
+    await load();
+  }catch(e){$("formResult").className="note err";$("formResult").textContent=e.message;}
+}
+async function cancelOrder(id){
+  try{
+    const d=await post("/api/paper/orders/"+encodeURIComponent(id)+"/cancel",{reason:"cancelled by owner"});
+    $("formResult").className="note "+(d.ok?"ok":"err");
+    $("formResult").textContent=d.ok?`Отменён pending-ордер ${String(d.order.id).slice(0,8)}`:(d.reason||"ошибка отмены");
     await load();
   }catch(e){$("formResult").className="note err";$("formResult").textContent=e.message;}
 }

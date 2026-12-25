@@ -2632,6 +2632,23 @@ def paper_open(body: object = Body(...)):
     return {**result, "data_quality": quality}
 
 
+@app.post("/api/paper/orders/{order_id}/cancel")
+def paper_cancel(order_id: str, body: object = Body(default=None),
+                 account: str | None = None):
+    """Отменить pending-ордер (limit/stop) до исполнения."""
+    import liquidity_desk.trading.paper_engine as paper_engine
+    if body is not None and not isinstance(body, dict):
+        raise HTTPException(422, "body must be an object")
+    reason = "cancelled by owner"
+    if isinstance(body, dict) and body.get("reason") is not None:
+        raw = body.get("reason")
+        if not isinstance(raw, str):
+            raise HTTPException(422, "reason must be a string")
+        reason = raw.strip()[:300] or reason
+    result = paper_engine.cancel_order(order_id, reason, account=account)
+    return result
+
+
 @app.post("/api/paper/orders/{order_id}/close")
 def paper_close(order_id: str, account: str | None = None):
     """Закрыть вирт-ордер по последнему закрытому H1-бару."""

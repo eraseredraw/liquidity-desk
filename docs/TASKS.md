@@ -1068,3 +1068,18 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Новый `tests/test_cost_scenarios.py` (5 тестов). Проверка: ruff clean,
   полный `pytest -q` → **697 passed**, node soon render ok. S3 gated;
   S7–S8 далее.
+
+- ВЫПОЛНЕНО 25.12: **Phase E (S7) — UI pending/fill/expiry/cost + cancel API**
+  в `liquidity_desk/webui.py` и `web/paper.html`:
+  - `POST /api/paper/orders/{order_id}/cancel` (`paper_cancel`): только
+    pending, опциональный `{reason}` (до 300 символов), валидация body 422,
+    терминальные/открытые статусы → `ok=false` с причиной;
+  - форма: `type` (market/limit/stop), `expires_at` (часы для limit/stop),
+    `setup_id`; таблица: тип, setup_id#execution_seq, статус, fill/expiry
+    (цена/триггер/slippage/expires_at), издержки measured/assump, кнопки
+    «закрыть»/«отменить»;
+  - KPI pending/истекло/ambiguous, строка `#execStats` (fill-rate,
+    expiration, cancel, missed; базы orders/signals, симуляция).
+  Новый `tests/test_paper_ui_cancel.py` (4 теста). Проверка: ruff clean,
+  node render tests ok, полный `pytest -q` → **701 passed**. S3 gated;
+  S8 далее.

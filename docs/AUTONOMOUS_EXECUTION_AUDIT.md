@@ -403,4 +403,26 @@ pending), которая формально меняет Risk-поведение
   Проверка: `tests/test_cost_scenarios.py` (5 тестов: множители и честность
   measured, measured-base → scaled-assumption, математика/пустая выборка,
   выравнивание account_diagnostics, snapshot/API), node soon render ok,
-  ruff clean. S3 gated; S7–S8 не начаты.
+  ruff clean.
+- **S7 — реализовано (25.12.2026)** в `webui.py` и `web/paper.html`:
+  - аддитивный `POST /api/paper/orders/{order_id}/cancel` (`paper_cancel`):
+    отменяет только `pending`-ордер через `cancel_order`, принимает
+    опциональный `{reason}` (строка, обрезается до 300 символов), валидирует
+    тип body (422), терминальные/открытые статусы возвращают `ok=false` с
+    причиной; Risk Engine не задействован;
+  - `web/paper.html`: форма получила `type` (market/limit/stop),
+    `expires_at` в часах для limit/stop и необязательный `setup_id`; таблица
+    ордеров показывает тип, setup_id#execution_seq, статус (pending/expired/
+    cancelled/ambiguous), fill/expiry (цена/триггер/slippage или expires_at),
+    издержки с флагом measured/assump, и кнопки «закрыть» (open) /
+    «отменить» (pending);
+  - новые KPI pending/истекло/ambiguous и строка `#execStats` с fill-rate,
+    expiration, cancel, missed и явной базой orders/signals (симуляция, не
+    факт); cost-индикатор S6 сохранён;
+  - отмена из UI: `cancelOrder()` → POST `/cancel` → обновление снапшота,
+    ошибки показываются в `#formResult`.
+  Проверка: `tests/test_paper_ui_cancel.py` (4 теста: отмена/снапшот/
+    статистика, default reason + open/missing, валидация body, наличие
+    контролов в HTML), node soon render (17 ok, включая pending/fill/expiry/
+    ambiguous/cost-колонки), ruff clean, полный `pytest -q` → 701 passed.
+    S3 gated; S8 не начат.

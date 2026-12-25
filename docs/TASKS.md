@@ -1083,3 +1083,11 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Новый `tests/test_paper_ui_cancel.py` (4 теста). Проверка: ruff clean,
   node render tests ok, полный `pytest -q` → **701 passed**. S3 gated;
   S8 далее.
+
+- ВЫПОЛНЕНО 25.12: **Phase F (S8) — design-only `ExecutionAdapter`**
+  в `docs/EXECUTION_ADAPTER.md`: контракт `capabilities/submit/cancel/get/
+  list_open/reconcile/health/events`, idempotency и crash recovery,
+  состояния/терминальность/`unknown` fail-closed, разделение
+  Signal/Risk/Adapter, kill-switch/arming без кода активации, маппинг на
+  paper-контур и definition of done. Live-режим не реализован и не включён.
+  S3 остаётся gated до явного одобрения владельца.

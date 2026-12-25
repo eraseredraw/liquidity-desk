@@ -425,4 +425,11 @@ pending), которая формально меняет Risk-поведение
     статистика, default reason + open/missing, валидация body, наличие
     контролов в HTML), node soon render (17 ok, включая pending/fill/expiry/
     ambiguous/cost-колонки), ruff clean, полный `pytest -q` → 701 passed.
-    S3 gated; S8 не начат.
+- **S8 — реализовано (25.12.2026, design-only)**: создан
+  `docs/EXECUTION_ADAPTER.md` — контракт `ExecutionAdapter` (capabilities,
+  submit с idempotency, cancel, get/list_open, reconcile, health, events),
+  состояния заявки, разделение ответственности Signal/Risk/Adapter, правила
+  crash-recovery и сверки, kill-switch/arming, маппинг на paper-контур,
+  definition of done для будущего этапа. Кода адаптера и активации live нет;
+  paper-only остаётся единственным включённым режимом. S3 по-прежнему gated
+  до явного одобрения владельца и отдельного решения по марже/плечу.

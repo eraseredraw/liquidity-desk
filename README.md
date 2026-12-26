@@ -69,10 +69,12 @@ machine-readable run: `reports/f9b_validation_report.json`.
 Current 12-section validation summary (F9 H70 rejected, F9b fallback rejected,
 combined MT, assumption costs, F1 BLOCKED): [`docs/SIGNALS_UPDATE.md`](docs/SIGNALS_UPDATE.md).
 
-## Current status (2026-12-24)
+## Current status (2026-12-26)
 
 Phase 1–3 (paper core, strategy intelligence, autonomous research lab) are complete
 and verified; Master System Audit (Phase A–D) and the Master Execution Task are done.
+Overnight Master Development (Phases A→N): see
+[`docs/OVERNIGHT_MASTER_REPORT.md`](docs/OVERNIGHT_MASTER_REPORT.md).
 Key reports:
 
 - [`docs/PHASE3_FINAL_REPORT.md`](docs/PHASE3_FINAL_REPORT.md) — Research Lab verdict: COMPLETE.
@@ -254,8 +256,10 @@ and E5b/E5c paper strategies, Oracle/agent evaluation, reproducible paper resear
 and honest OOS validation. This supersedes the older backlog ordering below.
 
 - Audit and close data-quality gaps; keep source attribution and stale/missing-data states visible
-- Complete and compare SINGLE ENTRY and LOT ACCELERATION paper lifecycles; current Paper Engine
-  is manual-order driven and `paper_trading.py` is not wired as an automatic simulator
-- Validate net results with realistic costs and chronological DEV/OOS/HOLDOUT; F9/F9b remain NO-GO
+- Complete and compare SINGLE ENTRY and LOT ACCELERATION paper lifecycles; `paper_engine.py`
+  accepts manual orders plus opt-in `process_signal()` (`LD_PAPER_AUTO=1`, `single_entry` only),
+  while `paper_trading.py` is not wired as an automatic simulator; E5b/E5c remains candidate-only
+- Validate net results with realistic costs and chronological DEV/OOS/HOLDOUT; F9/F9b remain NO-GO,
+  transaction costs remain `measured=false` until a validated operator export is supplied
 - Optional MT5 data export/adapter is future research infrastructure, not execution or proof of edge
 - MQL5 Signals is a third-party copy-trading service, not a quote source; subscriptions/copying are deferred

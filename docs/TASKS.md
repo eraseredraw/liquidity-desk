@@ -1113,3 +1113,32 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   ruff clean, node soon render `17 ok`, полный `pytest -q` → **707 passed**,
   live `/api/paper*` smoke после перезапуска. Paper-only; live/S8 не
   активированы.
+
+- ВЫПОЛНЕНО 26.12.2026: **OVERNIGHT MASTER DEVELOPMENT — Phases A→N, 9 верифицированных
+  локальных коммитов** (`e51b333` → `5a12382`, push не выполнялся):
+  - A `74e4eca`: `docs/OVERNIGHT_ARCHITECTURE_MAP.md` (сверка кода с аудитами),
+    2 детерминированных теста `tests/test_data_integrity.py`.
+  - B `59fe33c`: opt-in `core/venue_specs.py` + `core/sizing.py` (`venue_spec=None`),
+    incomplete=conservative, `tests/test_venue_specs.py` (8).
+  - C/D `f6c02b6`: `core/scenario_diagnostics.py` (bull/bear/neutral evidence,
+    H1-close invalidation, MTF, WAIT default), `/api/scenario/diagnostics`, 5 тестов.
+  - E/F `5a12382`: `research/lifecycle_audit.py` (read-only аудит полей/инвариантов
+    SINGLE ENTRY и LOT ACCELERATION + ограниченное сравнение роста с anti-martingale
+    и tail-risk/ruin диагностикой), `tests/test_lifecycle_audit.py` (6).
+  - G `0f44a60`: append-only `core/signal_registry.py`, opt-in mirror в
+    `paper_engine.process_signal`, 3 read-only API, 6 тестов.
+  - H `d443d8d`: observation-only `trading/shadow_mode.py` (MFE/MAE в R и %,
+    консервативный same-bar SL tie-break), `/api/shadow-mode`, 6 тестов.
+  - K `c64def6`: `research/filter_contribution.py` (Holm, paired bootstrap,
+    HOLDOUT rejection, обязательные data_quality/risk_engine), 3 теста.
+  - L `a714877`: `research/agent_ab.py` (preregistered A/B агентов, DEV/OOS Holm,
+    latency/cost, без LLM/сети), 3 теста.
+  - M `f20da91`: общий `core/metrics.py`, `/api/metrics`, детерминированный E2E
+    fixture, 6 тестов.
+  - N: `docs/OVERNIGHT_MASTER_REPORT.md` (все 24 пункта), `.opencode/CHECKPOINT.md`,
+    VERIFIED-коррекция в `README.md`.
+  Проверка: `pytest -q` → **767 passed**; `ruff check .` → clean; все 12
+  `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся (0 ордеров).
+  F9/F9b остаются NO-GO, `measured=false`, HOLDOUT запечатан; прибыльность не
+  заявлена. Phase I/J: только верификация и изолированная диагностика, без
+  активации автономной торговли или изменения исполнения/риск-контролей.

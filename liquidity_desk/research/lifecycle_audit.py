@@ -74,11 +74,11 @@ def _mfe_mae_from_bars(order: dict) -> tuple[float | None, float | None]:
         if high is None or low is None:
             continue
         if side == "buy":
-            fav, adv = (high - entry) / risk, (low - entry) / risk
+            fav, adv = (high - entry) / risk, (entry - low) / risk
         else:
-            fav, adv = (entry - low) / risk, (entry - high) / risk
+            fav, adv = (entry - low) / risk, (high - entry) / risk
         mfe = fav if mfe is None else max(mfe, fav)
-        mae = adv if mae is None else min(mae, adv)
+        mae = adv if mae is None else max(mae, adv)
     if mfe is None or mae is None:
         return None, None
     return round(mfe, 4), round(mae, 4)

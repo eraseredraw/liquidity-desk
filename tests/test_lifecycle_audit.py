@@ -74,8 +74,8 @@ def test_audit_clean_snapshot_coverage_and_mfe_mae_from_bars():
     assert out["mfe_mae_available_orders"] == 2
     assert out["mfe_mae_unavailable_orders"] == 0
     assert "_mfe_mae_from_bars" not in out
-    assert la._mfe_mae_from_bars(o1) == (2.0, -0.4)
-    assert la._mfe_mae_from_bars(o2) == (1.0, -0.6)
+    assert la._mfe_mae_from_bars(o1) == (2.0, 0.4)
+    assert la._mfe_mae_from_bars(o2) == (1.0, 0.6)
     assert la._mfe_mae_from_bars(_order("o-3")) == (None, None)
 
 

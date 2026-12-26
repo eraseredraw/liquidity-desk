@@ -55,15 +55,15 @@ def test_buy_tp_mfe_mae_from_observed_ohlc_and_metrics_propagation():
     closed = snap["orders"][0]
     assert closed["status"] == "closed" and closed["close_reason"] == "tp"
     assert closed["mfe_r"] == pytest.approx(2.0)
-    assert closed["mae_r"] == pytest.approx(-0.5)
+    assert closed["mae_r"] == pytest.approx(0.5)
     assert closed["mfe_pct"] == pytest.approx(2.0 * 1.0 / 206.2 * 100.0, abs=1e-3)
-    assert closed["mae_pct"] == pytest.approx(-0.5 * 1.0 / 206.2 * 100.0, abs=1e-3)
+    assert closed["mae_pct"] == pytest.approx(0.5 * 1.0 / 206.2 * 100.0, abs=1e-3)
     assert closed["mfe_mae_bars"] == 3
     assert closed["mfe_mae_source"] == "closed_h1_ohlc_observed"
     assert all(isinstance(b, dict) and "high" in b and "low" in b
                for b in closed["marked_bars"])
     assert snap["stats"]["mfe_r_mean"] == pytest.approx(2.0)
-    assert snap["stats"]["mae_r_mean"] == pytest.approx(-0.5)
+    assert snap["stats"]["mae_r_mean"] == pytest.approx(0.5)
     assert snap["stats"]["mfe_mae_observations"] == 1
     assert snap["stats"]["mfe_mae_source"] == "closed_h1_ohlc_observed"
     assert snap["stats"]["holding_days_mean"] is not None
@@ -71,13 +71,13 @@ def test_buy_tp_mfe_mae_from_observed_ohlc_and_metrics_propagation():
     rows = metrics.from_paper_orders([closed])
     assert len(rows) == 1
     assert rows[0]["mfe_r"] == pytest.approx(2.0)
-    assert rows[0]["mae_r"] == pytest.approx(-0.5)
+    assert rows[0]["mae_r"] == pytest.approx(0.5)
     assert rows[0]["gross_r"] == pytest.approx(2.0)
     assert rows[0]["cost_r"] is not None
     assert rows[0]["holding_days"] is not None
     summary = metrics.summarize_trades(rows)
     assert summary["mfe_r_mean"] == pytest.approx(2.0)
-    assert summary["mae_r_mean"] == pytest.approx(-0.5)
+    assert summary["mae_r_mean"] == pytest.approx(0.5)
     assert summary["mfe_mae_observations"] == 1
     assert summary["avg_win_r"] == pytest.approx(closed["closed_r"])
     assert summary["holding_days_mean"] is not None
@@ -89,7 +89,7 @@ def test_buy_tp_mfe_mae_from_observed_ohlc_and_metrics_propagation():
     assert audit["anomalies"] == []
 
 
-def test_sell_sl_mfe_mae_sign_convention():
+def test_sell_sl_mfe_mae_positive_magnitude_convention():
     order = pe.place_order(_req(side="sell", entry=206.2, stop=207.2,
                                 tp=204.2), PRICES)["order"]
     t = _later_bar(order)
@@ -101,8 +101,8 @@ def test_sell_sl_mfe_mae_sign_convention():
     closed = pe.snapshot()["orders"][0]
     assert closed["close_reason"] == "sl"
     assert closed["mfe_r"] == pytest.approx(0.5)
-    assert closed["mae_r"] == pytest.approx(-1.0)
-    assert closed["mae_r"] <= closed["closed_r"] + 0.05
+    assert closed["mae_r"] == pytest.approx(1.0)
+    assert closed["mae_r"] >= abs(closed["closed_r"]) - 0.05
     assert closed["mfe_mae_bars"] == 2
 
 
@@ -139,7 +139,7 @@ def test_pre_entry_bar_does_not_inflate_excursion():
     closed = pe.snapshot()["orders"][0]
     assert closed["close_reason"] == "tp"
     assert closed["mfe_r"] == pytest.approx(2.0)
-    assert closed["mae_r"] == pytest.approx(-0.1)
+    assert closed["mae_r"] == pytest.approx(0.1)
     assert closed["mfe_mae_bars"] == 2
     assert closed["marked_bars"][:2] == [pre, t]
     assert all(isinstance(b, dict) for b in closed["marked_bars"][2:])

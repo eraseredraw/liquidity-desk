@@ -783,8 +783,10 @@ def _save_marked(order: dict, seen: dict[int, object]) -> None:
 def _observed_excursion_r(order: dict) -> tuple[float | None, float | None, int, str | None]:
     """MFE/MAE in R from observed post-entry closed-bar OHLC only; never fabricated.
 
-    Pre-entry and entry bars are stored as epoch ints in ``marked_bars`` so
-    intra-bar path before/around the fill never contributes to excursion stats.
+    Both values are positive magnitudes (favorable / adverse excursion in R),
+    matching the shadow-mode convention. Pre-entry and entry bars are stored
+    as epoch ints in ``marked_bars`` so intra-bar path before/around the fill
+    never contributes to excursion stats.
     """
     entry, stop, side = order.get("entry"), order.get("stop"), order.get("side")
     if not (_num(entry) and _num(stop) and side in ("buy", "sell")):
@@ -803,12 +805,12 @@ def _observed_excursion_r(order: dict) -> tuple[float | None, float | None, int,
         observed += 1
         if side == "buy":
             fav = (float(high) - float(entry)) / risk
-            adv = (float(low) - float(entry)) / risk
+            adv = (float(entry) - float(low)) / risk
         else:
             fav = (float(entry) - float(low)) / risk
-            adv = (float(entry) - float(high)) / risk
+            adv = (float(high) - float(entry)) / risk
         mfe = fav if mfe is None else max(mfe, fav)
-        mae = adv if mae is None else min(mae, adv)
+        mae = adv if mae is None else max(mae, adv)
     if observed == 0 or mfe is None or mae is None:
         return None, None, 0, "unavailable"
     return round(mfe, 4), round(mae, 4), observed, "closed_h1_ohlc_observed"

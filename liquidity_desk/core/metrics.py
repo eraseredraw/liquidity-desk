@@ -15,10 +15,12 @@ from datetime import datetime, timezone
 
 MIN_SAMPLE = 30
 H1_BARS_PER_YEAR = 24 * 365
+MFE_MAE_CONVENTION = "positive_magnitude_in_R"
 CAVEATS = (
     "paper_or_shadow_diagnostics_only",
     "no_independent_oos_validation",
     "costs_measured_false_unless_operator_export",
+    "mfe_mae_positive_magnitude_in_R_from_real_closed_bars_only",
 )
 
 
@@ -189,6 +191,7 @@ def summarize_trades(trades: list[dict], *, periods_per_year: float | None = Non
         "mfe_r_mean": round(statistics.fmean(mfe), 4) if mfe else None,
         "mae_r_mean": round(statistics.fmean(mae), 4) if mae else None,
         "mfe_mae_observations": min(len(mfe), len(mae)),
+        "mfe_mae_convention": MFE_MAE_CONVENTION,
         "holding_days_mean": round(statistics.fmean(days), 4) if days else None,
         "cost_r_total": round(sum(costs_r), 4) if costs_r else None,
         "sharpe": sharpe_sortino(rs, periods_per_year=periods_per_year),
@@ -317,13 +320,17 @@ def combined_report(paper_orders: list[dict] | None = None,
                     shadow_observations=None,
                     equity_points: list | None = None) -> dict:
     """One shared summary across paper and shadow, with explicit caveats."""
-    paper = summarize_trades(from_paper_orders(paper_orders))
+    from liquidity_desk.core.exit_diagnostics import exit_efficiency
+    paper_rows = from_paper_orders(paper_orders)
+    paper = summarize_trades(paper_rows)
     shadow = summarize_trades(from_shadow_observations(shadow_observations))
     return {
         "paper": paper,
         "shadow": shadow,
+        "exit_efficiency": exit_efficiency(paper_rows),
         "equity": equity_metrics(equity_points) if equity_points else None,
         "shared_definitions": True,
+        "mfe_mae_convention": MFE_MAE_CONVENTION,
         "min_sample": MIN_SAMPLE,
         "independently_validated": False,
         "no_order_execution_in_shadow": True,

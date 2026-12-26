@@ -2316,6 +2316,42 @@ def heat_data(symbol: str | None = None, window: str = "2y",
     return out
 
 
+# ── Offline L2 order-book / trade-flow analytics (user-supplied data only) ──
+
+
+@app.get("/api/orderbook")
+def orderbook_data(symbol: str | None = None, depth_levels: int = 5,
+                   stale_after_s: float = 5.0):
+    """Read-only analysis of a local L2 JSONL dataset; UNAVAILABLE by default."""
+    import liquidity_desk.data.orderbook as ob
+
+    out = {
+        "status": "ok",
+        "read_only": True,
+        "production_change_allowed": False,
+        "disclaimer": ob.DISCLAIMER,
+        "configured_dataset": False,
+        "orderbook": ob.unavailable_result("no_local_l2_dataset"),
+    }
+    try:
+        path = ob.configured_path()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if path is None or not path.is_file():
+        return out
+    out["configured_dataset"] = True
+    try:
+        events = ob.load_events(path)
+        result = ob.analyze_orderbook(events, depth_levels=depth_levels,
+                                      stale_after_s=stale_after_s, now=time.time())
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if symbol and result.get("source") and result["source"]["symbol"].upper() != symbol.strip().upper():
+        raise HTTPException(422, f"dataset symbol {result['source']['symbol']!r} != {symbol!r}")
+    out["orderbook"] = result
+    return out
+
+
 # ── Virtual trading terminal (paper only, no broker, no AI order authority) ──
 
 

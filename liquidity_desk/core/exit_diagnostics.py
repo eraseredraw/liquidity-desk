@@ -118,3 +118,71 @@ def exit_efficiency(trades: list[dict], *, min_sample: int = MIN_SAMPLE) -> dict
         "independently_validated": False,
         "caveats": list(CAVEATS),
     }
+
+
+def open_order_excursions(orders: list[dict], *,
+                          min_sample: int = MIN_SAMPLE) -> dict:
+    """Read-only running MFE/MAE on open paper orders from real closed bars.
+
+    Reuses ``paper_engine._observed_excursion_r`` as the single excursion
+    definition. Never mutates orders, never fabricates excursions, never uses
+    pre-entry or entry intra-bar path, and never proposes a stop/TP change.
+    """
+    from liquidity_desk.trading.paper_engine import _observed_excursion_r
+
+    open_orders = [o for o in orders or []
+                   if isinstance(o, dict) and o.get("status") == "open"]
+    rows = []
+    observed = []
+    for order in open_orders:
+        entry = _num(order.get("entry"))
+        stop = _num(order.get("stop"))
+        risk = abs(entry - stop) if entry is not None and stop is not None else None
+        mfe, mae, bars, source = _observed_excursion_r(order)
+        row = {
+            "id": order.get("id"),
+            "signal_id": order.get("signal_id"),
+            "symbol": order.get("symbol"),
+            "strategy": order.get("strategy"),
+            "side": order.get("side"),
+            "mfe_r": mfe,
+            "mae_r": mae,
+            "mfe_pct": (round(mfe * risk / entry * 100.0, 4)
+                        if mfe is not None and risk and entry and entry > 0 else None),
+            "mae_pct": (round(mae * risk / entry * 100.0, 4)
+                        if mae is not None and risk and entry and entry > 0 else None),
+            "observed_bars": bars,
+            "source": source,
+        }
+        rows.append(row)
+        if mfe is not None and mae is not None:
+            observed.append(row)
+
+    n = len(observed)
+    if not open_orders:
+        verdict = "NO_OPEN_ORDERS"
+    elif n == 0:
+        verdict = "NO_OBSERVED_EXCURSIONS"
+    elif n < min_sample:
+        verdict = "INSUFFICIENT_SAMPLE"
+    else:
+        verdict = "DESCRIPTIVE_ONLY_NOT_INDEPENDENTLY_VALIDATED"
+    return {
+        "open_orders": len(open_orders),
+        "observed_n": n,
+        "coverage_pct": round(100.0 * n / len(open_orders), 2) if open_orders else None,
+        "mfe_mae_convention": MFE_MAE_CONVENTION,
+        "avg_mfe_r": round(statistics.fmean(r["mfe_r"] for r in observed), 4) if n else None,
+        "avg_mae_r": round(statistics.fmean(r["mae_r"] for r in observed), 4) if n else None,
+        "max_mfe_r": round(max(r["mfe_r"] for r in observed), 4) if n else None,
+        "max_mae_r": round(max(r["mae_r"] for r in observed), 4) if n else None,
+        "orders": rows,
+        "verdict": verdict,
+        "min_sample": min_sample,
+        "diagnostic_only": True,
+        "production_change_allowed": False,
+        "no_order_modification": True,
+        "no_automatic_parameter_change": True,
+        "independently_validated": False,
+        "caveats": list(CAVEATS),
+    }

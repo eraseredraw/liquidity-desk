@@ -9,6 +9,7 @@ sys.path.insert(0, str(ROOT))
 import liquidity_desk.core.exit_diagnostics as ed  # noqa: E402
 import liquidity_desk.core.metrics as metrics  # noqa: E402
 import liquidity_desk.trading.shadow_mode as shadow  # noqa: E402
+import pytest  # noqa: E402
 
 
 def _row(**kw):
@@ -105,3 +106,51 @@ def test_shared_convention_across_paper_and_shadow_in_combined_report():
     assert report["exit_efficiency"]["observed_n"] == 1
     assert report["exit_efficiency"]["avg_giveback_r"] == 0.2
     assert report["independently_validated"] is False
+
+
+def test_open_order_excursions_use_real_marked_bars_without_mutation():
+    order = {
+        "id": "o-1", "signal_id": "s-1", "status": "open",
+        "symbol": "EURUSD", "strategy": "single_entry", "side": "buy",
+        "entry": 1.1000, "stop": 1.0950, "tp": 1.1100,
+        "marked_bars": [
+            1700000000,  # pre-entry/entry epoch ints contribute no excursion
+            1700003600,
+            {"time": 1700007200, "high": 1.1030, "low": 1.0980},
+            {"time": 1700010800, "high": 1.1060, "low": 1.0990},
+        ],
+    }
+    before = dict(order)
+    out = ed.open_order_excursions([order], min_sample=2)
+    assert order == before  # read-only
+    assert out["open_orders"] == 1
+    assert out["observed_n"] == 1
+    assert out["coverage_pct"] == 100.0
+    assert out["orders"][0]["mfe_r"] == 1.2
+    assert out["orders"][0]["mae_r"] == 0.4
+    assert out["orders"][0]["observed_bars"] == 2
+    assert out["orders"][0]["source"] == "closed_h1_ohlc_observed"
+    assert out["orders"][0]["mfe_pct"] == pytest.approx(1.2 * 0.005 / 1.1 * 100, abs=1e-3)
+    assert out["orders"][0]["mae_pct"] == pytest.approx(0.4 * 0.005 / 1.1 * 100, abs=1e-3)
+    assert out["avg_mfe_r"] == 1.2 and out["max_mae_r"] == 0.4
+    assert out["verdict"] == "INSUFFICIENT_SAMPLE"
+    assert out["diagnostic_only"] is True
+    assert out["no_order_modification"] is True
+    assert out["production_change_allowed"] is False
+    assert out["independently_validated"] is False
+
+
+def test_open_order_excursions_no_fabrication_and_combined_report_wiring():
+    assert ed.open_order_excursions([])["verdict"] == "NO_OPEN_ORDERS"
+    assert ed.open_order_excursions([{"status": "pending"}])["verdict"] == "NO_OPEN_ORDERS"
+    no_bars = {"id": "o-2", "status": "open", "side": "buy",
+               "entry": 1.1000, "stop": 1.0950, "marked_bars": [1700000000]}
+    out = ed.open_order_excursions([no_bars])
+    assert out["verdict"] == "NO_OBSERVED_EXCURSIONS"
+    assert out["orders"][0]["mfe_r"] is None
+    assert out["orders"][0]["mae_r"] is None
+    assert out["orders"][0]["mfe_pct"] is None
+    assert out["avg_mfe_r"] is None
+    report = metrics.combined_report(paper_orders=[no_bars])
+    assert report["open_order_excursions"]["verdict"] == "NO_OBSERVED_EXCURSIONS"
+    assert report["open_order_excursions"]["no_order_modification"] is True

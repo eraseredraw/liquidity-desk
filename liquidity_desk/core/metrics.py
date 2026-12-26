@@ -320,7 +320,7 @@ def combined_report(paper_orders: list[dict] | None = None,
                     shadow_observations=None,
                     equity_points: list | None = None) -> dict:
     """One shared summary across paper and shadow, with explicit caveats."""
-    from liquidity_desk.core.exit_diagnostics import exit_efficiency
+    from liquidity_desk.core.exit_diagnostics import exit_efficiency, open_order_excursions
     paper_rows = from_paper_orders(paper_orders)
     paper = summarize_trades(paper_rows)
     shadow = summarize_trades(from_shadow_observations(shadow_observations))
@@ -328,6 +328,7 @@ def combined_report(paper_orders: list[dict] | None = None,
         "paper": paper,
         "shadow": shadow,
         "exit_efficiency": exit_efficiency(paper_rows),
+        "open_order_excursions": open_order_excursions(paper_orders),
         "equity": equity_metrics(equity_points) if equity_points else None,
         "shared_definitions": True,
         "mfe_mae_convention": MFE_MAE_CONVENTION,

@@ -3026,6 +3026,41 @@ def strategy_experiment_register(body: object = Body(...)):
     return result
 
 
+@app.get("/api/venue-specs")
+def venue_specs_status():
+    """Read-only status of the opt-in venue specification layer."""
+    import liquidity_desk.core.venue_specs as vs
+    try:
+        return vs.summary()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get("/api/signal-registry")
+def signal_registry_summary(limit: int = 20):
+    """Append-only universal signal lifecycle registry (read-only summary)."""
+    import liquidity_desk.core.signal_registry as reg
+    try:
+        records = reg.load_records()
+        rows = list(records.values())[-max(1, min(int(limit), 100)):]
+        return {**reg.summary(), "recent": rows[::-1]}
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
+@app.get("/api/signal-registry/{signal_id}")
+def signal_registry_record(signal_id: str):
+    """Full lifecycle of one signal, traceable to its immutable snapshot."""
+    import liquidity_desk.core.signal_registry as reg
+    try:
+        record = reg.get_record(signal_id)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    if record is None:
+        raise HTTPException(404, "unknown signal_id")
+    return record
+
+
 @app.get("/api/research/results")
 def research_results():
     """Append-only результаты offline research lab (paper-only, budget 0)."""

@@ -1439,4 +1439,16 @@ def process_signal(signal: dict, prices: dict | None = None, *,
         result = _process_signal_in_state(state, acct, name, signal, prices,
                                           data_quality, now)
         save_state(state)
+        # Additive opt-in telemetry: mirror the paper decision into the
+        # append-only universal signal lifecycle registry. Never creates an
+        # order, reserves capital, or changes any risk state.
+        try:
+            import liquidity_desk.core.signal_registry as reg
+            if reg.enabled():
+                rec = reg.record_paper_signal(signal, result,
+                                              data_quality=data_quality)
+                if rec is not None:
+                    result["signal_registry_status"] = rec["status"]
+        except ValueError as exc:
+            result["signal_registry_error"] = str(exc)
         return result

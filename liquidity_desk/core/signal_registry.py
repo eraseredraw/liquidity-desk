@@ -60,7 +60,7 @@ OPTIONAL_SNAPSHOT_FIELDS = (
     "instrument_fidelity", "data_quality", "risk_decision", "parameters",
     "features", "expires_at", "bar_time", "hypothesis", "setup_id",
     "paper_execution_ref", "rejection_reason", "invalidation_reason",
-    "note", "tags",
+    "note", "tags", "params", "regime", "risk_pct", "source", "session",
 )
 _LOCK = threading.RLock()
 
@@ -89,7 +89,14 @@ def _finite_number(value) -> bool:
     return math.isfinite(float(value))
 
 
-def _normalize_candidate(payload: dict) -> dict:
+def strategy_version_fallback(strategy: str | None) -> str:
+    """Resolve a known strategy version without importing trading modules."""
+    from liquidity_desk.trading.paper_engine import STRATEGY_VERSIONS
+    return STRATEGY_VERSIONS.get(str(strategy or "").strip().lower(), "unknown")
+
+
+def normalize_candidate(payload: dict) -> dict:
+    """Validate and normalize the immutable signal snapshot shared by registries."""
     if not isinstance(payload, dict):
         raise ValueError("signal candidate must be a dict")
     missing = [key for key in IMMUTABLE_FIELDS
@@ -166,7 +173,7 @@ def load_events(*, path: Path | str | None = None) -> list[dict]:
 def register_candidate(payload: dict, *, path: Path | str | None = None,
                        at: str | None = None) -> dict:
     """Create the immutable CANDIDATE event for a signal (idempotent)."""
-    snap = _normalize_candidate(payload)
+    snap = normalize_candidate(payload)
     target = _path(path)
     stamp = at or _now()
     event_id = "cand:" + _sha({"signal_id": snap["signal_id"], "snapshot": snap})

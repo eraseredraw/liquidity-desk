@@ -3036,6 +3036,16 @@ def venue_specs_status():
         raise HTTPException(422, str(exc))
 
 
+@app.get("/api/shadow-mode")
+def shadow_mode_summary():
+    """Observation-only shadow ledger summary (no orders, no capital)."""
+    import liquidity_desk.trading.shadow_mode as shadow
+    try:
+        return shadow.summary()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/signal-registry")
 def signal_registry_summary(limit: int = 20):
     """Append-only universal signal lifecycle registry (read-only summary)."""

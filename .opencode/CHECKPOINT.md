@@ -4,8 +4,7 @@
 Execute `LIQUIDITY DESK — OVERNIGHT MASTER DEVELOPMENT` (Phases A→N) with verified local phase commits, `$0` budget, no live/broker execution, no paid API, no push to remote. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `0c5c68b` (`feat(ui): read-only diagnostics view for local diagnostic APIs`), local `main`, clean tree. Four continuation commits on top of the master report (`b3aa8ef`):
-`688c520` (provider capability matrix), `f4a67a5` (single_entry vs lot_acceleration ledger comparison), `fec9321` (read-only open-order excursions), `0c5c68b` (/diagnostics UI). Earlier 14 commits from starting HEAD `e51b333`:
+Code HEAD `a410759` (`feat(orderbook): offline L2 analytics foundation and read-only API`), local `main`, clean tree. Previous continuation commits on top of master report (`b3aa8ef`): `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f` (docs reconcile), `a410759` (offline L2 foundation). Earlier 14 commits from starting HEAD `e51b333`:
 `74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs). No push.
 
 Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (read-only lifecycle comparison: `NO_CLOSED_ORDERS`, 0 anomalies).
@@ -28,6 +27,7 @@ Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check 
 - `f4a67a5`: `research/lifecycle_comparison.py` paired `single_entry` vs `lot_acceleration` ledger comparison using shared `core.metrics`, `core.exit_diagnostics` and `audit_paper_lifecycle`, unique common `signal_id` pairs only, `DESCRIPTIVE_ONLY_NOT_INDEPENDENTLY_VALIDATED`; `/api/lifecycle-comparison`; 5 tests.
 - `fec9321`: `core/exit_diagnostics.py open_order_excursions` read-only running MFE/MAE on open paper orders from real `marked_bars` through `paper_engine._observed_excursion_r`, never fabricated, no order mutation; wired into `combined_report` / `/api/metrics`; 2 tests.
 - `0c5c68b`: `/diagnostics` read-only UI page consolidating the three local diagnostic APIs with explicit caveats, shell nav + RU/EN labels; `tests/diagnostics_render_test.mjs` (success + error path) and route test.
+- `a410759`: `data/orderbook.py` offline L2/trade-flow foundation — strict schema + quality statuses (VALID/STALE/DESYNCED/INCOMPLETE/UNAVAILABLE), metrics suppressed unless VALID, depth imbalance / OFI / microprice / persistence / cancel-replenish / migration / vacuum / trade-flow delta, JSONL collector, CLI, `LD_ORDERBOOK_DATA` restricted to `var/orderbook`, read-only `/api/orderbook` (honest `UNAVAILABLE` by default), 7 tests; `.gitignore` exception for `liquidity_desk/data/` code. Status: IMPLEMENTED & TESTED, BLOCKED BY DATA (no real L2 dataset yet). `pytest -q` → **796 passed in 79.98s**, `ruff check .` → clean.
 - Docs reconcile `docs/OVERNIGHT_ARCHITECTURE_MAP.md` §3 (closed vs still-open gaps), `docs/OVERNIGHT_MASTER_REPORT.md`, README test count.
 
 ## Done (earlier sessions, preserved)

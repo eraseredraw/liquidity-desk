@@ -150,6 +150,10 @@ def summarize_trades(trades: list[dict], *, periods_per_year: float | None = Non
             streak = 0
     bars = [_num(r.get("bars_in_market")) for r in clean]
     bars = [b for b in bars if b is not None and b > 0]
+    mfe = [v for v in (_num(r.get("mfe_r")) for r in clean) if v is not None]
+    mae = [v for v in (_num(r.get("mae_r")) for r in clean) if v is not None]
+    days = [v for v in (_num(r.get("holding_days")) for r in clean) if v is not None]
+    costs_r = [v for v in (_num(r.get("cost_r")) for r in clean) if v is not None]
     if n == 0:
         verdict = "NO_TRADES"
     elif n < MIN_SAMPLE:
@@ -180,6 +184,13 @@ def summarize_trades(trades: list[dict], *, periods_per_year: float | None = Non
         "max_drawdown_pct": max_drawdown(cum_r) if cum_r else None,
         "max_drawdown_usd": round(max(cum_usd) - min(cum_usd), 2) if cum_usd else None,
         "consecutive_losses_max": max_streak,
+        "avg_win_r": round(statistics.fmean(wins), 4) if wins else None,
+        "avg_loss_r": round(statistics.fmean(losses), 4) if losses else None,
+        "mfe_r_mean": round(statistics.fmean(mfe), 4) if mfe else None,
+        "mae_r_mean": round(statistics.fmean(mae), 4) if mae else None,
+        "mfe_mae_observations": min(len(mfe), len(mae)),
+        "holding_days_mean": round(statistics.fmean(days), 4) if days else None,
+        "cost_r_total": round(sum(costs_r), 4) if costs_r else None,
         "sharpe": sharpe_sortino(rs, periods_per_year=periods_per_year),
         "exposure_bars": sum(bars) if bars else None,
         "by_session": by_session,
@@ -258,9 +269,15 @@ def from_paper_orders(orders: list[dict]) -> list[dict]:
             "exit_ts": closed,
             "session": session_of(ts),
             "net_r": net_r,
+            "gross_r": _num(o.get("gross_r")),
+            "cost_r": _num(o.get("cost_r")),
             "net_usd": _num(o.get("pnl_usd")),
             "costs_measured": bool(o.get("costs_measured", False)),
             "bars_in_market": _num(o.get("bars_in_market")),
+            "holding_days": _num(o.get("holding_days")),
+            "mfe_r": _num(o.get("mfe_r")),
+            "mae_r": _num(o.get("mae_r")),
+            "mfe_mae_source": o.get("mfe_mae_source"),
             "close_reason": o.get("close_reason"),
         })
     return out

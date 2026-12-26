@@ -32,6 +32,7 @@ import copy
 import json
 import math
 import os
+import statistics
 import threading
 import time
 import uuid
@@ -562,6 +563,8 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "cancelled_at": None, "cancel_reason": None,
         "closed_at": None, "exit": None, "close_reason": None,
         "gross_r": None, "closed_r": None, "pnl_usd": None,
+        "mfe_r": None, "mae_r": None, "mfe_pct": None, "mae_pct": None,
+        "mfe_mae_bars": 0, "mfe_mae_source": None,
     }
     # execution_seq: number of this order within its setup (setup-level vs
     # execution-level statistics, S5). None for setup-less manual orders.
@@ -697,11 +700,16 @@ def _settle(state: dict, acct: dict, order: dict, exit: float, reason: str,
     cost_money = (None if risk_usd is None
                   else abs(risk_usd) * float(c["cost_r"]))
     pnl = None if gross_usd is None or cost_money is None else gross_usd - cost_money
+    mfe_r, mae_r, mfe_bars, mfe_src = _observed_excursion_r(order)
     order.update({
         "status": "closed", "closed_at": _now(), "exit": round(exit, 8),
         "close_reason": reason, "gross_r": round(gross_r, 4),
         "closed_r": round(gross_r - float(c["cost_r"]), 4),
         "holding_days": days,
+        "mfe_r": mfe_r, "mae_r": mae_r,
+        "mfe_pct": None if mfe_r is None else round(mfe_r * risk / entry * 100.0, 4),
+        "mae_pct": None if mae_r is None else round(mae_r * risk / entry * 100.0, 4),
+        "mfe_mae_bars": mfe_bars, "mfe_mae_source": mfe_src,
         "swap_pct": c.get("swap_pct"),
         "gross_pnl_usd": None if gross_usd is None else round(gross_usd, 2),
         "cost_money": None if cost_money is None else round(cost_money, 2),
@@ -741,6 +749,69 @@ def _bar_ohlc(bar: dict) -> tuple[float, float, float] | None:
     if high < low or not (low <= open_ <= high):
         return None
     return open_, high, low
+
+
+def _stamp_epoch(item) -> int | None:
+    """Epoch of a marked-bar entry (legacy integer timestamp or OHLC dict)."""
+    if isinstance(item, dict):
+        return _epoch(item.get("time"))
+    return _epoch(item)
+
+
+def _bar_stamp(bar: dict, bar_epoch: int):
+    """Persist observed OHLC for a closed bar; fall back to legacy epoch int."""
+    ohlc = _bar_ohlc(bar)
+    if ohlc is None:
+        return bar_epoch
+    return {"time": bar_epoch, "high": ohlc[1], "low": ohlc[2]}
+
+
+def _marked_map(order: dict) -> dict[int, object]:
+    """Backwards-compatible map of marked bars keyed by epoch."""
+    out = {}
+    for item in order.get("marked_bars") or []:
+        epoch = _stamp_epoch(item)
+        if epoch is not None:
+            out[epoch] = item
+    return out
+
+
+def _save_marked(order: dict, seen: dict[int, object]) -> None:
+    order["marked_bars"] = [seen[k] for k in sorted(seen)][-200:]
+
+
+def _observed_excursion_r(order: dict) -> tuple[float | None, float | None, int, str | None]:
+    """MFE/MAE in R from observed post-entry closed-bar OHLC only; never fabricated.
+
+    Pre-entry and entry bars are stored as epoch ints in ``marked_bars`` so
+    intra-bar path before/around the fill never contributes to excursion stats.
+    """
+    entry, stop, side = order.get("entry"), order.get("stop"), order.get("side")
+    if not (_num(entry) and _num(stop) and side in ("buy", "sell")):
+        return None, None, 0, None
+    risk = abs(float(entry) - float(stop))
+    if risk <= 0:
+        return None, None, 0, None
+    mfe = mae = None
+    observed = 0
+    for item in order.get("marked_bars") or []:
+        if not isinstance(item, dict):
+            continue
+        high, low = item.get("high"), item.get("low")
+        if not (_num(high) and _num(low)) or float(high) < float(low):
+            continue
+        observed += 1
+        if side == "buy":
+            fav = (float(high) - float(entry)) / risk
+            adv = (float(low) - float(entry)) / risk
+        else:
+            fav = (float(entry) - float(low)) / risk
+            adv = (float(entry) - float(high)) / risk
+        mfe = fav if mfe is None else max(mfe, fav)
+        mae = adv if mae is None else min(mae, adv)
+    if observed == 0 or mfe is None or mae is None:
+        return None, None, 0, "unavailable"
+    return round(mfe, 4), round(mae, 4), observed, "closed_h1_ohlc_observed"
 
 
 def _pending_fill_plan(order: dict, bar_epoch: float,
@@ -848,8 +919,7 @@ def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
             continue
         exp = _epoch(order.get("expires_at"))
         opened_at = _epoch(order.get("opened_at"))
-        seen = {_epoch(t) for t in order.get("marked_bars") or []}
-        seen.discard(None)
+        seen = _marked_map(order)
         rows = []
         for bar in candles_by_symbol.get(order["symbol"]) or []:
             if not isinstance(bar, dict):
@@ -876,7 +946,7 @@ def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
                 continue
             plan = _pending_fill_plan(order, bar_epoch, ohlc)
             if plan is None:
-                seen.add(bar_epoch)
+                seen[bar_epoch] = bar_epoch  # pre-entry bar: no excursion credit
                 continue
             requested = float(plan["requested_entry"])
             order["requested_entry"] = requested
@@ -884,7 +954,7 @@ def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
             order["fill"] = plan
             order["status"] = "open"
             order["filled_at"] = _now()
-            seen.add(bar_epoch)
+            seen[bar_epoch] = bar_epoch  # entry bar: intra-bar path unknown
             _event(acct, "order_filled", id=order["id"],
                    symbol=order["symbol"], side=order["side"],
                    type=order.get("type"), requested_entry=requested,
@@ -894,7 +964,7 @@ def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
                    setup_id=order.get("setup_id"))
             filled += 1
             break
-        order["marked_bars"] = sorted(seen)[-200:]
+        _save_marked(order, seen)
     return filled, expired
 
 
@@ -907,8 +977,7 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
         if order.get("status") != "open":
             continue
         candles = candles_by_symbol.get(order["symbol"]) or []
-        seen = {_epoch(t) for t in order.get("marked_bars") or []}
-        seen.discard(None)
+        seen = _marked_map(order)
         opened_at = _epoch(order.get("opened_at"))
         fill = order.get("fill") if isinstance(order.get("fill"), dict) else {}
         fill_bar = _epoch(fill.get("bar_time"))
@@ -927,9 +996,9 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
             # Ignore the entry bar and all earlier history: paper exits cannot
             # be settled by price action that happened before the fill.
             if cutoff is None or bar_epoch <= cutoff:
-                seen.add(bar_epoch)
+                seen[bar_epoch] = bar_epoch  # pre-entry bar: no excursion credit
                 continue
-            seen.add(bar_epoch)
+            seen[bar_epoch] = _bar_stamp(bar, bar_epoch)
             if order["side"] == "buy":
                 hit_sl = lo <= order["stop"]
                 hit_tp = hi >= order["tp"]
@@ -944,15 +1013,16 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                                     order["stop"], order["lots"], prices) is None):
                     # Keep the touched bar eligible for retry after its exact
                     # USD conversion rate becomes available.
-                    seen.discard(bar_epoch)
+                    seen.pop(bar_epoch, None)
                     break
                 reason = "sl" if hit_sl else "tp"
+                _save_marked(order, seen)
                 _settle(state, acct, order, exit_price, reason, prices,
                         exit_epoch=bar_epoch,
                         ambiguous_exit=bool(hit_sl and hit_tp))
                 touched += 1
                 break
-        order["marked_bars"] = sorted(seen)[-200:]
+        _save_marked(order, seen)
     open_orders = [o for o in acct["orders"] if o.get("status") == "open"]
     unrealized = [
         _pnl_usd(o["symbol"], o["side"], o["entry"], prices.get(o["symbol"]),
@@ -1167,6 +1237,9 @@ def _stats(acct: dict) -> dict:
     cost_usd = sum(float(o["cost_money"]) for o in closed
                    if _num(o.get("cost_money")))
     net_usd = sum(float(o["pnl_usd"]) for o in closed if _num(o.get("pnl_usd")))
+    mfe_vals = [float(o["mfe_r"]) for o in closed if _num(o.get("mfe_r"))]
+    mae_vals = [float(o["mae_r"]) for o in closed if _num(o.get("mae_r"))]
+    days_vals = [float(o["holding_days"]) for o in closed if _num(o.get("holding_days"))]
     return {
         "closed": len(closed), "open": open_count,
         "pending": pending_count,
@@ -1177,6 +1250,11 @@ def _stats(acct: dict) -> dict:
         "wins": wins,
         "winrate": round(100.0 * wins / len(closed), 1) if closed else None,
         "avg_r": round(sum(closed_r) / len(closed), 3) if closed else None,
+        "mfe_r_mean": round(statistics.fmean(mfe_vals), 4) if mfe_vals else None,
+        "mae_r_mean": round(statistics.fmean(mae_vals), 4) if mae_vals else None,
+        "mfe_mae_observations": min(len(mfe_vals), len(mae_vals)),
+        "mfe_mae_source": "closed_h1_ohlc_observed" if mfe_vals else None,
+        "holding_days_mean": round(statistics.fmean(days_vals), 4) if days_vals else None,
         "costs_measured": any(o.get("costs_measured") for o in closed) if closed else False,
         "gross_pnl_usd": round(gross_usd, 2), "cost_money": round(cost_usd, 2),
         "net_pnl_usd": round(net_usd, 2),

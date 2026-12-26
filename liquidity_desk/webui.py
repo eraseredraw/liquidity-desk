@@ -3052,6 +3052,23 @@ def venue_specs_status():
         raise HTTPException(422, str(exc))
 
 
+@app.get("/api/provider-capabilities")
+def provider_capabilities_route(intervals: str = "1h", symbols: str = "",
+                                 mode: str = "readiness"):
+    """Read-only provider x symbol x interval capability matrix (no network)."""
+    import liquidity_desk.data.provider_capabilities as pc
+    if mode not in ("readiness", "matrix"):
+        raise HTTPException(422, "mode must be readiness or matrix")
+    iv = tuple(x.strip() for x in intervals.split(",") if x.strip())
+    syms = tuple(x.strip() for x in symbols.split(",") if x.strip()) or None
+    try:
+        if mode == "matrix":
+            return pc.capability_matrix(symbols=syms, intervals=iv)
+        return pc.readiness(symbols=syms, intervals=iv)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/metrics")
 def shared_metrics():
     """Shared deterministic metrics for paper orders and shadow observations."""

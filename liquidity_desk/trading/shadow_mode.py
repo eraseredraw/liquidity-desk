@@ -28,6 +28,7 @@ from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
 
+from liquidity_desk.core.metrics import session_of  # noqa: F401 (re-exported)
 from liquidity_desk.core.signal_registry import (
     normalize_candidate, strategy_version_fallback,
 )
@@ -69,32 +70,6 @@ def _finite(value) -> bool:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return False
     return math.isfinite(float(value))
-
-
-def session_of(timestamp) -> str | None:
-    """UTC session bucket of an integer epoch or ISO-8601 timestamp."""
-    if timestamp is None:
-        return None
-    hour = None
-    if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool):
-        if math.isfinite(float(timestamp)):
-            hour = datetime.fromtimestamp(float(timestamp), timezone.utc).hour
-    elif isinstance(timestamp, str):
-        try:
-            hour = datetime.fromisoformat(timestamp.replace("Z", "+00:00")).hour
-        except ValueError:
-            return None
-    if hour is None:
-        return None
-    if 0 <= hour < 6:
-        return "asia"
-    if 6 <= hour < 12:
-        return "europe"
-    if 12 <= hour < 16:
-        return "europe_us_overlap"
-    if 16 <= hour < 21:
-        return "us"
-    return "rolling"
 
 
 def normalize_observation(signal: dict) -> dict:

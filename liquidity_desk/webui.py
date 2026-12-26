@@ -3036,6 +3036,33 @@ def venue_specs_status():
         raise HTTPException(422, str(exc))
 
 
+@app.get("/api/metrics")
+def shared_metrics():
+    """Shared deterministic metrics for paper orders and shadow observations."""
+    import liquidity_desk.core.metrics as m
+    import liquidity_desk.trading.paper_engine as paper_engine
+    import liquidity_desk.trading.shadow_mode as shadow
+    try:
+        state = paper_engine.load_state()
+        orders = list(state.get("orders") or [])
+        for acct in (state.get("accounts") or {}).values():
+            if isinstance(acct, dict):
+                orders.extend(acct.get("orders") or [])
+        equity = float(paper_engine.EQUITY_DEFAULT)
+        equity_points = [{"equity": equity}]
+        for o in orders:
+            if o.get("status") == "closed" and m._num(o.get("pnl_usd")) is not None:
+                equity += float(o["pnl_usd"])
+                equity_points.append({"equity": round(equity, 2)})
+        return m.combined_report(
+            paper_orders=orders,
+            shadow_observations=shadow.load_observations(),
+            equity_points=equity_points,
+        )
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/shadow-mode")
 def shadow_mode_summary():
     """Observation-only shadow ledger summary (no orders, no capital)."""

@@ -257,8 +257,10 @@ and honest OOS validation. This supersedes the older backlog ordering below.
 
 - Audit and close data-quality gaps; keep source attribution and stale/missing-data states visible
 - Complete and compare SINGLE ENTRY and LOT ACCELERATION paper lifecycles; `paper_engine.py`
-  accepts manual orders plus opt-in `process_signal()` (`LD_PAPER_AUTO=1`, `single_entry` only),
-  while `paper_trading.py` is not wired as an automatic simulator; E5b/E5c remains candidate-only
+  records observed post-entry MFE/MAE on closed orders and accepts manual orders plus
+  opt-in `process_signal()` (`LD_PAPER_AUTO=1`, `single_entry` only), while
+  `paper_trading.py` is not wired as an automatic simulator; E5b/E5c remains candidate-only
+  and `docs/POSITION_MANAGEMENT_SPEC.md` is design-only (no partial TP / trailing stop activated)
 - Validate net results with realistic costs and chronological DEV/OOS/HOLDOUT; F9/F9b remain NO-GO,
   transaction costs remain `measured=false` until a validated operator export is supplied
 - Optional MT5 data export/adapter is future research infrastructure, not execution or proof of edge

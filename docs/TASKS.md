@@ -1142,3 +1142,23 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   F9/F9b остаются NO-GO, `measured=false`, HOLDOUT запечатан; прибыльность не
   заявлена. Phase I/J: только верификация и изолированная диагностика, без
   активации автономной торговли или изменения исполнения/риск-контролей.
+
+- ВЫПОЛНЕНО 26.12.2026 (продолжение): **Phase J/M follow-up, 2 верифицированных коммита**
+  (`201e08b` → `7878407`, push не выполнялся):
+  - `07afab9`: в `paper_engine.py` закрытые ордера получили наблюдаемые
+    post-entry `mfe_r`/`mae_r`/`mfe_pct`/`mae_pct`/`mfe_mae_bars`/`mfe_mae_source`
+    из реальных закрытых H1-баров (`marked_bars` с OHLC, обратная совместимость
+    с legacy int timestamps); pre-entry и entry бары исключены из расчёта;
+    агрегаты в `_stats` и `core/metrics.py`; `tests/test_paper_mfe_mae.py` (5).
+  - `7878407`: унифицирована конвенция MFE/MAE — положительная величина
+    adverse excursion в R (%) во всех слоях (paper, shadow, lifecycle_audit,
+    metrics); новый `core/exit_diagnostics.py` (giveback, MFE capture, bounds
+    anomalies, честный sample-size verdict, `diagnostic_only=True`) подключён
+    к `/api/metrics`; `tests/test_exit_diagnostics.py` (4).
+  - `docs/POSITION_MANAGEMENT_SPEC.md`: формальная спецификация partial TP /
+    break-even / trailing stop с консервативным same-bar tie-break и списком
+    обязательных детерминированных тестов (**только дизайн, исполнение не
+    изменено**).
+  Проверка: `pytest -q` → **776 passed**; `ruff check .` → clean; все 12
+  render-тестов → OK; `/api/metrics` read-only → `NO_OBSERVED_EXCURSIONS`,
+  `var/paper_state.json` не изменялся (0 ордеров).

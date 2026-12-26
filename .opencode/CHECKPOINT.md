@@ -4,10 +4,10 @@
 Execute `LIQUIDITY DESK — OVERNIGHT MASTER DEVELOPMENT` (Phases A→N) with verified local phase commits, `$0` budget, no live/broker execution, no paid API, no push to remote. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `5a12382` (last code commit), local `main`, clean tree. Nine verified phase commits from starting HEAD `e51b333`:
-`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M). Documentation commit on top updates `docs/OVERNIGHT_MASTER_REPORT.md`, this checkpoint, `docs/TASKS.md` and one verified README correction.
+Code HEAD `7878407` (`feat(metrics): harmonize MFE/MAE convention and add exit-efficiency diagnostics`), local `main`, clean tree. Eleven verified phase commits from starting HEAD `e51b333`:
+`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up). Documentation commit on top updates `docs/OVERNIGHT_MASTER_REPORT.md`, this checkpoint, `docs/TASKS.md`, `docs/POSITION_MANAGEMENT_SPEC.md` and one verified README correction.
 
-Full verification at end: `pytest -q` → **767 passed in 197.29s**; `ruff check .` → **All checks passed!**; all 12 `tests/*render_test.mjs` → **RENDER OK**. `var/paper_state.json` untouched (read-only lifecycle audit: 0 orders, 0 anomalies).
+Full verification at end: `pytest -q` → **776 passed in 120.23s**; `ruff check .` → **All checks passed!**; all 12 `tests/*render_test.mjs` → **RENDER OK**. `var/paper_state.json` untouched (read-only lifecycle audit: 0 orders, 0 anomalies).
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.
@@ -20,6 +20,7 @@ Full verification at end: `pytest -q` → **767 passed in 197.29s**; `ruff check
 - **Phase L** (`a714877`): `research/agent_ab.py` preregistered baseline / individual / combination advisory agent A/B, separate DEV/OOS Holm families, latency/cost accounting, no LLM/network calls; 3 tests.
 - **Phase M** (`f20da91`): shared `core/metrics.py` with explicit gross/advisory labels, honest sample-size limits, session breakdown, closed-paper-order equity points; `/api/metrics`; deterministic end-to-end fixture; 6 tests.
 - **Phase N**: `docs/OVERNIGHT_MASTER_REPORT.md` (all 24 required items), checkpoint, `docs/TASKS.md`, minimal README correction.
+- **Phase J/M follow-ups** (`07afab9`, `7878407`): order-level observed post-entry MFE/MAE on closed orders (positive magnitude in R/%, never fabricated, pre-entry bars excluded), shared MFE/MAE convention across paper/shadow/lifecycle audit, `core/exit_diagnostics.py` giveback/MFE-capture/bounds anomalies in `/api/metrics`, formal `docs/POSITION_MANAGEMENT_SPEC.md` (design only, no execution change); 9 new tests.
 
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.

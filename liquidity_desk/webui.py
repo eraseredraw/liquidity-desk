@@ -3096,6 +3096,17 @@ def shared_metrics():
         raise HTTPException(422, str(exc))
 
 
+@app.get("/api/lifecycle-comparison")
+def lifecycle_comparison_route():
+    """Read-only comparison of single_entry vs lot_acceleration paper ledgers."""
+    import liquidity_desk.research.lifecycle_comparison as lc
+    import liquidity_desk.trading.paper_engine as paper_engine
+    try:
+        return lc.compare_paper_accounts(paper_engine.load_state())
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/shadow-mode")
 def shadow_mode_summary():
     """Observation-only shadow ledger summary (no orders, no capital)."""

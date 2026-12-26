@@ -2930,6 +2930,22 @@ def strategy_research():
     return out
 
 
+@app.get("/api/scenario/diagnostics")
+def scenario_diagnostics_api(refresh: bool = False):
+    """Read-only bull/bear/neutral scenario diagnostics over the shared context.
+
+    No second signal engine, no calibrated probabilities, no orders or capital.
+    """
+    import liquidity_desk.core.analysis_context as ac
+    import liquidity_desk.core.scenario_diagnostics as sd
+    try:
+        with _thesis_lock:
+            ctx = ac.request_context(force=refresh, record=False)
+        return sd.build_scenario_diagnostics(ctx)
+    except (ValueError, KeyError, TypeError) as exc:
+        raise HTTPException(422, str(exc))
+
+
 @app.get("/api/strategy/degradation")
 def strategy_degradation():
     """Strategy degradation monitor for both independent paper accounts."""

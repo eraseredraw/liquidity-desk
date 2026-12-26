@@ -220,8 +220,14 @@ def trail_stop(side: str, entry: float, current_sl: float, price: float,
 
 def size_trade(symbol: str, entry: float, stop: float, equity: float,
                risk_pct: float, prices: dict | None = None,
-               check_holdout: bool = True, limits: dict | None = None) -> dict:
-    """Calculate lot size with limits and holdout gate enforced."""
+               check_holdout: bool = True, limits: dict | None = None,
+               venue_spec: dict | None = None) -> dict:
+    """Calculate lot size with limits and holdout gate enforced.
+
+    ``venue_spec`` is optional and additive. When supplied, an incomplete
+    spec fails closed and a complete spec aligns lots down to its lot step
+    without weakening the risk cap. Without it, legacy behaviour is unchanged.
+    """
     lim = limits or load_limits()
     sym = str(symbol).upper()
     if check_holdout:
@@ -278,11 +284,25 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
     if lot is None:
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "минимальный лот 0.01 превышает допустимый риск"}
-    return {
+    result = {
         "symbol": sym, "veto": False, "lots": lot, "risk_pct": risk,
         "risk_money": round(eq * risk / 100.0, 2),
         "reason": "",
     }
+    if venue_spec is not None:
+        from liquidity_desk.core import venue_specs
+        if not isinstance(venue_spec, dict) or not venue_spec.get("complete"):
+            return {**result, "veto": True, "lots": None,
+                    "reason": "incomplete_venue_spec"}
+        aligned, err = venue_specs.align_lots(lot, venue_spec)
+        if err or aligned is None:
+            return {**result, "veto": True, "lots": None,
+                    "reason": err or "incomplete_venue_spec"}
+        result["lots"] = aligned
+        result["venue"] = venue_spec.get("venue")
+        result["venue_spec_complete"] = True
+        result["lot_step"] = venue_spec.get("lot_step")
+    return result
 
 
 def margin_required(symbol: str, lots: float, price: float,

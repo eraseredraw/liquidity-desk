@@ -4,10 +4,10 @@
 Execute `LIQUIDITY DESK — OVERNIGHT MASTER DEVELOPMENT` (Phases A→N) with verified local phase commits, `$0` budget, no live/broker execution, no paid API, no push to remote. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `a410759` (`feat(orderbook): offline L2 analytics foundation and read-only API`), local `main`, clean tree. Previous continuation commits on top of master report (`b3aa8ef`): `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f` (docs reconcile), `a410759` (offline L2 foundation). Earlier 14 commits from starting HEAD `e51b333`:
+Code HEAD `c021a06` (`docs: integrated market intelligence session report and checkpoint`), local `main`, clean tree. Previous continuation commits on top of master report (`b3aa8ef`): `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f` (docs reconcile), `a410759` + `9b82fd5` (offline L2 foundation), `4eb9d7f` (daily range), `8b153b3` (breakout quality). Earlier 14 commits from starting HEAD `e51b333`:
 `74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs). No push.
 
-Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (read-only lifecycle comparison: `NO_CLOSED_ORDERS`, 0 anomalies).
+Full verification at end of integrated session: `pytest -q` → **804 passed in 83.20s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (0 orders, 0 signals).
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.
@@ -30,6 +30,12 @@ Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check 
 - `a410759`: `data/orderbook.py` offline L2/trade-flow foundation — strict schema + quality statuses (VALID/STALE/DESYNCED/INCOMPLETE/UNAVAILABLE), metrics suppressed unless VALID, depth imbalance / OFI / microprice / persistence / cancel-replenish / migration / vacuum / trade-flow delta, JSONL collector, CLI, `LD_ORDERBOOK_DATA` restricted to `var/orderbook`, read-only `/api/orderbook` (honest `UNAVAILABLE` by default), 7 tests; `.gitignore` exception for `liquidity_desk/data/` code. Status: IMPLEMENTED & TESTED, BLOCKED BY DATA (no real L2 dataset yet). `pytest -q` → **796 passed in 79.98s**, `ruff check .` → clean.
 - Docs reconcile `docs/OVERNIGHT_ARCHITECTURE_MAP.md` §3 (closed vs still-open gaps), `docs/OVERNIGHT_MASTER_REPORT.md`, README test count.
 
+## Done (integrated market intelligence session, 2026-12-26)
+- `a410759` + `9b82fd5`: `data/orderbook.py` offline L2/trade-flow foundation — strict schema + quality statuses (VALID/STALE/DESYNCED/INCOMPLETE/UNAVAILABLE), metrics suppressed unless VALID, depth imbalance / OFI / microprice / persistence / cancel-replenish / migration / vacuum / trade-flow delta, JSONL collector, CLI, `LD_ORDERBOOK_DATA` restricted to `var/orderbook`, read-only `/api/orderbook` (honest `UNAVAILABLE` by default), 7 tests. Status: IMPLEMENTED & TESTED, BLOCKED BY DATA.
+- `4eb9d7f`: `core/daily_range.py` + `/api/daily-range` — offline ADR14/PDH/PDL/prev-week, UTC session high-low (Asia/London/NY), daily range used % of ADR, ATR/ADR ratio, descriptive volatility regime, no-lookahead `now` boundary, explicit flat/stale/duplicate quality warnings, 4 tests. Does not change `signal_from_features`.
+- `8b153b3`: `core/breakout_quality.py` + `/api/breakout-quality` — offline H1 breakout/retest/false-breakout/sweep-candidate diagnostics anchored to PDH/PDL/session/custom level, reuses `daily_range` validation/ATR, combines ADR usage + regime + explicit unavailable fields (`book_depth`, `ofi`, `delta`, `execution_cost`), `verdict=insufficient_confirmations_for_trade_decision`; compact read-only `MARKET CONTEXT` panel on `/diagnostics`, 4 tests + updated render test.
+- `docs/SESSION_REPORT_INTEGRATED_INTELLIGENCE.md`: 12-point report + per-component status labels. On real cached H1 data both new APIs honestly return `STALE` (`usable_as_context=false`, cache ~259 h old).
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 
@@ -46,6 +52,6 @@ Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check 
 - No independent OOS edge validation; F9/F9b NO-GO (H70 rejected, 0/60 cells passed); no profitability claims.
 
 ## Next step
-1. Operator supplies validated measured-cost export, real venue specs, and clean final H1 feeds.
-2. Then separately versioned F9/F9b validation run (never overwrite historical artifacts).
+1. Operator supplies a real L2 snapshot/delta + executed-trade export in `var/orderbook` (`LD_ORDERBOOK_DATA`), fresh validated H1 bars (with volume if available) and validated measured-cost / venue-spec exports; verify `/api/orderbook`, `/api/daily-range`, `/api/breakout-quality` reach `VALID`.
+2. Then preregistered, separately versioned IS/OOS hypothesis on L2/OFI contribution to filtering false PDH/PDL breakouts (Net R, cost sensitivity); never overwrite historical artifacts.
 3. Only after formal design spec and owner approval: position management (partial TP / break-even / trailing stop per `docs/POSITION_MANAGEMENT_SPEC.md`) and `lot_acceleration` opt-in autonomous loop; no S3/risk-reservation change without formal spec.

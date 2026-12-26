@@ -48,3 +48,13 @@ def test_tv_redirects_to_root():
 def test_screen_page():
     page = body(webui.screen_page())
     assert 'id="rows"' in page and "/api/assistant-forecast/latest" in page
+
+
+def test_diagnostics_page_is_readonly_view_of_diagnostic_apis():
+    resp = webui.diagnostics_page()
+    page = body(resp)
+    assert resp.headers["cache-control"] == "no-store"
+    for needle in ("/api/provider-capabilities", "/api/metrics",
+                   "/api/lifecycle-comparison", 'id="cap"', 'id="metrics"',
+                   'id="compare"', "production_change_allowed=false"):
+        assert needle in page

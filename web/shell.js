@@ -54,6 +54,7 @@
     { key: "shell.nav.system", items: [
       { key: "shell.nav.capital", href: "/capital" },
       { key: "shell.nav.alerts", href: "/alerts" },
+      { key: "shell.nav.diagnostics", href: "/diagnostics" },
       { key: "shell.nav.sources", href: "/api/health" },
       { key: "shell.nav.faq", href: "/faq" }
     ] }
@@ -81,7 +82,8 @@
     "/closed": "shell.page.closed",
     "/export": "shell.page.export",
     "/capital": "shell.page.capital",
-    "/alerts": "shell.page.alerts"
+    "/alerts": "shell.page.alerts",
+    "/diagnostics": "shell.page.diagnostics"
   };
 
   var theme = "oxide";

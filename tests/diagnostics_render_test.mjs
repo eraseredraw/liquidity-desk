@@ -1,0 +1,141 @@
+// Runtime smoke test for the read-only diagnostics page: inline script executes
+// against deterministic fixtures in a Node DOM stub (no browser / no network).
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "..");
+const failures = [];
+const chk = (ok, msg) => { if (!ok) failures.push(msg); };
+const html = readFileSync(path.join(ROOT, "web/diagnostics.html"), "utf8");
+const inlineCode = [...html.matchAll(/<script(?![^>]*src)[^>]*>([\s\S]*?)<\/script>/g)]
+  .map((m) => m[1]).join("\n");
+
+function makeEl(id) {
+  return {
+    id, innerHTML: "", textContent: "", className: "", value: "",
+    hidden: true, style: {}, dataset: {},
+    setAttribute() {}, getAttribute() { return null; },
+    addEventListener(ev, fn) { this._onClick = fn; },
+    appendChild() {}, focus() {}, click() { if (this._onClick) this._onClick(); },
+    querySelector() { return null; }, querySelectorAll() { return []; },
+  };
+}
+
+function makeDoc() {
+  const els = new Map();
+  const get = (id) => {
+    if (!els.has(id)) els.set(id, makeEl(id));
+    return els.get(id);
+  };
+  return {
+    readyState: "complete", getElementById: get,
+    createElement: (tag) => makeEl(tag),
+    querySelector: (sel) => (sel.startsWith("#") ? get(sel.slice(1)) : null),
+    querySelectorAll: () => [], addEventListener() {},
+  };
+}
+
+const CAP = {
+  read_only: true, no_network_calls: true, production_change_allowed: false,
+  no_independent_oos_validation: true, exact_usable_pairs: 24,
+  verdict: "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA",
+  missing_api_keys: ["finnhub", "twelvedata"],
+  blocked_symbols: { XAUUSD: [] },
+  caveats: ["no_network_calls", "exact_capability_not_live_data"],
+};
+const MET = {
+  paper: { n: 0, expectancy_r: null, total_r: 0.0, costs_measured: false },
+  shadow: { n: 0, expectancy_r: null, total_r: 0.0 },
+  exit_efficiency: { verdict: "NO_OBSERVED_EXCURSIONS", observed_n: 0, avg_giveback_r: null },
+  open_order_excursions: { verdict: "NO_OPEN_ORDERS", open_orders: 0, observed_n: 0 },
+  mfe_mae_convention: "positive_magnitude_in_R",
+  independently_validated: false,
+  caveats: ["measured=false", "no_independent_oos_validation"],
+};
+const CMP = {
+  ok: true, read_only: true, production_change_allowed: false,
+  no_order_execution: true, independently_validated: false, costs_measured: false,
+  mfe_mae_convention: "positive_magnitude_in_R",
+  verdict: "NO_CLOSED_ORDERS",
+  accounts: {
+    single_entry: { orders_total: 0, closed_n: 0, expectancy_r: null, total_r: null,
+      max_drawdown_r: null, mfe_r_mean: null, mae_r_mean: null, verdict: "NO_TRADES" },
+    lot_acceleration: { orders_total: 0, closed_n: 0, expectancy_r: null, total_r: null,
+      max_drawdown_r: null, mfe_r_mean: null, mae_r_mean: null, verdict: "NO_TRADES" },
+  },
+  paired: { paired_n: 0, mean_net_r_delta_lot_minus_single: null,
+    total_net_r_delta_lot_minus_single: null, verdict: "NO_PAIRED_CLOSED_TRADES" },
+  caveats: ["descriptive_comparison_of_paper_ledgers_only"],
+};
+
+async function run(fixtures, expectations) {
+  const doc = makeDoc();
+  const requests = [];
+  const sandbox = {
+    document: doc, location: { pathname: "/diagnostics", href: "http://localhost/diagnostics", search: "" },
+    localStorage: { getItem: () => null, setItem() {} },
+    fetch: async (url) => {
+      requests.push(url);
+      if (!(url in fixtures)) throw new Error(`unexpected fetch ${url}`);
+      return { ok: true, status: 200, json: async () => fixtures[url] };
+    },
+    console,
+  };
+  sandbox.window = sandbox;
+  try {
+    vm.runInNewContext(inlineCode, sandbox, { filename: "diagnostics.html" });
+  } catch (e) {
+    chk(false, `diagnostics.html: runtime error: ${e.message}`);
+    return;
+  }
+  await new Promise((resolve) => setImmediate(resolve));
+  await new Promise((resolve) => setImmediate(resolve));
+  chk(requests.length === 3, `requests expected 3, got ${requests.length}`);
+  for (const [id, needle] of expectations) {
+    const el = doc.getElementById(id);
+    const content = el.innerHTML || el.textContent;
+    chk(String(content).includes(needle), `diagnostics.html: #${id} missing ${needle}`);
+    chk(!String(content).includes("undefined"), `diagnostics.html: #${id} contains undefined`);
+  }
+  return doc;
+}
+
+await run({
+  "/api/provider-capabilities": CAP,
+  "/api/metrics": MET,
+  "/api/lifecycle-comparison": CMP,
+}, [
+  ["meta", "3/3"],
+  ["kpis", "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA"],
+  ["kpis", "24"],
+  ["cap", "finnhub, twelvedata"],
+  ["cap", "no_network_calls"],
+  ["metrics", "positive_magnitude_in_R"],
+  ["metrics", "NO_OBSERVED_EXCURSIONS"],
+  ["metrics", "NO_OPEN_ORDERS"],
+  ["compare", "single_entry"],
+  ["compare", "lot_acceleration"],
+  ["compare", "NO_PAIRED_CLOSED_TRADES"],
+  ["routes", "/api/lifecycle-comparison"],
+]);
+
+const doc = await run({
+  "/api/provider-capabilities": { __error: "network down" },
+  "/api/metrics": MET,
+  "/api/lifecycle-comparison": CMP,
+}, [
+  ["meta", "есть ошибки загрузки"],
+  ["cap", "не удалось загрузить"],
+  ["metrics", "NO_OBSERVED_EXCURSIONS"],
+  ["compare", "NO_CLOSED_ORDERS"],
+]);
+doc.getElementById("reload").click();
+
+if (failures.length) {
+  console.error("DIAGNOSTICS RENDER FAIL:\n" + failures.join("\n"));
+  process.exit(1);
+}
+console.log("DIAGNOSTICS RENDER OK");

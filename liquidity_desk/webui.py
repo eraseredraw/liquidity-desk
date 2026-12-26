@@ -3290,6 +3290,12 @@ def _validation_report_summary(report: dict | None) -> dict:
     }
 
 
+@app.get("/diagnostics", response_class=HTMLResponse)
+def diagnostics_page():
+    """Read-only consolidated view of local diagnostic APIs (no network)."""
+    return _page("diagnostics.html")
+
+
 @app.get("/validation", response_class=HTMLResponse)
 def validation_page():
     """DEV→OOS→HOLDOUT: grid-таблица, гейты и отчёты F9/F9b."""

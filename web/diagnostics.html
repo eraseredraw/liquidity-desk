@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/components.css">
+<title>LIQUIDITY DESK // DIAGNOSTICS</title>
+<script src="/i18n.js"></script>
+<script src="/mode.js"></script>
+<script src="/shell.js"></script>
+<script src="/strip.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:13.5px/1.5 ui-monospace,"JetBrains Mono",Consolas,monospace;min-height:100vh}
+a{color:var(--dom);text-decoration:none}
+header{display:flex;gap:14px;align-items:center;padding:10px 16px;background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
+.sub{color:var(--mut);font-size:12px}
+main{padding:14px 16px 40px;max-width:1600px;margin:0 auto}
+.panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;overflow-x:auto}
+.panel h2{font-size:13px;letter-spacing:.05em;color:var(--dom);margin-bottom:8px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;margin-bottom:10px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px}
+.kpi .m{color:var(--mut);font-size:11px}.kpi b{display:block;font-size:16px;color:var(--dom)}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th,td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--dom);font-weight:600}
+button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 10px;font:inherit;font-size:12px;cursor:pointer}
+button:hover{border-color:var(--dom);color:var(--dom)}
+.badge{display:inline-block;font-size:10.5px;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:1px 8px;margin:1px 2px}
+.badge.warn{border-color:var(--short);color:var(--short)}.badge.ok{border-color:var(--good);color:var(--good)}
+.note{color:var(--mut);font-size:11.5px;margin-top:8px;white-space:normal}
+.err{color:var(--short)}
+@media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="title">LIQUIDITY DESK <em>// DIAGNOSTICS</em></div>
+  <span class="sub" id="meta">загрузка…</span>
+  <button id="reload" type="button">обновить</button>
+  <a href="/">← Деск</a><a href="/research">Research Lab</a><a href="/validation">Валидация</a>
+</header>
+<main>
+  <section class="ld-strip-host" data-ld-strip></section>
+  <div class="panel">
+    <div class="note" id="banner">Только чтение: сводка по локальным диагностическим API.
+      Никаких ордеров, сетевых запросов, авто-изменений параметров или заявлений о
+      прибыльности. production_change_allowed=false, independently_validated=false,
+      costs_measured=false до загрузки проверенного экспорта издержек оператором.</div>
+    <div class="kpis" id="kpis"></div>
+  </div>
+  <div class="panel"><h2>PROVIDER CAPABILITY MATRIX (NO NETWORK)</h2><div id="cap"></div></div>
+  <div class="panel"><h2>SHARED METRICS / EXIT DIAGNOSTICS</h2><div id="metrics"></div></div>
+  <div class="panel"><h2>SINGLE ENTRY vs LOT ACCELERATION (PAPER LEDGERS)</h2><div id="compare"></div></div>
+  <div class="panel"><h2>READ-ONLY API ROUTES</h2><div id="routes" class="note"></div></div>
+</main>
+<script>
+(function () {
+  "use strict";
+  function esc(s) {
+    return String(s == null ? "—" : s).replace(/[&<>"]/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c];
+    });
+  }
+  function byId(id) { return document.getElementById(id); }
+  function kpi(label, value) {
+    return '<div class="kpi"><div class="m">' + esc(label) + "</div><b>" + esc(value) + "</b></div>";
+  }
+  function table(headers, rows) {
+    return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") +
+      "</tr></thead><tbody>" + rows.map(function (r) {
+        return "<tr>" + r.map(function (v) { return "<td>" + esc(v) + "</td>"; }).join("") + "</tr>";
+      }).join("") + "</tbody></table>";
+  }
+  function caveats(items) {
+    if (!items || !items.length) return "";
+    return '<div class="note">Ограничения: ' + items.map(function (c) {
+      return '<span class="badge">' + esc(c) + "</span>";
+    }).join(" ") + "</div>";
+  }
+  function fetchJson(url) {
+    return fetch(url, { cache: "no-store" }).then(function (r) {
+      return r.json();
+    }).catch(function (e) { return { __error: String(e) }; });
+  }
+  function render(cap, met, cmp) {
+    var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error;
+    byId("meta").textContent = "local read-only · " + (capErr || metErr || cmpErr ? "есть ошибки загрузки" : "3/3 источника загружены");
+    byId("kpis").innerHTML = [
+      ["CAPABILITY VERDICT", capErr ? "ОШИБКА" : cap.verdict],
+      ["EXACT USABLE PAIRS", capErr ? "—" : cap.exact_usable_pairs],
+      ["SHARED METRICS", metErr ? "ОШИБКА" : (met.paper ? met.paper.n : "—") + " paper / " + (met.shadow ? met.shadow.n : "—") + " shadow"],
+      ["EXIT VERDICT", metErr ? "ОШИБКА" : (met.exit_efficiency || {}).verdict],
+      ["OPEN EXCURSIONS", metErr ? "ОШИБКА" : (met.open_order_excursions || {}).verdict],
+      ["LEDGER COMPARISON", cmpErr ? "ОШИБКА" : cmp.verdict]
+    ].map(function (x) { return kpi(x[0], x[1]); }).join("");
+
+    byId("cap").innerHTML = capErr
+      ? '<div class="err">не удалось загрузить /api/provider-capabilities: ' + esc(capErr) + "</div>"
+      : table(["Поле", "Значение"], [
+          ["verdict", cap.verdict], ["read_only", cap.read_only],
+          ["no_network_calls", cap.no_network_calls],
+          ["production_change_allowed", cap.production_change_allowed],
+          ["exact_usable_pairs", cap.exact_usable_pairs],
+          ["missing_api_keys", (cap.missing_api_keys || []).join(", ") || "нет"],
+          ["blocked_symbols", Object.keys(cap.blocked_symbols || {}).join(", ") || "нет"],
+          ["no_exact_capable_pairs", cap.no_exact_capable_pairs === false ? "false" : cap.no_exact_capable_pairs]
+        ]) + caveats(cap.caveats);
+
+    var ee = met.exit_efficiency || {}, oe = met.open_order_excursions || {}, p = met.paper || {}, s = met.shadow || {};
+    byId("metrics").innerHTML = metErr
+      ? '<div class="err">не удалось загрузить /api/metrics: ' + esc(metErr) + "</div>"
+      : table(["Раздел", "Показатель", "Значение"], [
+          ["paper", "n / expectancy_r / total_r", [p.n, p.expectancy_r, p.total_r].join(" / ")],
+          ["paper", "costs_measured", p.costs_measured],
+          ["shadow", "n / expectancy_r / total_r", [s.n, s.expectancy_r, s.total_r].join(" / ")],
+          ["exit_efficiency", "verdict / observed_n / avg_giveback_r", [ee.verdict, ee.observed_n, ee.avg_giveback_r].join(" / ")],
+          ["open_order_excursions", "verdict / open_orders / observed_n", [oe.verdict, oe.open_orders, oe.observed_n].join(" / ")],
+          ["shared", "mfe_mae_convention", met.mfe_mae_convention],
+          ["shared", "independently_validated", met.independently_validated]
+        ]) + caveats(met.caveats);
+
+    var a = ((cmp.accounts || {}).single_entry) || {}, b = ((cmp.accounts || {}).lot_acceleration) || {}, pr = cmp.paired || {};
+    byId("compare").innerHTML = cmpErr
+      ? '<div class="err">не удалось загрузить /api/lifecycle-comparison: ' + esc(cmpErr) + "</div>"
+      : table(["Счёт / пара", "closed / orders", "expectancy_r", "total_r", "max_drawdown_r", "mfe_r_mean / mae_r_mean", "verdict"], [
+          ["single_entry", [a.closed_n, a.orders_total].join(" / "), a.expectancy_r, a.total_r,
+            a.max_drawdown_r, [a.mfe_r_mean, a.mae_r_mean].join(" / "), a.verdict],
+          ["lot_acceleration", [b.closed_n, b.orders_total].join(" / "), b.expectancy_r, b.total_r,
+            b.max_drawdown_r, [b.mfe_r_mean, b.mae_r_mean].join(" / "), b.verdict],
+          ["paired (lot - single)", pr.paired_n, pr.mean_net_r_delta_lot_minus_single,
+            pr.total_net_r_delta_lot_minus_single, "—", "—", pr.verdict]
+        ]) + '<div class="note">verdict=' + esc(cmp.verdict) +
+          " · read_only=" + esc(cmp.read_only) +
+          " · production_change_allowed=" + esc(cmp.production_change_allowed) +
+          " · independently_validated=" + esc(cmp.independently_validated) +
+          " · costs_measured=" + esc(cmp.costs_measured) + "</div>" + caveats(cmp.caveats);
+
+    byId("routes").innerHTML = [
+      "/api/provider-capabilities", "/api/metrics", "/api/lifecycle-comparison",
+      "/api/venue-specs", "/api/signal-registry", "/api/shadow-mode",
+      "/api/scenario/diagnostics"
+    ].map(function (u) { return '<span class="badge">' + esc(u) + "</span>"; }).join(" ");
+  }
+  function load() {
+    Promise.all([
+      fetchJson("/api/provider-capabilities"),
+      fetchJson("/api/metrics"),
+      fetchJson("/api/lifecycle-comparison")
+    ]).then(function (r) { render(r[0], r[1], r[2]); });
+  }
+  byId("reload").addEventListener("click", load);
+  load();
+})();
+</script>
+</body>
+</html>

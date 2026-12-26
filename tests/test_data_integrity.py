@@ -444,27 +444,34 @@ def _paper_cache(bars, fetched_at=None):
             "instrument_fidelity": "exact", "candles": bars}
 
 
+def _paper_test_now():
+    """Deterministic Wednesday H1 timestamp (FX open, no weekend calendar skip)."""
+    return int(datetime(2026, 12, 23, 15, 0, tzinfo=timezone.utc).timestamp())
+
+
 def test_paper_quality_rejects_gapped_data(monkeypatch):
-    now = int(time.time())
+    now = _paper_test_now()
     live = now // 3600 * 3600
     # Live bar + a completed bar with a missing hour in between.
     bars = [{"time": live - 2 * 3600, "open": 206, "high": 206.4,
              "low": 205.8, "close": 206.1},
             {"time": live, "open": 206.1, "high": 206.5,
              "low": 205.9, "close": 206.2}]
-    q = webui._paper_data_quality("GBPJPY", _paper_cache(bars, fetched_at=now))
+    q = webui._paper_data_quality("GBPJPY", _paper_cache(bars, fetched_at=now),
+                                  now=now)
     assert q["ok"] is False
     assert "целостность данных" in q["reason"] and "missing candles" in q["reason"]
 
 
 def test_paper_quality_passes_contiguous_fresh_data(monkeypatch):
-    now = int(time.time())
+    now = _paper_test_now()
     live = now // 3600 * 3600
     bars = [{"time": live - 2 * 3600, "open": 205.9, "high": 206.3,
              "low": 205.7, "close": 206.0},
             {"time": live - 3600, "open": 206, "high": 206.4,
              "low": 205.8, "close": 206.1}]  # chronological, contiguous
-    q = webui._paper_data_quality("GBPJPY", _paper_cache(bars, fetched_at=now))
+    q = webui._paper_data_quality("GBPJPY", _paper_cache(bars, fetched_at=now),
+                                  now=now)
     assert q["ok"] is True, q
     assert q["integrity"]["stale"] is False
     assert q["integrity"]["gap_count"] == 0

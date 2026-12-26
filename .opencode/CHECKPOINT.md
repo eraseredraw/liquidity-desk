@@ -4,10 +4,11 @@
 Execute `LIQUIDITY DESK — OVERNIGHT MASTER DEVELOPMENT` (Phases A→N) with verified local phase commits, `$0` budget, no live/broker execution, no paid API, no push to remote. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `7878407` (`feat(metrics): harmonize MFE/MAE convention and add exit-efficiency diagnostics`), local `main`, clean tree. Eleven verified phase commits from starting HEAD `e51b333`:
-`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up). Documentation commit on top updates `docs/OVERNIGHT_MASTER_REPORT.md`, this checkpoint, `docs/TASKS.md`, `docs/POSITION_MANAGEMENT_SPEC.md` and one verified README correction.
+Code HEAD `0c5c68b` (`feat(ui): read-only diagnostics view for local diagnostic APIs`), local `main`, clean tree. Four continuation commits on top of the master report (`b3aa8ef`):
+`688c520` (provider capability matrix), `f4a67a5` (single_entry vs lot_acceleration ledger comparison), `fec9321` (read-only open-order excursions), `0c5c68b` (/diagnostics UI). Earlier 14 commits from starting HEAD `e51b333`:
+`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs). No push.
 
-Full verification at end: `pytest -q` → **776 passed in 120.23s**; `ruff check .` → **All checks passed!**; all 12 `tests/*render_test.mjs` → **RENDER OK**. `var/paper_state.json` untouched (read-only lifecycle audit: 0 orders, 0 anomalies).
+Full verification at end: `pytest -q` → **789 passed in 91.49s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (read-only lifecycle comparison: `NO_CLOSED_ORDERS`, 0 anomalies).
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.
@@ -22,6 +23,13 @@ Full verification at end: `pytest -q` → **776 passed in 120.23s**; `ruff check
 - **Phase N**: `docs/OVERNIGHT_MASTER_REPORT.md` (all 24 required items), checkpoint, `docs/TASKS.md`, minimal README correction.
 - **Phase J/M follow-ups** (`07afab9`, `7878407`): order-level observed post-entry MFE/MAE on closed orders (positive magnitude in R/%, never fabricated, pre-entry bars excluded), shared MFE/MAE convention across paper/shadow/lifecycle audit, `core/exit_diagnostics.py` giveback/MFE-capture/bounds anomalies in `/api/metrics`, formal `docs/POSITION_MANAGEMENT_SPEC.md` (design only, no execution change); 9 new tests.
 
+## Done (continuation, 2026-12-26)
+- `688c520`: `data/provider_capabilities.py` read-only provider × symbol × interval capability matrix from actual provider constants (no network, no key leakage); `/api/provider-capabilities`; 5 tests. Encodes real limits: Yahoo no native H4, Finnhub forex endpoint no crypto, Kraken no GBPJPY, XAUUSD proxy attribution.
+- `f4a67a5`: `research/lifecycle_comparison.py` paired `single_entry` vs `lot_acceleration` ledger comparison using shared `core.metrics`, `core.exit_diagnostics` and `audit_paper_lifecycle`, unique common `signal_id` pairs only, `DESCRIPTIVE_ONLY_NOT_INDEPENDENTLY_VALIDATED`; `/api/lifecycle-comparison`; 5 tests.
+- `fec9321`: `core/exit_diagnostics.py open_order_excursions` read-only running MFE/MAE on open paper orders from real `marked_bars` through `paper_engine._observed_excursion_r`, never fabricated, no order mutation; wired into `combined_report` / `/api/metrics`; 2 tests.
+- `0c5c68b`: `/diagnostics` read-only UI page consolidating the three local diagnostic APIs with explicit caveats, shell nav + RU/EN labels; `tests/diagnostics_render_test.mjs` (success + error path) and route test.
+- Docs reconcile `docs/OVERNIGHT_ARCHITECTURE_MAP.md` §3 (closed vs still-open gaps), `docs/OVERNIGHT_MASTER_REPORT.md`, README test count.
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 
@@ -34,10 +42,10 @@ Full verification at end: `pytest -q` → **776 passed in 120.23s**; `ruff check
 ## Blocked / Unknowns
 - Measured costs missing (`LD_MEASURED_COSTS` needs validated MT5/broker export); no GO/profitability claim.
 - Real venue specs unavailable (`no_builtin_broker_specs=true`); incomplete=conservative.
-- Data availability: Yahoo FX H1 frozen/holiday flat bars, XAUUSD `instrument_fidelity != exact`, BTCUSD jump flags; no TwelveData/Finnhub keys. `var/paper_state.json` has 0 orders, flat equity.
+- Data availability: Yahoo FX H1 frozen/holiday flat bars, XAUUSD `instrument_fidelity != exact`, BTCUSD jump flags; no TwelveData/Finnhub keys. `var/paper_state.json` has 0 orders, flat equity. Real holiday/early-close calendars and live-loop cross-source discrepancy reporting remain incomplete.
 - No independent OOS edge validation; F9/F9b NO-GO (H70 rejected, 0/60 cells passed); no profitability claims.
 
 ## Next step
 1. Operator supplies validated measured-cost export, real venue specs, and clean final H1 feeds.
 2. Then separately versioned F9/F9b validation run (never overwrite historical artifacts).
-3. Only after formal design spec: position management (partial TP / break-even / trailing stop / order-level MFE-MAE) and `lot_acceleration` opt-in autonomous loop; no S3/risk-reservation change without formal spec.
+3. Only after formal design spec and owner approval: position management (partial TP / break-even / trailing stop per `docs/POSITION_MANAGEMENT_SPEC.md`) and `lot_acceleration` opt-in autonomous loop; no S3/risk-reservation change without formal spec.

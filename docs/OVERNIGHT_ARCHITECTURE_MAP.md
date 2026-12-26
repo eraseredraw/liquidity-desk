@@ -65,46 +65,65 @@ webui.py (117 routes) + web/*.html (29 pages)
 
 ## 3. Verified gaps / incorrect assumptions in older reports
 
-1. **"Shadow Mode MISSING"** — still true. No observation-only ledger recording eligible
-   signals and subsequent MFE/MAE/outcomes without virtual orders.
-2. **"Unified Signal Registry MISSING"** — still true. `signals_log.json`,
-   `paper_engine` `signals`, `paper_samples.jsonl`, `verdict_log`, and `agent_events`
-   store related but incompatible records; no universal append-only lifecycle
-   `CANDIDATE → ANALYZING → APPROVED/REJECTED → ACTIVE → COMPLETED/EXPIRED/INVALIDATED/CANCELED`.
-3. **"Core metrics incomplete"** — still true. No shared metrics service with identical
-   Sharpe/Sortino/exposure/MFE/MAE/session definitions across paper/backtest/research.
-4. **"Venue specs layer MISSING"** — still true. `core/symbols.py` has contract/quote
-   and strategy buffers; `sizing.py` hardcodes min lot `0.01`; S3 margin is an explicit
-   paper assumption (`margin_leverage=30`, `measured=false`), not a venue specification.
-5. **"Autonomous paper loop unwired"** — **outdated**. S9–S14 wire an opt-in tick
-   (`LD_PAPER_AUTO=1`) that builds signals, checks data quality, calls
-   `process_signal()` and `mark_to_bars()`, and appends `paper_samples.jsonl`.
-   Still missing: multi-scenario selection, position management beyond SL/TP,
-   filter-contribution experiments, and measured-cost validation.
-6. **"Filter contribution untested"** — still true. No one-factor-at-a-time controlled
-   experiment toggling kill zone / news veto / FXSSI / M5 BOS / trend / regime /
-   liquidity / volatility / data-quality filters on identical data with Holm correction.
-7. **"Agent A/B untested"** — still true. Advisory agents exist; no preregistered
-   with/without-agent OOS impact experiment.
-8. **"Multi-scenario engine"** — no explicit bull/bear/neutral scenario object with
-   supporting/contradicting evidence, regime, liquidity context, invalidation and
-   explicit scenario-selection rationale. `assistant_forecast.py` produces heuristic
-   scenario probabilities (explicitly not calibrated) over a market snapshot; do not
-   duplicate it as a parallel signal engine.
+Reconciled 2026-12-26 against commits `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`.
+Items 1–8 below were real gaps at the time of the first audit; their diagnostic
+layer is now implemented (read-only / opt-in / disabled by default), which does
+**not** mean the underlying market-data or independent-validation blockers are gone.
+
+1. **"Shadow Mode MISSING"** — closed as diagnostic capability (`d443d8d`):
+   observation-only append-only `trading/shadow_mode.py` (`LD_SHADOW_MODE`,
+   `LD_SHADOW_MODE_ENABLE`), MFE/MAE in R/%, conservative same-bar SL tie-break,
+   `MIN_SAMPLE=30`, `/api/shadow-mode`. Still no live OOS evidence.
+2. **"Unified Signal Registry MISSING"** — closed as diagnostic capability
+   (`0f44a60`): append-only `core/signal_registry.py` (`LD_SIGNAL_REGISTRY`,
+   `LD_SIGNAL_REGISTRY_ENABLE`), opt-in `paper_engine.process_signal` mirror,
+   `/api/signal-registry`, `/api/signal-registry/{signal_id}`. Legacy journals
+   remain unchanged; registry is opt-in and empty unless enabled.
+3. **"Core metrics incomplete"** — closed (`f20da91`, `7878407`, `fec9321`):
+   `core/metrics.py` shared definitions, `core/exit_diagnostics.py` giveback /
+   MFE capture / bounds anomalies / read-only open-order excursions, `/api/metrics`.
+4. **"Venue specs layer MISSING"** — closed as opt-in layer (`59fe33c`):
+   `core/venue_specs.py` (`LD_VENUE_SPECS`), `core/sizing.py size_trade(...,
+   venue_spec=None)`, incomplete = conservative; `/api/venue-specs`. Real broker
+   specs still unavailable (`no_builtin_broker_specs=true`).
+5. **"Autonomous paper loop unwired"** — **outdated** even before this session:
+   opt-in tick (`LD_PAPER_AUTO=1`) wires `process_signal()` and `mark_to_bars()`
+   for `single_entry`. Still missing: `lot_acceleration` autonomous loop (deliberately
+   not wired — would enable autonomous execution on a second persistent account),
+   position management beyond SL/TP, and measured-cost validation.
+6. **"Filter contribution untested"** — closed as offline harness (`c64def6`):
+   `research/filter_contribution.py`, one-factor-at-a-time on one shared table,
+   Holm, paired bootstrap, HOLDOUT rejection.
+7. **"Agent A/B untested"** — closed as offline harness (`a714877`):
+   `research/agent_ab.py`, preregistered baseline/individual/combination advisory
+   A/B, separate DEV/OOS Holm, no LLM/network calls.
+8. **"Multi-scenario engine"** — closed as non-duplicating diagnostic (`f6c02b6`):
+   `core/scenario_diagnostics.py` over `AnalysisContext`, explicit bull/bear/neutral
+   evidence, H1-close invalidation, MTF confluence, WAIT default,
+   `/api/scenario/diagnostics`. Heuristic scores are not calibrated probabilities.
 9. **"Position management / partial TP / break-even / trailing"** — still limited to
    market/limit/stop entry, fixed SL/TP, conservative H1 settlement, swap accrual.
-   No partial closes, multiple TP targets, break-even, or trailing stop.
-10. **"Market-state gaps"** — largely closed by P1-1 (`integrity_check`), but holiday
-    calendars, cross-source discrepancy reporting in the live loop, and provider
-    capability matrix (M5/M15/H1/H4/D1 per verified provider) remain incomplete.
+   Order-level observed post-entry MFE/MAE and read-only exit diagnostics exist
+   (`07afab9`, `7878407`, `fec9321`); `docs/POSITION_MANAGEMENT_SPEC.md` defines
+   partial TP, break-even, trailing stop with conservative same-bar tie-break and
+   acceptance tests. **No execution simulation or risk-reservation change activated.**
+10. **"Market-state gaps"** — largely closed by P1-1 (`integrity_check`), and the
+    provider capability matrix now exists (`688c520`, `/api/provider-capabilities`,
+    no network). Still incomplete: real holiday/early-close calendars (Yahoo FX
+    `yahoo_fx` empirical cadence only), and cross-source discrepancy reporting in
+    the live loop (`providers.cross_source_check` exists and is tested but is not
+    wired into the live auto path).
 11. **"Degradation monitor / exposure / portfolio intelligence"** — already exist in
-    `strategy_research.py` (advisory). Verify/extend rather than duplicate.
+    `strategy_research.py` (advisory); extended via shared metrics rather than
+    duplicated.
 12. **Observed runtime evidence (R15 §5):** 18 ticks, `quality_ok=34`,
     `quality_rejected=136`, `auto_attempts=0`, `signals.total=0`, `orders.total=0`,
     flat equity. Yahoo FX H1 upstream frozen / holiday flat bars; BTCUSD jump flags;
     XAUUSD `instrument_fidelity != exact`; no TwelveData/Finnhub keys.
     This is a data-availability blocker, not a signal-volume bug: **do not relax
     quality/integrity thresholds or `signal_from_features` to manufacture trades.**
+    New read-only diagnostics (`f4a67a5`, `fec9321`) describe `single_entry` vs
+    `lot_acceleration` ledgers and open-order excursions without mutating state.
 
 ## 4. Confirmed invariants (must not break)
 

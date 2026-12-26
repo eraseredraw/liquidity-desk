@@ -1,7 +1,7 @@
 # TASKS — где мы находимся
 
 Обновляется в каждой рабочей сессии. Формат: СДЕЛАНО / В РАБОТЕ / ЖДЁТ / ДАЛЕЕ.
-Дата последней ревизии: 25.12.2026.
+Дата последней ревизии: 26.12.2026.
 
 ## АКТИВНЫЙ ПРИОРИТЕТ (2026-12-24)
 
@@ -1162,3 +1162,36 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Проверка: `pytest -q` → **776 passed**; `ruff check .` → clean; все 12
   render-тестов → OK; `/api/metrics` read-only → `NO_OBSERVED_EXCURSIONS`,
   `var/paper_state.json` не изменялся (0 ордеров).
+
+- ВЫПОЛНЕНО 26.12.2026 (продолжение по слабо проработанным аспектам): **4 верифицированных коммита**
+  (`b3aa8ef` → `0c5c68b`, push не выполнялся):
+  - `688c520`: `liquidity_desk/data/provider_capabilities.py` — read-only матрица
+    возможностей провайдеров из реальных констант `providers.py` (без сети и утечки
+    ключей), `/api/provider-capabilities`, `tests/test_provider_capabilities.py` (5).
+    Зафиксированы реальные ограничения: у Yahoo нет нативного H4, Finnhub forex
+    не обслуживает crypto, у Kraken нет GBPJPY, XAUUSD — proxy.
+  - `f4a67a5`: `research/lifecycle_comparison.py` — read-only сравнение
+    `single_entry` vs `lot_acceleration` по общим определениям `core.metrics`,
+    `core.exit_diagnostics` и `audit_paper_lifecycle`, только уникальные общие
+    `signal_id`, вердикт `DESCRIPTIVE_ONLY_NOT_INDEPENDENTLY_VALIDATED`;
+    `/api/lifecycle-comparison`, `tests/test_lifecycle_comparison.py` (5).
+    `lot_acceleration` не подключён к автономному циклу намеренно.
+  - `fec9321`: `core/exit_diagnostics.py open_order_excursions` — read-only
+    текущие MFE/MAE открытых ордеров из реальных `marked_bars` через
+    `paper_engine._observed_excursion_r`, без фабрикации и мутации ордеров;
+    подключено к `combined_report` / `/api/metrics`, +2 теста.
+  - `0c5c68b`: read-only страница `/diagnostics` (`web/diagnostics.html`),
+    объединяющая `/api/provider-capabilities`, `/api/metrics` и
+    `/api/lifecycle-comparison` с явными оговорками; пункт меню и RU/EN-метки в
+    `web/shell.js`, `web/i18n.js`; `tests/diagnostics_render_test.mjs` (успех и
+    ошибка загрузки) + тест маршрута в `tests/test_routes.py`.
+  - Документация приведена в соответствие: `docs/OVERNIGHT_ARCHITECTURE_MAP.md` §3
+    (закрытые и оставшиеся пробелы), `docs/OVERNIGHT_MASTER_REPORT.md`,
+    `.opencode/CHECKPOINT.md`, `README.md` (актуальный счётчик тестов).
+  Проверка: `pytest -q` → **789 passed**; `ruff check .` → clean; все 13
+  `tests/*render_test.mjs` → OK; read-only `/api/lifecycle-comparison` →
+  `NO_CLOSED_ORDERS`, аномалий 0; `var/paper_state.json` не изменялся.
+  F9/F9b NO-GO, `measured=false`, HOLDOUT запечатан; прибыльность не заявлена.
+  Остаются внешние блокеры (измеренные издержки, реальные venue specs, чистые
+  H1-фиды) и гейтованные изменения (partial TP / break-even / trailing по
+  `docs/POSITION_MANAGEMENT_SPEC.md`, календари праздников, live cross-source).

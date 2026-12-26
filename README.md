@@ -181,10 +181,9 @@ python -m liquidity_desk.trading.signals_watch
 python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (611 collected: 608 passed,
-2 skipped, 1 known Windows CRLF/LF UI-asset byte-compare failure as of 2026-12-24 —
+Tests are offline in both senses: `python -m pytest -q` (789 passed as of 2026-12-26;
 the candle transport is replaced with fixtures via `_FETCH_OVERRIDE`, no network), and
-CI also runs pytest on 3.11/3.12 plus the dashboard render test on Node.
+CI also runs pytest on 3.11/3.12 plus the dashboard render tests on Node.
 
 Dashboard check without a browser (Chromium does not start in this environment, the renderer
 dies with GPU exit_code=5):

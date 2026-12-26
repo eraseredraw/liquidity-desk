@@ -2352,6 +2352,41 @@ def orderbook_data(symbol: str | None = None, depth_levels: int = 5,
     return out
 
 
+# ── Offline daily range / ADR / PDH-PDL / session context ──────────────────
+
+
+@app.get("/api/daily-range")
+def daily_range_data(symbol: str | None = None, adr_period: int = 14,
+                     stale_after_h: float = 48.0, now: float | None = None):
+    """Read-only daily-range context from cached closed H1 bars; no network."""
+    import liquidity_desk.core.daily_range as dr
+    import liquidity_desk.core.heat as heat
+
+    available = heat.available_symbols()
+    out = {
+        "status": "ok",
+        "read_only": True,
+        "production_change_allowed": False,
+        "disclaimer": dr.DISCLAIMER,
+        "symbols": [row["symbol"] for row in available],
+    }
+    if not symbol:
+        out["note"] = "pass symbol=<SYMBOL> for daily-range context"
+        return out
+    sym = symbol.strip().upper()
+    if not heat.SYMBOL_RE.match(sym):
+        raise HTTPException(422, "invalid symbol")
+    try:
+        out["daily_range"] = dr.analyze_daily_range(
+            heat._load_rows(sym), symbol=sym,
+            now=time.time() if now is None else now,
+            adr_period=adr_period, stale_after_h=stale_after_h,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return out
+
+
 # ── Virtual trading terminal (paper only, no broker, no AI order authority) ──
 
 

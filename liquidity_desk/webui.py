@@ -2387,6 +2387,114 @@ def daily_range_data(symbol: str | None = None, adr_period: int = 14,
     return out
 
 
+# ── Offline breakout quality + daily-range context (no trade signals) ──────
+
+
+@app.get("/api/breakout-quality")
+def breakout_quality_data(symbol: str | None = None, level_type: str = "pdh",
+                          custom_level: float | None = None,
+                          now: float | None = None, lookback_bars: int = 48,
+                          stale_after_h: float = 48.0):
+    """Read-only breakout diagnostics anchored to PDH/PDL, session or custom level."""
+    import liquidity_desk.core.breakout_quality as bq
+    import liquidity_desk.core.daily_range as dr
+    import liquidity_desk.core.heat as heat
+
+    allowed = ("pdh", "pdl", "session_high", "session_low", "custom")
+    if level_type not in allowed:
+        raise HTTPException(422, f"level_type must be one of {allowed}")
+    as_of = time.time() if now is None else now
+    out = {
+        "status": "ok",
+        "read_only": True,
+        "production_change_allowed": False,
+        "disclaimer": bq.DISCLAIMER,
+    }
+    if not symbol:
+        out["note"] = "pass symbol=<SYMBOL> and level_type for breakout diagnostics"
+        return out
+    sym = symbol.strip().upper()
+    if not heat.SYMBOL_RE.match(sym):
+        raise HTTPException(422, "invalid symbol")
+    rows = heat._load_rows(sym)
+    if not rows:
+        out["breakout"] = bq.analyze_breakout_quality([], level=1.0, direction="up", now=as_of)
+        out["breakout"]["level_type"] = level_type
+        return out
+
+    try:
+        context = dr.analyze_daily_range(rows, symbol=sym, now=as_of,
+                                         stale_after_h=stale_after_h)
+        level, direction, level_source = None, None, None
+        if level_type == "pdh" and context["previous_day"]:
+            level, direction = context["previous_day"]["high"], "up"
+            level_source = f"PDH {context['previous_day']['date']}"
+        elif level_type == "pdl" and context["previous_day"]:
+            level, direction = context["previous_day"]["low"], "down"
+            level_source = f"PDL {context['previous_day']['date']}"
+        elif level_type in ("session_high", "session_low") and context["sessions"]:
+            wins = context["sessions"]["windows"]
+            target = next((name for name, w in wins.items() if w["bars"] and w["high"] is not None), None)
+            if target:
+                w = wins[target]
+                level = w["high"] if level_type == "session_high" else w["low"]
+                direction = "up" if level_type == "session_high" else "down"
+                level_source = f"{target.upper()} {context['sessions']['date']} {w['utc_window']}"
+        elif level_type == "custom" and custom_level is not None:
+            level = float(custom_level)
+            last = context["current_day"]["close"] if context["current_day"] else (
+                context["previous_day"]["close"] if context["previous_day"] else None)
+            if last is None or level <= 0:
+                raise ValueError("custom_level requires positive level and valid price history")
+            direction = "up" if last < level else "down"
+            level_source = "custom_level (direction from last closed bar vs level)"
+
+        if level is None:
+            out["breakout"] = {
+                "status": "UNAVAILABLE", "classification": "insufficient_data",
+                "level_type": level_type, "level": None,
+                "reason": "no_reference_level_derived_from_closed_bars",
+                "disclaimer": bq.DISCLAIMER, "read_only": True,
+                "production_change_allowed": False,
+            }
+            out["daily_range"] = context
+            return out
+
+        breakout = bq.analyze_breakout_quality(
+            rows, level=level, direction=direction, now=as_of,
+            lookback_bars=lookback_bars, stale_after_h=stale_after_h)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+
+    breakout["level_type"] = level_type
+    breakout["level_source"] = level_source
+    out["breakout"] = breakout
+    out["daily_range"] = {
+        "status": context["status"],
+        "quality": context["quality"],
+        "previous_day": context["previous_day"],
+        "current_day": context["current_day"],
+        "adr": context["adr"],
+        "volatility_regime": context["volatility_regime"],
+        "sessions": context["sessions"],
+    }
+    out["scenario_evaluation"] = {
+        "adr_used_pct": (context["current_day"] or {}).get("range_used_pct_of_adr"),
+        "volatility_regime": context["volatility_regime"]["label"],
+        "level": level,
+        "level_source": level_source,
+        "breakout_classification": breakout["classification"],
+        "book_depth": "unavailable_no_l2_dataset",
+        "ofi": "unavailable_no_l2_dataset",
+        "trade_flow_delta": "unavailable_no_executed_trades",
+        "execution_cost": "unavailable_measured_costs_missing",
+        "invalidation": "not_computed_no_trade_plan",
+        "verdict": "insufficient_confirmations_for_trade_decision",
+        "note": "Descriptive integration only; never a trade signal or order instruction.",
+    }
+    return out
+
+
 # ── Virtual trading terminal (paper only, no broker, no AI order authority) ──
 
 

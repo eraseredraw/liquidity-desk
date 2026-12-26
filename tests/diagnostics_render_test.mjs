@@ -71,6 +71,29 @@ const CMP = {
   caveats: ["descriptive_comparison_of_paper_ledgers_only"],
 };
 
+const OB = {
+  status: "ok", read_only: true, production_change_allowed: false,
+  configured_dataset: false,
+  orderbook: { status: "UNAVAILABLE", usable: false, metrics: null, reasons: ["no_local_l2_dataset"] },
+};
+const CTX = {
+  status: "ok", read_only: true, production_change_allowed: false,
+  daily_range: {
+    status: "STALE", quality: { status: "STALE", reasons: ["stale_h1_cache"] },
+    previous_day: { high: 1.078, low: 1.071 },
+    adr: { mean_range: 0.0063 }, volatility_regime: { label: "normal" },
+    current_day: { range_used_pct_of_adr: null },
+  },
+  breakout: {
+    status: "STALE", classification: "failed_breakout",
+    level_source: "PDH 2026-12-24",
+  },
+  scenario_evaluation: {
+    verdict: "insufficient_confirmations_for_trade_decision",
+    invalidation: "not_computed_no_trade_plan",
+  },
+};
+
 async function run(fixtures, expectations) {
   const doc = makeDoc();
   const requests = [];
@@ -93,7 +116,7 @@ async function run(fixtures, expectations) {
   }
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  chk(requests.length === 3, `requests expected 3, got ${requests.length}`);
+  chk(requests.length === 5, `requests expected 5, got ${requests.length}`);
   for (const [id, needle] of expectations) {
     const el = doc.getElementById(id);
     const content = el.innerHTML || el.textContent;
@@ -107,8 +130,10 @@ await run({
   "/api/provider-capabilities": CAP,
   "/api/metrics": MET,
   "/api/lifecycle-comparison": CMP,
+  "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
+  "/api/orderbook": OB,
 }, [
-  ["meta", "3/3"],
+  ["meta", "5/5"],
   ["kpis", "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA"],
   ["kpis", "24"],
   ["cap", "finnhub, twelvedata"],
@@ -119,6 +144,10 @@ await run({
   ["compare", "single_entry"],
   ["compare", "lot_acceleration"],
   ["compare", "NO_PAIRED_CLOSED_TRADES"],
+  ["ctx", "insufficient_confirmations_for_trade_decision"],
+  ["ctx", "PDH 2026-12-24"],
+  ["ctx", "UNAVAILABLE"],
+  ["routes", "/api/breakout-quality"],
   ["routes", "/api/lifecycle-comparison"],
 ]);
 
@@ -126,11 +155,14 @@ const doc = await run({
   "/api/provider-capabilities": { __error: "network down" },
   "/api/metrics": MET,
   "/api/lifecycle-comparison": CMP,
+  "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
+  "/api/orderbook": OB,
 }, [
   ["meta", "есть ошибки загрузки"],
   ["cap", "не удалось загрузить"],
   ["metrics", "NO_OBSERVED_EXCURSIONS"],
   ["compare", "NO_CLOSED_ORDERS"],
+  ["ctx", "failed_breakout"],
 ]);
 doc.getElementById("reload").click();
 

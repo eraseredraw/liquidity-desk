@@ -54,6 +54,7 @@ button:hover{border-color:var(--dom);color:var(--dom)}
   <div class="panel"><h2>PROVIDER CAPABILITY MATRIX (NO NETWORK)</h2><div id="cap"></div></div>
   <div class="panel"><h2>SHARED METRICS / EXIT DIAGNOSTICS</h2><div id="metrics"></div></div>
   <div class="panel"><h2>SINGLE ENTRY vs LOT ACCELERATION (PAPER LEDGERS)</h2><div id="compare"></div></div>
+  <div class="panel"><h2>MARKET CONTEXT (OFFLINE, EURUSD PDH)</h2><div id="ctx"></div></div>
   <div class="panel"><h2>READ-ONLY API ROUTES</h2><div id="routes" class="note"></div></div>
 </main>
 <script>
@@ -85,9 +86,11 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       return r.json();
     }).catch(function (e) { return { __error: String(e) }; });
   }
-  function render(cap, met, cmp) {
-    var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error;
-    byId("meta").textContent = "local read-only · " + (capErr || metErr || cmpErr ? "есть ошибки загрузки" : "3/3 источника загружены");
+  function render(cap, met, cmp, ctx, ob) {
+    var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error,
+      ctxErr = ctx.__error, obErr = ob.__error;
+    var bad = capErr || metErr || cmpErr || ctxErr || obErr;
+    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "5/5 источников загружены");
     byId("kpis").innerHTML = [
       ["CAPABILITY VERDICT", capErr ? "ОШИБКА" : cap.verdict],
       ["EXACT USABLE PAIRS", capErr ? "—" : cap.exact_usable_pairs],
@@ -138,18 +141,34 @@ button:hover{border-color:var(--dom);color:var(--dom)}
           " · independently_validated=" + esc(cmp.independently_validated) +
           " · costs_measured=" + esc(cmp.costs_measured) + "</div>" + caveats(cmp.caveats);
 
+    var dr = ctx.daily_range || {}, br = ctx.breakout || {}, ev = ctx.scenario_evaluation || {};
+    byId("ctx").innerHTML = ctxErr
+      ? '<div class="err">не удалось загрузить /api/breakout-quality: ' + esc(ctxErr) + "</div>"
+      : table(["Поле", "Значение"], [
+          ["data quality", [dr.status, br.status, (dr.quality || {}).reasons].join(" · ")],
+          ["PDH / PDL", [((dr.previous_day || {}).high), ((dr.previous_day || {}).low)].join(" / ")],
+          ["ADR14 / regime", [((dr.adr || {}).mean_range), (dr.volatility_regime || {}).label].join(" / ")],
+          ["day range used %", (dr.current_day || {}).range_used_pct_of_adr],
+          ["breakout (PDH)", [br.level_source, br.classification].join(" · ")],
+          ["L2 dataset", obErr ? "ОШИБКА" : ((ob.orderbook || {}).status || "UNAVAILABLE")],
+          ["verdict", ev.verdict], ["invalidation", ev.invalidation]
+        ]) + caveats(["no_l2_dataset", "no_volume_or_delta", "measured_costs_missing", "no_trade_signal"]);
+
     byId("routes").innerHTML = [
       "/api/provider-capabilities", "/api/metrics", "/api/lifecycle-comparison",
       "/api/venue-specs", "/api/signal-registry", "/api/shadow-mode",
-      "/api/scenario/diagnostics"
+      "/api/scenario/diagnostics", "/api/orderbook", "/api/daily-range",
+      "/api/breakout-quality"
     ].map(function (u) { return '<span class="badge">' + esc(u) + "</span>"; }).join(" ");
   }
   function load() {
     Promise.all([
       fetchJson("/api/provider-capabilities"),
       fetchJson("/api/metrics"),
-      fetchJson("/api/lifecycle-comparison")
-    ]).then(function (r) { render(r[0], r[1], r[2]); });
+      fetchJson("/api/lifecycle-comparison"),
+      fetchJson("/api/breakout-quality?symbol=EURUSD&level_type=pdh"),
+      fetchJson("/api/orderbook")
+    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4]); });
   }
   byId("reload").addEventListener("click", load);
   load();

@@ -230,6 +230,63 @@ def test_metal_weekend_reopen_tracks_dst():
         "metal") is False  # Sun 18:00 EDT — reopened
 
 
+def test_metal_daily_maintenance_hour_tracks_dst_and_is_metals_only():
+    # CME metals daily maintenance: Mon–Thu 17:00–18:00 ET (Fri/Sun are
+    # covered by the weekly close/reopen rules).
+    # EST: Mon 2023-11-13 17:00 ET = 22:00 UTC.
+    assert providers._slot_closed(
+        datetime(2023, 11, 13, 22, tzinfo=timezone.utc).timestamp(),
+        "metal") is True
+    assert providers._slot_closed(
+        datetime(2023, 11, 13, 21, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Mon 16:00 EST — open
+    assert providers._slot_closed(
+        datetime(2023, 11, 13, 23, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Mon 18:00 EST — reopened
+    assert providers._slot_closed(
+        datetime(2023, 11, 16, 22, tzinfo=timezone.utc).timestamp(),
+        "metal") is True  # Thu 17:00 EST
+    # EDT: Mon 2023-06-12 17:00 ET = 21:00 UTC.
+    assert providers._slot_closed(
+        datetime(2023, 6, 12, 21, tzinfo=timezone.utc).timestamp(),
+        "metal") is True
+    assert providers._slot_closed(
+        datetime(2023, 6, 12, 20, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Mon 16:00 EDT — open
+    assert providers._slot_closed(
+        datetime(2023, 6, 12, 22, tzinfo=timezone.utc).timestamp(),
+        "metal") is False  # Mon 18:00 EDT — reopened
+    # Same weekday 17:00 ET slot for forex is a real trading hour, not closed.
+    assert providers._slot_closed(
+        datetime(2023, 11, 13, 22, tzinfo=timezone.utc).timestamp(),
+        "forex") is False
+    assert providers._slot_closed(
+        datetime(2023, 6, 12, 21, tzinfo=timezone.utc).timestamp(),
+        "forex") is False
+
+
+def test_metal_integrity_skips_daily_maintenance_but_flags_real_gaps():
+    # Mon 2023-11-13 15:00 UTC (10:00 EST) → Tue 04:00 UTC (23:00 EST).
+    start = int(datetime(2023, 11, 13, 15, tzinfo=timezone.utc).timestamp())
+    end = start + 13 * H
+    maintenance = int(datetime(2023, 11, 13, 22, tzinfo=timezone.utc).timestamp())
+    expected_missing = int(datetime(2023, 11, 13, 20, tzinfo=timezone.utc).timestamp())
+    all_slots = list(range(start, end + H, H))
+    bars = [
+        {"time": t, "open": 100, "high": 101, "low": 99, "close": 100.1}
+        for t in all_slots if t != maintenance
+    ]
+    # Missing 17:00 ET maintenance slot is not a gap.
+    rep = check(bars, fetched_at=end + H, asset_class="metal")
+    assert rep["gap_count"] == 0 and rep["gaps"] == []
+
+    # A genuinely missing slot outside maintenance is still detected exactly.
+    bars_with_gap = [b for b in bars if b["time"] != expected_missing]
+    rep_gap = check(bars_with_gap, fetched_at=end + H, asset_class="metal")
+    assert rep_gap["gap_count"] == 1
+    assert rep_gap["gaps"][0]["time"] == expected_missing
+
+
 def test_crypto_247_across_weekend_has_no_gaps():
     sat = datetime(2023, 11, 18, 12, tzinfo=timezone.utc).timestamp()
     bars = hourly_bars(int(sat), 40)  # spans the whole weekend, 24/7 cadence

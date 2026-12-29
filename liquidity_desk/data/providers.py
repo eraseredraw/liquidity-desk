@@ -391,6 +391,12 @@ SESSION_CLOSURE_ET = {
     # CME-like metals reopen one hour later: closed Fri 17:00 ET … Sun 18:00 ET.
     "metal": {"fri_close": (17, 0), "sun_open": (18, 0)},
 }
+# CME metals daily maintenance break: Mon–Thu 17:00–18:00 ET (Fri is covered by
+# the weekly close, Sun by the late reopen). Verified against cached Yahoo
+# XAUUSD H1 data (GC=F proxy): 32/32 Mon–Thu 17:00 ET slots absent over 8 weeks,
+# while the rest of the session cadence is intact. Applying it to forex would
+# hide real missing candles, so the rule is metals-only.
+METAL_MAINTENANCE_ET = ((17, 0), (18, 0))
 # Conservative index trading window (UTC) covering both CET/CEST variants of
 # Frankfurt/Xetra sessions; bars outside the window are NOT expected to exist.
 # Night slots are therefore never flagged as missing — documented limitation:
@@ -434,6 +440,10 @@ def _slot_closed(epoch: float, asset_class: str, calendar: str | None = None) ->
             return True
         if local.weekday() == 6 and hm < cfg["sun_open"]:
             return True
+        if asset_class == "metal" and local.weekday() <= 3:
+            start, end = METAL_MAINTENANCE_ET
+            if start <= hm < end:
+                return True
         return False
     if asset_class == "index":
         dt = datetime.fromtimestamp(epoch, tz=timezone.utc)

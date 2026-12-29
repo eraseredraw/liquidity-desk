@@ -1224,3 +1224,23 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     Остаётся внешним блокером: реальный экспорт календаря от брокера/биржи и
     live-loop cross-source отчётность (`providers.cross_source_check` не
     подключён к авто-циклу).
+
+- ВЫПОЛНЕНО 29.12.2026 (продолжение): **CME metals daily maintenance break в
+  gap-детекторе** (`186d009`):
+  - `providers.py`: `METAL_MAINTENANCE_ET = 17:00–18:00 ET`, применяется в
+    `_slot_closed` только к `asset_class="metal"` для Mon–Thu с существующим
+    NY/DST-якорем (Fri/Sun покрыты weekly close/reopen); forex-слоты 17:00 ET
+    не маскируются;
+  - эмпирическая проверка на кэше Yahoo XAUUSD H1 (GC=F proxy): 32/32 слотов
+    Mon–Thu 17:00 ET отсутствуют за 8 недель; `gap_count` 2mo-кэша снизился
+    102→70, 1mo — 52→35; остаточные gap'и — праздничные закрытия (Thanksgiving
+    26–27.11, Christmas 24–25.12), которые без проверенного operator-календаря
+    по-прежнему честно флажатся;
+  - 2 новых детерминированных теста в `tests/test_data_integrity.py` (DST для
+    EST/EDT, metals-only, maintenance-слот не gap, реальный пропуск рядом
+    остаётся gap);
+  - проверка: профильный набор **40 passed**; полный `pytest -q` →
+    **816 passed in 223.74s**; `ruff check .` → clean; все 13
+    `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся
+    (sha256 `15f5c05d…`, 0 ордеров, 0 сигналов). `signal_from_features`,
+    Risk Engine, S3, исполнение и автономная торговля не изменялись.

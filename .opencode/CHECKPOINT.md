@@ -4,11 +4,11 @@
 Continue `LIQUIDITY DESK` development safely with verified local commits, `$0` budget, no live/broker execution, no paid API, and push to GitHub after all changes per owner request. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `842b6fd` (`feat(data): add opt-in verified market calendar for gap detection`), previous `a2674b6` (`fix(tests): anchor paper D1 fallback gap blocks to weekdays`), top of local `main`; docs/checkpoint commit follows. Remote `origin/main` was `e51b333`; all local commits are pushed after this checkpoint commit. Tree clean.
+Code HEAD `186d009` (`fix(data): model CME metals daily maintenance break in gap detection`), previous `842b6fd` (`feat(data): add opt-in verified market calendar for gap detection`), `a2674b6` (`fix(tests): anchor paper D1 fallback gap blocks to weekdays`), top of local `main`; docs/checkpoint commit follows. Remote `origin/main` was `3b63eb3`; all local commits are pushed after this checkpoint commit. Tree clean.
 Previous continuation commits: on top of `ee86996` and the earlier session history (`a410759`, `9b82fd5`, `4eb9d7f`, `8b153b3`, `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f`, plus Phases A→N). Earlier 14 commits from starting HEAD `e51b333`:
 `74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs).
 
-Full verification at end of this session: `pytest -q` → **814 passed in 193.01s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (sha256 `15f5c05d…`, 0 orders, 0 signals).
+Full verification at end of this session: `pytest -q` → **816 passed in 223.74s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (sha256 `15f5c05d…`, 0 orders, 0 signals).
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.
@@ -40,6 +40,8 @@ Full verification at end of this session: `pytest -q` → **814 passed in 193.01
 ## Done (continuation, 2026-12-29)
 - `a2674b6`: fixed wall-clock-dependent `tests/test_paper_tick.py::test_paper_d1_fallback_resamples_validated_h1_6mo_without_network` by selecting a weekday open block for the synthetic 8-slot/2-slot gaps; production `_paper_data_quality` thresholds and integrity gate unchanged.
 - `842b6fd`: optional operator-supplied verified holiday/early-close calendar (`liquidity_desk/data/market_calendar.py`, `LD_MARKET_CALENDAR`, local JSON only, no network/no built-in exchange calendar): strict schema validation (source/verified/timezone/dates/times/conflicts), IANA local-time full/early/late closures. Wired read-only into `providers.integrity_check` gap detection (only skips slots proven closed by configured calendar; reports `calendar_configured/source/error/closures_skipped/skip_reasons`; invalid config fails closed under `policy="reject"`); surfaced in paper quality/D1 diagnostics; read-only `/api/market-calendar`; 10 new deterministic tests. Unconfigured behavior unchanged; no signal/risk/execution/S3 changes.
+
+- `186d009`: CME metals daily maintenance break (Mon–Thu 17:00–18:00 ET) added to `_slot_closed` for `asset_class="metal"` only, using existing NY/DST anchor; verified against cached Yahoo XAUUSD H1 (32/32 Mon–Thu 17:00 ET slots absent over 8 weeks; 2mo gap_count 102→70, 1mo 52→35; residual gaps are Thanksgiving/Christmas holidays still honestly flagged without operator calendar); forex 17:00 ET slots unaffected; 2 deterministic tests in `tests/test_data_integrity.py`. Docs updated. `pytest -q` → **816 passed in 223.74s**; ruff clean; 13 render tests OK; paper state untouched.
 
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.

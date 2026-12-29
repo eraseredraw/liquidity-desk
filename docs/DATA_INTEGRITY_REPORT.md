@@ -182,8 +182,10 @@ parity, 30m 503 vs 502, paper reject на дырявых данных, paper pas
 
 **Остающиеся ограничения:** cross-source helper не заменяет автоматическую
 двойную загрузку у провайдеров (нужны реальные данные нескольких источников);
-календарь металлов не моделирует ежедневный maintenance-час; live
-connectivity провайдеров по-прежнему UNVERIFIED (offline-аудит).
+календарь металлов моделирует ежедневный maintenance-час Mon–Thu 17:00–18:00 ET
+(с 2026-12-29, `186d009`), но выходные/праздничные закрытия металлов без
+operator-календаря всё ещё могут флажиться; live connectivity провайдеров
+по-прежнему UNVERIFIED (offline-аудит).
 Live-смоук 25.12.2026 на `/api/chart?symbol=EURUSD&interval=1h&range_=2mo`
 (Yahoo) получил полный `provenance` + `integrity` и честно пометил
 `stale=true` (последний закрытый бар на ~7 ч старше `fetched_at`) при

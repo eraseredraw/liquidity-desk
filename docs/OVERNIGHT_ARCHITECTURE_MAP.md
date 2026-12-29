@@ -111,7 +111,9 @@ layer is now implemented (read-only / opt-in / disabled by default), which does
     provider capability matrix now exists (`688c520`, `/api/provider-capabilities`,
     no network). Still incomplete: no bundled real exchange/broker holiday
     calendar (Yahoo FX `yahoo_fx` empirical cadence remains default; optional
-    verified operator calendar via `LD_MARKET_CALENDAR` was integrated 2026-12-29),
+    verified operator calendar via `LD_MARKET_CALENDAR` was integrated 2026-12-29;
+    CME metals daily maintenance break Mon–Thu 17:00–18:00 ET is now modeled,
+    `186d009`),
     and cross-source discrepancy reporting in the live loop
     (`providers.cross_source_check` exists and is tested but is not wired into the
     live auto path).

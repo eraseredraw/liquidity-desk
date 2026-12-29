@@ -482,10 +482,28 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
     rows.sort(key=lambda r: r["time"])
 
     calendar = calendar or session_calendar(provider, asset_class)
+    from liquidity_desk.data import market_calendar as market_cal
+
+    # Optional operator-supplied, verified holiday/early-close calendar.
+    # Unconfigured -> empty registry (existing empirical calendars only).
+    # Invalid config is surfaced in the report and fails closed under reject.
+    operator_calendar = {}
+    calendar_error = None
+    try:
+        operator_calendar = market_cal.load_calendar()
+    except ValueError as exc:
+        calendar_error = str(exc)
     report = {
         "policy": policy,
         "asset_class": asset_class,
         "calendar": calendar,
+        "calendar_configured": bool(operator_calendar) or calendar_error is not None,
+        "calendar_source": (
+            (operator_calendar.get("_meta") or {}).get("source")
+            if operator_calendar else None),
+        "calendar_error": calendar_error,
+        "calendar_closures_skipped": 0,
+        "calendar_skip_reasons": {},
         "interval_seconds": interval_seconds,
         "bars": len(rows),
         "future_bars": [], "future_count": 0,
@@ -513,6 +531,15 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
                 t = prev["time"] + k * interval_seconds
                 if _slot_closed(t, asset_class, calendar):
                     continue
+                if operator_calendar:
+                    closure = market_cal.closure_state(
+                        t, asset_class, operator_calendar)
+                    if closure["closed"]:
+                        report["calendar_closures_skipped"] += 1
+                        reason = closure.get("reason") or "closure"
+                        reasons = report["calendar_skip_reasons"]
+                        reasons[reason] = reasons.get(reason, 0) + 1
+                        continue
                 if len(missing) < max_gaps:
                     missing.append({"time": int(t), "after": int(prev["time"]),
                                     "before": int(nxt["time"])})
@@ -599,7 +626,10 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
 
     # ── policy verdict ──────────────────────────────────────────────────────
     if policy == "reject":
-        if report["future_count"]:
+        if calendar_error:
+            report["ok"] = False
+            report["reject_reason"] = f"market calendar invalid: {calendar_error}"
+        elif report["future_count"]:
             report["ok"] = False
             report["reject_reason"] = (
                 f"future timestamps: {report['future_count']} bars after fetched_at")

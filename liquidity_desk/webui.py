@@ -2352,6 +2352,39 @@ def orderbook_data(symbol: str | None = None, depth_levels: int = 5,
     return out
 
 
+# ── Optional operator market calendar (holidays / early closes) ────────────
+
+
+@app.get("/api/market-calendar")
+def market_calendar_data():
+    """Read-only status of the optional verified holiday/early-close calendar."""
+    import liquidity_desk.data.market_calendar as mc
+
+    raw = os.environ.get(mc.ENV_CALENDAR, "").strip()
+    out = {
+        "status": "ok",
+        "read_only": True,
+        "production_change_allowed": False,
+        "affects_gap_detection": bool(raw),
+        "affects_order_logic": False,
+        "disclaimer": mc.DISCLAIMER,
+        "env_var": mc.ENV_CALENDAR,
+        "configured": bool(raw),
+        "path": raw or None,
+        "calendar": mc.describe_calendar({}),
+    }
+    try:
+        calendar = mc.load_calendar()
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    out["calendar"] = mc.describe_calendar(calendar)
+    if not raw:
+        out["note"] = (
+            "операторский календарь не задан; используются встроенные "
+            "эмпирические правила сессий/выходных")
+    return out
+
+
 # ── Offline daily range / ADR / PDH-PDL / session context ──────────────────
 
 
@@ -2620,7 +2653,12 @@ def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None =
         "fetched_at": fetched_at,
         "integrity": {"stale": integrity.get("stale"),
                       "gap_count": integrity.get("gap_count"),
-                      "jump_flags": len(integrity.get("jump_flags") or [])},
+                      "jump_flags": len(integrity.get("jump_flags") or []),
+                      "calendar_configured": integrity.get("calendar_configured"),
+                      "calendar_source": integrity.get("calendar_source"),
+                      "calendar_closures_skipped": integrity.get(
+                          "calendar_closures_skipped"),
+                      "calendar_error": integrity.get("calendar_error")},
     }
 
 
@@ -2725,6 +2763,9 @@ def _paper_d1_for_analysis(symbol: str) -> tuple[object | None, str, dict]:
         "jump_flags": integrity.get("jump_flags"),
         "stale": integrity.get("stale"),
         "bar_age_s": quality.get("bar_age_s"),
+        "calendar_configured": integrity.get("calendar_configured"),
+        "calendar_closures_skipped": integrity.get(
+            "calendar_closures_skipped"),
     }
     if (integrity.get("stale") is True
             or integrity.get("jump_flags")

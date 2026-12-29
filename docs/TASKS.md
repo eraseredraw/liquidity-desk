@@ -1244,3 +1244,24 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся
     (sha256 `15f5c05d…`, 0 ордеров, 0 сигналов). `signal_from_features`,
     Risk Engine, S3, исполнение и автономная торговля не изменялись.
+
+- ВЫПОЛНЕНО 29.12.2026 (продолжение): **read-only cross-source discrepancy
+  reporting в live-пути** (`0c9a16b`):
+  - `liquidity_desk/data/cross_source_monitor.py` — чистый детерминированный
+    отчёт расхождений между снимками разных провайдеров для одного кэш-ключа
+    через `providers.cross_source_check(policy="flag")`; без сети, без мутации
+    свечей, флаги `read_only`/`production_change_allowed=false`/
+    `affects_signal_logic=false`/`affects_order_logic=false`;
+  - `webui._candle_fetch` сохраняет предыдущий снимок другого провайдера в
+    `.alt.json` только при failover/recovery (дополнительных сетевых запросов
+    нет); `_paper_tick_once` добавляет аддитивное поле `cross_source`;
+    новый read-only `/api/cross-source?symbol=&interval=`;
+  - честный статус `insufficient_sources`, пока для ключа закэширован лишь
+    один провайдер (на текущем кэше 41 группа, 0 сравнений);
+  - 6 новых детерминированных тестов в `tests/test_cross_source_monitor.py`
+    (расхождения цен/fidelity, допуск, insufficient, malformed, сохранение alt,
+    интеграция с tick/API, отсутствие двойного счёта memory+disk);
+  - проверка: `pytest -q` → **822 passed in 220.41s**; `ruff check .` → clean;
+    все 13 `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся
+    (sha256 `15f5c05d…`, 0 ордеров). `signal_from_features`, Risk Engine, S3,
+    исполнение и автономная торговля не изменялись.

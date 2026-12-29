@@ -113,10 +113,10 @@ layer is now implemented (read-only / opt-in / disabled by default), which does
     calendar (Yahoo FX `yahoo_fx` empirical cadence remains default; optional
     verified operator calendar via `LD_MARKET_CALENDAR` was integrated 2026-12-29;
     CME metals daily maintenance break Mon–Thu 17:00–18:00 ET is now modeled,
-    `186d009`),
-    and cross-source discrepancy reporting in the live loop
-    (`providers.cross_source_check` exists and is tested but is not wired into the
-    live auto path).
+    `186d009`), and cross-source comparison remains limited to distinct-provider
+    cached snapshots: the read-only monitor (`0c9a16b`) is wired into paper
+    ticks and `/api/cross-source` with no extra network calls, so it honestly
+    reports `insufficient_sources` while only one provider is cached.
 11. **"Degradation monitor / exposure / portfolio intelligence"** — already exist in
     `strategy_research.py` (advisory); extended via shared metrics rather than
     duplicated.

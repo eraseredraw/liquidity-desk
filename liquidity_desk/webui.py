@@ -272,6 +272,16 @@ OVERVIEW_TTL = 60  # сек; дешёвые данные (без обращен�
 # обновление идёт в фоне (stale-while-revalidate).
 CANDLE_DIR = Path(os.environ.get("LD_CANDLE_CACHE", str(HERE / "var" / "cache" / "candles")))
 CANDLE_TTL = int(os.environ.get("LD_CANDLE_TTL", "300"))
+
+
+def _env_float(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, str(default)) or default)
+    except (TypeError, ValueError):
+        return default
+
+
+CROSS_SOURCE_TOLERANCE_PCT = _env_float("LD_CROSS_SOURCE_TOLERANCE_PCT", 0.5)
 _candle_threads = {}
 _candle_threads_lock = threading.Lock()
 
@@ -279,6 +289,11 @@ _candle_threads_lock = threading.Lock()
 def _candle_path(symbol: str, interval: str, range_: str) -> Path:
     safe = re.sub(r"[^A-Za-z0-9_.-]+", "_", f"{symbol}_{interval}_{range_}")
     return CANDLE_DIR / f"{safe}.json"
+
+
+def _candle_alt_path(symbol: str, interval: str, range_: str) -> Path:
+    """Sideways snapshot of the last different provider for the same cache key."""
+    return Path(str(_candle_path(symbol, interval, range_)) + ".alt.json")
 
 
 def _candle_read_disk(path: Path):
@@ -334,7 +349,17 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
             "low": float(row["low"]), "close": float(row["close"]),
         } for ts, row in df.iterrows()],
     }
-    _candle_write_disk(_candle_path(symbol, interval, range_), payload)
+    primary_path = _candle_path(symbol, interval, range_)
+    previous = _candle_read_disk(primary_path)
+    alt_path = _candle_alt_path(symbol, interval, range_)
+    alt = _candle_read_disk(alt_path)
+    # Preserve the last snapshot from a different provider for read-only
+    # cross-source comparison. No extra network call: this only happens on
+    # provider failover / recovery (e.g. Yahoo ↔ Kraken for the same key).
+    if previous and previous.get("provider") and previous.get("provider") != provider:
+        if not alt or alt.get("provider") == provider:
+            _candle_write_disk(alt_path, previous)
+    _candle_write_disk(primary_path, payload)
     return payload
 
 
@@ -392,6 +417,58 @@ def _candles_peek(symbol: str, interval: str, range_: str):
         _chart_cache[key] = (float(disk.get("fetched_at") or 0), disk)
         return disk
     return None
+
+
+def _cross_source_groups(symbol: str | None = None, interval: str | None = None) -> dict:
+    """Cached primary + alternative-provider snapshots, grouped by chart key.
+
+    Pure cache read: no network calls and no candle mutation. Groups with one
+    provider are kept so the monitor reports an honest insufficient_sources.
+    """
+    groups = {}
+    for key in sorted(_chart_cache, key=str):
+        if not isinstance(key, tuple) or len(key) != 3:
+            continue
+        sym, itv, rng = key
+        if symbol and sym != symbol:
+            continue
+        if interval and itv != interval:
+            continue
+        primary = _candles_peek(sym, itv, rng)
+        alt = _candle_read_disk(_candle_alt_path(sym, itv, rng))
+        payloads = [p for p in (primary, alt) if p]
+        if payloads:
+            groups[f"{sym} {itv} {rng}"] = payloads
+    try:
+        paths = sorted(CANDLE_DIR.glob("*.json"))
+    except OSError:
+        paths = []
+    for path in paths:
+        if path.name.endswith(".alt.json"):
+            continue
+        primary = _candle_read_disk(path)
+        alt = _candle_read_disk(Path(str(path) + ".alt.json"))
+        payloads = [p for p in (primary, alt) if p]
+        if not payloads:
+            continue
+        ref = primary or alt
+        if symbol and ref.get("symbol") != symbol:
+            continue
+        if interval and ref.get("interval") != interval:
+            continue
+        label = f"{ref.get('symbol')} {ref.get('interval')} {ref.get('range')}"
+        if label not in groups:
+            groups[label] = payloads
+    return groups
+
+
+def _cross_source_report(*, symbol: str | None = None,
+                         interval: str | None = None) -> dict:
+    """Read-only cross-source discrepancy report over cached snapshots."""
+    import liquidity_desk.data.cross_source_monitor as csm
+    return csm.compare_groups(
+        _cross_source_groups(symbol=symbol, interval=interval),
+        close_tolerance_pct=CROSS_SOURCE_TOLERANCE_PCT)
 
 
 def _read_json(name: str):
@@ -2352,6 +2429,15 @@ def orderbook_data(symbol: str | None = None, depth_levels: int = 5,
     return out
 
 
+# ── Read-only cross-source discrepancy report (cached snapshots only) ──────
+
+
+@app.get("/api/cross-source")
+def cross_source_data(symbol: str | None = None, interval: str | None = None):
+    """Read-only cross-source discrepancy report over cached distinct providers."""
+    return _cross_source_report(symbol=symbol, interval=interval)
+
+
 # ── Optional operator market calendar (holidays / early closes) ────────────
 
 
@@ -2910,6 +2996,14 @@ def _paper_tick_once() -> dict:
             prices = _paper_prices()
             auto = _paper_auto_tick(quality, prices)
             res = paper_engine.mark_to_bars(candles, prices, account="all")
+            try:
+                cross_source = _cross_source_report()
+            except Exception as exc:  # noqa: BLE001 — diagnostic cannot kill a tick
+                cross_source = {
+                    "status": "error", "error": f"{type(exc).__name__}: {exc}",
+                    "read_only": True, "production_change_allowed": False,
+                    "affects_signal_logic": False, "affects_order_logic": False,
+                }
             now = time.time()
             result = {
                 **res,
@@ -2917,6 +3011,7 @@ def _paper_tick_once() -> dict:
                 "ticked_at": datetime.fromtimestamp(now, timezone.utc).isoformat(),
                 "data_quality": quality,
                 "auto_lifecycle": auto,
+                "cross_source": cross_source,
                 "snapshot": paper_engine.snapshot(),
             }
             _last_paper_tick.update(

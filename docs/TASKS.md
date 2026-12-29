@@ -1265,3 +1265,38 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     все 13 `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся
     (sha256 `15f5c05d…`, 0 ордеров). `signal_from_features`, Risk Engine, S3,
     исполнение и автономная торговля не изменялись.
+
+- ЖИВОЙ СРЕЗ РЫНКА 29.12.2026 22:39–22:47 UTC (без изменений кода/торговли):
+  - `thesis.collect(force=True, workers=2)` → 10/10 инструментов, источник
+    Yahoo Finance (probe 200, 180.6 с), `errors=None`, `degraded=None`;
+    снимок `2026-12-29T22:39:52.323839+00:00`; H1-бары последнего часа
+    формируются (`last_bar_final=false`), `integrity.ok=true` для всех 13
+    проверенных H1-рядов (FX/металлы имеют 13–35 пропущенных слотов, крипта 0);
+    D1 FX отклонён проверкой `invalid candles: impossible OHLC geometry`,
+    поэтому 7д/30д для FX не считались; DAX D1 `stale=true` ожидаемо (рынок
+    закрыт с 16:30 UTC);
+  - записан прогноз в журнал `verdict_log.record_assistant`:
+    `id=a8c81be425f147419c91bb7e86dfc168`,
+    `snapshot_at=2026-12-29T22:39:52.323839+00:00`,
+    `created_at=2026-12-29T22:50:22.443479+00:00`,
+    `timestamp_order_valid=true`, `horizon_hours=36`, `entrypoint=live-market-check`,
+    `model=Tencent Hunyuan Hy (Hy4 Flash, OpenCode assistant)`; снимок
+    `verdict.market_snapshot` (`LD_PATTERNS=0`), зоны буквально из
+    `candidate_reversal_levels`;
+  - широта 7 short / 3 long / 0 none; у всех 10 согласование 4/4 ТФ, но
+    `signal_from_features` = `neutral`, tier C, все `wait` (вход не близко /
+    вне kill-zone / холдаут не пройден / нет бэктеста):
+    XAUUSD short (3556.2, 24ч −1.41%), GBPUSD short (1.274, −0.25%),
+    EURUSD short (1.063, −0.45%), GBPJPY short (207.066, −0.27%),
+    AUDUSD short (0.650, −0.18%), EURJPY short (172.889, −0.40%),
+    BTCUSD short (47947.828, −1.08%, ~−19.2% за 30д, без бэктеста),
+    DAX long (26493.641, +0.19% D1, +2.14% за 7д, холдаут n=4),
+    USDJPY long (162.699, +0.03%, холдаут n=9),
+    USDCHF long (0.868, +0.36%);
+  - крипта вне `YAHOO_SYMBOLS` (дополнительно, keyless Yahoo, не в журнале):
+    ETH-USD 1537.71 (24ч −1.31%, 30д −7.53%), XRP-USD 0.7512
+    (24ч −2.15%, 30д −20.26%), SOL-USD 59.36 (24ч −0.25%, 30д −18.09%):
+    широкий месячный откат, за сутки снижение умеренное;
+  - издержки `measured=false`, F9/F9b NO-GO, HOLDOUT запечатан; сценарные
+    проценты субъективны и не калиброваны; `var/paper_state.json` не тронут
+    (0 ордеров, 0 сигналов).

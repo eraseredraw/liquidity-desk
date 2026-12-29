@@ -415,15 +415,23 @@ def test_paper_d1_fallback_resamples_validated_h1_6mo_without_network(monkeypatc
     assert ("1d", "6mo") in seen and ("1h", "6mo") in seen
     assert isinstance(diag.get("gap_count"), int)
 
+    # Pick a weekday open block so the synthetic gap is not swallowed by the
+    # FX weekend calendar, independent of the wall-clock day this test runs on.
+    midweek = next(
+        idx for idx in range(1, len(rows) - 8)
+        if all(time.gmtime(rows[idx + k]["time"]).tm_wday < 4
+               for k in range(8))
+    )
+
     # Reject fallback when holiday-gap tolerance is exceeded (>6 H1 slots).
-    broken = {**h1_6mo, "candles": rows[:100] + rows[108:]}
+    broken = {**h1_6mo, "candles": rows[:midweek] + rows[midweek + 8:]}
     monkeypatch.setattr(webui, "_candles_peek",
                         lambda *a, **kw: broken if a[1:] == ("1h", "6mo") else None)
     df2, source2, diag2 = webui._paper_d1_for_analysis("GBPJPY")
     assert df2 is None and source2 == "" and diag2["gap_count"] == 8
 
     # A small holiday gap (<6) is tolerated but reported in diagnostics.
-    slight = {**h1_6mo, "candles": rows[:100] + rows[102:]}
+    slight = {**h1_6mo, "candles": rows[:midweek] + rows[midweek + 2:]}
     monkeypatch.setattr(webui, "_candles_peek",
                         lambda *a, **kw: slight if a[1:] == ("1h", "6mo") else None)
     df3, source3, diag3 = webui._paper_d1_for_analysis("GBPJPY")

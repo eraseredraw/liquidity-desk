@@ -1195,3 +1195,32 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   Остаются внешние блокеры (измеренные издержки, реальные venue specs, чистые
   H1-фиды) и гейтованные изменения (partial TP / break-even / trailing по
   `docs/POSITION_MANAGEMENT_SPEC.md`, календари праздников, live cross-source).
+
+- ВЫПОЛНЕНО 29.12.2026: **детерминированный тест D1 fallback + опциональный
+  проверенный календарь праздников/ранних закрытий** (2 коммита: `a2674b6`,
+  `842b6fd`; push в `origin/main` после документации):
+  - `a2674b6`: `tests/test_paper_tick.py::test_paper_d1_fallback_resamples_validated_h1_6mo_without_network`
+    больше не зависит от дня недели: синтетические 8- и 2-слотовые разрывы
+    выбираются в будний открытый блок; продакшн-пороги `_paper_data_quality` и
+    integrity gate не ослаблялись;
+  - `842b6fd`: `liquidity_desk/data/market_calendar.py` — опциональный локальный
+    календарь (`LD_MARKET_CALENDAR`, JSON) с обязательной валидацией
+    provenance (`_meta.source`, `verified=true`), IANA timezone, дат/времени,
+    дублей и конфликтов full/early/late; `full_closures`, `early_closes`,
+    `late_opens` в локальном времени площадки; без сети, без встроенного
+    биржевого календаря (по умолчанию пусто);
+  - `providers.integrity_check` исключает из gap-детектора только слоты,
+    доказанно закрытые загруженным календарём, и возвращает
+    `calendar_configured/source/error/closures_skipped/skip_reasons`;
+    невалидный конфиг виден в отчёте и fail-closed при `policy="reject"`;
+    поля календаря проброшены в `_paper_data_quality` и D1-диагностику;
+  - read-only `/api/market-calendar`; 10 новых детерминированных тестов в
+    `tests/test_market_calendar.py` (валидация, timezone, full/early/late,
+    интеграция с integrity_check и paper quality, API);
+  - проверка: `pytest -q` → **814 passed in 193.01s**; `ruff check .` → clean;
+    все 13 `tests/*render_test.mjs` → OK; `var/paper_state.json` не изменялся
+    (sha256 `15f5c05d…`, 0 ордеров). `signal_from_features`, Risk Engine, S3,
+    исполнение, позиционное управление и автономная торговля не изменялись.
+    Остаётся внешним блокером: реальный экспорт календаря от брокера/биржи и
+    live-loop cross-source отчётность (`providers.cross_source_check` не
+    подключён к авто-циклу).

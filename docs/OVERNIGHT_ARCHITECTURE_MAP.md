@@ -109,10 +109,12 @@ layer is now implemented (read-only / opt-in / disabled by default), which does
    acceptance tests. **No execution simulation or risk-reservation change activated.**
 10. **"Market-state gaps"** — largely closed by P1-1 (`integrity_check`), and the
     provider capability matrix now exists (`688c520`, `/api/provider-capabilities`,
-    no network). Still incomplete: real holiday/early-close calendars (Yahoo FX
-    `yahoo_fx` empirical cadence only), and cross-source discrepancy reporting in
-    the live loop (`providers.cross_source_check` exists and is tested but is not
-    wired into the live auto path).
+    no network). Still incomplete: no bundled real exchange/broker holiday
+    calendar (Yahoo FX `yahoo_fx` empirical cadence remains default; optional
+    verified operator calendar via `LD_MARKET_CALENDAR` was integrated 2026-12-29),
+    and cross-source discrepancy reporting in the live loop
+    (`providers.cross_source_check` exists and is tested but is not wired into the
+    live auto path).
 11. **"Degradation monitor / exposure / portfolio intelligence"** — already exist in
     `strategy_research.py` (advisory); extended via shared metrics rather than
     duplicated.

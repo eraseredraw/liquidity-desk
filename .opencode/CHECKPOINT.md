@@ -1,13 +1,14 @@
-# CHECKPOINT — Liquidity Desk — 2026-12-26
+# CHECKPOINT — Liquidity Desk — 2026-12-29
 
 ## Goal
-Execute `LIQUIDITY DESK — OVERNIGHT MASTER DEVELOPMENT` (Phases A→N) with verified local phase commits, `$0` budget, no live/broker execution, no paid API, no push to remote. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
+Continue `LIQUIDITY DESK` development safely with verified local commits, `$0` budget, no live/broker execution, no paid API, and push to GitHub after all changes per owner request. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `c021a06` (`docs: integrated market intelligence session report and checkpoint`), local `main`, clean tree. Previous continuation commits on top of master report (`b3aa8ef`): `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f` (docs reconcile), `a410759` + `9b82fd5` (offline L2 foundation), `4eb9d7f` (daily range), `8b153b3` (breakout quality). Earlier 14 commits from starting HEAD `e51b333`:
-`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs). No push.
+Code HEAD `842b6fd` (`feat(data): add opt-in verified market calendar for gap detection`), previous `a2674b6` (`fix(tests): anchor paper D1 fallback gap blocks to weekdays`), top of local `main`; docs/checkpoint commit follows. Remote `origin/main` was `e51b333`; all local commits are pushed after this checkpoint commit. Tree clean.
+Previous continuation commits: on top of `ee86996` and the earlier session history (`a410759`, `9b82fd5`, `4eb9d7f`, `8b153b3`, `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f`, plus Phases A→N). Earlier 14 commits from starting HEAD `e51b333`:
+`74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs).
 
-Full verification at end of integrated session: `pytest -q` → **804 passed in 83.20s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (0 orders, 0 signals).
+Full verification at end of this session: `pytest -q` → **814 passed in 193.01s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. `var/paper_state.json` untouched (sha256 `15f5c05d…`, 0 orders, 0 signals).
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.
@@ -36,19 +37,23 @@ Full verification at end of integrated session: `pytest -q` → **804 passed in 
 - `8b153b3`: `core/breakout_quality.py` + `/api/breakout-quality` — offline H1 breakout/retest/false-breakout/sweep-candidate diagnostics anchored to PDH/PDL/session/custom level, reuses `daily_range` validation/ATR, combines ADR usage + regime + explicit unavailable fields (`book_depth`, `ofi`, `delta`, `execution_cost`), `verdict=insufficient_confirmations_for_trade_decision`; compact read-only `MARKET CONTEXT` panel on `/diagnostics`, 4 tests + updated render test.
 - `docs/SESSION_REPORT_INTEGRATED_INTELLIGENCE.md`: 12-point report + per-component status labels. On real cached H1 data both new APIs honestly return `STALE` (`usable_as_context=false`, cache ~259 h old).
 
+## Done (continuation, 2026-12-29)
+- `a2674b6`: fixed wall-clock-dependent `tests/test_paper_tick.py::test_paper_d1_fallback_resamples_validated_h1_6mo_without_network` by selecting a weekday open block for the synthetic 8-slot/2-slot gaps; production `_paper_data_quality` thresholds and integrity gate unchanged.
+- `842b6fd`: optional operator-supplied verified holiday/early-close calendar (`liquidity_desk/data/market_calendar.py`, `LD_MARKET_CALENDAR`, local JSON only, no network/no built-in exchange calendar): strict schema validation (source/verified/timezone/dates/times/conflicts), IANA local-time full/early/late closures. Wired read-only into `providers.integrity_check` gap detection (only skips slots proven closed by configured calendar; reports `calendar_configured/source/error/closures_skipped/skip_reasons`; invalid config fails closed under `policy="reject"`); surfaced in paper quality/D1 diagnostics; read-only `/api/market-calendar`; 10 new deterministic tests. Unconfigured behavior unchanged; no signal/risk/execution/S3 changes.
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 
 ## Decisions / constraints
 - Strict invariants: `signal_from_features()` canonical; Risk Engine authoritative; no duplicate signal/Market Intelligence/execution engines; advisory agents only, no AI order creation/approval; F9/F9b NO-GO; HOLDOUT sealed; `measured=false` unless validated operator export; `$0` budget; UTF-8; English code/comments/commits, Russian chat.
 - All new modules pure/opt-in/read-only, `production_change_allowed=False`; no production strategy, risk limit, gate or S3 reservation behavior changed.
-- Auto paper trading disabled by default (`LD_PAPER_AUTO` unset); no competing processes against same paper state; no push.
+- Auto paper trading disabled by default (`LD_PAPER_AUTO` unset); no competing processes against same paper state; push to `origin/main` performed per owner request.
 - Chain E5b/E5c remains candidate-only; not wired to auto-execute in `lot_acceleration`.
 
 ## Blocked / Unknowns
 - Measured costs missing (`LD_MEASURED_COSTS` needs validated MT5/broker export); no GO/profitability claim.
 - Real venue specs unavailable (`no_builtin_broker_specs=true`); incomplete=conservative.
-- Data availability: Yahoo FX H1 frozen/holiday flat bars, XAUUSD `instrument_fidelity != exact`, BTCUSD jump flags; no TwelveData/Finnhub keys. `var/paper_state.json` has 0 orders, flat equity. Real holiday/early-close calendars and live-loop cross-source discrepancy reporting remain incomplete.
+- Data availability: Yahoo FX H1 frozen/holiday flat bars, XAUUSD `instrument_fidelity != exact`, BTCUSD jump flags; no TwelveData/Finnhub keys. `var/paper_state.json` has 0 orders, flat equity. Optional verified calendar mechanism exists (`LD_MARKET_CALENDAR`), but a real broker/exchange holiday export is not bundled/supplied; live-loop cross-source discrepancy reporting remains incomplete (`providers.cross_source_check` tested but not wired into live auto path).
 - No independent OOS edge validation; F9/F9b NO-GO (H70 rejected, 0/60 cells passed); no profitability claims.
 
 ## Next step

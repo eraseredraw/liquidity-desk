@@ -91,6 +91,9 @@ Key reports:
   Lightweight Charts (Apache-2.0) status; deep integration deferred to P2.
 
 Measured costs remain `measured=false`; F9/F9b stay NO-GO; no profitability claim.
+Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
+(operator-supplied; unconfigured keeps empirical session rules); read-only status
+at `/api/market-calendar`.
 
 ## Modules
 
@@ -181,7 +184,7 @@ python -m liquidity_desk.trading.signals_watch
 python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (789 passed as of 2026-12-26;
+Tests are offline in both senses: `python -m pytest -q` (814 passed as of 2026-12-29;
 the candle transport is replaced with fixtures via `_FETCH_OVERRIDE`, no network), and
 CI also runs pytest on 3.11/3.12 plus the dashboard render tests on Node.
 

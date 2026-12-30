@@ -57,6 +57,13 @@ def test_exact_and_proxy_and_missing_instrument_classification():
     assert finnhub_crypto["usable"] is False
 
 
+def test_kraken_history_cap_is_exposed_without_network():
+    cap = pc.provider_capability("EURUSD", "kraken")
+    assert cap["max_history_bars"] == providers.KRACKEN_MAX_BARS == 720
+    assert pc.provider_capability("EURUSD", "yahoo")["max_history_bars"] is None
+    assert pc.provider_capability("EURUSD", "kraken", intervals=("1h",))["usable"] is True
+
+
 def test_native_interval_limitations_are_explicit():
     assert "4h" not in pc.NATIVE_INTERVALS["yahoo"]
     yahoo_h4 = pc.provider_capability("EURUSD", "yahoo", intervals=("4h",))

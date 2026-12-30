@@ -110,6 +110,10 @@ class InvalidCandlesError(ValueError):
     """A provider responded, but its OHLC payload is not safe to consume."""
 
 
+class InsufficientHistoryError(ValueError):
+    """A provider responded, but cannot cover the requested history range."""
+
+
 def _real_key(name: str) -> bool:
     """Настроен ли ключ провайдера по-настоящему (не пустой и не заглушка)."""
     if name not in ("twelvedata", "finnhub"):
@@ -279,7 +283,15 @@ KRACKEN_MAP = {
     "XRP-USD": ("XXRPZUSD", "exact"),
 }
 KRACKEN_INTERVAL = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": 1440, "1wk": 10080}
-KRACKEN_RANGE_DAYS = {"1mo": 31, "2mo": 62, "3mo": 93, "6mo": 186, "1y": 366, "2y": 735}
+KRACKEN_RANGE_DAYS = {"5d": 5, "60d": 60, "1mo": 31, "2mo": 62,
+                      "3mo": 93, "6mo": 186, "1y": 366, "2y": 735}
+# Kraken's public OHLC endpoint ignores `since` beyond the last ~720 bars
+# (measured 2026-12-30: 1h returns 721 bars ≈ 30d, 4h ≈ 120d, 15m ≈ 7.5d).
+# Ranges needing substantially more history are rejected instead of silently
+# returning a shorter series. Small tolerance absorbs month-length variation
+# and the one forming bar (e.g. 1mo of H1 or 2y of D1).
+KRACKEN_MAX_BARS = 720
+KRACKEN_COVERAGE_TOLERANCE = 0.05
 # Kraken public REST: ~1 запрос/секунду. Пауза обязательна, иначе 429 и
 # молчаливая деградация того же рода, от которого мы убегаем.
 KRACKEN_GAP = 1.2
@@ -297,7 +309,13 @@ def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     if mins is None:
         raise RuntimeError(f"kraken: интервал {interval} не поддерживается")
     days = KRACKEN_RANGE_DAYS.get(range_, 186)
-    need = int(days * (1440 / mins)) + 5
+    expected_bars = days * (1440 / mins)
+    need = int(expected_bars) + 5
+    min_bars = expected_bars * (1 - KRACKEN_COVERAGE_TOLERANCE)
+    if min_bars > KRACKEN_MAX_BARS:
+        raise InsufficientHistoryError(
+            f"kraken: {symbol} {interval}/{range_} needs ~{math.ceil(expected_bars)}"
+            f" bars, free OHLC cap is {KRACKEN_MAX_BARS}")
 
     import time as _t
     end = int(_t.time())
@@ -343,8 +361,12 @@ def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     df["ts"] = pd.to_datetime(df["ts"], unit="s", utc=True)
     df = df.set_index("ts").sort_index()
     df = df[~df.index.duplicated(keep="last")]
+    if len(df) < min_bars:
+        raise InsufficientHistoryError(
+            f"kraken: {interval}/{range_} coverage too short: got {len(df)} bars,"
+            f" need at least {math.ceil(min_bars)}")
     df["volume"] = 0.0            # Kraken отдаёт объём строкой, но он не входит
-    return df.iloc[:need].copy()  # в формулы уровня — пороги по объёму не трогаем
+    return df.tail(need).copy()   # в формулы уровня — пороги по объёму не трогаем
 
 
 def kraken_fidelity(symbol: str) -> str:
@@ -908,9 +930,9 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
                     _failures.pop(name, None)
                 return df
             errs.append(f"{name}: пустой ответ")
-        except InvalidCandlesError as exc:
-            # Bad data for one request does not prove that this provider is
-            # unreachable for every other symbol/interval.
+        except (InvalidCandlesError, InsufficientHistoryError) as exc:
+            # Bad data or an unsupported history window for one request does
+            # not prove the provider is unreachable for other symbols/ranges.
             errs.append(str(exc))
         except Exception as exc:
             with _failures_lock:

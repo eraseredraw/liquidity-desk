@@ -8,7 +8,9 @@ ever exposed (only boolean ``key_configured``).
 Native intervals reflect what each provider function actually requests:
 TwelveData ``TD_INTERVAL``, Finnhub's forex resolution map, Kraken
 ``KRACKEN_INTERVAL``, and Yahoo's chart endpoint (native H4 is NOT available;
-``trading.strategy`` derives H4 by resampling H1).
+``trading.strategy`` derives H4 by resampling H1). Kraken also exposes its
+public-OHLC bar cap (``KRACKEN_MAX_BARS``) because ranges needing more history
+than the cap are rejected instead of silently truncated.
 """
 
 from __future__ import annotations
@@ -94,6 +96,8 @@ def provider_capability(symbol: str, provider: str, *,
         "instrument_fidelity": fidelity,
         "native_intervals": list(native),
         "requested_intervals": list(want),
+        "max_history_bars": (providers.KRACKEN_MAX_BARS
+                             if name == "kraken" else None),
         "key_required": key_required,
         "key_configured": key_configured,
         "usable": not reasons,

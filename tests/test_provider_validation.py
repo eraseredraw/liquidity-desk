@@ -106,6 +106,87 @@ def test_source_attribution_preserves_provider_symbol_and_fidelity(
     assert providers.source_attribution(symbol, provider) == expected
 
 
+@pytest.mark.parametrize(("symbol", "interval", "range_"), [
+    ("EURUSD=X", "1h", "2mo"),
+    ("GBPUSD=X", "15m", "60d"),
+    ("BTC-USD", "5m", "1mo"),
+    ("EURUSD=X", "4h", "6mo"),
+])
+def test_kraken_rejects_range_beyond_free_ohlc_cap_without_network(
+        monkeypatch, symbol, interval, range_):
+    def no_network(*_args, **_kwargs):
+        raise AssertionError("range beyond cap must be rejected before network")
+
+    monkeypatch.setattr(providers.requests, "get", no_network)
+    with pytest.raises(providers.InsufficientHistoryError, match="free OHLC cap"):
+        providers.kraken(symbol, interval, range_)
+
+
+class _Resp:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+def _kraken_rows(last, count, step_s):
+    return [[last - (count - 1 - i) * step_s, "1.10", "1.11", "1.09",
+             "1.105", "0", "0"] for i in range(count)]
+
+
+def test_kraken_accepts_range_within_bar_cap(monkeypatch):
+    last = int(providers.time.time()) // 3600 * 3600
+    rows = _kraken_rows(last, 721, 3600)
+    payload = {"error": [], "result": {"ZEURZUSD": rows, "last": last}}
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        calls.append(params)
+        return _Resp(payload)
+
+    monkeypatch.setattr(providers.requests, "get", fake_get)
+    monkeypatch.setattr(providers, "KRACKEN_GAP", 0.0)
+    df = providers.kraken("EURUSD=X", "1h", "1mo")
+
+    assert len(df) == 721
+    assert df.index[-1].timestamp() == last
+    assert df["volume"].eq(0).all()
+    assert calls and calls[0]["pair"] == "ZEURZUSD" and calls[0]["interval"] == 60
+
+
+def test_kraken_rejects_short_coverage_response(monkeypatch):
+    last = int(providers.time.time()) // 3600 * 3600
+    rows = _kraken_rows(last, 100, 3600)
+    payload = {"error": [], "result": {"ZEURZUSD": rows, "last": last}}
+    monkeypatch.setattr(providers.requests, "get",
+                        lambda *a, **k: _Resp(payload))
+    monkeypatch.setattr(providers, "KRACKEN_GAP", 0.0)
+
+    with pytest.raises(providers.InsufficientHistoryError,
+                       match="coverage too short"):
+        providers.kraken("EURUSD=X", "1h", "1mo")
+
+
+def test_insufficient_history_does_not_trip_provider_circuit_breaker(monkeypatch):
+    monkeypatch.setattr(providers, "load_config",
+                        lambda: {"twelvedata_key": "YOUR_KEY",
+                                 "finnhub_key": ""})
+    monkeypatch.setattr(strategy, "fetch_candles_yahoo",
+                        lambda *_args: good_candles())
+    monkeypatch.setattr(providers.requests, "get",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            AssertionError("network must not be called")))
+
+    result = providers.fetch("EURUSD=X", "1h", "2mo", prefer="kraken")
+
+    assert result.attrs["provider"] == "yahoo"
+    assert providers._failures == {}
+
+
 def test_bad_candles_for_one_symbol_do_not_trip_provider_circuit_breaker(monkeypatch):
     calls = []
 

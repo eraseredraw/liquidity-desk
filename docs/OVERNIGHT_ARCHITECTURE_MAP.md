@@ -115,8 +115,9 @@ layer is now implemented (read-only / opt-in / disabled by default), which does
     CME metals daily maintenance break Mon–Thu 17:00–18:00 ET is now modeled,
     `186d009`), and cross-source comparison remains limited to distinct-provider
     cached snapshots: the read-only monitor (`0c9a16b`) is wired into paper
-    ticks and `/api/cross-source` with no extra network calls, so it honestly
-    reports `insufficient_sources` while only one provider is cached.
+    ticks and `/api/cross-source`, surfaced on `/diagnostics` (`97d0ef4`) with
+    no extra network calls, and honestly reports `insufficient_sources` while
+    only one provider is cached for a key.
 11. **"Degradation monitor / exposure / portfolio intelligence"** — already exist in
     `strategy_research.py` (advisory); extended via shared metrics rather than
     duplicated.

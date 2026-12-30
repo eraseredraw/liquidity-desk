@@ -1300,3 +1300,26 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
   - издержки `measured=false`, F9/F9b NO-GO, HOLDOUT запечатан; сценарные
     проценты субъективны и не калиброваны; `var/paper_state.json` не тронут
     (0 ордеров, 0 сигналов).
+
+- ВЫПОЛНЕНО 30.12.2026: **read-only cross-source панель на `/diagnostics`**
+  (`97d0ef4`):
+  - `web/diagnostics.html` запрашивает `/api/cross-source` и показывает
+    статус, checked/skipped, disagreements/metadata mismatches, tolerance,
+    флаги `read_only`/`production_change_allowed`/`affects_signal_logic`/
+    `affects_order_logic`, сравненные и пропущенные группы; при ошибке
+    загрузки — честное сообщение, страница не падает;
+  - обновлены `tests/diagnostics_render_test.mjs` (фикстура, 6/6 источников,
+    успешный и ошибочный путь) и `tests/test_routes.py`;
+  - проверка только точечная (полный прогон не запускался по просьбе
+    владельца): `node tests/diagnostics_render_test.mjs` → OK,
+    `pytest -q tests/test_routes.py::test_diagnostics_page_is_readonly_view_of_diagnostic_apis tests/test_cross_source_monitor.py`
+    → **7 passed**, `ruff check` по изменённым файлам → clean;
+  - дополнительно в runtime-кэш `var/cache/candles` положены реальные
+    Kraken-снимки `.alt.json` для BTCUSD/EURUSD/USDJPY/XAUUSD 1h/2mo (через
+    `providers.fetch(..., prefer="kraken")`; в git не входят). Отчёт
+    `/api/cross-source` на них: `status=disagreement`, 4 группы сравнены,
+    37 пропущены: BTCUSD 14 расхождений/700 overlap, EURUSD 4/489,
+    USDJPY 1239/487, XAUUSD 1790/448. XAUUSD — proxy XAUT (базис отличается),
+    USDJPY Kraken `ZUSDZJPY` заметно расходится с Yahoo (требует отдельной
+    проверки перед использованием как эталона); сигналы/ордера/гейты не
+    затронуты, отчёт остаётся read-only диагностикой.

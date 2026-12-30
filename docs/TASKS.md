@@ -1362,3 +1362,28 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     route, `test_market_calendar.py`, `test_cross_source_monitor.py` → **17
     passed**; `ruff check tests/test_routes.py` → clean; сигналы, Risk Engine,
     S3, paper state не изменены.
+
+- ВЫПОЛНЕНО 30.12.2026: **деградация → advisory governance-задача в Research Orchestrator**
+  - `research_orchestrator._account_evidence` теперь вызывает Phase 2
+    `degradation_monitor` (read-only) и сохраняет состояние в
+    `evidence.accounts[strategy].degradation`; для WARNING/DEGRADED/SUSPENDED
+    добавляются observed-факт `degradation_state` и weakness
+    `STRATEGY_DEGRADATION` (severity high для DEGRADED/SUSPENDED, medium для
+    WARNING), без изменения стратегий/лимитов/paper state;
+  - lifecycle доведён до явных артефактов: research task категории
+    `STRATEGY_DEGRADATION` (`hypothesis_type=degradation_review`) → гипотеза с
+    acceptance/rejection критериями → advisory-предложение
+    `degradation_governance_review` (`status=PROPOSED_NOT_APPLIED`,
+    `production_change_allowed=false`, `requires_human_review=true`) →
+    audit-событие `degradation_governance_task` в append-only реестре цикла
+    (повтор того же состояния не дублируется; смена state/reasons/flags
+    пишет новое событие); в отчёт добавлена секция `degradation` и строка
+    состояний;
+  - тест `test_degradation_lifecycle_reaches_advisory_governance_task`:
+    DEGRADED single_entry, HEALTHY lot_acceleration, задача/гипотеза/
+    предложение/audit и отсутствие дубля при повторном цикле;
+  - проверка точечная: `pytest -q tests/test_research_orchestrator.py
+    tests/test_research_lab.py tests/test_strategy_research.py` → **27 passed**;
+    `ruff check` по изменённым файлам → clean; полный `pytest -q` не
+    запускался; F9/F9b NO-GO, HOLDOUT sealed, costs measured=false, авто-изменения
+    и ордера отсутствуют.

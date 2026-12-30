@@ -50,6 +50,8 @@ Full verification at end of previous session (`0c9a16b`): `pytest -q` → **822 
 
 - `/diagnostics` now surfaces `/api/market-calendar` as a read-only panel (configured/env_var, source/verified/exported_at, gap/order flags, note, asset-class closure table; honest error path); render + route tests updated. Focused checks: 17 passed (diagnostics route, market_calendar, cross_source_monitor) + diagnostics render OK + ruff clean; full pytest not rerun per owner request.
 
+- Degradation lifecycle in Research Orchestrator: `degradation_monitor` state is captured in `evidence.accounts[strategy].degradation`; WARNING/DEGRADED/SUSPENDED produce observed `degradation_state` fact + `STRATEGY_DEGRADATION` weakness, research task (`hypothesis_type=degradation_review`), hypothesis, advisory proposal `degradation_governance_review` (PROPOSED_NOT_APPLIED, production_change_allowed=false, requires_human_review=true) and deduped append-only audit event `degradation_governance_task`. Report gains degradation states section. Focused checks: 27 passed (research_orchestrator, research_lab, strategy_research) + ruff clean; full pytest not rerun per owner request.
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 

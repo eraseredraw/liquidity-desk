@@ -83,6 +83,21 @@ const CROSS = {
   total_metadata_mismatches: 0, groups: [],
   skipped: [{ group: "EURUSD 1h 2mo", status: "insufficient_sources", sources: ["yahoo"] }],
 };
+const CAL = {
+  status: "ok", read_only: true, production_change_allowed: false,
+  affects_gap_detection: true, affects_order_logic: false,
+  env_var: "LD_MARKET_CALENDAR", configured: true, path: "/tmp/cal.json",
+  calendar: {
+    configured: true, source: "broker calendar export", verified: true,
+    exported_at: "2026-12-26T00:00:00Z",
+    asset_classes: {
+      forex: {
+        timezone: "America/New_York", full_closures: ["2026-12-25"],
+        early_closes: { "2026-12-24": "13:00" }, late_opens: {},
+      },
+    },
+  },
+};
 const CTX = {
   status: "ok", read_only: true, production_change_allowed: false,
   daily_range: {
@@ -123,7 +138,7 @@ async function run(fixtures, expectations) {
   }
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  chk(requests.length === 6, `requests expected 6, got ${requests.length}`);
+  chk(requests.length === 7, `requests expected 7, got ${requests.length}`);
   for (const [id, needle] of expectations) {
     const el = doc.getElementById(id);
     const content = el.innerHTML || el.textContent;
@@ -140,8 +155,9 @@ await run({
   "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
   "/api/orderbook": OB,
   "/api/cross-source": CROSS,
+  "/api/market-calendar": CAL,
 }, [
-  ["meta", "6/6"],
+  ["meta", "7/7"],
   ["kpis", "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA"],
   ["kpis", "24"],
   ["kpis", "insufficient_sources"],
@@ -158,9 +174,15 @@ await run({
   ["ctx", "UNAVAILABLE"],
   ["cross", "41"],
   ["cross", "EURUSD 1h 2mo"],
+  ["calendar", "broker calendar export"],
+  ["calendar", "America/New_York"],
+  ["calendar", "2026-12-25"],
+  ["calendar", "LD_MARKET_CALENDAR"],
+  ["kpis", "configured"],
   ["routes", "/api/breakout-quality"],
   ["routes", "/api/lifecycle-comparison"],
   ["routes", "/api/cross-source"],
+  ["routes", "/api/market-calendar"],
 ]);
 
 const doc = await run({
@@ -170,6 +192,7 @@ const doc = await run({
   "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
   "/api/orderbook": OB,
   "/api/cross-source": { __error: "cross-source down" },
+  "/api/market-calendar": { __error: "calendar down" },
 }, [
   ["meta", "есть ошибки загрузки"],
   ["cap", "не удалось загрузить"],
@@ -177,6 +200,7 @@ const doc = await run({
   ["compare", "NO_CLOSED_ORDERS"],
   ["ctx", "failed_breakout"],
   ["cross", "не удалось загрузить"],
+  ["calendar", "не удалось загрузить"],
 ]);
 doc.getElementById("reload").click();
 

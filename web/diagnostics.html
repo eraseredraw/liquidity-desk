@@ -56,6 +56,7 @@ button:hover{border-color:var(--dom);color:var(--dom)}
   <div class="panel"><h2>SINGLE ENTRY vs LOT ACCELERATION (PAPER LEDGERS)</h2><div id="compare"></div></div>
   <div class="panel"><h2>MARKET CONTEXT (OFFLINE, EURUSD PDH)</h2><div id="ctx"></div></div>
   <div class="panel"><h2>CROSS-SOURCE DISCREPANCY (CACHED SNAPSHOTS ONLY)</h2><div id="cross"></div></div>
+  <div class="panel"><h2>MARKET CALENDAR (OPTIONAL OPERATOR EXPORT, OFFLINE)</h2><div id="calendar"></div></div>
   <div class="panel"><h2>READ-ONLY API ROUTES</h2><div id="routes" class="note"></div></div>
 </main>
 <script>
@@ -87,11 +88,12 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       return r.json();
     }).catch(function (e) { return { __error: String(e) }; });
   }
-  function render(cap, met, cmp, ctx, ob, cross) {
+  function render(cap, met, cmp, ctx, ob, cross, cal) {
     var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error,
-      ctxErr = ctx.__error, obErr = ob.__error, crossErr = cross.__error;
-    var bad = capErr || metErr || cmpErr || ctxErr || obErr || crossErr;
-    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "6/6 источников загружены");
+      ctxErr = ctx.__error, obErr = ob.__error, crossErr = cross.__error,
+      calErr = cal.__error;
+    var bad = capErr || metErr || cmpErr || ctxErr || obErr || crossErr || calErr;
+    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "7/7 источников загружены");
     byId("kpis").innerHTML = [
       ["CAPABILITY VERDICT", capErr ? "ОШИБКА" : cap.verdict],
       ["EXACT USABLE PAIRS", capErr ? "—" : cap.exact_usable_pairs],
@@ -100,7 +102,8 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       ["OPEN EXCURSIONS", metErr ? "ОШИБКА" : (met.open_order_excursions || {}).verdict],
       ["LEDGER COMPARISON", cmpErr ? "ОШИБКА" : cmp.verdict],
       ["CROSS-SOURCE", crossErr ? "ОШИБКА" : cross.status],
-      ["CROSS GROUPS", crossErr ? "—" : cross.groups_checked + " checked / " + cross.groups_skipped + " skipped"]
+      ["CROSS GROUPS", crossErr ? "—" : cross.groups_checked + " checked / " + cross.groups_skipped + " skipped"],
+      ["MARKET CALENDAR", calErr ? "ОШИБКА" : (cal.configured ? "configured" : "not configured")]
     ].map(function (x) { return kpi(x[0], x[1]); }).join("");
 
     byId("cap").innerHTML = capErr
@@ -176,11 +179,31 @@ button:hover{border-color:var(--dom);color:var(--dom)}
           ["skipped (insufficient sources)", skipped.slice(0, 5).join("; ") || "нет"]
         ]) + caveats(["cached_snapshots_only", "no_network_calls", "insufficient_sources_is_not_agreement"]);
 
+    var calInfo = cal.calendar || {};
+    var classes = calInfo.asset_classes || {};
+    var classRows = Object.keys(classes).map(function (name) {
+      var c = classes[name] || {};
+      var full = (c.full_closures || []).join(", ") || "нет";
+      return [name, c.timezone, full,
+        Object.keys(c.early_closes || {}).length, Object.keys(c.late_opens || {}).length];
+    });
+    byId("calendar").innerHTML = calErr
+      ? '<div class="err">не удалось загрузить /api/market-calendar: ' + esc(calErr) + "</div>"
+      : table(["Поле", "Значение"], [
+          ["configured / env_var", [cal.configured, cal.env_var].join(" / ")],
+          ["source / verified", [calInfo.source, calInfo.verified].join(" / ")],
+          ["exported_at", calInfo.exported_at],
+          ["affects_gap_detection / affects_order_logic", [cal.affects_gap_detection, cal.affects_order_logic].join(" / ")],
+          ["read_only / production_change_allowed", [cal.read_only, cal.production_change_allowed].join(" / ")],
+          ["note", cal.note]
+        ]) + (classRows.length ? table(["asset_class", "timezone", "full_closures", "early_closes", "late_opens"], classRows) : "") +
+        caveats(["offline_operator_export", "no_network_calls", "no_signal_or_order_logic"]);
+
     byId("routes").innerHTML = [
       "/api/provider-capabilities", "/api/metrics", "/api/lifecycle-comparison",
       "/api/venue-specs", "/api/signal-registry", "/api/shadow-mode",
       "/api/scenario/diagnostics", "/api/orderbook", "/api/daily-range",
-      "/api/breakout-quality", "/api/cross-source"
+      "/api/breakout-quality", "/api/cross-source", "/api/market-calendar"
     ].map(function (u) { return '<span class="badge">' + esc(u) + "</span>"; }).join(" ");
   }
   function load() {
@@ -190,8 +213,9 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       fetchJson("/api/lifecycle-comparison"),
       fetchJson("/api/breakout-quality?symbol=EURUSD&level_type=pdh"),
       fetchJson("/api/orderbook"),
-      fetchJson("/api/cross-source")
-    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4], r[5]); });
+      fetchJson("/api/cross-source"),
+      fetchJson("/api/market-calendar")
+    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4], r[5], r[6]); });
   }
   byId("reload").addEventListener("click", load);
   load();

@@ -16,8 +16,11 @@
    (`providers.py:189-211`).
 3. **Yahoo** — `trading/strategy.py:190`; по факту исторически забанен
    на рабочем хосте.
-4. **Kraken** — free fallback; OCR OHLC REST, rate limit 1.2s per slot
-   (`providers.py:247-304`).
+4. **Kraken** — free fallback; OHLC REST, rate limit 1.2s per slot.
+   Public OHLC caps at ~720 bars per request regardless of `since` (measured
+   2026-12-30: 1h ≈ 30d, 4h ≈ 120d, 15m ≈ 7.5d); ranges needing more history
+   are rejected with `InsufficientHistoryError` instead of silently returning
+   a shorter series (`KRACKEN_MAX_BARS=720`, 5% tolerance).
 
 Config: `config/data_source.json` ignored, `_real_key()` отклоняет заглушки
 `YOUR_...` (`providers.py:70-76`). Broken JSON не глотается, а возвращается как

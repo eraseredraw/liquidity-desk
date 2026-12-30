@@ -117,7 +117,9 @@ layer is now implemented (read-only / opt-in / disabled by default), which does
     cached snapshots: the read-only monitor (`0c9a16b`) is wired into paper
     ticks and `/api/cross-source`, surfaced on `/diagnostics` (`97d0ef4`) with
     no extra network calls, and honestly reports `insufficient_sources` while
-    only one provider is cached for a key.
+    only one provider is cached for a key. Kraken's public OHLC 720-bar cap is
+    now explicit in provider capabilities (`ff0f49f`); ranges beyond the cap
+    fail closed instead of silently returning a shorter series.
 11. **"Degradation monitor / exposure / portfolio intelligence"** — already exist in
     `strategy_research.py` (advisory); extended via shared metrics rather than
     duplicated.

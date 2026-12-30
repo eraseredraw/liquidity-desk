@@ -1323,3 +1323,27 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     USDJPY Kraken `ZUSDZJPY` заметно расходится с Yahoo (требует отдельной
     проверки перед использованием как эталона); сигналы/ордера/гейты не
     затронуты, отчёт остаётся read-only диагностикой.
+
+- ВЫПОЛНЕНО 30.12.2026: **Kraken free OHLC cap — fail closed** (`ff0f49f`):
+  - прямыми запросами подтверждено: Kraken `/0/public/OHLC` игнорирует `since`
+    старше ~720 баров и отдаёт максимум 721 бар (1h ≈ 30д, 4h ≈ 120д,
+    15m ≈ 7.5д); раньше `kraken()` молча возвращал усечённый ряд как полный
+    запрошенный range;
+  - `providers.py`: `KRACKEN_MAX_BARS=720`, допуск покрытия 5%
+    (`KRACKEN_COVERAGE_TOLERANCE`), новый `InsufficientHistoryError`;
+    диапазоны, которым нужно больше истории (например 1h/2mo, 15m/60d,
+    5m/1mo, 4h/6mo), отклоняются до сетевого запроса (или после ответа, если
+    покрытие короче), а `fetch()` не помечает Kraken упавшим по этому поводу
+    (circuit breaker не срабатывает); в `KRACKEN_RANGE_DAYS` добавлены `5d` и
+    `60d`; срез данных — `tail(need)` вместо `iloc[:need]`;
+  - `provider_capabilities.py`: в матрицу добавлен `max_history_bars` (720 для
+    Kraken, `None` для остальных);
+  - тесты: `test_provider_validation.py` (отказ по cap без сети, приём полного
+    721-барового 1h/1mo, отказ при коротком ответе, отсутствие circuit-breaker),
+    `test_provider_capabilities.py`; точечно **94 passed** + **11 passed**
+    (`chart_cache`, `cross_source_monitor`, diagnostics route), `ruff` clean;
+    полный `pytest -q` не запускался по просьбе владельца;
+  - следствие: при недоступном Yahoo и диапазонах вне cap Kraken-фолбэк теперь
+    честно отдаёт ошибку (thesis использует прошлый good-bank), а не строит
+    уровни по молча усечённой истории; сигналы, Risk Engine, S3, paper state не
+    изменены.

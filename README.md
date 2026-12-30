@@ -210,7 +210,7 @@ while the free one is banned. Measured 24.11.2026 on this host:
 | Yahoo Finance | TCP handshake times out (query1 and query2; 12 s × 2 hosts × 2 attempts). Google, GitHub, and neuroapi return 200 from the same host, so this is an IP ban after ~48 requests per run, not a rate limit |
 | TwelveData free | 8 req/min, 800/day — but `data_source.json` contains placeholders like `YOUR_..._KEY` (23 chars vs the real 32 hex). A real key never existed in the project |
 | Finnhub | same: placeholder (20 chars) |
-| Kraken | works without a key: XAUTUSD, ZGBPZUSD, ZEURZUSD, XBTUSD return OHLC (verified by direct request, 1436 pairs) |
+| Kraken | works without a key: XAUTUSD, ZGBPZUSD, ZEURZUSD, XBTUSD return OHLC (verified by direct request, 1436 pairs); public OHLC caps at ~720 bars/request (≈30d H1), ranges beyond the cap are rejected, not silently truncated |
 | stooq | serves a proof-of-work page instead of CSV |
 
 Hence rules baked into code rather than into hope:

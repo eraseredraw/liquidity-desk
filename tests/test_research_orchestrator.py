@@ -338,6 +338,14 @@ def test_degradation_lifecycle_reaches_advisory_governance_task(tmp_path, monkey
             if h["strategy"] == "single_entry"
             and h["hypothesis_type"] == "degradation_review"]
     assert len(hyps) == 1 and hyps[0]["production_change_allowed"] is False
+    retest = orch.suggest_experiment_specs(hyps[0], evidence)
+    assert len(retest) == 2
+    assert {s["design"]["role"] for s in retest} == {"control", "experimental"}
+    assert retest[0]["kind"] == "reversal_payoff"
+    assert retest[0]["params"]["cost_mult"] == 1.0
+    assert retest[1]["params"]["cost_mult"] == 2.0
+    assert retest[0]["design"]["pair_id"] == retest[1]["design"]["pair_id"]
+    assert orch.validate_experiment_pair(retest[0], retest[1])["ok"] is True
     proposals = orch.build_proposals(evidence, [], hyps, now=1_800_000_000)
     deg_props = [p for p in proposals
                  if p["kind"] == "degradation_governance_review"]
@@ -481,6 +489,7 @@ def test_overview_page_and_control_route(tmp_path, monkeypatch):
     assert "Production-approved strategies: 0" in overview["reports"][0]["markdown"]
     assert overview["roles"]["critical_reviewer"] == "challenges"
     assert "data-ld-strip" in html and 'id="reports"' in html
+    assert 'id="degradation"' in html and "DEGRADATION / GOVERNANCE LIFECYCLE" in html
 
     paused = webui.research_control({"paused": True, "reason": "review"})
     assert paused["ok"] is True and paused["paused"] is True

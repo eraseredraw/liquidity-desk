@@ -31,6 +31,7 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from liquidity_desk.core import costs as cost_model
 from liquidity_desk.core.symbols import SYMBOL_PARAMS
 from liquidity_desk.research import reversal_lab, reversion_lab
 from liquidity_desk.trading import setups_backtest as sb
@@ -58,6 +59,36 @@ COST_MODEL_NOTE = ("spread+commission from lock_grid SPECS; swap_per_lot_day not
 NOTE = ("Research lab result for paper/offline diagnostics only. Not independent "
         "validation and not a profitability claim; F9/F9b remain NO-GO.")
 _LOCK = threading.Lock()
+
+
+def cost_provenance(kind: str) -> dict:
+    """Structured cost provenance attached to every research result.
+
+    The lab never silently treats model assumptions as measured execution
+    costs. Even when an operator export exists via ``LD_MEASURED_COSTS``, this
+    research path remains assumption-based until the evaluator explicitly
+    integrates and validates measured costs.
+    """
+    if kind == "regime_profile":
+        return {
+            "measured": False,
+            "source": "none",
+            "model": "diagnostic classification only; no cost model applied",
+            "operator_export_required": False,
+            "operator_export_env": None,
+            "operator_export_used": False,
+            "caveat": "Diagnostic profile only; costs are not applied.",
+        }
+    return {
+        "measured": False,
+        "source": "assumption",
+        "model": COST_MODEL_NOTE,
+        "operator_export_required": True,
+        "operator_export_env": cost_model.MEASURED_COSTS_ENV,
+        "operator_export_used": False,
+        "caveat": ("Costs are model assumptions (spread+commission from lock_grid "
+                   "SPECS, swap not applied), not validated execution measurements."),
+    }
 
 
 def auto_research_enabled(enabled: bool | None = None) -> bool:
@@ -563,6 +594,7 @@ def _evaluate_and_store(prepared: dict, results_path: Path, now=None) -> dict:
         "auto_order_execution": False,
         "budget_usd": 0.0,
         "note": NOTE,
+        "cost_provenance": cost_provenance(spec["kind"]),
         **metrics,
     }
     _append_result(result, results_path)
@@ -630,6 +662,7 @@ def results_summary(rows: list[dict] | None = None, path: Path | None = None) ->
         holm = sb.holm_adjust(p_values)
         multiple.update({"adjusted": holm["adjusted"], "rejected": holm["rejected"],
                          "alpha": holm["alpha"], "k_tests": holm["k_tests"]})
+    measured_costs = sum(1 for row in rows if row.get("costs_measured") is True)
     return {
         "runs": len(rows),
         "by_verdict": dict(sorted(verdicts.items())),
@@ -637,6 +670,9 @@ def results_summary(rows: list[dict] | None = None, path: Path | None = None) ->
         "by_strategy": dict(sorted(strategies.items())),
         "failed_or_inconclusive_run_ids": failed,
         "multiple_testing": multiple,
+        "costs_measured": bool(rows) and measured_costs == len(rows),
+        "costs_measured_runs": measured_costs,
+        "assumption_cost_runs": len(rows) - measured_costs,
         "budget_usd": 0.0,
         "note": NOTE,
     }

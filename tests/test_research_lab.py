@@ -79,6 +79,11 @@ def test_reversal_experiment_is_deterministic_idempotent_and_honest(tmp_path):
     assert result["auto_order_execution"] is False and result["broker_execution"] is False
     assert result["budget_usd"] == 0.0
     assert result["costs_measured"] is False and "measured=false" in result["cost_model"]
+    prov_cost = result["cost_provenance"]
+    assert prov_cost["measured"] is False and prov_cost["source"] == "assumption"
+    assert prov_cost["operator_export_used"] is False
+    assert prov_cost["operator_export_env"] == "LD_MEASURED_COSTS"
+    assert "assumption" in prov_cost["caveat"].lower()
     assert result["provenance"]["provider"] == "yahoo"
     assert result["created_at"] == "2027-01-15T08:00:00+00:00"
     assert result["unit"] == "ATR_R"
@@ -126,11 +131,22 @@ def test_reversion_and_regime_evaluators(tmp_path):
     assert sum(rres["metrics"]["regime_counts"].values()) == 5
     assert rres["verdict"] == "DIAGNOSTIC_ONLY_NO_TRADING_SIGNAL"
     assert rres["n_signals"] == 0 and rres["cost_mult"] is None
+    assert rres["cost_provenance"]["measured"] is False
+    assert rres["cost_provenance"]["source"] == "none"
+    assert res["cost_provenance"]["source"] == "assumption"
 
     summary = lab.results_summary(path=path)
     assert summary["runs"] == 2 and summary["budget_usd"] == 0.0
     assert summary["by_kind"] == {"regime_profile": 1, "reversion_forward": 1}
     assert summary["by_verdict"][rres["verdict"]] == 1
+    assert summary["costs_measured"] is False
+    assert summary["costs_measured_runs"] == 0
+    assert summary["assumption_cost_runs"] == 2
+    synthetic = lab.results_summary([
+        dict(res, run_id="measured-1", costs_measured=True)])
+    assert synthetic["costs_measured"] is True
+    assert synthetic["costs_measured_runs"] == 1
+    assert synthetic["assumption_cost_runs"] == 0
 
 
 def test_lab_fails_closed_on_invalid_data_provenance_and_holdout(tmp_path):

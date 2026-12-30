@@ -57,6 +57,7 @@ ul{margin:4px 0 4px 18px}
     <div class="note" id="state"></div>
   </div>
   <div class="panel"><h2>RESEARCH OVERVIEW / EVIDENCE</h2><div id="evidence" class="note"></div></div>
+  <div class="panel"><h2>DEGRADATION / GOVERNANCE LIFECYCLE</h2><div id="degradation"></div></div>
   <div class="panel"><h2>ACTIVE RESEARCH TASKS</h2><div id="tasks"></div></div>
   <div class="panel"><h2>HYPOTHESIS REGISTRY</h2><div id="hypotheses"></div></div>
   <div class="panel"><h2>EXPERIMENT REGISTRY / RESULTS</h2><div id="experiments"></div></div>
@@ -83,7 +84,8 @@ ul{margin:4px 0 4px 18px}
   }
   function badge(v) {
     var cls = (v === "PROPOSED" || v === "OPEN" || v === "PROPOSED_NOT_APPLIED") ? "open" : "";
-    if (String(v || "").indexOf("FAIL") >= 0 || v === "NO_EDGE_PROVEN_PAPER_ONLY") cls = "warn";
+    if (String(v || "").indexOf("FAIL") >= 0 || v === "NO_EDGE_PROVEN_PAPER_ONLY" ||
+        v === "WARNING" || v === "DEGRADED" || v === "SUSPENDED") cls = "warn";
     return '<span class="badge ' + cls + '">' + esc(v) + "</span>";
   }
   function render(d) {
@@ -103,6 +105,28 @@ ul{margin:4px 0 4px 18px}
     byId("evidence").innerHTML = "<b>Observed facts (" + facts.length + ")</b><ul>" +
       facts.slice(0, 40).map(function (f) { return "<li>" + esc(f.statement) + " <span class=\"badge\">" + esc(f.source) + "</span></li>"; }).join("") +
       "</ul><b>Weaknesses:</b> " + esc((ev.weaknesses || []).map(function (w) { return w.category + "/" + w.strategy; }).join(", ") || "нет");
+    var accounts = ev.accounts || {};
+    var degHtml = Object.keys(accounts).sort().map(function (name) {
+      var deg = accounts[name].degradation || {};
+      return '<div class="card"><b>' + esc(name) + "</b> " + badge(deg.state || "UNKNOWN") +
+        '<div class="note">reasons: ' + esc((deg.reasons || []).join(", ") || "—") +
+        " · flags: " + esc((deg.flags || []).join(", ") || "—") +
+        " · n=" + esc(deg.n) + " · sample_sufficient=" + esc(deg.sample_sufficient) +
+        " · production_change_allowed=" + esc(deg.production_change_allowed) + "</div></div>";
+    }).join("");
+    (d.audit || []).filter(function (a) {
+      return a.event === "degradation_governance_task";
+    }).forEach(function (a) {
+      var p = a.payload || {};
+      degHtml += '<div class="card"><b>' + esc(a.event) + " · " + esc(p.strategy) + "</b> " +
+        badge(p.state || "UNKNOWN") + " " + badge(p.status || "UNKNOWN") +
+        '<div class="note">reasons: ' + esc((p.reasons || []).join(", ") || "—") +
+        " · flags: " + esc((p.flags || []).join(", ") || "—") +
+        " · production_change_allowed=" + esc(p.production_change_allowed) +
+        " · requires_human_review=" + esc(p.requires_human_review) +
+        " · proposal=" + esc(p.proposal_id) + "</div></div>";
+    });
+    byId("degradation").innerHTML = degHtml || '<div class="note">нет данных о деградации</div>';
     byId("tasks").innerHTML = jsonList(d.tasks, function (t) {
       return '<div class="card"><b>' + esc(t.task_id) + " · " + esc(t.strategy) + "</b> " + badge(t.category) +
         " <span class=\"badge\">priority " + esc(t.priority_score) + "</span><div>" + esc(t.research_question) +
@@ -122,7 +146,9 @@ ul{margin:4px 0 4px 18px}
         " · " + esc(r.symbol) + " · " + esc(r.split) + " · n=" + esc(r.n) +
         '</span><div class="note">exp=' + esc(m.exp_atr != null ? m.exp_atr : m.mean_atr) +
         " · PF=" + esc(m.profit_factor) + " · maxDD=" + esc(m.max_drawdown_r) +
-        " · cost2x=" + esc(m.cost_2x_exp_atr) + " · run_id=" + esc(r.run_id) + "</div></div>";
+        " · cost2x=" + esc(m.cost_2x_exp_atr) + " · costs_measured=" + esc(r.costs_measured) +
+        " · cost_source=" + esc((r.cost_provenance || {}).source || "—") +
+        " · run_id=" + esc(r.run_id) + "</div></div>";
     });
     byId("comparison").innerHTML = jsonList(d.comparisons, function (x) {
       return '<div class="card"><b>' + esc(x.pair_id) + "</b> " + badge(x.verdict) +

@@ -753,7 +753,9 @@ def _hypothesis_template(task: dict, evidence: dict) -> dict:
         method = ("Read-only разбор recent vs baseline из degradation_monitor: reasons/flags, "
                   "rolling avg/PF/DD/streak, проверка издержек и данных; при подтверждении "
                   "причины — governance запись PROPOSED_NOT_APPLIED с rollback-конфигом и "
-                  "validation_required; без ослабления Risk Engine.")
+                  "validation_required; без ослабления Risk Engine. Для проверки гипотезы "
+                  "о cost-триггере — существующий evaluator в preregistered паре "
+                  "control cost_mult=1.0 vs experimental cost_mult=2.0.")
         accept = ["Причина деградации подтверждена observed evidence",
                   "Любое изменение оформлено как governance запись PROPOSED_NOT_APPLIED, "
                   "не применено автоматически",
@@ -1183,7 +1185,8 @@ def suggest_experiment_specs(hypothesis: dict, evidence: dict) -> list[dict]:
         # proposals; bar-rule experiments are tagged to single_entry only here.
         return []
     htype = hypothesis.get("hypothesis_type")
-    if htype not in ("cost_sensitivity", "entry_rule_robustness", "baseline_experiment"):
+    if htype not in ("cost_sensitivity", "entry_rule_robustness",
+                     "baseline_experiment", "degradation_review"):
         return []
     symbols = [s for s in hypothesis.get("instruments") or []
                if s in reversal_lab.SPECS]
@@ -1205,6 +1208,15 @@ def suggest_experiment_specs(hypothesis: dict, evidence: dict) -> list[dict]:
     }
     if htype == "cost_sensitivity":
         exp_id = f"{hid}-cost2"
+        pair = design_experiment_pair(base, "cost_mult", 2.0,
+                                      experiment_id=exp_id,
+                                      hypothesis_id=hid)
+        return [pair["control"], pair["experimental"]] if pair.get("ok") else []
+    if htype == "degradation_review":
+        # Challenge/retest a degraded rule with the existing evaluator: control
+        # runs at the configured cost assumption, experimental doubles only the
+        # cost factor. No new signal/backtest engine and no production change.
+        exp_id = f"{hid}-retest-cost2"
         pair = design_experiment_pair(base, "cost_mult", 2.0,
                                       experiment_id=exp_id,
                                       hypothesis_id=hid)

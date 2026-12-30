@@ -57,6 +57,7 @@ button:hover{border-color:var(--dom);color:var(--dom)}
   <div class="panel"><h2>MARKET CONTEXT (OFFLINE, EURUSD PDH)</h2><div id="ctx"></div></div>
   <div class="panel"><h2>CROSS-SOURCE DISCREPANCY (CACHED SNAPSHOTS ONLY)</h2><div id="cross"></div></div>
   <div class="panel"><h2>MARKET CALENDAR (OPTIONAL OPERATOR EXPORT, OFFLINE)</h2><div id="calendar"></div></div>
+  <div class="panel"><h2>LOCAL READ-ONLY LEDGERS / VENUE SPECS</h2><div id="ledgers"></div></div>
   <div class="panel"><h2>READ-ONLY API ROUTES</h2><div id="routes" class="note"></div></div>
 </main>
 <script>
@@ -88,12 +89,19 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       return r.json();
     }).catch(function (e) { return { __error: String(e) }; });
   }
-  function render(cap, met, cmp, ctx, ob, cross, cal) {
+  function val(v) {
+    if (v == null) return "—";
+    if (typeof v === "object") return JSON.stringify(v);
+    return v;
+  }
+  function render(cap, met, cmp, ctx, ob, cross, cal, shadow, reg, venue) {
     var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error,
       ctxErr = ctx.__error, obErr = ob.__error, crossErr = cross.__error,
-      calErr = cal.__error;
-    var bad = capErr || metErr || cmpErr || ctxErr || obErr || crossErr || calErr;
-    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "7/7 источников загружены");
+      calErr = cal.__error, shadowErr = shadow.__error, regErr = reg.__error,
+      venueErr = venue.__error;
+    var bad = capErr || metErr || cmpErr || ctxErr || obErr || crossErr || calErr ||
+      shadowErr || regErr || venueErr;
+    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "10/10 источников загружены");
     byId("kpis").innerHTML = [
       ["CAPABILITY VERDICT", capErr ? "ОШИБКА" : cap.verdict],
       ["EXACT USABLE PAIRS", capErr ? "—" : cap.exact_usable_pairs],
@@ -103,7 +111,10 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       ["LEDGER COMPARISON", cmpErr ? "ОШИБКА" : cmp.verdict],
       ["CROSS-SOURCE", crossErr ? "ОШИБКА" : cross.status],
       ["CROSS GROUPS", crossErr ? "—" : cross.groups_checked + " checked / " + cross.groups_skipped + " skipped"],
-      ["MARKET CALENDAR", calErr ? "ОШИБКА" : (cal.configured ? "configured" : "not configured")]
+      ["MARKET CALENDAR", calErr ? "ОШИБКА" : (cal.configured ? "configured" : "not configured")],
+      ["SHADOW EVALUATED", shadowErr ? "ОШИБКА" : val(shadow.evaluated)],
+      ["REGISTRY SIGNALS", regErr ? "ОШИБКА" : val(reg.signals)],
+      ["VENUE SPECS", venueErr ? "ОШИБКА" : (venue.loaded ? "loaded" : "not loaded")]
     ].map(function (x) { return kpi(x[0], x[1]); }).join("");
 
     byId("cap").innerHTML = capErr
@@ -199,6 +210,41 @@ button:hover{border-color:var(--dom);color:var(--dom)}
         ]) + (classRows.length ? table(["asset_class", "timezone", "full_closures", "early_closes", "late_opens"], classRows) : "") +
         caveats(["offline_operator_export", "no_network_calls", "no_signal_or_order_logic"]);
 
+    function ledgerBlock(title, err, url, rows, notes) {
+      if (err) {
+        return '<div class="note"><b>' + esc(title) + '</b></div><div class="err">не удалось загрузить ' +
+          esc(url) + ': ' + esc(err) + "</div>";
+      }
+      return '<div class="note"><b>' + esc(title) + "</b></div>" +
+        table(["Поле", "Значение"], rows) + caveats(notes);
+    }
+    var ledgers = "";
+    ledgers += ledgerBlock("SHADOW MODE /api/shadow-mode", shadowErr, "/api/shadow-mode", [
+      ["events / observations / evaluated", [shadow.events, shadow.observations, shadow.evaluated]],
+      ["by_outcome", val(shadow.by_outcome)],
+      ["by_strategy", val(shadow.by_strategy)],
+      ["by_session", val(shadow.by_session)],
+      ["median_mfe_r / median_mae_r / mean_close_r",
+        [shadow.median_mfe_r, shadow.median_mae_r, shadow.mean_close_r]],
+      ["min_sample / sufficient_sample", [shadow.min_sample, shadow.sufficient_sample]]
+    ], shadow.caveats || []);
+    ledgers += ledgerBlock("SIGNAL REGISTRY /api/signal-registry", regErr, "/api/signal-registry", [
+      ["signals / events / seq_ok / terminal", [reg.signals, reg.events, reg.seq_ok, reg.terminal]],
+      ["by_status", val(reg.by_status)],
+      ["by_strategy", val(reg.by_strategy)],
+      ["append_only / auto_order_execution", [reg.append_only, reg.auto_order_execution]],
+      ["recent records", (reg.recent || []).length]
+    ], ["append_only_registry", "no_order_execution"]);
+    ledgers += ledgerBlock("VENUE SPECS /api/venue-specs", venueErr, "/api/venue-specs", [
+      ["loaded / measured", [venue.loaded, venue.measured]],
+      ["authoritative_symbols", (venue.authoritative_symbols || []).join(", ") || "нет"],
+      ["incomplete_is_conservative", venue.incomplete_is_conservative],
+      ["no_builtin_broker_specs", venue.no_builtin_broker_specs],
+      ["source_env", venue.source_env],
+      ["error", venue.error]
+    ], ["optional_operator_specs", "incomplete_fails_closed"]);
+    byId("ledgers").innerHTML = ledgers;
+
     byId("routes").innerHTML = [
       "/api/provider-capabilities", "/api/metrics", "/api/lifecycle-comparison",
       "/api/venue-specs", "/api/signal-registry", "/api/shadow-mode",
@@ -214,8 +260,11 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       fetchJson("/api/breakout-quality?symbol=EURUSD&level_type=pdh"),
       fetchJson("/api/orderbook"),
       fetchJson("/api/cross-source"),
-      fetchJson("/api/market-calendar")
-    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4], r[5], r[6]); });
+      fetchJson("/api/market-calendar"),
+      fetchJson("/api/shadow-mode"),
+      fetchJson("/api/signal-registry"),
+      fetchJson("/api/venue-specs")
+    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4], r[5], r[6], r[7], r[8], r[9]); });
   }
   byId("reload").addEventListener("click", load);
   load();

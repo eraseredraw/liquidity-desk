@@ -56,7 +56,9 @@ def test_diagnostics_page_is_readonly_view_of_diagnostic_apis():
     assert resp.headers["cache-control"] == "no-store"
     for needle in ("/api/provider-capabilities", "/api/metrics",
                    "/api/lifecycle-comparison", "/api/cross-source",
-                   "/api/market-calendar", 'id="cap"', 'id="metrics"',
-                   'id="compare"', 'id="cross"', 'id="calendar"',
+                   "/api/market-calendar", "/api/shadow-mode",
+                   "/api/signal-registry", "/api/venue-specs",
+                   'id="cap"', 'id="metrics"', 'id="compare"', 'id="cross"',
+                   'id="calendar"', 'id="ledgers"',
                    "production_change_allowed=false"):
         assert needle in page

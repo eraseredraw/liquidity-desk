@@ -98,6 +98,24 @@ const CAL = {
     },
   },
 };
+const SHADOW = {
+  events: 2, observations: 2, evaluated: 1,
+  by_outcome: { tp_hit: 1 }, by_strategy: { single_entry: 2 },
+  by_session: { europe_us_overlap: 2 }, median_mfe_r: 2.2, median_mae_r: 0.4,
+  mean_close_r: 2.0, min_sample: 30, sufficient_sample: false,
+  caveats: ["costs_measured_false", "gross_price_path_advisory_only"],
+};
+const REG = {
+  events: 3, signals: 2, seq_ok: true,
+  by_status: { ACTIVE: 1, CANDIDATE: 1 },
+  by_strategy: { single_entry: 2 }, terminal: 0,
+  append_only: true, auto_order_execution: false, recent: [{ signal_id: "s1" }],
+};
+const VENUE = {
+  loaded: false, authoritative_symbols: [], measured: false,
+  source_env: "LD_VENUE_SPECS", incomplete_is_conservative: true,
+  no_builtin_broker_specs: true,
+};
 const CTX = {
   status: "ok", read_only: true, production_change_allowed: false,
   daily_range: {
@@ -138,7 +156,7 @@ async function run(fixtures, expectations) {
   }
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  chk(requests.length === 7, `requests expected 7, got ${requests.length}`);
+  chk(requests.length === 10, `requests expected 10, got ${requests.length}`);
   for (const [id, needle] of expectations) {
     const el = doc.getElementById(id);
     const content = el.innerHTML || el.textContent;
@@ -156,8 +174,11 @@ await run({
   "/api/orderbook": OB,
   "/api/cross-source": CROSS,
   "/api/market-calendar": CAL,
+  "/api/shadow-mode": SHADOW,
+  "/api/signal-registry": REG,
+  "/api/venue-specs": VENUE,
 }, [
-  ["meta", "7/7"],
+  ["meta", "10/10"],
   ["kpis", "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA"],
   ["kpis", "24"],
   ["kpis", "insufficient_sources"],
@@ -179,6 +200,14 @@ await run({
   ["calendar", "2026-12-25"],
   ["calendar", "LD_MARKET_CALENDAR"],
   ["kpis", "configured"],
+  ["kpis", "SHADOW EVALUATED"],
+  ["ledgers", "SHADOW MODE /api/shadow-mode"],
+  ["ledgers", "tp_hit"],
+  ["ledgers", "SIGNAL REGISTRY /api/signal-registry"],
+  ["ledgers", "append_only"],
+  ["ledgers", "VENUE SPECS /api/venue-specs"],
+  ["ledgers", "no_builtin_broker_specs"],
+  ["ledgers", "LD_VENUE_SPECS"],
   ["routes", "/api/breakout-quality"],
   ["routes", "/api/lifecycle-comparison"],
   ["routes", "/api/cross-source"],
@@ -193,6 +222,9 @@ const doc = await run({
   "/api/orderbook": OB,
   "/api/cross-source": { __error: "cross-source down" },
   "/api/market-calendar": { __error: "calendar down" },
+  "/api/shadow-mode": { __error: "shadow down" },
+  "/api/signal-registry": { __error: "registry down" },
+  "/api/venue-specs": { __error: "venue specs down" },
 }, [
   ["meta", "есть ошибки загрузки"],
   ["cap", "не удалось загрузить"],
@@ -201,6 +233,9 @@ const doc = await run({
   ["ctx", "failed_breakout"],
   ["cross", "не удалось загрузить"],
   ["calendar", "не удалось загрузить"],
+  ["ledgers", "shadow down"],
+  ["ledgers", "registry down"],
+  ["ledgers", "venue specs down"],
 ]);
 doc.getElementById("reload").click();
 

@@ -55,6 +55,7 @@ def test_diagnostics_page_is_readonly_view_of_diagnostic_apis():
     page = body(resp)
     assert resp.headers["cache-control"] == "no-store"
     for needle in ("/api/provider-capabilities", "/api/metrics",
-                   "/api/lifecycle-comparison", 'id="cap"', 'id="metrics"',
-                   'id="compare"', "production_change_allowed=false"):
+                   "/api/lifecycle-comparison", "/api/cross-source",
+                   'id="cap"', 'id="metrics"', 'id="compare"', 'id="cross"',
+                   "production_change_allowed=false"):
         assert needle in page

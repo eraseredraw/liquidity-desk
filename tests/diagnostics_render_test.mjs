@@ -76,6 +76,13 @@ const OB = {
   configured_dataset: false,
   orderbook: { status: "UNAVAILABLE", usable: false, metrics: null, reasons: ["no_local_l2_dataset"] },
 };
+const CROSS = {
+  status: "insufficient_sources", read_only: true, production_change_allowed: false,
+  affects_signal_logic: false, affects_order_logic: false, tolerance_pct: 0.5,
+  groups_checked: 0, groups_skipped: 41, total_disagreements: 0,
+  total_metadata_mismatches: 0, groups: [],
+  skipped: [{ group: "EURUSD 1h 2mo", status: "insufficient_sources", sources: ["yahoo"] }],
+};
 const CTX = {
   status: "ok", read_only: true, production_change_allowed: false,
   daily_range: {
@@ -116,7 +123,7 @@ async function run(fixtures, expectations) {
   }
   await new Promise((resolve) => setImmediate(resolve));
   await new Promise((resolve) => setImmediate(resolve));
-  chk(requests.length === 5, `requests expected 5, got ${requests.length}`);
+  chk(requests.length === 6, `requests expected 6, got ${requests.length}`);
   for (const [id, needle] of expectations) {
     const el = doc.getElementById(id);
     const content = el.innerHTML || el.textContent;
@@ -132,10 +139,12 @@ await run({
   "/api/lifecycle-comparison": CMP,
   "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
   "/api/orderbook": OB,
+  "/api/cross-source": CROSS,
 }, [
-  ["meta", "5/5"],
+  ["meta", "6/6"],
   ["kpis", "PARTIAL_EXACT_CAPABILITY_NOT_LIVE_DATA"],
   ["kpis", "24"],
+  ["kpis", "insufficient_sources"],
   ["cap", "finnhub, twelvedata"],
   ["cap", "no_network_calls"],
   ["metrics", "positive_magnitude_in_R"],
@@ -147,8 +156,11 @@ await run({
   ["ctx", "insufficient_confirmations_for_trade_decision"],
   ["ctx", "PDH 2026-12-24"],
   ["ctx", "UNAVAILABLE"],
+  ["cross", "41"],
+  ["cross", "EURUSD 1h 2mo"],
   ["routes", "/api/breakout-quality"],
   ["routes", "/api/lifecycle-comparison"],
+  ["routes", "/api/cross-source"],
 ]);
 
 const doc = await run({
@@ -157,12 +169,14 @@ const doc = await run({
   "/api/lifecycle-comparison": CMP,
   "/api/breakout-quality?symbol=EURUSD&level_type=pdh": CTX,
   "/api/orderbook": OB,
+  "/api/cross-source": { __error: "cross-source down" },
 }, [
   ["meta", "есть ошибки загрузки"],
   ["cap", "не удалось загрузить"],
   ["metrics", "NO_OBSERVED_EXCURSIONS"],
   ["compare", "NO_CLOSED_ORDERS"],
   ["ctx", "failed_breakout"],
+  ["cross", "не удалось загрузить"],
 ]);
 doc.getElementById("reload").click();
 

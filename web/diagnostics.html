@@ -55,6 +55,7 @@ button:hover{border-color:var(--dom);color:var(--dom)}
   <div class="panel"><h2>SHARED METRICS / EXIT DIAGNOSTICS</h2><div id="metrics"></div></div>
   <div class="panel"><h2>SINGLE ENTRY vs LOT ACCELERATION (PAPER LEDGERS)</h2><div id="compare"></div></div>
   <div class="panel"><h2>MARKET CONTEXT (OFFLINE, EURUSD PDH)</h2><div id="ctx"></div></div>
+  <div class="panel"><h2>CROSS-SOURCE DISCREPANCY (CACHED SNAPSHOTS ONLY)</h2><div id="cross"></div></div>
   <div class="panel"><h2>READ-ONLY API ROUTES</h2><div id="routes" class="note"></div></div>
 </main>
 <script>
@@ -86,18 +87,20 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       return r.json();
     }).catch(function (e) { return { __error: String(e) }; });
   }
-  function render(cap, met, cmp, ctx, ob) {
+  function render(cap, met, cmp, ctx, ob, cross) {
     var capErr = cap.__error, metErr = met.__error, cmpErr = cmp.__error,
-      ctxErr = ctx.__error, obErr = ob.__error;
-    var bad = capErr || metErr || cmpErr || ctxErr || obErr;
-    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "5/5 источников загружены");
+      ctxErr = ctx.__error, obErr = ob.__error, crossErr = cross.__error;
+    var bad = capErr || metErr || cmpErr || ctxErr || obErr || crossErr;
+    byId("meta").textContent = "local read-only · " + (bad ? "есть ошибки загрузки" : "6/6 источников загружены");
     byId("kpis").innerHTML = [
       ["CAPABILITY VERDICT", capErr ? "ОШИБКА" : cap.verdict],
       ["EXACT USABLE PAIRS", capErr ? "—" : cap.exact_usable_pairs],
       ["SHARED METRICS", metErr ? "ОШИБКА" : (met.paper ? met.paper.n : "—") + " paper / " + (met.shadow ? met.shadow.n : "—") + " shadow"],
       ["EXIT VERDICT", metErr ? "ОШИБКА" : (met.exit_efficiency || {}).verdict],
       ["OPEN EXCURSIONS", metErr ? "ОШИБКА" : (met.open_order_excursions || {}).verdict],
-      ["LEDGER COMPARISON", cmpErr ? "ОШИБКА" : cmp.verdict]
+      ["LEDGER COMPARISON", cmpErr ? "ОШИБКА" : cmp.verdict],
+      ["CROSS-SOURCE", crossErr ? "ОШИБКА" : cross.status],
+      ["CROSS GROUPS", crossErr ? "—" : cross.groups_checked + " checked / " + cross.groups_skipped + " skipped"]
     ].map(function (x) { return kpi(x[0], x[1]); }).join("");
 
     byId("cap").innerHTML = capErr
@@ -154,11 +157,30 @@ button:hover{border-color:var(--dom);color:var(--dom)}
           ["verdict", ev.verdict], ["invalidation", ev.invalidation]
         ]) + caveats(["no_l2_dataset", "no_volume_or_delta", "measured_costs_missing", "no_trade_signal"]);
 
+    var skipped = (cross.skipped || []).map(function (x) {
+      return (x.group || "—") + " [" + ((x.sources || []).join(", ") || "none") + "]";
+    });
+    var checked = (cross.groups || []).map(function (g) {
+      return (g.group || "—") + " [" + ((g.sources || []).join(" vs ")) + "]";
+    });
+    byId("cross").innerHTML = crossErr
+      ? '<div class="err">не удалось загрузить /api/cross-source: ' + esc(crossErr) + "</div>"
+      : table(["Поле", "Значение"], [
+          ["status", cross.status],
+          ["groups checked / skipped", [cross.groups_checked, cross.groups_skipped].join(" / ")],
+          ["total disagreements / metadata mismatches", [cross.total_disagreements, cross.total_metadata_mismatches].join(" / ")],
+          ["tolerance_pct", cross.tolerance_pct],
+          ["read_only / production_change_allowed", [cross.read_only, cross.production_change_allowed].join(" / ")],
+          ["affects_signal_logic / affects_order_logic", [cross.affects_signal_logic, cross.affects_order_logic].join(" / ")],
+          ["groups compared", checked.join("; ") || "нет"],
+          ["skipped (insufficient sources)", skipped.slice(0, 5).join("; ") || "нет"]
+        ]) + caveats(["cached_snapshots_only", "no_network_calls", "insufficient_sources_is_not_agreement"]);
+
     byId("routes").innerHTML = [
       "/api/provider-capabilities", "/api/metrics", "/api/lifecycle-comparison",
       "/api/venue-specs", "/api/signal-registry", "/api/shadow-mode",
       "/api/scenario/diagnostics", "/api/orderbook", "/api/daily-range",
-      "/api/breakout-quality"
+      "/api/breakout-quality", "/api/cross-source"
     ].map(function (u) { return '<span class="badge">' + esc(u) + "</span>"; }).join(" ");
   }
   function load() {
@@ -167,8 +189,9 @@ button:hover{border-color:var(--dom);color:var(--dom)}
       fetchJson("/api/metrics"),
       fetchJson("/api/lifecycle-comparison"),
       fetchJson("/api/breakout-quality?symbol=EURUSD&level_type=pdh"),
-      fetchJson("/api/orderbook")
-    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4]); });
+      fetchJson("/api/orderbook"),
+      fetchJson("/api/cross-source")
+    ]).then(function (r) { render(r[0], r[1], r[2], r[3], r[4], r[5]); });
   }
   byId("reload").addEventListener("click", load);
   load();

@@ -317,6 +317,62 @@ def test_proposals_are_advisory_and_evidence_backed():
         orch.save_proposals([auto], path=None)
 
 
+def test_degradation_lifecycle_reaches_advisory_governance_task(tmp_path, monkeypatch):
+    single = make_snapshot("single_entry", [0.25] * 25 + [-1.0] * 7)
+    lot = make_snapshot("lot_acceleration", [0.1] * 31)
+    evidence = orch.analyze_evidence(single, lot, results=[])
+    assert evidence["accounts"]["single_entry"]["degradation"]["state"] == "DEGRADED"
+    assert evidence["accounts"]["lot_acceleration"]["degradation"]["state"] == "HEALTHY"
+    single_weak = [w for w in evidence["weaknesses"]
+                   if w["strategy"] == "single_entry"
+                   and w["category"] == "STRATEGY_DEGRADATION"]
+    assert len(single_weak) == 1 and single_weak[0]["severity"] == "high"
+    assert not [w for w in evidence["weaknesses"]
+                if w["strategy"] == "lot_acceleration"
+                and w["category"] == "STRATEGY_DEGRADATION"]
+    tasks = [t for t in evidence["tasks"]
+             if t["strategy"] == "single_entry"
+             and t["category"] == "STRATEGY_DEGRADATION"]
+    assert len(tasks) == 1 and tasks[0]["hypothesis_type"] == "degradation_review"
+    hyps = [h for h in orch.generate_hypotheses(evidence)
+            if h["strategy"] == "single_entry"
+            and h["hypothesis_type"] == "degradation_review"]
+    assert len(hyps) == 1 and hyps[0]["production_change_allowed"] is False
+    proposals = orch.build_proposals(evidence, [], hyps, now=1_800_000_000)
+    deg_props = [p for p in proposals
+                 if p["kind"] == "degradation_governance_review"]
+    assert len(deg_props) == 1 and deg_props[0]["strategy"] == "single_entry"
+    assert deg_props[0]["production_change_allowed"] is False
+    assert deg_props[0]["requires_human_review"] is True
+    assert deg_props[0]["status"] == "PROPOSED_NOT_APPLIED"
+    assert deg_props[0]["supporting_evidence"]
+
+    reg = tmp_path / "registry.jsonl"
+    results = tmp_path / "results.jsonl"
+    ctl = tmp_path / "control.json"
+    monkeypatch.setattr(orch, "REGISTRY_FILE", reg)
+    monkeypatch.setattr(orch, "CONTROL_FILE", ctl)
+    first = orch.research_cycle(
+        [], {}, {}, results_path=results, registry_path=reg, control_path=ctl,
+        single_snapshot=single, lot_snapshot=lot, enabled=True,
+        max_experiments=1, now=1_800_000_100)
+    assert first["ok"] is True
+    deg_events = [a for a in orch.load_registry("audit", reg)
+                  if a["event"] == "degradation_governance_task"]
+    assert len(deg_events) == 1
+    payload = deg_events[0]["payload"]
+    assert payload["strategy"] == "single_entry"
+    assert payload["state"] == "DEGRADED"
+    assert payload["status"] == "PROPOSED_NOT_APPLIED"
+    assert payload["production_change_allowed"] is False
+    orch.research_cycle(
+        [], {}, {}, results_path=results, registry_path=reg, control_path=ctl,
+        single_snapshot=single, lot_snapshot=lot, enabled=True,
+        max_experiments=1, now=1_800_000_200)
+    assert len([a for a in orch.load_registry("audit", reg)
+                if a["event"] == "degradation_governance_task"]) == 1
+
+
 def test_research_cycle_opt_in_pause_limits_resume_and_fail_closed(tmp_path, monkeypatch):
     reg = tmp_path / "registry.jsonl"
     results = tmp_path / "results.jsonl"

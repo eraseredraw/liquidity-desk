@@ -414,8 +414,31 @@ def _account_evidence(strategy: str, snapshot, facts: list[dict],
                     "counts": signals})
         weakness("SIGNAL_ATTRITION", "medium",
                  f"{strategy}: высокая доля нереализованных сигналов", [ref])
+    # Rolling degradation state feeds the explicit advisory research/governance
+    # lifecycle; it is observation only and never changes strategy or limits.
+    from liquidity_desk.trading import strategy_research as sres
+    degradation = sres.degradation_monitor(snapshot)
+    state = degradation.get("state")
+    if state in ("WARNING", "DEGRADED", "SUSPENDED"):
+        severity = "high" if state in ("DEGRADED", "SUSPENDED") else "medium"
+        ref = fact("degradation_state",
+                   f"{strategy}: degradation_monitor state={state}, "
+                   f"reasons={degradation.get('reasons') or []}, "
+                   f"flags={degradation.get('flags') or []}",
+                   {"state": state,
+                    "reasons": list(degradation.get("reasons") or []),
+                    "flags": list(degradation.get("flags") or []),
+                    "n": degradation.get("n"),
+                    "sample_sufficient": degradation.get("sample_sufficient"),
+                    "rolling": degradation.get("rolling"),
+                    "no_auto_change": True,
+                    "production_change_allowed": False})
+        weakness("STRATEGY_DEGRADATION", severity,
+                 f"{strategy}: rolling degradation state={state} требует "
+                 "advisory governance review без автоматического изменения",
+                 [ref])
     return {"diagnostics": diag, "performance": perf, "signals": signals,
-            "symbols": symbols}
+            "symbols": symbols, "degradation": degradation}
 
 
 def _experiment_evidence(results: list[dict], facts: list[dict],
@@ -516,6 +539,7 @@ _QUESTIONS = {
     "SIGNAL_ATTRITION": "Не теряется ли полезный сигнал {strategy} из-за отказов/просрочек при текущих гейтах?",
     "MISSING_PAPER_EVIDENCE": "Какой фактический paper-профиль у {strategy} сейчас, без домысливания результатов?",
     "NO_RESEARCH_DATA": "Какие базовые проверяемые гипотезы для {strategy} прогнать первыми на атрибутированных DEV-данных?",
+    "STRATEGY_DEGRADATION": "Что вызвало rolling-деградацию {strategy} и какой advisory governance review нужен до любых изменений?",
 }
 _TYPES = {
     "NO_SAMPLE": "forward_paper_sample",
@@ -528,6 +552,7 @@ _TYPES = {
     "SIGNAL_ATTRITION": "gate_attrition",
     "MISSING_PAPER_EVIDENCE": "collect_evidence",
     "NO_RESEARCH_DATA": "baseline_experiment",
+    "STRATEGY_DEGRADATION": "degradation_review",
 }
 
 
@@ -722,6 +747,21 @@ def _hypothesis_template(task: dict, evidence: dict) -> dict:
         accept = ["Появилось общее окно закрытых сделок", "same_symbols=True или различия объяснены"]
         reject = ["сравнение на разных окнах/символах", "вывод о превосходстве по одной метрике"]
         required = "Закрытые paper-сделки обоих счетов с временными метками."
+    elif cat == "STRATEGY_DEGRADATION":
+        expected = ("Rolling degradation review установит причину WARNING/DEGRADED/SUSPENDED "
+                    "и оформит advisory governance-запись; production не меняется автоматически.")
+        method = ("Read-only разбор recent vs baseline из degradation_monitor: reasons/flags, "
+                  "rolling avg/PF/DD/streak, проверка издержек и данных; при подтверждении "
+                  "причины — governance запись PROPOSED_NOT_APPLIED с rollback-конфигом и "
+                  "validation_required; без ослабления Risk Engine.")
+        accept = ["Причина деградации подтверждена observed evidence",
+                  "Любое изменение оформлено как governance запись PROPOSED_NOT_APPLIED, "
+                  "не применено автоматически",
+                  "Risk Engine остаётся финальным veto"]
+        reject = ["автоматическое изменение параметров/лимитов",
+                  "ослабление Risk Engine или quality-гейтов",
+                  "вывод о деградации без учёта sample_sufficient=false"]
+        required = "Read-only paper snapshot с closed_r, cost_r, временем закрытия и signals."
     else:  # forward_paper_sample
         expected = ("После >=30 независимых закрытых paper-сделок net expectancy и "
                     "bootstrap CI позволят отличить ноль от кандидата на преимущество.")
@@ -1023,6 +1063,16 @@ def build_proposals(evidence: dict, results: list[dict],
                 "Read-only разбор причин сигналов и сверка с data provenance; "
                 "Risk Engine и quality гейты не ослаблять.",
                 attrition_refs, run_ids))
+        degradation_refs = _refs_for(weaknesses, ("STRATEGY_DEGRADATION",))
+        if degradation_refs:
+            draft.append((
+                "degradation_governance_review",
+                f"{strategy}: деградация обнаружена — открыть advisory governance review, production не менять",
+                "Rolling degradation_monitor показывает WARNING/DEGRADED/SUSPENDED; "
+                "причина требует review до любых изменений.",
+                "Создать governance-запись PROPOSED_NOT_APPLIED с evidence, rollback-конфигом "
+                "и validation_required; production не менять; Risk Engine veto без изменений.",
+                degradation_refs, run_ids))
         candidate_runs = [r for r in runs if r.get("verdict")
                           == "CANDIDATE_EDGE_PAPER_ONLY_NOT_INDEPENDENTLY_VALIDATED"]
         if candidate_runs:
@@ -1265,6 +1315,32 @@ def research_cycle(specs: list[dict], bars_by_symbol: dict,
         *latest_registry("hypothesis", "hypothesis_id", registry_path)]}.values())
     proposals = build_proposals(evidence, results, hypotheses_now, now=now)
     proposal_save = save_proposals(proposals, registry_path, now)
+    seen_degradation = {
+        str((row.get("payload") or {}).get("proposal_id") or ""):
+        ((row.get("payload") or {}).get("state"),
+         tuple((row.get("payload") or {}).get("reasons") or []),
+         tuple((row.get("payload") or {}).get("flags") or []))
+        for row in load_registry("audit", registry_path)
+        if row.get("event") == "degradation_governance_task"}
+    for prop in proposals:
+        if prop.get("kind") != "degradation_governance_review":
+            continue
+        deg = (evidence.get("accounts", {}).get(prop["strategy"]) or {}).get(
+            "degradation") or {}
+        key = (deg.get("state"), tuple(deg.get("reasons") or []),
+               tuple(deg.get("flags") or []))
+        if seen_degradation.get(prop["proposal_id"]) == key:
+            continue
+        append_audit("degradation_governance_task", {
+            "strategy": prop["strategy"],
+            "state": deg.get("state"),
+            "reasons": list(deg.get("reasons") or []),
+            "flags": list(deg.get("flags") or []),
+            "proposal_id": prop["proposal_id"],
+            "status": "PROPOSED_NOT_APPLIED",
+            "production_change_allowed": False,
+            "requires_human_review": True,
+        }, registry_path, now)
     recommendations = recommend_next_experiments(evidence, hypotheses_now, results)
     rec_save = save_recommendations(recommendations, registry_path, now)
     comparisons = compare_paired_results(results)
@@ -1351,8 +1427,15 @@ def build_report(data: dict) -> dict:
     recs = data.get("recommendations") or []
     failed = data.get("failed_experiments") or []
     rejected = data.get("rejected_experiments") or []
+    degradation = {}
+    for strategy, info in ((data.get("evidence") or {}).get("accounts") or {}).items():
+        if isinstance(info, dict):
+            deg = info.get("degradation") or {}
+            if deg.get("state"):
+                degradation[strategy] = deg["state"]
     sections = {
         "overview": data.get("overview") or {},
+        "degradation": degradation,
         "statistics": {
             "runs": summary.get("runs", len(results)),
             "by_verdict": summary.get("by_verdict") or {},
@@ -1399,6 +1482,7 @@ def build_report(data: dict) -> dict:
         f"recommendations: {len(recs)}\n"
         f"- Failed/inconclusive runs preserved: {len(failed)}; "
         f"rejected before run: {len(rejected)}\n"
+        f"- Degradation states: {degradation or 'нет данных'}\n"
         f"- Production-approved strategies: 0\n")
     return {"report_id": "research-report-v1", "paper_only": True,
             "budget_usd": 0.0, "production_change_allowed": False,

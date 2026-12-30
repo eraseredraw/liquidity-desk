@@ -52,6 +52,8 @@ Full verification at end of previous session (`0c9a16b`): `pytest -q` → **822 
 
 - Degradation lifecycle in Research Orchestrator: `degradation_monitor` state is captured in `evidence.accounts[strategy].degradation`; WARNING/DEGRADED/SUSPENDED produce observed `degradation_state` fact + `STRATEGY_DEGRADATION` weakness, research task (`hypothesis_type=degradation_review`), hypothesis, advisory proposal `degradation_governance_review` (PROPOSED_NOT_APPLIED, production_change_allowed=false, requires_human_review=true) and deduped append-only audit event `degradation_governance_task`. Report gains degradation states section. Focused checks: 27 passed (research_orchestrator, research_lab, strategy_research) + ruff clean; full pytest not rerun per owner request.
 
+- Diagnostics page surfaces read-only shadow / signal-registry / venue-spec summaries in `LOCAL READ-ONLY LEDGERS / VENUE SPECS` (10 sources, per-source honest error path). `strategy_research.governance_preflight()` added: advisory checks for required fields, forbidden ACTIVE/HOLDOUT, and warnings for missing supporting_run_id, rollback_config, test_names, OOS reference, explicit costs_measured/costs_source; stored in `change.preflight`, never activates. Focused checks: 39 passed + diagnostics render OK + ruff clean; full pytest not rerun per owner request.
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 

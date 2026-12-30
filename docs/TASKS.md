@@ -1387,3 +1387,30 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     `ruff check` по изменённым файлам → clean; полный `pytest -q` не
     запускался; F9/F9b NO-GO, HOLDOUT sealed, costs measured=false, авто-изменения
     и ордера отсутствуют.
+
+- ВЫПОЛНЕНО 30.12.2026: **read-only ledgers/venue на `/diagnostics` и governance preflight**
+  - `web/diagnostics.html` дополнительно запрашивает `/api/shadow-mode`,
+    `/api/signal-registry`, `/api/venue-specs` и показывает в панели
+    `LOCAL READ-ONLY LEDGERS / VENUE SPECS` shadow-сводку (observations/evaluated,
+    by_outcome/strategy/session, MFE/MAE/close, sample caveats), signal-registry
+    (signals/events/seq_ok/terminal, by_status, append_only, recent count) и
+    venue specs (loaded/measured, authoritative_symbols, conservative flags,
+    source_env); при ошибке любого источника — честная отдельная строка,
+    общий KPI/мета-статус `10/10` или «есть ошибки загрузки»;
+  - `strategy_research.governance_preflight()` — advisory preflight для
+    governance-записи: проверяет обязательные поля/стратегию/запрет
+    `ACTIVE`/HOLDOUT, выдаёт предупреждения о `supporting_run_id`,
+    `rollback_config`, `test_names`, OOS-reference и явном `costs_measured`
+    (`false` — допустимая оговорка assumptions, `true` требует `costs_source`);
+    результат сохраняется в `change.preflight` при регистрации, ничего не
+    активирует (`production_change_allowed=false`, `auto_activation_allowed=false`);
+  - тесты: обновлены `tests/diagnostics_render_test.mjs` (10 источников,
+    success + error) и `tests/test_routes.py`; добавлен
+    `test_governance_preflight_warns_and_never_activates`;
+  - проверка точечная: `pytest -q tests/test_strategy_research.py
+    tests/test_research_orchestrator.py tests/test_research_lab.py
+    tests/test_routes.py::test_diagnostics_page_is_readonly_view_of_diagnostic_apis
+    tests/test_market_calendar.py` → **39 passed**; `node
+    tests/diagnostics_render_test.mjs` → OK; `ruff check` по изменённым файлам
+    → clean; полный `pytest -q` не запускался; сигналы/Risk Engine/S3/paper state
+    не изменены.

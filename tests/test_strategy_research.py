@@ -304,6 +304,57 @@ def test_governance_registry_append_only_and_no_activation(tmp_path):
         sr.load_governance(path)
 
 
+def test_governance_preflight_warns_and_never_activates(tmp_path):
+    path = tmp_path / "governance.json"
+    minimal = {
+        "strategy": "single_entry", "change_description": "preflight proposal",
+        "previous_config": {"tp": 2.0}, "new_config": {"tp": 2.5},
+        "reason": "testing preflight only", "supporting_experiment": "exp-1",
+        "validation_result": "NOT_VALIDATED",
+    }
+    pre = sr.governance_preflight(minimal)
+    assert pre["ok"] is True and pre["ready_for_human_review"] is False
+    for warning in ("missing_supporting_run_id", "missing_rollback_config",
+                    "missing_test_names", "missing_oos_validation_reference",
+                    "costs_measured_not_declared"):
+        assert warning in pre["warnings"], warning
+    assert pre["production_change_allowed"] is False
+    assert pre["auto_activation_allowed"] is False
+    assert pre["requires_human_review"] is True
+
+    complete = copy.deepcopy(minimal)
+    complete.update({
+        "supporting_run_id": "run-1",
+        "rollback_config": {"tp": 2.0},
+        "test_names": ["tests/test_strategy_research.py::test_oracle_feedback_categories_evidence_and_tracking"],
+        "validation_result": "OOS_DEV_ONLY_NOT_VALIDATED",
+        "costs_measured": False,
+    })
+    ready = sr.governance_preflight(complete)
+    assert ready["ok"] is True and ready["ready_for_human_review"] is True
+    assert "costs_are_assumptions_measured_false" in ready["warnings"]
+
+    measured = copy.deepcopy(complete)
+    measured["costs_measured"] = True
+    assert "costs_measured_true_requires_source" in sr.governance_preflight(measured)["warnings"]
+    measured["costs_source"] = "broker export"
+    assert sr.governance_preflight(measured)["ready_for_human_review"] is True
+    bad_cost = copy.deepcopy(complete)
+    bad_cost["costs_measured"] = "yes"
+    assert sr.governance_preflight(bad_cost)["ok"] is False
+    active = copy.deepcopy(complete)
+    active["activation_status"] = "ACTIVE"
+    assert sr.governance_preflight(active)["ok"] is False
+    holdout = copy.deepcopy(complete)
+    holdout["supporting_experiment"] = "HOLDOUT-check"
+    assert sr.governance_preflight(holdout)["ok"] is False
+
+    registered = sr.register_governance_change(minimal, path=path, now=1_800_000_000)
+    assert registered["ok"] is True
+    assert registered["change"]["preflight"]["ready_for_human_review"] is False
+    assert registered["change"]["production_change_allowed"] is False
+
+
 def test_oracle_feedback_categories_evidence_and_tracking():
     single = make_snapshot("single_entry", [0.3] * 16 + [-0.6] * 19)
     lot = make_snapshot("lot_acceleration", [0.4] * 35)

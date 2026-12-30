@@ -954,6 +954,87 @@ def compare_exit_policies(bars: list[dict], signals: list[dict], symbol: str, *,
 
 # ── Governance registry ─────────────────────────────────────────────────────
 
+_GOVERNANCE_REQUIRED = (
+    "strategy", "change_description", "previous_config", "new_config",
+    "reason", "supporting_experiment", "validation_result",
+)
+
+
+def governance_preflight(change: dict) -> dict:
+    """Advisory preflight for a proposed governance change; never activates it.
+
+    Reports missing recommended review evidence (`supporting_run_id`,
+    rollback config, test names, OOS reference, explicit cost provenance) as
+    warnings without blocking registration of legacy-shaped paper proposals.
+    """
+    if not isinstance(change, dict):
+        return {
+            "ok": False, "ready_for_human_review": False,
+            "errors": ["change must be an object"], "warnings": [],
+            "missing_recommended": [],
+            "production_change_allowed": False,
+            "auto_activation_allowed": False, "requires_human_review": True,
+        }
+    errors: list[str] = []
+    missing = [key for key in _GOVERNANCE_REQUIRED
+               if change.get(key) in (None, "", [], {})]
+    if missing:
+        errors.append("missing governance fields: " + ", ".join(missing))
+    strategy = str(change.get("strategy") or "").strip().lower()
+    if strategy and strategy not in si.SUPPORTED_STRATEGIES:
+        errors.append(f"unknown strategy: {strategy!r}")
+    activation = str(change.get("activation_status") or "PROPOSED_NOT_APPLIED")
+    if activation not in ALLOWED_ACTIVATION:
+        errors.append(f"activation_status {activation!r} forbidden; allowed: "
+                      f"{', '.join(ALLOWED_ACTIVATION)}")
+    if "HOLDOUT" in json.dumps(change, ensure_ascii=False, default=str).upper():
+        errors.append("sealed HOLDOUT запрещён в governance")
+
+    warnings: list[str] = []
+    missing_recommended: list[str] = []
+    if not change.get("supporting_run_id"):
+        warnings.append("missing_supporting_run_id")
+        missing_recommended.append("supporting_run_id")
+    if not change.get("rollback_config"):
+        warnings.append("missing_rollback_config")
+        missing_recommended.append("rollback_config")
+    test_names = change.get("test_names")
+    if not isinstance(test_names, list) or not test_names:
+        warnings.append("missing_test_names")
+        missing_recommended.append("test_names")
+    validation_text = " ".join(str(change.get(k) or "") for k in (
+        "validation_result", "supporting_experiment")).lower()
+    if not any(token in validation_text for token in (
+            "oos", "out_of_sample", "out-of-sample", "out of sample")):
+        warnings.append("missing_oos_validation_reference")
+        missing_recommended.append("oos_validation_reference")
+    costs_measured = change.get("costs_measured")
+    if costs_measured is None:
+        warnings.append("costs_measured_not_declared")
+        missing_recommended.append("costs_measured")
+    elif costs_measured is False:
+        warnings.append("costs_are_assumptions_measured_false")
+    elif costs_measured is not True:
+        errors.append("costs_measured must be boolean")
+    elif not change.get("costs_source"):
+        warnings.append("costs_measured_true_requires_source")
+        missing_recommended.append("costs_source")
+    blocking = [item for item in warnings
+                if item != "costs_are_assumptions_measured_false"]
+    return {
+        "ok": not errors,
+        "ready_for_human_review": not errors and not blocking,
+        "errors": errors,
+        "warnings": warnings,
+        "missing_recommended": missing_recommended,
+        "production_change_allowed": False,
+        "auto_activation_allowed": False,
+        "requires_human_review": True,
+        "note": ("Advisory preflight only; не активирует изменение. "
+                 "Любая активация через реестр запрещена."),
+    }
+
+
 def load_governance(path: Path | None = None) -> list[dict]:
     target = Path(path) if path is not None else GOVERNANCE_FILE
     if not target.is_file():
@@ -972,10 +1053,8 @@ def register_governance_change(change: dict, path: Path | None = None,
     """Append an immutable governance record; never activates production change."""
     if not isinstance(change, dict):
         return {"ok": False, "reason": "change must be an object"}
-    required = ("strategy", "change_description", "previous_config",
-                "new_config", "reason", "supporting_experiment",
-                "validation_result")
-    missing = [k for k in required if change.get(k) in (None, "", [], {})]
+    missing = [k for k in _GOVERNANCE_REQUIRED
+               if change.get(k) in (None, "", [], {})]
     if missing:
         return {"ok": False, "reason": f"missing governance fields: {', '.join(missing)}"}
     strat = str(change["strategy"]).strip().lower()
@@ -997,6 +1076,7 @@ def register_governance_change(change: dict, path: Path | None = None,
         "strategy_version": si.strategy_version(strat),
         "activation_status": activation,
         "production_change_allowed": False,
+        "preflight": governance_preflight(change),
         "created_at": _now(now),
     })
     target = Path(path) if path is not None else GOVERNANCE_FILE

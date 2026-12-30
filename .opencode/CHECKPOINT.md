@@ -54,6 +54,8 @@ Full verification at end of previous session (`0c9a16b`): `pytest -q` → **822 
 
 - Diagnostics page surfaces read-only shadow / signal-registry / venue-spec summaries in `LOCAL READ-ONLY LEDGERS / VENUE SPECS` (10 sources, per-source honest error path). `strategy_research.governance_preflight()` added: advisory checks for required fields, forbidden ACTIVE/HOLDOUT, and warnings for missing supporting_run_id, rollback_config, test_names, OOS reference, explicit costs_measured/costs_source; stored in `change.preflight`, never activates. Focused checks: 39 passed + diagnostics render OK + ruff clean; full pytest not rerun per owner request.
 
+- Research cost provenance and degradation retest: every `research_lab` result carries structured `cost_provenance` (assumption vs none, `LD_MEASURED_COSTS` export required, never used by lab); `results_summary` reports `costs_measured`/`costs_measured_runs`/`assumption_cost_runs`. `suggest_experiment_specs` builds a preregistered cost challenge pair (cost_mult 1.0 vs 2.0) for `degradation_review` using existing `reversal_payoff` evaluator. `/research` shows `DEGRADATION / GOVERNANCE LIFECYCLE` panel and cost provenance badges. Focused checks: 28 passed (research_lab, research_orchestrator, strategy_research) + ruff clean + inline JS node --check OK; full pytest not rerun per owner request.
+
 ## Done (earlier sessions, preserved)
 - Phase 1 paper core v2 (`single_entry`/`lot_acceleration` independent ledgers, S1–S7, opt-in `process_signal`), Phase 2 Strategy Intelligence, Phase 3 Autonomous Research Lab, Master Execution Task P0 block, S3 margin/risk reservation (owner-approved), S7 UI pending/fill/expiry/cancel, S8 design-only `ExecutionAdapter` doc.
 

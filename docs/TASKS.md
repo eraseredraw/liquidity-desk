@@ -1414,3 +1414,26 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     tests/diagnostics_render_test.mjs` → OK; `ruff check` по изменённым файлам
     → clean; полный `pytest -q` не запускался; сигналы/Risk Engine/S3/paper state
     не изменены.
+
+- ВЫПОЛНЕНО 30.12.2026: **cost provenance в research results, retest-пара для degradation review, UI lifecycle**
+  - `research_lab`: helper `cost_provenance(kind)` и структурированное поле
+    `cost_provenance` в каждом результате (reversal/reversion:
+    `measured=false`, `source=assumption`, `operator_export_env=LD_MEASURED_COSTS`,
+    `operator_export_used=false`; regime: `source=none`);
+    `results_summary` добавляет `costs_measured`, `costs_measured_runs`,
+    `assumption_cost_runs` — оценочные издержки не выдаются за измерения;
+  - `research_orchestrator.suggest_experiment_specs` теперь строит для
+    гипотезы `degradation_review` preregistered пару через существующий
+    `reversal_payoff` evaluator: control `cost_mult=1.0` vs experimental
+    `cost_mult=2.0`, один `pair_id`, без нового движка сигналов/бэктеста;
+  - `/research` показывает панель `DEGRADATION / GOVERNANCE LIFECYCLE`
+    (состояния счетов, reasons/flags, audit-события
+    `degradation_governance_task`, `production_change_allowed=false`) и в
+    карточках экспериментов `costs_measured`/`cost_source`;
+  - тесты: `tests/test_research_lab.py` (provenance, summary),
+    `tests/test_research_orchestrator.py` (retest-пара, наличие панели);
+  - проверка точечная: `pytest -q tests/test_research_lab.py
+    tests/test_research_orchestrator.py tests/test_strategy_research.py` → **28 passed**;
+    `ruff check` по изменённым Python-файлам → clean; inline JS `node --check`
+    → OK; полный `pytest -q` не запускался; F9/F9b NO-GO, HOLDOUT sealed,
+    costs measured=false, paper state и Risk Engine не тронуты.

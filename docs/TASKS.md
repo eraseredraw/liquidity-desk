@@ -1347,3 +1347,18 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     честно отдаёт ошибку (thesis использует прошлый good-bank), а не строит
     уровни по молча усечённой истории; сигналы, Risk Engine, S3, paper state не
     изменены.
+
+- ВЫПОЛНЕНО 30.12.2026: **read-only панель календаря на `/diagnostics`**
+  - `web/diagnostics.html` запрашивает `/api/market-calendar` и показывает
+    статус (`configured`/`not configured`), `env_var`, source/verified,
+    exported_at, флаги `affects_gap_detection`/`affects_order_logic`,
+    `read_only`/`production_change_allowed`, note и таблицу классов активов
+    (timezone, full_closures, число early_closes/late_opens); при ошибке
+    загрузки — честное сообщение, страница не падает;
+  - обновлены `tests/diagnostics_render_test.mjs` (фикстура `CAL`, 7/7
+    источников, успешный и ошибочный путь) и `tests/test_routes.py`;
+  - проверка точечная (полный прогон не запускался): `node
+    tests/diagnostics_render_test.mjs` → OK; `pytest -q` по диагностическому
+    route, `test_market_calendar.py`, `test_cross_source_monitor.py` → **17
+    passed**; `ruff check tests/test_routes.py` → clean; сигналы, Risk Engine,
+    S3, paper state не изменены.

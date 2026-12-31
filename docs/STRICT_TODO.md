@@ -92,7 +92,7 @@
 - [x] **Больше точек входа без потери качества**: H4 Donchian проверен на
   2y H1→H4 — OOS отрицательный (лучший вариант около нуля/минуса), не
   добавлен; добавлен MTF H4/H1/M15 research/paper-сканер (`mtf_signals.py`,
-  счёт `intraday`) по просьбе владельца «всё вплоть до M15»; M15/Vembit
+  счёт `intraday`) для нижних таймфреймов; M15/Vembit
   остаются research/paper-only до положительного paper OOS; D1 — основной
   кандидат с положительным scorecard.
 - [x] **Telegram-бот**: `/d1`, `/signals`, `/status`; env-fallback

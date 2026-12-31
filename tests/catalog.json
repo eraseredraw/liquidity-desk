@@ -52,6 +52,13 @@
           "line": 44,
           "description": "test unknown seat is rejected",
           "markers": []
+        },
+        {
+          "id": "tests/test_agent_desk.py::test_mtf_seats_reflect_validation_status",
+          "name": "test_mtf_seats_reflect_validation_status",
+          "line": 58,
+          "description": "test mtf seats reflect validation status",
+          "markers": []
         }
       ]
     },
@@ -7622,7 +7629,7 @@
   },
   "summary": {
     "files": 121,
-    "python_tests": 904,
+    "python_tests": 905,
     "node_files": 13
   }
 }

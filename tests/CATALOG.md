@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 121 files, 904 Python tests, 13 Node test files.
+Summary: 121 files, 905 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -23,12 +23,13 @@ Deterministic tests for controlled advisory-agent A/B evaluation.
 - `tests/test_agent_ab.py::test_deterministic_neutral_abstention_and_unmeasured_complexity` — test deterministic neutral abstention and unmeasured complexity
 - `tests/test_agent_ab.py::test_fail_closed_holdout_and_inconsistent_inputs` — test fail closed holdout and inconsistent inputs
 
-## `tests/test_agent_desk.py` (2 tests)
+## `tests/test_agent_desk.py` (3 tests)
 
 Offline tests for the deterministic 10-seat desk on D1 signals.
 
 - `tests/test_agent_desk.py::test_all_ten_seats_emit_once_per_signal` — test all ten seats emit once per signal
 - `tests/test_agent_desk.py::test_unknown_seat_is_rejected` — test unknown seat is rejected
+- `tests/test_agent_desk.py::test_mtf_seats_reflect_validation_status` — test mtf seats reflect validation status
 
 ## `tests/test_agents_api.py` (4 tests)
 

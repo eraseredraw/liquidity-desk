@@ -158,8 +158,13 @@ def _mtf_events_for(sig: dict) -> list[dict]:
              symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
              strategy="intraday"),
         emit("VERIFY", "verification",
-             f"Верификация {sym} {tf}: id {sid}, дедуп по бару/модели/стороне; "
-             f"это research/paper, не live; HOLDOUT не тронут",
+             (f"Верификация {sym} {tf}: id {sid}, дедуп по бару/модели/стороне; "
+              f"M15 ORB — валидированный кандидат (9/10, OOS +0.146R n=156), "
+              f"research/paper, не live; HOLDOUT не тронут")
+             if model == "orb_m15" else
+             (f"Верификация {sym} {tf}: id {sid}, дедуп по бару/модели/стороне; "
+              f"модель {model} не прошла OOS-проверку — research-only, не live; "
+              f"HOLDOUT не тронут"),
              symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
              strategy="intraday"),
         emit("JOURNAL", "journal",
@@ -168,8 +173,12 @@ def _mtf_events_for(sig: dict) -> list[dict]:
              symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
              strategy="intraday"),
         emit("CHIEF", "verdict",
-             f"Вердикт по {sym}: MTF {tf} {model} — research/paper-кандидат; "
-             f"OOS не доказан, издержки assumption; не гарантия доходности",
+             (f"Вердикт по {sym}: M15 ORB — прошёл OOS-проверку 9/10 "
+              f"(OOS +0.146R n=156, PF 1.25; train отрицателен, издержки assumption); "
+              f"кандидат, не гарантия доходности")
+             if model == "orb_m15" else
+             (f"Вердикт по {sym}: MTF {tf} {model} — модель не прошла OOS-проверку "
+              f"(research-only, OOS отрицательный/NO-GO); не гарантия доходности"),
              symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
              strategy="intraday"),
     ]

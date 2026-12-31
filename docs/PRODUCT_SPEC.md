@@ -43,7 +43,7 @@ Liquidity Desk — локальный однопользовательский *
 | `data-trust` | Провайдеры, integrity/gap/jump/stale, provenance, cross-source, календарь | — | в основном готово; есть тесты и честные статусы |
 | `decision-desk` | Главная страница, скринер, график, расчёт лота/риска, план и WAIT | `data-trust`, `product-shell` | работает; добавлены empty state и предупреждения stale/override гейтов; проверять на живых данных |
 | `alerts-journal` | Telegram-алерты/бот, журнал сигналов, paper-журнал, экспорт | `decision-desk` | код есть; нужна проверка реального контура и понятный onboarding |
-| `paper-loop` | Автономный paper-тик, append-only выборка, грейдинг, метрики | `data-trust`, `decision-desk` | готово; выборка зависит от чистых рыночных данных |
+| `paper-loop` | Автономный paper-тик, append-only выборка, грейдинг, метрики, последние виртуальные точки входа в `/paper` | `data-trust`, `decision-desk` | готово; выборка зависит от чистых рыночных данных |
 | `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge |
 | `monetization` | Решение, как продукт приносит деньги: ручная торговля / продажа / сигналы | `edge-validation`, `alerts-journal` | **не выбрано владельцем** |
 

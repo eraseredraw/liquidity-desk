@@ -159,6 +159,10 @@ await sandbox.refreshSnapshot();
 chk(calls.some(c => c.url === "/api/thesis?refresh=1"), "кнопка обновления не запросила свежий снимок");
 chk(get("btnRefreshSnap").disabled === false, "кнопка обновления осталась disabled");
 chk(/снимок/.test(text("status")), "статус снимка не обновился после refresh");
+routes["/api/thesis"] = { stale: true };
+await sandbox.refreshSnapshot();
+chk(/не записан/.test(text("status")), "stale/degraded refresh не показан честно");
+routes["/api/thesis"] = { ok: true };
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
     "индикатор входа не отрисован на дашборде");

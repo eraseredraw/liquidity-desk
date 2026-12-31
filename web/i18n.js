@@ -147,6 +147,7 @@
       "v2.refresh.running": "Считаю…",
       "v2.refresh.runningHint": "считаю свежий снимок (~40 с)…",
       "v2.refresh.done": "Снимок обновлён",
+      "v2.refresh.stale": "Свежий снимок не записан: данные устарели или деградировали — показан прежний снимок.",
       "v2.refresh.fail": "Снимок не обновлён: {msg}",
       "v2.error": "ошибка: {msg}",
 
@@ -611,6 +612,7 @@
       "v2.refresh.running": "Refreshing…",
       "v2.refresh.runningHint": "building a fresh snapshot (~40 s)…",
       "v2.refresh.done": "Snapshot refreshed",
+      "v2.refresh.stale": "Fresh snapshot was not recorded: data is stale or degraded — showing the previous snapshot.",
       "v2.refresh.fail": "Snapshot refresh failed: {msg}",
       "v2.error": "error: {msg}",
 

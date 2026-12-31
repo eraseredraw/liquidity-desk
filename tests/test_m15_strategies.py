@@ -256,3 +256,58 @@ def test_m15_research_api_runs_on_cached_bars(monkeypatch):
     assert set(out["results"]) == set(m15.STRATEGIES)
     for res in out["results"].values():
         assert res["summary"]["n"] == res["events_count"] or res["summary"]["n"] <= res["events_count"]
+
+
+def _orb_days(days=20):
+    bars = []
+    for day in range(days):
+        start = BASE + day * 86400
+        bars.extend([
+            bar(0, 100, 101, 99, 100, start=start),
+            bar(1, 100, 100.5, 99.5, 100.2, start=start),
+            bar(2, 100.2, 102.5, 100.2, 102.2, start=start),
+            bar(3, 102.2, 103.0, 101.5, 102.8, start=start),
+            bar(4, 102.8, 108.7, 102.0, 108.5, start=start),
+        ])
+    return bars
+
+
+def test_sweep_selects_on_train_and_reports_oos_trades():
+    bars = _orb_days()
+    out = m15.sweep(bars, "orb_m15", {"tp_r": [1.5, 2.0]},
+                    train_frac=0.7, cost_r=0.05, min_trades=1)
+    assert out["read_only"] is True and out["production_change_allowed"] is False
+    assert out["split_bar"] == 70
+    assert out["selected"] is not None
+    assert out["selected"]["params"]["tp_r"] in (1.5, 2.0)
+    assert out["selected"]["train"]["n"] >= 1
+    assert out["selected"]["test"]["n"] >= 1
+    assert all(t["signal_bar"] >= out["split_bar"]
+               for t in out["selected"]["test_trades"])
+    assert all(t["cost_r"] == 0.05 for t in out["selected"]["test_trades"])
+    assert out["costs"]["measured"] is False
+
+
+def test_sweep_no_eligible_params_and_validation():
+    flat = [bar(i, 100, 100.1, 99.9, 100) for i in range(40)]
+    out = m15.sweep(flat, "orb_m15", {"tp_r": [2.0]}, min_trades=20)
+    assert out["selected"] is None and "min_trades" in out["reason"]
+    with pytest.raises(ValueError):
+        m15.sweep(flat, "nope")
+    with pytest.raises(ValueError):
+        m15.sweep(flat, "orb_m15", train_frac=0.05)
+    with pytest.raises(ValueError):
+        m15.sweep(flat[:10], "orb_m15")
+
+
+def test_cli_sweep_exports_test_trades_csv(tmp_path):
+    import json
+
+    data = tmp_path / "bars.json"
+    data.write_text(json.dumps(_orb_days()), encoding="utf-8")
+    out_csv = tmp_path / "trades.csv"
+    rc = m15.main(["--data", str(data), "--strategy", "orb_m15", "--sweep",
+                   "--min-trades", "1", "--out-trades", str(out_csv)])
+    assert rc == 0 and out_csv.exists()
+    text = out_csv.read_text(encoding="utf-8")
+    assert "net_r" in text and "exit_reason" in text and "orb_m15" in text

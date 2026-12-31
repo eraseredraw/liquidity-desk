@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import itertools
 import json
 import math
 from pathlib import Path
@@ -580,6 +581,112 @@ def backtest(rows, strategy: str, params: dict | None = None, *,
     }
 
 
+SWEEP_GRIDS: dict[str, dict[str, list]] = {
+    "orb_m15": {"session_start_utc": ["07:00", "12:00"],
+                "range_bars": [1, 2], "tp_r": [1.5, 2.0, 3.0],
+                "buffer_atr": [0.0, 0.1]},
+    "liquidity_sweep_m15": {"lookback": [10, 20], "min_sweep_atr": [0.1, 0.25],
+                             "stop_buffer_atr": [0.1, 0.2],
+                             "tp_r": [1.5, 2.0, 3.0]},
+    "bos_fvg_retest_m15": {"swing_k": [2, 3], "min_break_atr": [0.1, 0.25],
+                            "tp_r": [1.5, 2.0, 3.0], "retest_window": [8, 12]},
+    "ema_pullback_m15": {"fast": [20, 50], "slow": [100, 200],
+                          "touch_atr": [0.15, 0.25],
+                          "tp_r": [1.5, 2.0, 3.0]},
+}
+
+
+def sweep(rows, strategy: str, grid: dict | None = None, *,
+          train_frac: float = 0.7, cost_r: float = 0.0,
+          max_hold_bars: int = 32, min_trades: int = 20,
+          metric: str = "avg_net_r") -> dict:
+    """Select parameters on the train slice and describe them on OOS test.
+
+    This is a research optimisation helper, not independent validation: the
+    test slice is after the split, HOLDOUT is never touched, multiple testing
+    is not corrected and costs remain assumptions. Trades are simulated from
+    closed bars with next-open entry and stop-before-target.
+    """
+    if strategy not in STRATEGIES:
+        raise ValueError(f"unknown strategy: {strategy}")
+    if not 0.1 <= float(train_frac) <= 0.9:
+        raise ValueError("train_frac must be between 0.1 and 0.9")
+    if metric not in ("avg_net_r", "total_net_r", "profit_factor"):
+        raise ValueError("metric must be avg_net_r, total_net_r or profit_factor")
+    bars = _clean_rows(rows)
+    if len(bars) < 20:
+        raise ValueError("not enough bars for a train/OOS sweep")
+    split = int(len(bars) * float(train_frac))
+    if split < 10 or len(bars) - split < 10:
+        raise ValueError("train/test slices are too small")
+    spec = STRATEGIES[strategy]
+    use_grid = grid if grid is not None else SWEEP_GRIDS.get(strategy, {})
+    if not use_grid:
+        use_grid = {}
+    keys = sorted(use_grid)
+    combos = list(itertools.product(*(use_grid[k] for k in keys))) if keys else [()]
+    candidates = []
+    for combo in combos:
+        params = {**spec["defaults"], **dict(zip(keys, combo))}
+        try:
+            train_events = spec["fn"](bars[:split], **params)
+            train_trades = evaluate_events(bars[:split], train_events,
+                                           cost_r=cost_r, max_hold_bars=max_hold_bars)
+        except ValueError:
+            continue
+        summary = summarize(train_trades)
+        candidates.append({
+            "params": {k: params[k] for k in keys} if keys else {},
+            "train": summary,
+        })
+    eligible = [c for c in candidates if c["train"]["n"] >= int(min_trades)]
+    if not eligible:
+        return {
+            "strategy": strategy, "read_only": True,
+            "production_change_allowed": False,
+            "train_frac": float(train_frac), "split_bar": split,
+            "train_bars": split, "test_bars": len(bars) - split,
+            "cost_r": cost_r, "costs": {"measured": False, "source": "assumption"},
+            "grid": use_grid, "metric": metric, "min_trades": int(min_trades),
+            "candidates": candidates, "selected": None,
+            "reason": f"no parameter set reached min_trades={int(min_trades)}",
+            "note": ("In-sample selection on train only; test is descriptive "
+                     "OOS; HOLDOUT untouched; costs assumption; no profitability claim."),
+        }
+    def score(item):
+        value = item["train"].get(metric)
+        return value if isinstance(value, (int, float)) else float("-inf")
+    eligible.sort(key=score, reverse=True)
+    selected = eligible[0]
+    full_params = {**spec["defaults"], **selected["params"]}
+    all_events = spec["fn"](bars, **full_params)
+    test_events = [e for e in all_events
+                   if isinstance(e, dict) and int(e.get("signal_bar", -1)) >= split
+                   and int(e.get("entry_bar", -1)) >= split]
+    test_trades = evaluate_events(bars, test_events, cost_r=cost_r,
+                                  max_hold_bars=max_hold_bars)
+    train_events = spec["fn"](bars[:split], **full_params)
+    train_trades = evaluate_events(bars[:split], train_events,
+                                   cost_r=cost_r, max_hold_bars=max_hold_bars)
+    return {
+        "strategy": strategy, "read_only": True,
+        "production_change_allowed": False,
+        "train_frac": float(train_frac), "split_bar": split,
+        "train_bars": split, "test_bars": len(bars) - split,
+        "cost_r": cost_r, "costs": {"measured": False, "source": "assumption"},
+        "grid": use_grid, "metric": metric, "min_trades": int(min_trades),
+        "candidates": candidates,
+        "selected": {
+            "params": selected["params"], "train": selected["train"],
+            "test": summarize(test_trades),
+            "train_trades": train_trades, "test_trades": test_trades,
+        },
+        "note": ("In-sample selection on train only; test is descriptive OOS; "
+                 "HOLDOUT untouched; costs assumption; multiple testing not "
+                 "corrected; not independent validation or a profitability claim."),
+    }
+
+
 def backtest_all(rows, *, cost_r: float = 0.0, max_hold_bars: int = 32) -> dict:
     """Run every registered M15 strategy on the same bars."""
     return {name: backtest(rows, name, cost_r=cost_r, max_hold_bars=max_hold_bars)
@@ -612,6 +719,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cost-r", type=float, default=0.0,
                         help="assumed cost per trade in R (measured=False)")
     parser.add_argument("--max-hold-bars", type=int, default=32)
+    parser.add_argument("--sweep", action="store_true",
+                        help="train/OOS parameter sweep for --strategy")
+    parser.add_argument("--train-frac", type=float, default=0.7)
+    parser.add_argument("--min-trades", type=int, default=20)
+    parser.add_argument("--metric", default="avg_net_r",
+                        choices=["avg_net_r", "total_net_r", "profit_factor"])
+    parser.add_argument("--out-trades", help="write selected test trades to CSV")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
     if args.list:
@@ -635,6 +749,46 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"projection: {proj.get('status')} — {proj.get('reason')}")
             print(proj.get("note") or NOTE)
+        return 0
+    if args.sweep:
+        if args.strategy == "all":
+            out = {name: sweep(rows, name, train_frac=args.train_frac,
+                               cost_r=args.cost_r,
+                               max_hold_bars=args.max_hold_bars,
+                               min_trades=args.min_trades, metric=args.metric)
+                   for name in STRATEGIES}
+        else:
+            out = sweep(rows, args.strategy, train_frac=args.train_frac,
+                        cost_r=args.cost_r, max_hold_bars=args.max_hold_bars,
+                        min_trades=args.min_trades, metric=args.metric)
+        if args.out_trades:
+            if args.strategy == "all":
+                trades = []
+                for res in out.values():
+                    trades.extend((res.get("selected") or {}).get("test_trades") or [])
+            else:
+                trades = (out.get("selected") or {}).get("test_trades") or []
+            fields = ["strategy", "side", "entry_time", "entry", "stop", "target",
+                      "exit_time", "exit", "exit_reason", "gross_r", "net_r",
+                      "mfe_r", "mae_r", "bars_held"]
+            with Path(args.out_trades).open("w", encoding="utf-8", newline="") as fh:
+                writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(trades)
+        if args.json:
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+        else:
+            items = out.items() if args.strategy == "all" else [(args.strategy, out)]
+            for name, res in items:
+                if not res.get("selected"):
+                    print(f"{name}: sweep — {res.get('reason')}")
+                    continue
+                tr = res["selected"]["train"]
+                te = res["selected"]["test"]
+                print(f"{name}: params={res['selected']['params']} "
+                      f"train n={tr['n']} avg={tr['avg_net_r']} | "
+                      f"OOS n={te['n']} avg={te['avg_net_r']} pf={te['profit_factor']}")
+            print(NOTE)
         return 0
     if args.strategy == "all":
         out = backtest_all(rows, cost_r=args.cost_r, max_hold_bars=args.max_hold_bars)

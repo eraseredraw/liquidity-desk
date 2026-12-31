@@ -2555,6 +2555,27 @@
           "line": 238,
           "description": "test m15 research api runs on cached bars",
           "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_sweep_selects_on_train_and_reports_oos_trades",
+          "name": "test_sweep_selects_on_train_and_reports_oos_trades",
+          "line": 275,
+          "description": "test sweep selects on train and reports oos trades",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_sweep_no_eligible_params_and_validation",
+          "name": "test_sweep_no_eligible_params_and_validation",
+          "line": 291,
+          "description": "test sweep no eligible params and validation",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv",
+          "name": "test_cli_sweep_exports_test_trades_csv",
+          "line": 303,
+          "description": "test cli sweep exports test trades csv",
+          "markers": []
         }
       ]
     },
@@ -7041,7 +7062,7 @@
   },
   "summary": {
     "files": 112,
-    "python_tests": 836,
+    "python_tests": 839,
     "node_files": 13
   }
 }

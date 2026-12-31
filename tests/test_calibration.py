@@ -195,3 +195,33 @@ def test_report_reads_live_and_replay_separately(monkeypatch, tmp_path):
     assert out["replay"]["calibration"]["brier"]["n"] == 1
     assert out["replay"]["calibration"]["brier"]["mean"] == round(1.04 / 3, 5)
     assert "event" in out
+
+
+def test_malformed_probabilities_and_outcomes_are_ignored_not_crashing():
+    bad = record({
+        "EURUSD": item(
+            probs={"up_pct": float("nan"), "down_pct": 30, "sideways_pct": 20},
+            hourly=["broken"],
+            scenario={"status": "graded", "realized_class": "up"},
+            zones=[{"reaction_probability_pct": float("nan"),
+                    "outcome": {"status": "touched_reacted"}},
+                   {"reaction_probability_pct": float("inf"),
+                    "outcome": {"status": "touched_failed"}}],
+        ),
+        "GBPUSD": {"bias": "long", "scenario_probabilities": [1, 2, 3],
+                   "hourly_outcome": {"status": "graded", "direction_hit": 1},
+                   "scenario_outcome": {"status": "graded", "realized_class": "up"},
+                   "reversal_zones": [{"reaction_probability_pct": 50,
+                                       "outcome": ["broken"]}]},
+    })
+    bad["symbols"]["JPY"] = "not-a-dict"
+    r = calibration.calibration_from_records([bad], source="test")
+    assert r["brier"]["n"] == 0
+    assert r["brier"]["mean"] is None
+    assert r["scenario"]["n"] == 0
+    assert r["zones"]["n"] == 2
+    assert r["zones"]["declared_mean_pct"] is None
+    assert r["zones"]["brier"] is None
+    assert r["reliability"]["zones"] == []
+    assert r["direction"]["n"] == 1
+    assert r["meta"]["symbol_forecasts"] == 2

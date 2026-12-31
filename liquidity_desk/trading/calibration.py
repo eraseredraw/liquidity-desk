@@ -16,6 +16,7 @@
 from __future__ import annotations
 
 import json
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -31,7 +32,8 @@ _REPLAY_CACHE: dict = {}
 
 
 def _num(value) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
 
 
 def _pct(value: float | None, digits: int = 1) -> float | None:
@@ -57,7 +59,7 @@ def _bucket(rows: list[dict]) -> dict:
 
 def _brier(probabilities: dict, realized: str) -> float | None:
     keys = {"up": "up_pct", "down": "down_pct", "sideways": "sideways_pct"}
-    if realized not in keys:
+    if not isinstance(probabilities, dict) or realized not in keys:
         return None
     if not all(_num(probabilities.get(v)) for v in keys.values()):
         return None
@@ -73,6 +75,8 @@ def _reliability_rows(pairs: list[tuple[float, int]]) -> list[dict]:
     """
     bins: dict[int, list[tuple[float, int]]] = {}
     for probability, observed in pairs:
+        if not _num(probability):
+            continue
         b = max(0, min(9, int(float(probability) * 10)))
         bins.setdefault(b, []).append((float(probability), int(observed)))
     out = []
@@ -116,11 +120,16 @@ def calibration_from_records(records, source: str = "live") -> dict:
     symbol_forecasts = 0
 
     for rec in forecast_records:
-        for sym, item in (rec.get("symbols") or {}).items():
+        symbols = rec.get("symbols")
+        if not isinstance(symbols, dict):
+            continue
+        for sym, item in symbols.items():
             if not isinstance(item, dict):
                 continue
             symbol_forecasts += 1
             hourly = item.get("hourly_outcome") or {}
+            if not isinstance(hourly, dict):
+                hourly = {}
             status = hourly.get("status")
             if status == "pending":
                 pending_direction += 1
@@ -147,6 +156,8 @@ def calibration_from_records(records, source: str = "live") -> dict:
                         })
 
             scenario = item.get("scenario_outcome") or {}
+            if not isinstance(scenario, dict):
+                scenario = {}
             scenario_status = scenario.get("status")
             if not scenario_status:
                 pending_scenario += 1
@@ -155,6 +166,8 @@ def calibration_from_records(records, source: str = "live") -> dict:
             elif scenario_status == "graded":
                 realized = scenario.get("realized_class")
                 probs = item.get("scenario_probabilities") or {}
+                if not isinstance(probs, dict):
+                    probs = {}
                 brier = _brier(probs, realized)
                 if brier is not None:
                     scenario_rows.append({
@@ -169,6 +182,8 @@ def calibration_from_records(records, source: str = "live") -> dict:
                 if not isinstance(zone, dict):
                     continue
                 outcome = zone.get("outcome") or {}
+                if not isinstance(outcome, dict):
+                    outcome = {}
                 zstatus = outcome.get("status")
                 if zstatus in ("pending", "pending_post_touch"):
                     pending_zones += 1

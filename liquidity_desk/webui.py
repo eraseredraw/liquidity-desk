@@ -2906,6 +2906,29 @@ def _paper_prices() -> dict:
                 "instrument_fidelity": cached.get("instrument_fidelity"),
                 "interval": cached.get("interval"),
             }
+            continue
+        if not isinstance(cached, dict) or cached.get("symbol") != sym:
+            continue
+        if cached.get("interval") != "1h" or not cached.get("provider"):
+            continue
+        now = time.time()
+        rows = _cache_final_rows(cached, 3600, now=now)
+        if not rows:
+            continue
+        last = rows[-1]
+        snapshot_time = _cache_snapshot_time(cached)
+        if snapshot_time is None or snapshot_time - (last["time"] + 3600) > PAPER_MAX_BAR_AGE_S:
+            continue
+        out[sym] = {
+            "price": last["close"],
+            "bar_time": last["time"],
+            "fetched_at": cached.get("fetched_at"),
+            "provider": cached.get("provider"),
+            "source_symbol": cached.get("source_symbol"),
+            "instrument_fidelity": cached.get("instrument_fidelity"),
+            "interval": cached.get("interval"),
+            "quality_fallback": quality.get("reason"),
+        }
     return out
 
 

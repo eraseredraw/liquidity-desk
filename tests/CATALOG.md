@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 949 Python tests, 11 Node test files.
+Summary: 123 files, 950 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -796,7 +796,7 @@ P0 block tests (Master Execution Task STEP 3 / Master Audit P0-1..P0-3).
 - `tests/test_p0_market_risk.py::test_envelope_fails_closed_on_unknown_fields` — test envelope fails closed on unknown fields
 - `tests/test_p0_market_risk.py::test_asset_class_from_universe` — test asset class from universe
 
-## `tests/test_paper_engine.py` (26 tests)
+## `tests/test_paper_engine.py` (27 tests)
 
 Virtual trading terminal: deterministic engine + Risk Engine authority.
 
@@ -819,6 +819,7 @@ Virtual trading terminal: deterministic engine + Risk Engine authority.
 - `tests/test_paper_engine.py::test_paper_mark_and_manual_close_fail_closed_when_data_is_stale` — test paper mark and manual close fail closed when data is stale
 - `tests/test_paper_engine.py::test_paper_mark_uses_only_completed_bar_when_cache_has_live_bar` — test paper mark uses only completed bar when cache has live bar
 - `tests/test_paper_engine.py::test_paper_prices_uses_completed_close_not_live_bar` — test paper prices uses completed close not live bar
+- `tests/test_paper_engine.py::test_paper_prices_falls_back_for_conversion_when_quality_rejects` — test paper prices falls back for conversion when quality rejects
 - `tests/test_paper_engine.py::test_paper_page_and_nav_wiring` — test paper page and nav wiring
 - `tests/test_paper_engine.py::test_settle_charges_swap_for_multi_day_position` — test settle charges swap for multi day position
 - `tests/test_paper_engine.py::test_settle_same_day_charges_no_swap` — test settle same day charges no swap

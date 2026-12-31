@@ -4199,51 +4199,58 @@
           "markers": []
         },
         {
+          "id": "tests/test_paper_engine.py::test_paper_prices_falls_back_for_conversion_when_quality_rejects",
+          "name": "test_paper_prices_falls_back_for_conversion_when_quality_rejects",
+          "line": 373,
+          "description": "test paper prices falls back for conversion when quality rejects",
+          "markers": []
+        },
+        {
           "id": "tests/test_paper_engine.py::test_paper_page_and_nav_wiring",
           "name": "test_paper_page_and_nav_wiring",
-          "line": 373,
+          "line": 398,
           "description": "test paper page and nav wiring",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_charges_swap_for_multi_day_position",
           "name": "test_settle_charges_swap_for_multi_day_position",
-          "line": 403,
+          "line": 428,
           "description": "test settle charges swap for multi day position",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_same_day_charges_no_swap",
           "name": "test_settle_same_day_charges_no_swap",
-          "line": 412,
+          "line": 437,
           "description": "test settle same day charges no swap",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_before_entry_epoch_is_clamped_to_zero",
           "name": "test_settle_before_entry_epoch_is_clamped_to_zero",
-          "line": 421,
+          "line": 446,
           "description": "test settle before entry epoch is clamped to zero",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_time_exit_closes_intraday_order_after_max_hold_bars",
           "name": "test_time_exit_closes_intraday_order_after_max_hold_bars",
-          "line": 426,
+          "line": 451,
           "description": "test time exit closes intraday order after max hold bars",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_time_exit_is_disabled_when_candle_timeframe_does_not_match",
           "name": "test_time_exit_is_disabled_when_candle_timeframe_does_not_match",
-          "line": 460,
+          "line": 485,
           "description": "test time exit is disabled when candle timeframe does not match",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_d1_time_exit_uses_daily_bars_and_20_day_default",
           "name": "test_d1_time_exit_uses_daily_bars_and_20_day_default",
-          "line": 481,
+          "line": 506,
           "description": "test d1 time exit uses daily bars and 20 day default",
           "markers": []
         }
@@ -7981,7 +7988,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 949,
+    "python_tests": 950,
     "node_files": 11
   }
 }

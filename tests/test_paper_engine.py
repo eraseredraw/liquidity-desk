@@ -370,6 +370,31 @@ def test_paper_prices_uses_completed_close_not_live_bar(monkeypatch):
     assert prices["GBPJPY"]["bar_time"] == completed
 
 
+def test_paper_prices_falls_back_for_conversion_when_quality_rejects(monkeypatch):
+    now = time.time()
+    completed = int(now // 3600 * 3600) - 3600
+    cache = fresh_paper_cache()
+    cache.update({
+        "symbol": "USDJPY", "source_symbol": "USDJPY=X",
+        "instrument_fidelity": "proxy", "fetched_at": now,
+        "candles": [
+            {"time": completed - 3600, "open": 162.0, "high": 162.2,
+             "low": 161.8, "close": 162.1},
+            {"time": completed, "open": 162.1, "high": 162.5,
+             "low": 162.0, "close": 162.4},
+        ],
+    })
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, *a, **kw: cache if sym == "USDJPY" else None)
+
+    assert webui._paper_data_quality("USDJPY", cache)["ok"] is False
+    prices = webui._paper_prices()
+    assert prices["USDJPY"]["price"] == 162.4
+    assert prices["USDJPY"]["bar_time"] == completed
+    assert prices["USDJPY"]["quality_fallback"]
+    assert "GBPJPY" not in prices
+
+
 def test_paper_page_and_nav_wiring():
     html = (ROOT / "web" / "paper.html").read_text(encoding="utf-8")
     for asset in ("/tokens.css", "/components.css", "/i18n.js", "/mode.js", "/shell.js", "/strip.js"):

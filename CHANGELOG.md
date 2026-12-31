@@ -109,6 +109,18 @@
 - Тесты: missing final hour, midnight-straddling request, DAX winter/summer
   session close.
 
+### Forward paper: конверсия PnL при quality-reject
+
+- `webui._paper_prices()`: для уже открытых виртуальных сделок добавлен
+  fallback-курс конверсии из свежего closed H1-бара, когда строгий
+  quality-гейт отклоняет символ (missing candles / неточный инструмент).
+  Fallback требует совпадения символа, interval=1h, провайдера, финальности
+  бара и возраста последнего бара ≤ `PAPER_MAX_BAR_AGE_S`; помечается
+  `quality_fallback`. Входы/сигналы по-прежнему идут только через строгий
+  `_paper_data_quality`; Risk Engine и гейты не ослаблены.
+- Живой USDJPY intraday закрылся по SL (`-1.3678R`, `-341.18 USD`) после
+  фикса; scoreboard intraday: 2 closed, avg +0.1353R (collecting до 20).
+
 ### Накопление истории
 
 - `data/bar_archive.py`: append-only архив закрытых M15/H1/5m баров в

@@ -123,6 +123,8 @@ tr:last-child td{border-bottom:0}
       <div class="note" data-i18n="chart.ind.note">Скор — сходимость сигналов, не вероятность. Сначала демо и риск ≤ 0.5–2% на сделку.</div></div>
     <div class="panel" id="projPanel"><h2 data-i18n="chart.proj.title">Условные сценарии (УСЛ)</h2><div id="projection">—</div>
       <div class="note" data-i18n="chart.proj.note">Взгляд вперёд: не сработавший сигнал и не ордер. УСЛ — уровень, где сценарий станет входом.</div></div>
+    <div class="panel" id="m15Panel"><h2 data-i18n="chart.m15.title">M15 внутридневной импульс</h2><div id="m15">—</div>
+      <div class="note" data-i18n="chart.m15.note">Описательный импульс/ATR-диапазон и research-стратегии M15; не прогноз вероятности и не ордер.</div></div>
   </aside>
 </main>
 <script src="/vendor/lightweight-charts.js"></script>
@@ -141,7 +143,7 @@ const SYM=params.get("symbol")||"EURUSD";
 let RECORD_ID=params.get("record")||"";
 let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,IND=null,TV=null,TVS=null,TVLINES=[];
 let ALERT_EVENTS=[],DESK_EVENTS=[],MARKER_META={},MARKER_CUR_KEY=null,CHART_MARKERS_LAST=[];
-let SECONDARY_LOADED=false,PROJ_LOADED=false;
+let SECONDARY_LOADED=false,PROJ_LOADED=false,M15=null;
 function precision(p){
   const a=Math.abs(Number(p)||0);
   if(a>=1000)return 1; if(a>=100)return 2; if(a>=10)return 3; if(a>=1)return 4; return 5;
@@ -616,6 +618,41 @@ function renderHeaderReview(){
   $("#hTime").textContent="снимок "+String(REVIEW.snapshot_at||"").slice(0,16).replace("T"," ")+" UTC";
   renderWhy(REVIEW);renderOutcome(REVIEW);renderReview(REVIEW);renderZones(REVIEW);
 }
+function renderM15(d){
+  const el=$("#m15"); if(!el) return;
+  if(!d||d.status==="no_cache"){
+    el.innerHTML=`<div class="sub">${esc(T("chart.m15.noCache"))}</div>`;
+    return;
+  }
+  const p=d.projection||{};
+  let html="";
+  if(p.status==="ok"){
+    const er=p.expected_range||{}, rr=p.recent_range||{};
+    html+=`<div><b>${esc(T("chart.m15.close"))}:</b> ${num(p.close,5)} · <b>${esc(T("chart.m15.trend"))}:</b> ${esc(p.trend)} · <b>${esc(T("chart.m15.impulse"))}:</b> ${num(p.impulse_atr,2)} ATR (${pct(p.impulse_pct,2)})</div>`;
+    html+=`<div class="note">${esc(T("chart.m15.range",{n:er.horizon_bars}))}: ${num(er.low,5)} – ${num(er.high,5)} · ${esc(T("chart.m15.recent",{n:p.lookback_bars}))}: ${num(rr.low,5)} – ${num(rr.high,5)}</div>`;
+  } else {
+    html+=`<div class="sub">${esc(p.reason||p.status||"—")}</div>`;
+  }
+  const res=d.results||{};
+  html+=`<div class="note" style="margin-top:6px"><b>${esc(T("chart.m15.strategies"))}</b></div>`;
+  const names=Object.keys(res).sort();
+  if(!names.length) html+=`<div class="sub">${esc(T("chart.m15.none"))}</div>`;
+  names.forEach(name=>{
+    const r=res[name]||{}, s=r.summary||{}, le=r.last_event||{};
+    const last=le.side===1?"buy":le.side===-1?"sell":"—";
+    html+=`<div class="note"><b>${esc(name)}</b>: n=${esc(s.n)} · win=${esc(s.win_rate_pct)}% · avg=${esc(s.avg_net_r)}R · PF=${esc(s.profit_factor)} · ${esc(T("chart.m15.last"))}: ${esc(last)}</div>`;
+  });
+  el.innerHTML=html;
+}
+async function loadM15(){
+  const el=$("#m15"); if(el) el.innerHTML=`<div class="sub">${esc(T("chart.m15.loading"))}</div>`;
+  try{
+    const d=await jget(`/api/research/m15?symbol=${encodeURIComponent(SYM)}&warm=1`);
+    M15=d; renderM15(d);
+  }catch(e){
+    if(el) el.innerHTML=`<div class="sub">${esc(e.message)}</div>`;
+  }
+}
 async function load(){
   $("#status").textContent="загрузка свечей и прогноза…";
   const revUrl="/api/verdict-review?symbol="+encodeURIComponent(SYM)+(RECORD_ID?"&record_id="+encodeURIComponent(RECORD_ID):"");
@@ -638,6 +675,7 @@ async function load(){
     $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
   }).catch(()=>{});
   indP.then(ind=>{IND=ind;renderIndicator();}).catch(()=>{IND=null;renderIndicator();});
+  loadM15();
 
   const [chart,rev]=await Promise.all([chartP,revP]);
   CANDLES=(chart&&chart.candles)||[];

@@ -247,7 +247,7 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
   function loadM15() {
     var sym = byId("m15sym").value;
     byId("m15status").textContent = "загрузка…";
-    fetch("/api/research/m15?symbol=" + encodeURIComponent(sym), { cache: "no-store" })
+    fetch("/api/research/m15?symbol=" + encodeURIComponent(sym) + "&warm=1", { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) { byId("m15status").textContent = d.status === "ok" ? "" : (d.status || ""); renderM15(d); })
       .catch(function (e) { byId("m15status").textContent = "ошибка: " + e.message; });

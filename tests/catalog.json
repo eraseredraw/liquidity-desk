@@ -2576,6 +2576,13 @@
           "line": 303,
           "description": "test cli sweep exports test trades csv",
           "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache",
+          "name": "test_m15_research_api_warm_fetches_missing_cache",
+          "line": 316,
+          "description": "test m15 research api warm fetches missing cache",
+          "markers": []
         }
       ]
     },
@@ -7062,7 +7069,7 @@
   },
   "summary": {
     "files": 112,
-    "python_tests": 839,
+    "python_tests": 840,
     "node_files": 13
   }
 }

@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 112 files, 839 Python tests, 13 Node test files.
+Summary: 112 files, 840 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -501,7 +501,7 @@ Smoke tests for the lock simulators.
 - `tests/test_lock_smoke.py::test_lock_grid_smoke` — test lock grid smoke
 - `tests/test_lock_smoke.py::test_flip_lock_smoke` — test flip lock smoke
 
-## `tests/test_m15_strategies.py` (17 tests)
+## `tests/test_m15_strategies.py` (18 tests)
 
 Deterministic offline tests for M15 entry-point research strategies.
 
@@ -522,6 +522,7 @@ Deterministic offline tests for M15 entry-point research strategies.
 - `tests/test_m15_strategies.py::test_sweep_selects_on_train_and_reports_oos_trades` — test sweep selects on train and reports oos trades
 - `tests/test_m15_strategies.py::test_sweep_no_eligible_params_and_validation` — test sweep no eligible params and validation
 - `tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv` — test cli sweep exports test trades csv
+- `tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache` — test m15 research api warm fetches missing cache
 
 ## `tests/test_m5_sniper.py` (5 tests)
 

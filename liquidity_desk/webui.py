@@ -3469,7 +3469,7 @@ def research_results():
 
 
 @app.get("/api/research/m15")
-def research_m15(symbol: str | None = None):
+def research_m15(symbol: str | None = None, warm: bool = False):
     """Read-only M15 entry research: impulse/range projection + strategy results.
 
     Uses only the local 15m cache (no network); a missing cache returns
@@ -3494,6 +3494,11 @@ def research_m15(symbol: str | None = None):
     if not heat.SYMBOL_RE.match(sym):
         raise HTTPException(422, "invalid symbol")
     cached = _candles_peek(sym, "15m", "60d")
+    if not cached and warm:
+        try:
+            cached = _candles_get(sym, "15m", "60d")
+        except Exception as exc:
+            raise HTTPException(502, f"data fetch failed (15m): {exc}") from exc
     bars = (cached or {}).get("candles") or []
     if not bars:
         out.update({

@@ -311,3 +311,21 @@ def test_cli_sweep_exports_test_trades_csv(tmp_path):
     assert rc == 0 and out_csv.exists()
     text = out_csv.read_text(encoding="utf-8")
     assert "net_r" in text and "exit_reason" in text and "orb_m15" in text
+
+
+def test_m15_research_api_warm_fetches_missing_cache(monkeypatch):
+    import liquidity_desk.webui as webui
+
+    bars = [bar(i, 100 + i * 0.01, 100.8 + i * 0.01, 99.7 + i * 0.01,
+                100.4 + i * 0.01) for i in range(220)]
+    called = {}
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
+
+    def fake_get(symbol, interval, range_):
+        called["args"] = (symbol, interval, range_)
+        return {"candles": bars, "fetched_at": BASE + 220 * 900, "provider": "test"}
+
+    monkeypatch.setattr(webui, "_candles_get", fake_get)
+    out = webui.research_m15(symbol="EURUSD", warm=True)
+    assert out["status"] == "ok" and out["bars"] == 220
+    assert called["args"] == ("EURUSD", "15m", "60d")

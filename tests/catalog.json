@@ -6486,6 +6486,13 @@
           "line": 54,
           "description": "test direction is explicit in telegram messages",
           "markers": []
+        },
+        {
+          "id": "tests/test_telegram_guard.py::test_bot_polling_log_does_not_leak_token",
+          "name": "test_bot_polling_log_does_not_leak_token",
+          "line": 65,
+          "description": "test bot polling log does not leak token",
+          "markers": []
         }
       ]
     },
@@ -7629,7 +7636,7 @@
   },
   "summary": {
     "files": 121,
-    "python_tests": 905,
+    "python_tests": 906,
     "node_files": 13
   }
 }

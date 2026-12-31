@@ -60,3 +60,11 @@ def test_direction_is_explicit_in_telegram_messages(monkeypatch):
     assert "BUY (ЛОНГ)" in sent[0]
     assert "SELL (ШОРТ)" in sent[1]
     assert "BUY (ЛОНГ)" in sent[2]
+
+
+def test_bot_polling_log_does_not_leak_token():
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "liquidity_desk" / "trading"
+           / "telegram_bot.py").read_text(encoding="utf-8")
+    assert "Bot polling {API}" not in src
+    assert "Bot polling api.telegram.org" in src

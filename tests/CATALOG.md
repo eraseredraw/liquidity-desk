@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 121 files, 905 Python tests, 13 Node test files.
+Summary: 121 files, 906 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -1247,7 +1247,7 @@ Single source of truth for the instrument universe (core/symbols.py).
 - `tests/test_symbols.py::test_finnhub_get_sends_header_not_token_param` — test finnhub get sends header not token param
 - `tests/test_symbols.py::test_twelvedata_sends_authorization_header` — test twelvedata sends authorization header
 
-## `tests/test_telegram_guard.py` (4 tests)
+## `tests/test_telegram_guard.py` (5 tests)
 
 Telegram: заглушки не делают сетевых запросов, настоящий конфиг работает.
 
@@ -1255,6 +1255,7 @@ Telegram: заглушки не делают сетевых запросов, н
 - `tests/test_telegram_guard.py::test_zero_chat_id_is_not_a_real_channel` — test zero chat id is not a real channel
 - `tests/test_telegram_guard.py::test_configured_telegram_posts_message` — test configured telegram posts message
 - `tests/test_telegram_guard.py::test_direction_is_explicit_in_telegram_messages` — test direction is explicit in telegram messages
+- `tests/test_telegram_guard.py::test_bot_polling_log_does_not_leak_token` — test bot polling log does not leak token
 
 ## `tests/test_thesis_bank.py` (2 tests)
 

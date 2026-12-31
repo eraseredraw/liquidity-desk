@@ -235,7 +235,7 @@ def main() -> None:
     import liquidity_desk.core.heartbeat as heartbeat
     offset = 0
     last_beat = 0.0
-    print(f"Bot polling {API} (auth={AUTHORIZED})")
+    print(f"Bot polling api.telegram.org (auth={AUTHORIZED})")
     while True:
         try:
             # heartbeat раз в цикл: /api/health видит живой long-polling,

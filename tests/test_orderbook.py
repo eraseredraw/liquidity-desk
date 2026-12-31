@@ -137,6 +137,55 @@ def test_quality_statuses_suppress_metrics():
     assert "delta_before_snapshot" in delta_first["reasons"]
 
 
+def test_trade_only_stream_is_incomplete_without_crashing():
+    res = ob.analyze_orderbook(
+        [_event("trade", 1000.0, price=100.1, size=1.0, side="buy")], now=1000.0)
+    assert res["status"] == "INCOMPLETE"
+    assert "no_book_state" in res["reasons"]
+    assert res["metrics"] is None and res["usable"] is False
+
+
+def test_noop_delta_does_not_create_ofi():
+    events = [
+        _snap(1000.0, 1),
+        _event("delta", 1001.0, sequence=2, side="bid", price=100.0, size=2.0),
+    ]
+    res = ob.analyze_orderbook(events, now=1001.0)
+    assert res["status"] == "VALID"
+    ofi = res["metrics"]["ofi"]
+    assert ofi["level1_latest"] == 0.0
+    assert ofi["level1_cumulative"] == 0.0
+    assert ofi["multi_level_latest"] == 0.0
+
+
+def test_cancellation_replenishment_counts_once_per_transition():
+    added = ob.analyze_orderbook(
+        [_snap(1000.0, 1), _snap(1001.0, 2, bids=((100.0, 4.0), (99.9, 3.0)))],
+        now=1001.0)
+    flow = added["metrics"]["cancellation_replenishment"]
+    assert flow["depth_added"] == 2.0 and flow["depth_removed"] == 0.0
+    assert flow["depth_added_per_s"] == 2.0 and flow["depth_removed_per_s"] == 0.0
+    removed = ob.analyze_orderbook(
+        [_snap(1000.0, 1), _snap(1001.0, 2, bids=((100.0, 2.0),))],
+        now=1001.0)
+    flow2 = removed["metrics"]["cancellation_replenishment"]
+    assert flow2["depth_removed"] == 3.0 and flow2["net_depth_change"] == -3.0
+    assert flow2["depth_removed_per_s"] == 3.0
+
+
+def test_absorption_uses_the_aggressed_side_best_level():
+    events = [
+        _snap(1000.0, 1, bids=((100.0, 1.0), (99.9, 1.0)),
+              asks=((100.1, 5.0), (100.2, 5.0))),
+        _event("trade", 1000.5, price=100.1, size=2.0, side="buy"),
+        _snap(1001.0, 2, bids=((100.0, 1.0), (99.9, 1.0)),
+              asks=((100.1, 5.0), (100.2, 5.0))),
+    ]
+    res = ob.analyze_orderbook(events, now=1001.0, absorption_min_qty=2.0)
+    assert res["status"] == "VALID"
+    assert res["metrics"]["trade_flow"]["absorption_candidates"] == 1
+
+
 def test_file_loader_collector_and_path_safety(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "ORDERBOOK_DIR", tmp_path)
     target = tmp_path / "kraken_EURUSD.jsonl"

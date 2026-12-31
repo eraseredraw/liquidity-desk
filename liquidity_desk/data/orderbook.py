@@ -320,13 +320,10 @@ def _ofi_snapshot(old: dict, new: dict, depth: int) -> tuple[float, float]:
 def _ofi_delta(old: dict, side: str, price: float, qty: float, depth: int) -> tuple[float, float]:
     """Signed best-level and top-N OFI for one incremental level update."""
     if qty == 0:
-        qty = -(old.get(side + "s", {}).get(price, 0.0))
-    if qty == 0:
         return 0.0, 0.0
     signed = qty if side == "bid" else -qty
     top_bid = max(old["bids"])
     top_ask = min(old["asks"])
-    mid = (top_bid + top_ask) / 2.0
     top_b_prices = sorted(old["bids"], reverse=True)[:depth]
     top_a_prices = sorted(old["asks"])[:depth]
     on_level1 = price == (top_bid if side == "bid" else top_ask)
@@ -459,6 +456,8 @@ def analyze_orderbook(events, *, depth_levels: int = DEFAULT_DEPTH_LEVELS,
                            "ts": ts, "sequence": seq})
 
     last_ts = normalized[-1]["ts"]
+    if not states:
+        integrity_errors.append("no_book_state")
     if now is not None and last_ts > now + 1.0:
         integrity_errors.append("future_timestamp")
     reasons = sorted(set(integrity_errors))
@@ -468,7 +467,9 @@ def analyze_orderbook(events, *, depth_levels: int = DEFAULT_DEPTH_LEVELS,
     if now is not None and last_ts < now - stale_after_s and status == "VALID":
         status = "STALE"
         reasons = ["stale_data"]
-    if "delta_before_snapshot" in reasons or "crossed_or_locked_book" in reasons or "empty_book" in reasons:
+    if any(code in reasons for code in (
+            "delta_before_snapshot", "crossed_or_locked_book", "empty_book",
+            "no_book_state")):
         status = "INCOMPLETE"
 
     result = {
@@ -588,8 +589,8 @@ def analyze_orderbook(events, *, depth_levels: int = DEFAULT_DEPTH_LEVELS,
         side_gaps.extend(abs(levels[i + 1] - levels[i]) / last_mid * 1e4
                          for i in range(len(levels) - 1))
     all_gaps = gaps + side_gaps
-    qty_values = [q for q in list(states[-1]["bids"].values())[:depth_levels]
-                  + list(states[-1]["asks"].values())[:depth_levels]]
+    qty_values = ([q for _, q in sorted(states[-1]["bids"].items(), reverse=True)[:depth_levels]]
+                  + [q for _, q in sorted(states[-1]["asks"].items())[:depth_levels]])
     med_qty = statistics.median(qty_values) if qty_values else None
     thin_levels = sum(1 for q in qty_values if med_qty is not None and q < 0.25 * med_qty)
     vacuum = {
@@ -614,12 +615,14 @@ def analyze_orderbook(events, *, depth_levels: int = DEFAULT_DEPTH_LEVELS,
                 continue
             if next_state_idx >= len(states):
                 continue
-            side = "bids" if t["side"] == "buy" else "asks"
+            # A buy market order consumes asks; a sell consumes bids. Absorption
+            # is judged on the aggressed side's best level after the trade.
+            side = "asks" if t["side"] == "buy" else "bids"
             st = states[next_state_idx]
             mid = _book_metrics(st, 1)["mid"]
             if abs(t["price"] - mid) / mid * 100 <= 0.1 and st[side]:
-                top_qty = max(st[side].values()) if side == "bids" else min(st[side].values())
-                if top_qty >= t["size"]:
+                best = min(st["asks"]) if side == "asks" else max(st["bids"])
+                if st[side].get(best, 0.0) >= t["size"]:
                     absorption += 1
         trade_flow = {
             "buy_volume": buy_qty,

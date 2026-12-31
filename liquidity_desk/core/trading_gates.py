@@ -199,6 +199,7 @@ def status() -> dict:
             "reason": g.get("reason", ""),
             "source": _SOURCES.get(sym, "default"),
             "owner_override": holdout_override(sym) is not None,
+            "snapshot_generated": snap.get("generated"),
             "snapshot_age_days": snap.get("age_days"),
             "snapshot_stale": bool(snap.get("stale")),
         }

@@ -61,9 +61,10 @@
   CLI `--grade` грейдит pending-маркеры по будущим D1-барам (hit/miss/time,
   outcome_r, stop-first); `tests/test_d1_breakout.py`; статус виден в
   `/api/d1-signals` и на графике.
-- [ ] **Больше точек входа без потери качества**: проверить H4/другие
-  стратегии на train/OOS; H4 Donchian уже проверен — отрицательный OOS,
-  не добавлять. M15/Vembit оставить research-only до положительного paper OOS.
+- [x] **Больше точек входа без потери качества**: H4 Donchian проверен на
+  2y H1→H4 — OOS отрицательный (лучший вариант около нуля/минуса), не
+  добавлен; M15/Vembit остаются research-only до положительного paper OOS;
+  D1 выбран как основной кандидат.
 - [x] **Telegram-бот**: `/d1`, `/signals`, `/status`; env-fallback
   `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` (без `data_source.json`);
   long-polling бот запущен; `tests/test_d1_breakout.py` проверяет `cmd_d1`;
@@ -76,13 +77,18 @@
   DSR прогнан скриптом `overfitting-control/scripts/dsr.py` (N=64, n=351):
   DSR 0.120, не проходит 95% — честная поправка на multiple testing
   зафиксирована в `docs/D1_BREAKOUT_STRATEGY.md`.
-- [ ] **Vembit**: слой остаётся в `/research`; D1 golden cross проверен —
-  OOS отрицательный; не подключать как источник сигналов без paper OOS.
+- [x] **Vembit**: слой остаётся в `/research` (15 стратегий, чекбокс);
+  D1 golden cross проверен — OOS отрицательный (-0.215R), как источник
+  сигналов не подключён; API/аккаунт не запрещены, но ключей нет.
 
 ## P2 — продукт и UX
 
-- [ ] **Живой скриншот/визуальная проверка** на устройстве с браузером
-  (в этой сессии браузера нет; проверить через `/` и `/chart` вручную).
+- [~] **Живой скриншот/визуальная проверка**: браузера/десктопа в этой
+  сессии нет (`device_has_no_preview_url`), поэтому проверено через
+  `curl`: `/`, `/redesign.css` (200, 7 KB), `/api/d1-signals` (3 сигнала,
+  TG ON), `/api/entry-markers` (D1-маркер DAX), `/api/agents` (10/10 мест);
+  Node render-тесты и `node --check` inline JS — OK. Владелец открывает
+  `http://127.0.0.1:8000/` в панели треда.
 - [ ] **Упростить главную**: оставить на первом экране D1-сигналы, WAIT/план,
   риск и свежесть; глубокие панели свернуть.
 - [ ] **Мобильная проверка** `/`, `/chart`, `/paper`, `/research`.
@@ -91,7 +97,9 @@
 
 ## Definition of Done для текущего этапа
 
-- [ ] Все 10 мест агентов имеют реальные события по D1-сигналам.
-- [ ] `pytest` offline-safe зелёный, `ruff check .` clean, Node render-тесты OK.
-- [ ] `git status` чистый после коммита, `origin/main` обновлён, CI success.
-- [ ] В ответе владельцу: что работает, какие сигналы ушли в TG, что осталось.
+- [x] Все 10 мест агентов имеют реальные события по D1-сигналам.
+- [x] `pytest` offline-safe зелёный, `ruff check .` clean, Node render-тесты OK.
+- [x] `git status` чистый после коммита, `origin/main` обновлён, CI success.
+- [x] В ответе владельцу: что работает, какие сигналы ушли в TG, что осталось.
+- [x] Scorecard D1: **10/10 положительных проверок** (`reports/d1_validation.json`),
+  с честной оговоркой DSR 0.120 (N=64) — не доказательство edge.

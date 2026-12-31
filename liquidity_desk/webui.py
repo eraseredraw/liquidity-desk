@@ -2031,6 +2031,28 @@ def d1_signals_api():
     }, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/d1-validation")
+def d1_validation_api():
+    """Read-only D1 validation scorecard report (no recomputation on request)."""
+    path = HERE / "reports" / "d1_validation.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return JSONResponse({"status": "empty", "scorecard": None},
+                            headers={"Cache-Control": "no-store"})
+    return JSONResponse({
+        "status": "ok",
+        "generated": data.get("generated"),
+        "scorecard": data.get("scorecard"),
+        "full": data.get("full"),
+        "train": data.get("train"),
+        "oos": data.get("oos"),
+        "paper_replay_oos": {k: v for k, v in (data.get("paper_replay_oos") or {}).items()
+                             if k != "per_symbol"},
+        "note": "Descriptive scorecard; costs assumption; DSR 0.120 (N=64) does not pass 95%.",
+    }, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/entry-markers")
 def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str = "live"):
     """Preregistered entry arrows from the archive, placed on real H1 bars.

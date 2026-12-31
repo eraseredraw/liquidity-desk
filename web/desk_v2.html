@@ -188,6 +188,15 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   </section>
   <section class="banner note" id="gatesWarn" hidden></section>
 
+  <section class="panel" id="d1ScorePanel">
+    <div class="d1-head">
+      <h2>D1 VALIDATION · проверки стратегии</h2>
+      <span class="badge" id="d1ScoreMeta">загрузка…</span>
+    </div>
+    <div id="d1Score" class="grid"></div>
+    <div class="hint">Scorecard из <code>reports/d1_validation.json</code>: full/train/OOS, PF, WR, издержки 2×/3×, символы, годы, paper replay. Это описательная проверка, не гарантия: издержки — assumption, DSR 0.120 при N=64 не проходит 95%.</div>
+  </section>
+
   <section class="panel d1-panel" id="d1Panel">
     <div class="d1-head">
       <h2>D1 BREAKOUT · точки входа</h2>
@@ -2160,8 +2169,34 @@ async function loadD1() {
   }
 }
 
+async function loadD1Score() {
+  const box = $("#d1Score"); const meta = $("#d1ScoreMeta");
+  if (!box) return;
+  try {
+    const r = await fetch("/api/d1-validation", { cache: "no-store" });
+    const d = await r.json();
+    const sc = d && d.scorecard;
+    if (!sc) { box.innerHTML = '<div class="empty">Отчёт валидации ещё не сгенерирован.</div>'; if (meta) meta.textContent = "нет данных"; return; }
+    if (meta) meta.textContent = sc.passed + "/" + sc.total + " positive";
+    const labels = {
+      full_avg_positive: "Full avg > 0", train_avg_positive: "Train avg > 0",
+      oos_avg_positive: "OOS avg > 0", oos_pf_above_1_1: "OOS PF > 1.1",
+      oos_wr_above_40pct: "OOS WR > 40%", oos_cost_2x_positive: "OOS 2× costs > 0",
+      oos_cost_3x_positive: "OOS 3× costs > 0", oos_positive_symbols_ge_7_of_10: "7/10 symbols > 0",
+      oos_positive_years_ge_3_of_4: "3/4 years > 0", paper_replay_oos_positive: "Paper replay OOS > 0"
+    };
+    box.innerHTML = Object.entries(sc.checks || {}).map(([k, ok]) =>
+      '<div class="kv"><div class="m">' + esc(labels[k] || k) + '</div><b class="' + (ok ? "up" : "dn") + '">' + (ok ? "✅ PASS" : "❌ FAIL") + '</b></div>'
+    ).join("");
+  } catch (e) {
+    if (meta) meta.textContent = "ошибка";
+    box.innerHTML = '<div class="empty">Не удалось прочитать scorecard: ' + esc(e.message) + '</div>';
+  }
+}
+
 loadJournalFromServer();
 loadD1();
+loadD1Score();
 
 document.addEventListener("ld:lang", () => {
   if (DATA) render(); else renderJournal();

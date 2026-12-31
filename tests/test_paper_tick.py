@@ -730,3 +730,26 @@ def test_daily_h1_fallback_uses_request_start_not_response_time(monkeypatch):
     account_candles, _ = webui._paper_account_candles(
         ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
     assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]
+
+
+def test_daily_h1_fallback_index_uses_actual_session_close(monkeypatch):
+    import datetime as _dt
+    day = int(_dt.datetime(2026, 1, 15, tzinfo=_dt.timezone.utc).timestamp())
+    fixed_now = day + 86400 + 600
+    monkeypatch.setattr(webui.time, "time", lambda: fixed_now)
+    base = {"open": 1.0, "high": 1.01, "low": 0.99, "close": 1.0}
+    # DAX winter session: Yahoo H1 bars 08:00..16:00 UTC (no 17:00 bar).
+    rows = [{"time": day + h * 3600, **base} for h in range(8, 17)]
+    cache = {"asset_class": "index", "provider": "yahoo",
+             "fetched_at": day + 86400 + 60, "candles": rows}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: cache
+                        if range_ == "6mo" else None)
+    account_candles, _ = webui._paper_account_candles(
+        ["DAX"], {}, {"DAX": {"ok": False}})
+    assert [b["time"] for b in account_candles["d1_breakout"]["DAX"]] == [day]
+    # Missing the actual 16:00 final bar -> fail closed instead of partial day.
+    cache["candles"] = rows[:-1]
+    account_candles, _ = webui._paper_account_candles(
+        ["DAX"], {}, {"DAX": {"ok": False}})
+    assert "DAX" not in account_candles["d1_breakout"]

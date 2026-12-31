@@ -3352,12 +3352,8 @@ def _daily_rows_from_h1(rows: list[dict], today: int, snapshot_time: float,
             cur["close"] = r["close"]
     out = []
     for day in sorted(days):
-        expected = None
-        for hour in range(23, -1, -1):
-            if not providers._slot_closed(day + hour * 3600, asset_class, calendar):
-                expected = day + hour * 3600
-                break
-        if expected is None or expected not in times_by_day.get(day, set()):
+        expected = providers.expected_last_bar_start(day, asset_class, calendar)
+        if expected is None or int(expected) not in times_by_day.get(day, set()):
             continue
         out.append(days[day])
     return out

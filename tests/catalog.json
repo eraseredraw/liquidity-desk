@@ -1616,6 +1616,13 @@
           "line": 801,
           "description": "test integrity report inherits provider calendar from attrs",
           "markers": []
+        },
+        {
+          "id": "tests/test_data_integrity.py::test_expected_last_bar_start_uses_real_index_session_close",
+          "name": "test_expected_last_bar_start_uses_real_index_session_close",
+          "line": 812,
+          "description": "test expected last bar start uses real index session close",
+          "markers": []
         }
       ]
     },
@@ -4984,6 +4991,13 @@
           "line": 711,
           "description": "test daily h1 fallback uses request start not response time",
           "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_daily_h1_fallback_index_uses_actual_session_close",
+          "name": "test_daily_h1_fallback_index_uses_actual_session_close",
+          "line": 735,
+          "description": "test daily h1 fallback index uses actual session close",
+          "markers": []
         }
       ]
     },
@@ -7967,7 +7981,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 947,
+    "python_tests": 949,
     "node_files": 11
   }
 }

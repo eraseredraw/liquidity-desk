@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 947 Python tests, 11 Node test files.
+Summary: 123 files, 949 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -286,7 +286,7 @@ Deterministic tests for offline daily-range / session context.
 - `tests/test_daily_range.py::test_now_optional_defaults_to_last_closed_bar` — test now optional defaults to last closed bar
 - `tests/test_daily_range.py::test_api_read_only_and_symbol_validation` — test api read only and symbol validation
 
-## `tests/test_data_integrity.py` (41 tests)
+## `tests/test_data_integrity.py` (42 tests)
 
 Market Data Integrity Layer tests (P1-1 + P0-3 completion).
 
@@ -331,6 +331,7 @@ Market Data Integrity Layer tests (P1-1 + P0-3 completion).
 - `tests/test_data_integrity.py::test_cross_source_accepts_dataframe_sources_and_flags_symbol_mismatch` — test cross source accepts dataframe sources and flags symbol mismatch
 - `tests/test_data_integrity.py::test_yahoo_fx_calendar_matches_empirical_feed_without_weakening_gaps` — Yahoo FX H1 has no Sun 22:00/23:00 UTC bars in EST winter.
 - `tests/test_data_integrity.py::test_integrity_report_inherits_provider_calendar_from_attrs` — test integrity report inherits provider calendar from attrs
+- `tests/test_data_integrity.py::test_expected_last_bar_start_uses_real_index_session_close` — test expected last bar start uses real index session close
 
 ## `tests/test_decision_debug.py` (2 tests)
 
@@ -934,7 +935,7 @@ Phase C (S5): setup-level vs execution-level paper statistics.
 - `tests/test_paper_setup_stats.py::test_setup_winrate_uses_one_unit_per_setup_not_each_execution` — test setup winrate uses one unit per setup not each execution
 - `tests/test_paper_setup_stats.py::test_legacy_orders_without_setup_are_reported_separately_not_hidden` — test legacy orders without setup are reported separately not hidden
 
-## `tests/test_paper_tick.py` (23 tests)
+## `tests/test_paper_tick.py` (24 tests)
 
 Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 
@@ -961,6 +962,7 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_daily_h1_fallback_requires_final_hour_in_snapshot` — test daily h1 fallback requires final hour in snapshot
 - `tests/test_paper_tick.py::test_daily_h1_fallback_requires_expected_final_hour_bar` — test daily h1 fallback requires expected final hour bar
 - `tests/test_paper_tick.py::test_daily_h1_fallback_uses_request_start_not_response_time` — test daily h1 fallback uses request start not response time
+- `tests/test_paper_tick.py::test_daily_h1_fallback_index_uses_actual_session_close` — test daily h1 fallback index uses actual session close
 
 ## `tests/test_paper_ui_cancel.py` (4 tests)
 

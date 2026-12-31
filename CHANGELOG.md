@@ -99,7 +99,12 @@
 - `_daily_rows_from_h1` допускает день D только если в снимке реально есть
   бар ожидаемого последнего открытого часа сессии (calendar-aware через
   `providers._slot_closed`); лаг провайдера/праздник fail-closed.
-- Тесты: missing final hour, midnight-straddling request.
+- Для индексов (DAX/Xetra) ожидаемый последний H1-бар считается по
+  реальному закрытию 17:30 Europe/Berlin (16:00 UTC зимой / 15:00 летом —
+  подтверждено кэшем Yahoo ^GDAXI), а не по приблизительному gap-окну
+  06–18 UTC.
+- Тесты: missing final hour, midnight-straddling request, DAX winter/summer
+  session close.
 
 ### Накопление истории
 

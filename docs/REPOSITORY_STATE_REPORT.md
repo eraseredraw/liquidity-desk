@@ -13,7 +13,7 @@
 | Валидационный снапшот | `backtest_grid.json` (2026-08-18) помечен stale без перегенерации; `/api/gates` отдаёт `snapshot_generated`, `snapshot_age_days`, `snapshot_stale` | `reports/backtest_grid.STALE.md`, `core/trading_gates.py`, `tests/test_p0_market_risk.py` |
 | Heatmap | `/heat` и `/api/heat` работают: 10 символов H1-кэша, рисуется за <1 с, ссылка `HEAT` на главной, URL-параметры | `fbe61bb`, Playwright `/root/.capy/work/pw/heat_*.png` |
 | Виртуальная торговля | `paper_engine` — единственный движок; счета `single_entry`, `lot_acceleration`, `d1_breakout`, `intraday`; forward scoreboard останавливает новые входы demoted-модели после 20 закрытых и `avg closed_r <= 0` | `core/paper_scoreboard.py`, `/api/paper/scoreboard`, `tests/test_paper_scoreboard.py` |
-| Vembit / стратегии | research-only; результаты второй волны — в `docs/VEMBIT_LAYER.md`; промоушен только при честном прохождении OOS/walk-forward/paper/multiple-testing | `docs/VEMBIT_LAYER.md`, `docs/CLEANUP_REPORT.md` |
+| Vembit / стратегии | research-only; вторая волна: `research/vembit_wave2.py`, `reports/vembit_wave2.json`, M15 2640 / H1 1088 trial'ов, **0 strict survivors** после BH, промоушена нет; watchlist v_ichimoku_cloud_breakout (слабый, не сигнал) | `docs/VEMBIT_LAYER.md` §8, `docs/CLEANUP_REPORT.md` |
 | Документация | Single source of truth закреплён в `docs/README.md`; `POSITION_MANAGEMENT_SPEC.md` — design-only; добавлены `CLEANUP_REPORT.md` и `CHANGELOG.md` | `docs/README.md`, `docs/POSITION_MANAGEMENT_SPEC.md` |
 
 ## Срез на 2026-12-24 (исторический)

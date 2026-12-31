@@ -49,8 +49,13 @@
 
 ### Vembit / стратегии
 
-- См. `docs/VEMBIT_LAYER.md` (вторая волна ресёрча) и `docs/CLEANUP_REPORT.md`:
-  результаты экспериментов, multiple-testing и решение о промоушене.
+- Вторая волна offline-ресёрча: `research/vembit_wave2.py` +
+  `reports/vembit_wave2.json` + `tests/test_vembit_wave2.py`; 15 стратегий,
+  расширенные сетки/фильтры, per-symbol assumption costs, train-only выбор,
+  OOS/holdout, BH multiple-testing: M15 60d — 2 640 trial'ов, H1 2y — 1 088,
+  **0 strict survivors**. Промоушена нет; watchlist (research-only, не сигнал)
+  — `v_ichimoku_cloud_breakout` (H1+trend, M15+trend+session). Слой остаётся
+  opt-in research-only. Подробности: `docs/VEMBIT_LAYER.md` §8.
 
 ## Ранее (2026-12-29 — 2026-12-31, до этой ветки)
 

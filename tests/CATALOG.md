@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 921 Python tests, 13 Node test files.
+Summary: 124 files, 929 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -1389,6 +1389,19 @@ Deterministic offline tests for the optional Vembit-style research layer.
 - `tests/test_vembit_layer.py::test_wrappers_relabel_core_events` — test wrappers relabel core events
 - `tests/test_vembit_layer.py::test_layer_sweep_selects_on_train_and_returns_oos_trades` — test layer sweep selects on train and returns oos trades
 - `tests/test_vembit_layer.py::test_m15_research_api_vembit_flag_is_opt_in_and_layered` — test m15 research api vembit flag is opt in and layered
+
+## `tests/test_vembit_wave2.py` (8 tests)
+
+Tests for the second-wave Vembit-style research module.
+
+- `tests/test_vembit_wave2.py::test_grids_h1_excludes_m15_only_rules_and_uses_wide_stops` — test grids h1 excludes m15 only rules and uses wide stops
+- `tests/test_vembit_wave2.py::test_iter_combos_skips_invalid_ema_and_expands_rsi_levels` — test iter combos skips invalid ema and expands rsi levels
+- `tests/test_vembit_wave2.py::test_stats_and_pvalue` — test stats and pvalue
+- `tests/test_vembit_wave2.py::test_strict_criteria_and_watchlist` — test strict criteria and watchlist
+- `tests/test_vembit_wave2.py::test_compact_report_never_promotes_without_strict_survivors` — test compact report never promotes without strict survivors
+- `tests/test_vembit_wave2.py::test_load_bars_offline_missing_cache_is_empty` — test load bars offline missing cache is empty
+- `tests/test_vembit_wave2.py::test_run_tf_tiny_cache_never_promotes` — test run tf tiny cache never promotes
+- `tests/test_vembit_wave2.py::test_vembit_layer_metadata_mentions_wave2` — test vembit layer metadata mentions wave2
 
 ## `tests/test_venue_specs.py` (7 tests)
 

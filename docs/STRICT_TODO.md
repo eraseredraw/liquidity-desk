@@ -169,4 +169,4 @@
 - [x] `backtest_grid.json` помечен stale sidecar; `/api/gates` показывает `snapshot_generated`, возраст и stale.
 - [x] `POSITION_MANAGEMENT_SPEC.md` помечен design-only (не в активном backlog).
 - [x] Heatmap `/heat` работает и виден из главной; forward paper scoreboard останавливает demoted-модели.
-- [x] Vembit: вторая волна ресёрча и честный вердикт — см. `docs/VEMBIT_LAYER.md`, `docs/CLEANUP_REPORT.md`.
+- [x] Vembit: вторая волна ресёрча — `research/vembit_wave2.py`, `reports/vembit_wave2.json`, 0 strict survivors (M15 2640 trial'ов, H1 1088), промоушена нет; watchlist v_ichimoku_cloud_breakout (research-only). См. `docs/VEMBIT_LAYER.md` §8.

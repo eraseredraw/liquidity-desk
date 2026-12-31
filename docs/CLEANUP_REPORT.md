@@ -92,11 +92,35 @@ LD_MEASURED_COSTS=$PWD/data/measured_costs.json \
 уже net of costs, `costs_measured` остаётся явным. Сейчас все счета в
 `collecting` (0 закрытых, 2 открытых у `d1_breakout`, 2 у `intraday`).
 
-## 4. Vembit: дополнительный ресёрч и что внедрено
+## 4. Vembit: вторая волна ресёрча и что внедрено
 
-См. `docs/VEMBIT_LAYER.md` (раздел «Ресёрч 31.12.2026, вторая волна») и
-`docs/CLEANUP_REPORT.md` ниже — результаты экспериментов и решение о
-промоушене зафиксированы там честно, без подгонки под holdout.
+Проведён расширенный offline-эксперимент по всем 15 Vembit-style стратегиям
+(`research/vembit_wave2.py`, `reports/vembit_wave2.json`,
+`tests/test_vembit_wave2.py`):
+
+- M15 60d (10 символов, 50 968 баров): 2 640 trial'ов (широкие стопы, цели
+  1.5–4R, фильтры trend/session), train-only выбор, per-symbol assumption
+  издержки `core.costs.cost_r` (measured=false), BH по всем trial'ам.
+  **0 strict survivors.** Лучший OOS `v_channel_breakout` session (+0.0869R,
+  n=898, PF 1.138, 5/10) отрицателен на holdout (−0.0756R); единственный
+  положительный во всех трёх окнах — `v_ichimoku_cloud_breakout`
+  trend+session (+0.0865/+0.0156/+0.0033R, PF 1.027, p=0.887, q=0.927).
+- H1 2y (10 символов, 119 733 бара): 1 088 trial'ов. **0 strict survivors.**
+  Лучший OOS `v_ichimoku_cloud_breakout` all (+0.0474R, n=1195, PF 1.089,
+  5/10) отрицателен на holdout (−0.0301R), q=0.567; `v_keltner` session
+  +0.0372R, holdout −0.0346R, q=0.716; единственный положительный во всех
+  окнах — `v_ichimoku_cloud_breakout` trend (+0.0316/+0.0162/+0.0417R,
+  n=834/699/483, PF 1.030, 4/10, p=0.760, q=1.0).
+- Paper replay на 5 paper-символах (до 40 событий/символ) для двух лучших:
+  H1 ichimoku trend — EURUSD +0.2367R, GBPUSD +0.0681R, XAUUSD −0.1049R;
+  M15 channel breakout session — EURUSD +0.4456R, GBPUSD +0.1754R,
+  XAUUSD −0.0105R; GBPJPY/DAX отклонены margin cap. Малая выборка, не
+  доказательство.
+- **Вердикт: промоушена нет.** Ни одна Vembit-стратегия не подключена к
+  live-сканеру, Telegram, paper-авто или активным входам. Слой остаётся
+  opt-in research-only; watchlist (research-only, не сигнал) —
+  `v_ichimoku_cloud_breakout` H1+trend и M15+trend+session. Подробности:
+  `docs/VEMBIT_LAYER.md` §8.
 
 ## 5. Проверки
 
@@ -105,8 +129,11 @@ LD_MEASURED_COSTS=$PWD/data/measured_costs.json \
 - `python3 -m pytest -q tests/test_heat.py tests/test_breakout_quality.py tests/test_daily_range.py tests/test_ui_modes.py tests/test_ui_shell.py` → 42 passed.
 - `node tests/soon_pages_render_test.mjs` → 17 ok.
 - `ruff check .` → clean (после каждого шага).
-- Полный offline-safe прогон и `scripts/doctor.py` — см. финальный отчёт в
-  конце ветки/PR.
+- Полный offline-safe прогон: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py` → **952 passed, 4 deselected** (102.56 s).
+- Все Node render-тесты: **13/13 OK**; `scripts/test_catalog.py check` → ok (123 files, 921 python tests, 13 node files).
+- `python3 scripts/doctor.py` → `manual/paper product: READY`, `real-money live trading: NOT READY`; WARN только по F9/F9b NO-GO, assumption costs, stale snapshot/override.
+- Live: webui :8000 отвечает 200; `/api/gates` отдаёт `snapshot_generated`/`snapshot_age_days`/`snapshot_stale`; `/api/heat?symbol=EURUSD&window=6mo` → 65 bins; `/api/paper/scoreboard` → 4 счёта; `/heat` и `/paper` проверены Playwright (desktop 1280×900 и mobile 390×844, JS-ошибок и overflow нет).
+- `reports/f9_validation_report.json`, `reports/f9b_validation_report.json`, `docs/SESSION_REPORT_F9.md`, `docs/SESSION_REPORT_F9b.md`, `docs/M5_SNIPER_RESEARCH.md` — без изменений относительно `6d32f0c`.
 
 ## 6. Что дальше
 

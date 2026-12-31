@@ -36,7 +36,7 @@
 - [PAPER_TRADING_AND_BACKTEST_REPORT.md](PAPER_TRADING_AND_BACKTEST_REPORT.md) — paper/backtest допущения.
 - [PHASE1_AUDIT.md](PHASE1_AUDIT.md), [PHASE2_STRATEGY_INTELLIGENCE.md](PHASE2_STRATEGY_INTELLIGENCE.md), [PHASE3_AUTONOMOUS_RESEARCH_LAB.md](PHASE3_AUTONOMOUS_RESEARCH_LAB.md) — Phase 1–3.
 - [M15_STRATEGIES.md](M15_STRATEGIES.md) — внутридневные M15-стратегии (ORB, liquidity sweep, BOS+FVG, EMA pullback) и описательный ATR-импульс; research-only.
-- [VEMBIT_LAYER.md](VEMBIT_LAYER.md) — разбор Vembit, отдельный research-слой 15 стратегий, статистика train/OOS, bootstrap-аудит (все CI включают 0), walk-forward из 3 фолдов, проверка на виртуальной paper-системе и 0.01-лот/депозиты; NO-GO для промоушена.
+- [VEMBIT_LAYER.md](VEMBIT_LAYER.md) — разбор Vembit, отдельный research-слой 15 стратегий, статистика train/OOS, bootstrap-аудит (все CI включают 0), walk-forward из 3 фолдов, проверка на виртуальной paper-системе и 0.01-лот/депозиты; вторая волна ресёрча (H1 2y + M15 60d, 0 strict survivors, watchlist v_ichimoku_cloud_breakout) — NO-GO для промоушена.
 - [M5_SNIPER_RESEARCH.md](M5_SNIPER_RESEARCH.md) — offline-проверка M5 BOS sniper на 10 символах, bootstrap-аудит, paper replay OOS и NO-GO для активных алертов.
 - [D1_BREAKOUT_STRATEGY.md](D1_BREAKOUT_STRATEGY.md) — дневной Donchian-20 breakout: статистика train/OOS, ограничения, график и Telegram-алерты.
 - [MTF_SIGNALS.md](MTF_SIGNALS.md) — M15 ORB research/paper-сигналы, счёт `intraday`, ограничения.

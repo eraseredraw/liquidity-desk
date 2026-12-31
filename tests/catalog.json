@@ -7188,6 +7188,73 @@
         }
       ]
     },
+    "tests/test_vembit_wave2.py": {
+      "kind": "python",
+      "description": "Tests for the second-wave Vembit-style research module.",
+      "imports": [
+        "liquidity_desk.research",
+        "liquidity_desk.research.vembit_layer",
+        "liquidity_desk.research.vembit_wave2"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_vembit_wave2.py::test_grids_h1_excludes_m15_only_rules_and_uses_wide_stops",
+          "name": "test_grids_h1_excludes_m15_only_rules_and_uses_wide_stops",
+          "line": 14,
+          "description": "test grids h1 excludes m15 only rules and uses wide stops",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_iter_combos_skips_invalid_ema_and_expands_rsi_levels",
+          "name": "test_iter_combos_skips_invalid_ema_and_expands_rsi_levels",
+          "line": 26,
+          "description": "test iter combos skips invalid ema and expands rsi levels",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_stats_and_pvalue",
+          "name": "test_stats_and_pvalue",
+          "line": 35,
+          "description": "test stats and pvalue",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_strict_criteria_and_watchlist",
+          "name": "test_strict_criteria_and_watchlist",
+          "line": 47,
+          "description": "test strict criteria and watchlist",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_compact_report_never_promotes_without_strict_survivors",
+          "name": "test_compact_report_never_promotes_without_strict_survivors",
+          "line": 68,
+          "description": "test compact report never promotes without strict survivors",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_load_bars_offline_missing_cache_is_empty",
+          "name": "test_load_bars_offline_missing_cache_is_empty",
+          "line": 79,
+          "description": "test load bars offline missing cache is empty",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_run_tf_tiny_cache_never_promotes",
+          "name": "test_run_tf_tiny_cache_never_promotes",
+          "line": 90,
+          "description": "test run tf tiny cache never promotes",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_vembit_layer_metadata_mentions_wave2",
+          "name": "test_vembit_layer_metadata_mentions_wave2",
+          "line": 105,
+          "description": "test vembit layer metadata mentions wave2",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_venue_specs.py": {
       "kind": "python",
       "description": "Deterministic tests for the opt-in venue specification layer.",
@@ -7765,8 +7832,8 @@
     }
   },
   "summary": {
-    "files": 123,
-    "python_tests": 921,
+    "files": 124,
+    "python_tests": 929,
     "node_files": 13
   }
 }

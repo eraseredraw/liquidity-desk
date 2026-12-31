@@ -39,3 +39,13 @@
 ## Правило на будущее
 
 После каждого изменения: обновить этот файл/`STRICT_TODO.md`, прогнать только затронутые тесты + `ruff` + затронутые Node-тесты, затем коммит/пуш. Полный suite — только когда меняется общий код.
+
+
+## Сделано (31.12.2026, ветка cleanup/f1-measured-costs)
+
+- [x] **F1 measured costs (opt-in)**: `build_measured_costs.py` (MT5 M1 экспорт + broker spec → measured JSON с provenance, p95 spread, span ≥180d, fail-loud), `slippage_pct` + provenance в `costs.py`/`validate_costs.py`, 6-я проверка `check_f1_ready.py`. Без экспорта F1 остаётся **BLOCKED**, `measured=false`.
+- [x] **Delta F9/F9b на measured costs**: `research/measured_costs_delta.py` — BLOCKED без `LD_MEASURED_COSTS`, ничего не пишет; immutable `reports/f9*_validation_report.json` не перезаписываются.
+- [x] **Чистка**: удалён `paper_trading.py` + тест (дубль `paper_engine.py`); M5 sniper убран из `sentinel.DEFAULT_CONFIG`, `strategy_registry`, `advice.py`/`strategy.py`, оставлен research-бенчем; `backtest_grid.json` помечен stale sidecar без перегенерации, `/api/gates` отдаёт `snapshot_generated`; `POSITION_MANAGEMENT_SPEC.md` — design-only.
+- [x] **Heatmap починен**: восстановлен runtime-кэш `var/cache/lock/*_1h_2y.json`; `/heat` не блокируется `/api/zones-map`, читает `?symbol=&window=`, ссылка `HEAT` на главной; Playwright desktop/mobile OK.
+- [x] **Forward paper scoreboard**: `core/paper_scoreboard.py`, `/api/paper/scoreboard`, панель на `/paper`; `collecting` (<20 closed), `active` (avg>0), `demoted` (avg≤0); `d1_breakout`/`intraday` не эмитят новые входы у demoted-модели.
+- [x] Документы: `docs/CLEANUP_REPORT.md`, `CHANGELOG.md`, обновлены README, docs/README, REPOSITORY_STATE_REPORT, POSITION_MANAGEMENT_SPEC.

@@ -1,0 +1,63 @@
+# Changelog
+
+Краткая история значимых изменений. Формат — по датам; детали и доказательства
+— в `docs/CLEANUP_REPORT.md`, `docs/PROGRESS.md`, `docs/VEMBIT_LAYER.md`,
+`docs/MTF_VALIDATION.md`.
+
+## 2026-12-31
+
+### F1: opt-in measured costs (ветка `cleanup/f1-measured-costs`)
+
+- `liquidity_desk/data/build_measured_costs.py`: конвертер MT5 M1 экспорта +
+  broker spec → measured costs JSON с provenance-конвертом; p95 spread,
+  span ≥ 180 дней, строгие timestamps, fail-loud без записи файла;
+  `measured=true` только при валидном экспорте; опциональный `slippage_pct`
+  (default 0.0).
+- `core/costs.py`, `data/validate_costs.py`, `scripts/check_f1_ready.py`:
+  проверка `slippage_pct`/provenance, 6-я проверка `check_measured_env()`.
+- `research/measured_costs_delta.py`: пересчёт F9/F9b под `LD_MEASURED_COSTS`
+  и дельта measured − assumption; без экспорта — `BLOCKED`, ничего не пишет,
+  `--strict` → exit 2; immutable `reports/f9*_validation_report.json` не
+  перезаписываются.
+- Статус: F1 остаётся **BLOCKED** (`costs_source=assumption`, `measured=false`),
+  F9/F9b — NO-GO. `slippage_pct` не меняет assumption-цифры.
+
+### Чистка
+
+- Удалены `liquidity_desk/trading/paper_trading.py` и
+  `tests/test_paper_trading.py` — неиспользуемый дубль `paper_engine.py`
+  (ни одного импорта в коде; обновлены README и доки).
+- M5 sniper убран из активных путей: `sentinel.DEFAULT_CONFIG["m5"].enabled=false`
+  с причиной NO-GO, `strategy_registry` `enabled=False`, из `advice.py` и
+  `strategy.py` удалены M5-блоки/помощник; research-файлы и
+  `docs/M5_SNIPER_RESEARCH.md` сохранены.
+- `reports/backtest_grid.STALE.md`: `backtest_grid.json` (2026-08-18) явно
+  помечен stale без перегенерации holdout-гейтов; `/api/gates` теперь отдаёт
+  `snapshot_generated` вместе с `snapshot_age_days`/`snapshot_stale`.
+- `docs/POSITION_MANAGEMENT_SPEC.md` — design-only, не в активном backlog.
+
+### Продукт
+
+- Heatmap: восстановлен runtime-кэш `var/cache/lock/*_1h_2y.json`; `/heat`
+  больше не блокируется медленным `/api/zones-map`, читает `?symbol=&window=`,
+  ссылка `HEAT` видна на главной; проверено Playwright (desktop/mobile).
+- Forward paper scoreboard (`core/paper_scoreboard.py`,
+  `/api/paper/scoreboard`, панель на `/paper`): `collecting` до 20 закрытых
+  вирт-сделок, `active` при `avg closed_r > 0`, `demoted` при `avg <= 0`;
+  `d1_breakout`/`intraday` не эмитят новые входы у demoted-модели.
+  Risk Engine и гейты не ослаблены.
+
+### Vembit / стратегии
+
+- См. `docs/VEMBIT_LAYER.md` (вторая волна ресёрча) и `docs/CLEANUP_REPORT.md`:
+  результаты экспериментов, multiple-testing и решение о промоушене.
+
+## Ранее (2026-12-29 — 2026-12-31, до этой ветки)
+
+- D1 Donchian-20 breakout: точки входа на `/chart`, D1-панель на `/`,
+  Telegram-алерты, paper-счёт `d1_breakout`, грейдинг исходов; scorecard
+  10/10 с оговорками (CI включает 0, DSR 0.120, costs assumption).
+- MTF H4/H1/M15: валидация `research/mtf_validation.py`, в live-сканер
+  допущен только M15 ORB (9/10), остальные модели research-only.
+- Агенты 10 мест пишут события по D1/MTF; legacy-страницы помечены;
+  главная упрощена и починен мобильный overflow; токен бота убран из лога.

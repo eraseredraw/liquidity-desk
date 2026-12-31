@@ -1,8 +1,11 @@
 # POSITION MANAGEMENT SPEC — Phase J (design only, not activated)
 
-Status: **SPECIFICATION ONLY**. No execution-simulation behavior, risk limit,
-S3/risk reservation logic, or production default is changed by this document.
-Implementation requires owner approval of this spec plus the external inputs
+Status: **DESIGN-ONLY — NOT IN ACTIVE BACKLOG**. This is a specification
+draft, not an implementation task and not a scheduled item; no execution-
+simulation behavior, risk limit, S3/risk reservation logic, partial TP,
+trailing stop, or production default is changed or planned by this document.
+Implementation would require the owner to explicitly promote it from design
+to the active backlog, approve this spec, and provide the external inputs
 listed in §3.
 
 ## 1. Scope and invariants

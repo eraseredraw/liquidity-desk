@@ -1,5 +1,23 @@
 # REPOSITORY STATE REPORT
 
+## Обновление 2026-12-31 (ветка `cleanup/f1-measured-costs`, base `6d32f0c`)
+
+Актуальный срез; раздел ниже — исторический снимок на 2026-12-24.
+
+| Область | Статус на 2026-12-31 | Доказательство |
+|---|---|---|
+| F1 measured costs | **BLOCKED** без реального экспорта: `costs_source=assumption`, `measured=false`; opt-in путь готов | `build_measured_costs.py`, `validate_costs.py`, `check_f1_ready.py` (6 проверок), `tests/test_build_measured_costs.py`, `tests/test_check_f1_ready.py` |
+| F9/F9b delta на measured costs | Готов инструмент; без `LD_MEASURED_COSTS` — `BLOCKED`, ничего не пишет | `research/measured_costs_delta.py`, `tests/test_measured_costs_delta.py` |
+| F9/F9b, HOLDOUT, `signal_from_features()` | Не изменялись; F9/F9b NO-GO; `reports/f9*_validation_report.json` не перезаписаны | `git diff 6d32f0c..HEAD -- reports/f9* docs/SESSION_REPORT_F9* docs/M5_SNIPER_RESEARCH.md` пусто |
+| Мёртвый код | `paper_trading.py` + тест удалены (дубль `paper_engine.py`); M5 sniper убран из активных путей/алертов, research-бенч сохранён | `d676b9b`, обновлённые README/доки |
+| Валидационный снапшот | `backtest_grid.json` (2026-08-18) помечен stale без перегенерации; `/api/gates` отдаёт `snapshot_generated`, `snapshot_age_days`, `snapshot_stale` | `reports/backtest_grid.STALE.md`, `core/trading_gates.py`, `tests/test_p0_market_risk.py` |
+| Heatmap | `/heat` и `/api/heat` работают: 10 символов H1-кэша, рисуется за <1 с, ссылка `HEAT` на главной, URL-параметры | `fbe61bb`, Playwright `/root/.capy/work/pw/heat_*.png` |
+| Виртуальная торговля | `paper_engine` — единственный движок; счета `single_entry`, `lot_acceleration`, `d1_breakout`, `intraday`; forward scoreboard останавливает новые входы demoted-модели после 20 закрытых и `avg closed_r <= 0` | `core/paper_scoreboard.py`, `/api/paper/scoreboard`, `tests/test_paper_scoreboard.py` |
+| Vembit / стратегии | research-only; результаты второй волны — в `docs/VEMBIT_LAYER.md`; промоушен только при честном прохождении OOS/walk-forward/paper/multiple-testing | `docs/VEMBIT_LAYER.md`, `docs/CLEANUP_REPORT.md` |
+| Документация | Single source of truth закреплён в `docs/README.md`; `POSITION_MANAGEMENT_SPEC.md` — design-only; добавлены `CLEANUP_REPORT.md` и `CHANGELOG.md` | `docs/README.md`, `docs/POSITION_MANAGEMENT_SPEC.md` |
+
+## Срез на 2026-12-24 (исторический)
+
 **Дата:** 2026-12-24  
 **Задача:** Master Execution Task (STEP 1 — repository reconciliation).
 

@@ -97,9 +97,20 @@ Key reports:
   Lightweight Charts (Apache-2.0) status; deep integration deferred to P2.
 
 Measured costs remain `measured=false`; F9/F9b stay NO-GO; no profitability claim.
+The opt-in F1 path is ready: `build_measured_costs.py` converts a broker MT5 M1 export +
+broker spec into a provenance-carrying measured JSON, and `measured_costs_delta.py`
+recomputes F9/F9b on it with a measured-vs-assumption delta. Without an export the path
+stays **BLOCKED** (`costs_source=assumption`). Cleanup and current state:
+[`docs/CLEANUP_REPORT.md`](docs/CLEANUP_REPORT.md), [`CHANGELOG.md`](CHANGELOG.md).
 M5 BOS sniper offline research is also **NO-GO** (86 trades avg -0.202R, OOS 21 trades
 avg -0.279R, paper replay -0.496R; [`docs/M5_SNIPER_RESEARCH.md`](docs/M5_SNIPER_RESEARCH.md));
-`sentinel_config.json` disables M5 alerts until a new independent test. The paper form now
+it is removed from active paths and alerts (sentinel defaults, strategy registry, advice
+output) and kept as a research bench only.
+The virtual paper ledger drives the forward scoreboard: `GET /api/paper/scoreboard` and
+the panel on `/paper` show `collecting` (<20 closed), `active` (`avg closed_r > 0`) or
+`demoted` (`avg <= 0`); `d1_breakout`/`intraday` stop emitting new entries for a
+demoted model. Heatmap: `/heat` + `GET /api/heat` (empirical H1 touch density, not an
+order book) renders immediately and is linked from the home header as `HEAT`. The paper form now
 shows the required deposit for 0.01 lot when the Risk Engine vetoes a too-small account.
 Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 (operator-supplied; unconfigured keeps empirical session rules); read-only status
@@ -113,7 +124,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 |---|---|
 | `strategy.py` / `strategy_signal.py` | H4/D1 level pools, liquidity zones, POI, market structure. `signal_from_features()` is the single source of truth about the signal for live, backtest, and grid |
 | `backtest.py` / `grid_backtest.py` | Event-driven backtest on the same signal logic; grid search with DEV→OOS→HOLDOUT |
-| `sentinel.py` | Background watcher: adaptive ATR zones, D1 breakout, M5 BOS confirmation, kill-zone and news filters, Telegram alerts |
+| `sentinel.py` | Background watcher: adaptive ATR zones, NY open, kill-zone and news filters, Telegram alerts; M5 sniper is disabled (research NO-GO) |
 | `agent_loop.py` / `strategy_registry.py` | Sentinel strategy routing: routing → planner → step → evaluator → stop → synthesis |
 | `llm_review.py` | E4/F7 bull/bear/judge review of setup structure in `agent_loop`; `llm_review` / `llm_review_skipped` events in `agent_events.jsonl`; quality checked against `verdict_log` oracle |
 | `advice.py` / `chart.py` | Per-symbol report on demand: signal, score, risk levels, chart rendering |
@@ -122,6 +133,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `chain.py` | E5b/E5c zero-risk hedge chain candidate generator: `chain_candidate` events, positive-lock SL, chain limits (`chain_max_depth`, `growth_cap`, `chain_margin_reserve`); `docs/SESSION_REPORT_F8.md` |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
+| `paper_scoreboard.py` | Forward paper scoreboard: closed virtual trades (`avg closed_r`) decide whether a model keeps emitting entry points (demote at ≥20 closed and avg ≤ 0) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
 | `web/desk_v2.html` | Main decision page at `/`: D1 breakout entry points, what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks); modern skin `web/redesign.css` |
 | `trading/d1_breakout.py` | Daily Donchian-20 breakout candidate (2×ATR stop, 4R target, 20-day hold): scanner, chart markers, Telegram alerts (`docs/D1_BREAKOUT_STRATEGY.md`) |

@@ -16,6 +16,8 @@
 - [x] Удалены неиспользуемые промт-документы (`docs/LYRA_PROMPT.md`, `docs/PROMPT_EXTERNAL_MODEL_REVIEW.md`).
 - [x] **MTF H4/H1/M15**: новый `liquidity_desk/trading/mtf_signals.py` (H4 EMA pullback, H1 Zone Liquidity, M15 ORB/EMA pullback), маркеры на `/chart`, панель на `/`, Telegram с дедупом и бот `/mtf`/`/signals`, API `/api/mtf-signals`, отдельный paper-счёт `intraday` (risk 0.25%, каждый сигнал включая вето — в журнале `signals`); 10 мест агентов теперь пишут события и по MTF-сигналам.
 
+- [x] **Главная упрощена + мобильный фикс (31.12)**: D1 scorecard переехал во вкладку ГЛУБЖЕ (`data-deep="scorecard"`), УСЛ и «Индикатор входа» свёрнуты в `<details>`, D1/MTF-панели видны только на вкладке ПЛАН. Реальный мобильный баг: grid-колонка `main` растягивалась под широкую ленту, карточки D1 обрезались справа (448px на 390px) — исправлено `grid-template-columns:minmax(0,1fr)` в desk_v2/faq/chart/desk, переносом `.d1-head .badge` и `.evrow .sub`. Проверено Playwright Chromium 390×844 и 1280×900 (скриншоты в `/root/.capy/work/pw`, 0 overflow/JS-ошибок).
+
 Последний код-коммит: см. `git log` (MTF H4/H1/M15 scanner + intraday paper account).
 
 ## Текущее состояние (проверено)

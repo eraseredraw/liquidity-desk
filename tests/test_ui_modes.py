@@ -135,3 +135,17 @@ def test_research_page_exposes_m15_panel():
     assert "/api/research/m15" in html
     assert 'id="m15sym"' in html and 'id="m15out"' in html
     assert "loadM15" in html and "research-only" in html
+
+
+def test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels():
+    """Первый экран — D1/MTF-сигналы, план и свежесть; глубокая валидация
+    переехала во вкладку ГЛУБЖЕ, а УСЛ/индикатор свёрнуты по умолчанию."""
+    html = read("desk_v2.html")
+    assert html.index('id="d1Panel"') < html.index('id="tabDeep"')
+    deep = html[html.index('id="tabDeep"'):html.index('id="tabDesk"')]
+    assert 'id="d1ScorePanel"' in deep and 'id="d1Score"' in deep
+    assert 'data-deep="scorecard"' in html
+    assert '<details class="panel fold" id="projP">' in html
+    assert '<details class="panel fold" id="indP">' in html
+    assert '<details class="panel fold" id="projP" open' not in html
+    assert '["#d1Panel", "#mtfPanel"]' in html

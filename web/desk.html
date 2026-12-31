@@ -62,7 +62,7 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:8px;borde
   z-index:80;transform:translateX(105%);transition:transform .25s;padding:16px;overflow:auto}
 #drawer.open{transform:none}#scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:79;opacity:0;pointer-events:none}
 #scrim.on{opacity:1;pointer-events:auto}
-@media(max-width:900px){main{grid-template-columns:1fr;grid-template-areas:"intro" "book" "entry" "chart" "detail"}}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr);grid-template-areas:"intro" "book" "entry" "chart" "detail"}}
 .simple-note{font-size:13.5px;line-height:1.6}
 .simple-note b{color:var(--good)}
 </style>

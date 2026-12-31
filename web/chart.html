@@ -20,12 +20,14 @@ header{position:sticky;top:0;z-index:40;display:flex;gap:12px;align-items:center
   background:var(--surface2);border-bottom:1px solid var(--line);flex-wrap:wrap}
 .title{font-size:17px;font-weight:700;letter-spacing:.06em}.title em{color:var(--dom);font-style:normal}
 .sub{color:var(--mut);font-size:12px}.dim{color:var(--dim)}
+.evrow{display:grid;grid-template-columns:minmax(0,1fr);gap:2px}
+.evrow .sub{min-width:0;white-space:normal;overflow-wrap:anywhere}
 select,button{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;
   padding:6px 10px;font:inherit;font-size:13px;cursor:pointer}
 button:hover,select:hover{border-color:var(--dom)}
 main{padding:14px 16px 40px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 430px}
 main > .ld-strip-host{grid-column:1/-1;margin-bottom:0}
-@media(max-width:1000px){main{grid-template-columns:1fr}}
+@media(max-width:1000px){main{grid-template-columns:minmax(0,1fr)}}
 .panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:14px}
 .panel h2{font-size:12px;letter-spacing:.12em;color:var(--dom);text-transform:uppercase;margin-bottom:10px}
 .chart-wrap{position:relative}

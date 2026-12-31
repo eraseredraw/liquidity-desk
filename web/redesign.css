@@ -145,6 +145,7 @@ input:focus, select:focus, textarea:focus {
 .d1-panel { border-color: rgba(56, 189, 248, .2) !important; }
 .d1-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
 .d1-head h2 { margin: 0 !important; }
+.d1-head .badge { white-space: normal; max-width: 100%; text-align: left; line-height: 1.35; overflow-wrap: anywhere; }
 .d1-card.long { border-left: 3px solid #4ade80 !important; }
 .d1-card.short { border-left: 3px solid #fb7185 !important; }
 .d1-card .px { font-family: var(--font-num); font-weight: 700; }

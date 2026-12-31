@@ -35,7 +35,7 @@ nav{display:flex;gap:6px;padding:8px 14px;background:var(--surface);border-botto
 nav button{background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:999px;
   padding:6px 14px;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
 nav button.on{border-color:var(--dom);color:var(--dom);background:rgba(76,201,240,.08)}
-main{padding:14px;max-width:980px;margin:0 auto;display:grid;gap:12px}
+main{padding:14px;max-width:980px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
 .panel{background:linear-gradient(180deg,var(--surface),var(--surface2));border:1px solid var(--line);
   border-radius:16px;padding:14px}
 .panel h2{font-size:11px;letter-spacing:.12em;color:var(--dom);text-transform:uppercase;margin-bottom:10px}
@@ -154,6 +154,16 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   .two{grid-template-columns:1fr}
   .tblwrap{border-radius:10px}
 }
+details.fold > summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:8px;
+  font-size:11px;letter-spacing:.12em;color:var(--dom);text-transform:uppercase;font-weight:700}
+details.fold > summary::-webkit-details-marker{display:none}
+details.fold > summary::before{content:"▸";font-size:12px;transition:transform .15s ease}
+details.fold[open] > summary::before{transform:rotate(90deg)}
+details.fold[open] > summary{margin-bottom:10px}
+@media(max-width:640px){
+  details.fold > summary{padding:2px 0}
+  .d1-card .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 </style>
 <link rel="stylesheet" href="/redesign.css">
 </head>
@@ -188,15 +198,6 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   </section>
   <section class="banner note" id="gatesWarn" hidden></section>
 
-  <section class="panel" id="d1ScorePanel">
-    <div class="d1-head">
-      <h2>D1 VALIDATION · проверки стратегии</h2>
-      <span class="badge" id="d1ScoreMeta">загрузка…</span>
-    </div>
-    <div id="d1Score" class="grid"></div>
-    <div class="hint">Scorecard из <code>reports/d1_validation.json</code>: full/train/OOS, PF, WR, издержки 2×/3×, символы, годы, paper replay. Это описательная проверка, не гарантия: издержки — assumption, DSR 0.120 при N=64 не проходит 95%.</div>
-  </section>
-
   <section class="panel d1-panel" id="d1Panel">
     <div class="d1-head">
       <h2>D1 BREAKOUT · точки входа</h2>
@@ -220,16 +221,16 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       <h2 data-i18n="v2.plan.title">Что делать сейчас</h2>
       <div id="planList" class="row"></div>
     </div>
-    <div class="panel" id="projP">
-      <h2 data-i18n="v2.proj.title">Условные сценарии (УСЛ)</h2>
+    <details class="panel fold" id="projP">
+      <summary><span data-i18n="v2.proj.title">Условные сценарии (УСЛ)</span></summary>
       <div id="projList" class="row"></div>
       <div class="hint" data-i18n="v2.proj.hint">Взгляд вперёд: это не сработавший сигнал и не ордер. Метка УСЛ показывает уровень, где сценарий станет входом.</div>
-    </div>
-    <div class="panel" id="indP">
-      <h2 data-i18n="v2.ind.title">Индикатор входа</h2>
+    </details>
+    <details class="panel fold" id="indP">
+      <summary><span data-i18n="v2.ind.title">Индикатор входа</span></summary>
       <div id="indList"></div>
       <div class="hint" data-i18n="v2.ind.hint">Скор 0–100 — эвристическая сходимость тренда, холдаута, сигнала движка, близости зоны, сессии и новостей. Это не вероятность прибыли и не ордер: подтверждённого net-эджа по истории нет, издержки — оценка. Сначала демо и риск ≤ 0.5–2% на сделку.</div>
-    </div>
+    </details>
     <div class="panel detail-only" id="alertP">
       <h2 data-i18n="v2.alerts.title">Уведомления в Telegram</h2>
       <div class="whyline" id="alertNext"></div>
@@ -263,6 +264,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <section id="tabDeep" class="row" style="display:none">
     <div class="panel">
       <div class="toolbar" style="margin-bottom:6px" role="tablist" id="deepTabs">
+        <button class="act" data-deep="scorecard">D1 scorecard</button>
         <button class="act" data-deep="validation">Валидация</button>
         <button class="act" data-deep="advice">Совет</button>
         <button class="act" data-deep="pyramid">Пирамида · демо</button>
@@ -271,6 +273,15 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
         <button class="act" data-deep="breaks">Пробои · H1/M15</button>
       </div>
       <div class="hint" id="deepNote"></div>
+    </div>
+
+    <div class="panel" id="d1ScorePanel" hidden>
+      <div class="d1-head">
+        <h2>D1 VALIDATION · проверки стратегии</h2>
+        <span class="badge" id="d1ScoreMeta">загрузка…</span>
+      </div>
+      <div id="d1Score" class="grid"></div>
+      <div class="hint">Scorecard из <code>reports/d1_validation.json</code>: full/train/OOS, PF, WR, издержки 2×/3×, символы, годы, paper replay. Это описательная проверка, не гарантия: издержки — assumption, DSR 0.120 при N=64 не проходит 95%.</div>
     </div>
 
     <div class="panel" id="deepValidation" hidden>
@@ -1216,6 +1227,10 @@ function activateTab(name, opts) {
     const el = $(sel);
     if (el) el.style.display = k === name ? "grid" : "none";
   });
+  ["#d1Panel", "#mtfPanel"].forEach(sel => {
+    const el = $(sel);
+    if (el) el.style.display = name === "plan" ? "" : "none";
+  });
   if (name === "desk") {
     const want = opts && B7_TABS.includes(opts.b7) ? opts.b7 : (B7_TAB || "positions");
     selectB7(want, { fromHash: true });
@@ -1647,6 +1662,7 @@ function estat(k, v, cls) { return `<div class="stat"><div class="k">${k}</div><
 function row(k, v, cls) { return `<div class="jrow"><div><div class="k" style="color:var(--dim);font-size:11px">${k}</div><b class="${cls || ""}">${v}</b></div></div>`; }
 
 const DEEP_NOTES = {
+  scorecard: "D1 Breakout: 10 описательных проверок (full/train/OOS, PF, WR, издержки 2×/3×, символы, годы, paper replay). Издержки — assumption, DSR 0.120 при N=64 не проходит 95%: кандидат, не гарантия.",
   validation: "Пригодность конфига решает холдаут, не глаз. Снимок грида: grid_backtest.py.",
   advice: "Advice-файл создается python advice.py --symbol …; без файла вкладка честно говорит, что совета нет.",
   pyramid: "Демо-механика аддонов: ничего не пишет в журнал и не ставит ордеров.",
@@ -1871,8 +1887,9 @@ async function showDeep(tab) {
   document.querySelectorAll("#deepTabs button").forEach(x =>
     x.style.borderColor = x.dataset.deep === tab ? "var(--dom)" : "var(--line)");
   $("#deepNote").textContent = DEEP_NOTES[tab] || "";
-  ["deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts", "deepCalibration", "deepBreaks"].forEach(id => $("#" + id).hidden = true);
-  $("#deep" + { validation: "Validation", advice: "Advice", pyramid: "Pyramid", verdicts: "Verdicts", calibration: "Calibration", breaks: "Breaks" }[tab]).hidden = false;
+  ["d1ScorePanel", "deepValidation", "deepAdvice", "deepPyramid", "deepVerdicts", "deepCalibration", "deepBreaks"].forEach(id => $("#" + id).hidden = true);
+  const deepId = { scorecard: "d1ScorePanel", validation: "deepValidation", advice: "deepAdvice", pyramid: "deepPyramid", verdicts: "deepVerdicts", calibration: "deepCalibration", breaks: "deepBreaks" }[tab];
+  if (deepId && $("#" + deepId)) $("#" + deepId).hidden = false;
   try {
     if (tab === "validation") { await loadOverviewOnce(); renderValidation(); }
     if (tab === "advice") { await loadOverviewOnce();

@@ -245,8 +245,8 @@ def _delta_bootstrap(rows: list[dict], ref_ids: set[str], var_ids: set[str],
                 "p_value_one_sided": 1.0, "p_value_harm_one_sided": 1.0,
                 "p_value_two_sided": 1.0}
     ordered = sorted(diffs)
-    lo_i = int(0.025 * (n_boot - 1))
-    hi_i = int(0.975 * (n_boot - 1))
+    lo_i = int(0.025 * (len(ordered) - 1))
+    hi_i = int(0.975 * (len(ordered) - 1))
     p_improve = (sum(1 for d in diffs if d <= 0) + 1) / (len(diffs) + 1)
     p_harm = (sum(1 for d in diffs if d >= 0) + 1) / (len(diffs) + 1)
     return {

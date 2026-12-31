@@ -128,3 +128,13 @@ def test_rejects_holdout_and_unsafe_or_inconsistent_inputs():
     small = fc.evaluate_filter_contribution(_candidates(n=6))
     assert small["ok"] is True
     assert all(c["verdict"] == "INSUFFICIENT_SAMPLE" for c in small["contrasts"])
+
+
+def test_delta_bootstrap_handles_sparse_disjoint_arms_without_index_error():
+    rows = [{"candidate_id": "a", "net_r": 1.0},
+            {"candidate_id": "b", "net_r": -0.5}]
+    out = fc._delta_bootstrap(rows, {"a"}, {"b"}, n_boot=200, seed=1)
+    low, high = out["delta_bootstrap_95"]
+    assert low is not None and high is not None and low <= high
+    assert 0.0 < out["p_value_one_sided"] <= 1.0
+    assert 0.0 < out["p_value_harm_one_sided"] <= 1.0

@@ -88,6 +88,10 @@ const routes = {
         reasons: [], historical: { verified_edge: false } },
     },
   },
+  "/api/gates": {
+    EURUSD: { enabled: false, reason: "holdout failed", snapshot_stale: true, owner_override: false },
+    GBPJPY: { enabled: true, reason: "holdout passed", snapshot_stale: true, owner_override: true },
+  },
   "/api/alerts": {
     events: [{ kind: "pre", sym: "XAUUSD", ts: "2026-12-15T23:58:30+00:00",
       text: "⏳ <b>XAUUSD</b> — близко, жди подтверждения" }],
@@ -143,6 +147,13 @@ chk(/снимок 5 мин|снимок \d+ мин/.test(text("fresh")), "све
 chk(/фиды: 2 пробл\./.test(text("feeds")), "статус фидов из /api/health не показан");
 chk(/signals_log/.test(get("feeds").title), "причина тревоги (нет сигналов) не в подсказке бейджа");
 chk(calls.some(c => c.url === "/api/health"), "страница не спросила /api/health");
+chk(/гейты: 2 предупр\./.test(text("gates")), "статус гейтов не показан в шапке");
+chk(/stale: EURUSD, GBPJPY/.test(get("gates").title), "stale-гейты не в подсказке бейджа");
+chk(/override: GBPJPY/.test(get("gates").title), "owner override не в подсказке бейджа");
+chk(/EURUSD, GBPJPY/.test(text("gatesWarn")) && /owner override/.test(text("gatesWarn")),
+    "предупреждение о stale/override не показано");
+chk(get("gatesWarn").hidden === false, "блок предупреждения скрыт при stale/override");
+chk(calls.some(c => c.url === "/api/gates"), "страница не спросила /api/gates");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
     "индикатор входа не отрисован на дашборде");
@@ -175,6 +186,8 @@ chk(/Can enter|Nothing to enter/.test(text("heroBig")), "hero не переве�
 chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "карточки не переведены");
 chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
 chk(/feeds: 2 issues/.test(text("feeds")), "статус фидов не переведён");
+chk(/gates: 2 warnings/.test(text("gates")), "статус гейтов не переведён");
+chk(/Owner override/.test(text("gatesWarn")), "предупреждение о гейтах не переведено");
 chk(/profit factor/.test(text("stats")) && /closed/.test(text("stats")), "статистика не переведена");
 chk(/exit/.test(text("jlist")), "факт закрытия не переведён");
 chk(/add-ons: planned 2 · actual 0/.test(text("jlist")), "аддоны не переведены");
@@ -182,6 +195,12 @@ chk(/in \d+ min/.test(text("alertNext")), "обратный отсчёт не п
 chk(/heads-up/.test(text("alertList")), "лента уведомлений не переведена");
 sandbox.window.LD_I18N.setLang("ru");
 chk(/Можно входить|некуда/.test(text("heroBig")), "обратное переключение на русский не сработало");
+
+// clean gates: no stale/override must hide the warning and show enabled count
+routes["/api/gates"] = { GBPJPY: { enabled: true, snapshot_stale: false, owner_override: false } };
+await sandbox.loadGates();
+chk(/гейты: 1 вкл\./.test(text("gates")), "чистые гейты не показаны как ok");
+chk(get("gatesWarn").hidden === true, "предупреждение о гейтах не скрылось");
 
 // fresh clone / no forecast: root page must explain how to build the first snapshot
 routes["/api/assistant-forecast/latest"] = { symbols: {}, status: "no_forecast" };

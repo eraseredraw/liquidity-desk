@@ -162,6 +162,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <div><div class="title"><span data-i18n="brand">ОКСИД</span> // <span data-i18n="v2.decision">решение</span></div><div class="sub" id="status">загрузка…</div></div>
   <span class="badge" id="fresh">свежесть</span>
   <span class="badge" id="feeds">фиды</span>
+  <span class="badge" id="gates">гейты</span>
   <span class="badge" id="sess">сессия</span>
   <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
 </header>
@@ -180,6 +181,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
     <div class="big" id="heroBig">…</div>
     <div class="why" id="heroWhy">читаю снимок</div>
   </section>
+  <section class="banner note" id="gatesWarn" hidden></section>
 
   <section id="tabPlan" class="row">
     <div class="panel">
@@ -669,6 +671,62 @@ function renderIndicator() {
   }).join("") + `<div class="cap" style="margin-top:8px">${esc(d.disclaimer || "")}</div>`;
 }
 
+let GATES_STATE = null;
+function gateSummary(st) {
+  const rows = Object.entries(st || {}).filter(([, g]) => g && typeof g === "object");
+  const enabled = rows.filter(([, g]) => g.enabled === true).map(([s]) => s);
+  const stale = rows.filter(([, g]) => g.snapshot_stale === true).map(([s]) => s);
+  const overridden = rows.filter(([, g]) => g.owner_override === true).map(([s]) => s);
+  return { rows, enabled, stale, overridden,
+    warn: Array.from(new Set(stale.concat(overridden))) };
+}
+function paintGates() {
+  const el = $("#gates");
+  if (!el) return;
+  const w = $("#gatesWarn");
+  const st = GATES_STATE;
+  if (!st) {
+    el.textContent = T("v2.gates");
+    el.className = "badge";
+    if (w) { w.innerHTML = ""; w.hidden = true; }
+    return;
+  }
+  const g = gateSummary(st);
+  if (!g.rows.length) {
+    el.textContent = T("v2.gates.none");
+    el.className = "badge stale";
+    el.title = T("v2.gates.none");
+    if (w) { w.innerHTML = ""; w.hidden = true; }
+    return;
+  }
+  const bad = g.warn.length > 0;
+  el.textContent = bad ? T("v2.gates.warn", { n: g.warn.length })
+    : T("v2.gates.ok", { n: g.enabled.length });
+  el.className = "badge " + (bad ? "stale" : "ok");
+  const parts = [];
+  if (g.stale.length) parts.push(T("v2.gates.stale", { list: g.stale.join(", ") }));
+  if (g.overridden.length) parts.push(T("v2.gates.override", { list: g.overridden.join(", ") }));
+  parts.push(T("v2.gates.enabled", { list: g.enabled.length ? g.enabled.join(", ") : "—" }));
+  el.title = parts.join(" · ");
+  if (w) {
+    const lines = [];
+    if (g.stale.length) lines.push(esc(T("v2.gates.staleWarn", { list: g.stale.join(", ") })));
+    if (g.overridden.length) lines.push(esc(T("v2.gates.overrideWarn", { list: g.overridden.join(", ") })));
+    w.innerHTML = lines.length
+      ? lines.join("<br>") + ` <a href="/capital">${esc(T("v2.gates.open"))}</a>` : "";
+    w.hidden = !lines.length;
+  }
+}
+async function loadGates() {
+  try {
+    const r = await fetch("/api/gates", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!r.ok) return;
+    const d = await r.json();
+    GATES_STATE = (d && typeof d === "object" && !Array.isArray(d)) ? d : null;
+    paintGates();
+  } catch (e) { /* статус гейтов не должен ломать страницу */ }
+}
+
 let FEEDS_STATE = null;
 function paintFeeds() {
   const el = $("#feeds");
@@ -694,6 +752,7 @@ async function loadFeeds() {
 function render() {
   if (!DATA) return;
   paintFeeds();
+  paintGates();
   const syms = Object.keys(DATA.symbols || {});
   const f = freshness();
   $("#fresh").textContent = f.label;
@@ -2028,6 +2087,7 @@ loadJournalFromServer();
 document.addEventListener("ld:lang", () => {
   if (DATA) render(); else renderJournal();
   loadFeeds();
+  paintGates();
   if (AGENTS) renderAgents(AGENTS);
   if (DESK_EVENTS) renderDeskEvents(DESK_EVENTS, false);
   renderZones();
@@ -2036,6 +2096,7 @@ document.addEventListener("ld:lang", () => {
 });
 
 loadFeeds();
+loadGates();
 loadAgents();
 loadDeskEvents(false);
 loadSizing();
@@ -2044,6 +2105,7 @@ if (window.addEventListener) window.addEventListener("hashchange", () => { apply
 load().catch(e => { $("#status").textContent = T("v2.error", { msg: e.message }); });
 setInterval(() => {
   loadFeeds();
+  loadGates();
   load().catch(() => {});
   loadAgents();
   loadDeskEvents(true);

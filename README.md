@@ -74,9 +74,10 @@ combined MT, assumption costs, F1 BLOCKED): [`docs/SIGNALS_UPDATE.md`](docs/SIGN
 
 Phase 1–3 (paper core, strategy intelligence, autonomous research lab) are complete
 and verified; Master System Audit (Phase A–D), Master Execution Task, market-data integrity,
-paper margin reservation and the autonomous paper tick are done. The product shell is being
-made portable; the single biggest money blocker is still **no measured costs + no independently
-validated edge** (F9/F9b NO-GO). See [docs/README.md](docs/README.md) for the canonical map and
+paper margin reservation and the autonomous paper tick are done. The product shell is portable
+(portable service scripts, `scripts/doctor.py`, docs index) and verified on a live local server;
+the single biggest money blocker is still **no measured costs + no independently validated edge**
+(F9/F9b NO-GO). See [docs/README.md](docs/README.md) for the canonical map and
 [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) for the capability map and open money-path questions.
 Overnight Master Development (Phases A→N): see
 [`docs/OVERNIGHT_MASTER_REPORT.md`](docs/OVERNIGHT_MASTER_REPORT.md).
@@ -201,8 +202,9 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(841 passed, 2 skipped, 4 deselected on 2026-12-31; 3 known environment-only failures in a
-fresh worktree without `var/` caches/paper state). The candle transport is replaced with
+(847 passed, 2 skipped, 4 deselected on 2026-12-31; 2 known environment-only failures in this
+worktree because `var/` candle caches are absent — a truly fresh clone without
+`var/paper_state.json` may show one more in lifecycle comparison). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
 tests. Use the catalog for a fast loop:
 

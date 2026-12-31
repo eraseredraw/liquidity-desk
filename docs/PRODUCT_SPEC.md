@@ -120,8 +120,9 @@ def _finite_number(value) -> bool:
 - pytest: unit/контрактные тесты в `tests/test_*.py`; сеть в тестах запрещена (fixtures/monkeypatch).
 - Node: render-смоук `tests/*.mjs` для HTML/JS-контрактов.
 - Быстрый цикл: `scripts/test_catalog.py run <changed module>` или `run --changed`.
-- Полный offline-safe прогон — перед push и после рискованных правок; известные 3 environment-fail
-  в чистом worktree (нет `var/` кэшей и `var/paper_state.json`) не считать регрессией кода.
+- Полный offline-safe прогон — перед push и после рискованных правок; известные 2 environment-fail
+  в этом worktree (нет `var/` кэшей свечей; в чистом клоне без `var/paper_state.json` может быть
+  ещё один в lifecycle comparison) не считать регрессией кода.
 - Новый тест обязан попасть в каталог: `python3 scripts/test_catalog.py update` + `check`.
 - Критерий для изменений логики: падающий тест до фикса, зелёный после, без ослабления существующих тестов.
 
@@ -153,7 +154,7 @@ def _finite_number(value) -> bool:
 - `scripts/watchdog_services.sh --dry-run` использует тот же порт/Python/лог.
 - В `docs/` есть единая карта `docs/README.md`; в `README.md` актуальные запуск, статус, тесты и ссылки.
 - `/api/health` отвечает 200; главная `/` открывается; `/api/paper/samples/summary` отвечает.
-- Полный offline-safe прогон не хуже `841 passed` (3 известных env-fail), `ruff check` clean,
+- Полный offline-safe прогон не хуже `847 passed` (2 известных env-fail), `ruff check` clean,
   render-тесты зелёные; каталог тестов свежий.
 
 ### Milestone 2 — Decision Desk (в работе; empty state и stale/override сделаны)

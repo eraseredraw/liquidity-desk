@@ -61,7 +61,8 @@ th{color:var(--dom);font-weight:600}
   </div>
   <div class="panel">
     <b>Гейты символов</b>
-    <table><thead><tr><th>символ</th><th>enabled</th><th>причина</th></tr></thead><tbody id="gates"></tbody></table>
+    <table><thead><tr><th>символ</th><th>enabled</th><th>источник</th><th>снимок</th><th>override</th><th>причина</th></tr></thead><tbody id="gates"></tbody></table>
+    <div id="gatesSummary" class="note"></div>
   </div>
   <div class="panel"><div class="note" id="note"></div></div>
 </main>
@@ -87,10 +88,21 @@ function render(d){
   $("costs").innerHTML=`<span class="badge ${c.measured===true?"ok":"warn"}">measured=${esc(c.measured)}</span> `+
     `source=${esc(c.source)} · date=${esc(c.date)}<br>${esc(c.note)}<br>`+
     `defaults: ${esc(JSON.stringify(c.defaults||{}))} · символов ${Object.keys(c.symbols||{}).length}`;
-  $("gates").innerHTML=Object.entries(d.gates||{}).map(([sym,g])=>
-    `<tr><td><b>${esc(sym)}</b></td><td>${g.enabled?'<span class="badge ok">да</span>':'<span class="badge bad">нет</span>'}</td>`+
-    `<td>${esc(g.reason||"—")}</td></tr>`).join("")
-    ||'<tr><td colspan="3" class="sub">гейтов нет</td></tr>';
+  const gates=Object.entries(d.gates||{});
+  $("gates").innerHTML=gates.map(([sym,g])=>{
+    const age=typeof g.snapshot_age_days==="number"?v(g.snapshot_age_days,1)+" дн.":"—";
+    const snap=g.snapshot_stale?`<span class="badge warn">stale ${esc(age)}</span>`
+      :`<span class="badge ok">fresh ${esc(age)}</span>`;
+    const ov=g.owner_override?'<span class="badge warn">override</span>':"—";
+    return `<tr><td><b>${esc(sym)}</b></td><td>${g.enabled?'<span class="badge ok">да</span>':'<span class="badge bad">нет</span>'}</td>`+
+      `<td>${esc(g.source||"—")}</td><td>${snap}</td><td>${ov}</td>`+
+      `<td>${esc(g.reason||"—")}</td></tr>`;
+  }).join("") || '<tr><td colspan="6" class="sub">гейтов нет</td></tr>';
+  const stale=gates.filter(([,g])=>g.snapshot_stale===true).map(([s])=>s);
+  const over=gates.filter(([,g])=>g.owner_override===true).map(([s])=>s);
+  $("gatesSummary").textContent=(stale.length||over.length)
+    ? `Внимание: снимок устарел для ${stale.join(", ")||"—"}; owner override для ${over.join(", ")||"—"}. Это не доказанный edge.`
+    : "Все гейты опираются на свежий снимок; owner override не активен.";
   $("note").textContent=d.note||"";
 }
 (async()=>{

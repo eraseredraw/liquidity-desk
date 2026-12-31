@@ -113,7 +113,7 @@
       "v2.hero.waitWhy": "{n} инструментов с направлением, но условия входа не выполнены. Смотри, чего ждём.",
       "v2.hero.noDir": "Направления нет ни по одному инструменту. Ждать — это тоже решение.",
       "v2.hero.noForecast": "Нет сохранённого снимка прогноза",
-      "v2.hero.noForecastWhy": "Откройте <a href=\"/classic\">классический дашборд</a> — он соберёт первый снимок (может занять ~минуту), затем вернитесь сюда; <a href=\"/chart?symbol=EURUSD\">график</a> доступен сразу. Режим manual/paper: не для live-торговли.",
+      "v2.hero.noForecastWhy": "Нажмите «Обновить снимок» — он соберёт первый снимок (может занять ~минуту); <a href=\"/chart?symbol=EURUSD\">график</a> доступен сразу. Режим manual/paper: не для live-торговли.",
 
       "v2.card.entry": "вход {entry} · отмена {stop} · цель {target}",
       "v2.card.condEntry": "условный план (не сигнал): вход {entry} · стоп {stop} · цель {target}",
@@ -579,7 +579,7 @@
       "v2.hero.waitWhy": "{n} instruments have direction, but entry conditions are not met. See what we wait for.",
       "v2.hero.noDir": "No instrument has a direction. Waiting is also a decision.",
       "v2.hero.noForecast": "No saved forecast snapshot yet",
-      "v2.hero.noForecastWhy": "Open the <a href=\"/classic\">classic dashboard</a> to build the first snapshot (may take ~a minute), then return here; the <a href=\"/chart?symbol=EURUSD\">chart</a> is available immediately. Manual/paper mode: not for live trading.",
+      "v2.hero.noForecastWhy": "Click “Refresh snapshot” to build the first snapshot (may take ~a minute); the <a href=\"/chart?symbol=EURUSD\">chart</a> is available immediately. Manual/paper mode: not for live trading.",
 
       "v2.card.entry": "entry {entry} · cancel {stop} · target {target}",
       "v2.card.condEntry": "conditional plan (not a signal): entry {entry} · stop {stop} · target {target}",

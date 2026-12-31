@@ -217,7 +217,9 @@ chk(get("gatesWarn").hidden === true, "предупреждение о гейт�
 routes["/api/assistant-forecast/latest"] = { symbols: {}, status: "no_forecast" };
 await sandbox.load();
 chk(/Нет сохранённого снимка/.test(text("heroBig")), "пустой снимок не объяснён на главной");
-chk(/classic/.test(text("heroWhy")) && /chart/.test(text("heroWhy")), "нет ссылок на сбор первого снимка");
+chk(/Обновить снимок/.test(text("heroWhy")) && /chart/.test(text("heroWhy")), "нет ссылок на сбор первого снимка");
+chk(get("heroActions").hidden === false && get("btnHeroRefresh").textContent === "Обновить снимок",
+    "пустое состояние не предлагает кнопку обновления снимка");
 chk(/снимок ещё не создан/.test(text("status")), "статус пустого снимка не показан");
 chk(!/undefined|NaN/.test(text("heroWhy") + text("status")), "undefined/NaN в пустом состоянии");
 

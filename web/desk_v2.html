@@ -181,6 +181,9 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <section class="panel hero no" id="hero">
     <div class="big" id="heroBig">…</div>
     <div class="why" id="heroWhy">читаю снимок</div>
+    <div id="heroActions" style="margin-top:8px" hidden>
+      <button class="act" id="btnHeroRefresh" data-i18n="v2.refresh.button">Обновить снимок</button>
+    </div>
   </section>
   <section class="banner note" id="gatesWarn" hidden></section>
 
@@ -763,6 +766,8 @@ function render() {
   const noForecast = DATA.status === "no_forecast" && !syms.length;
   const act = syms.filter(s => actionable(DATA.symbols[s]));
   const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
+  const heroActions = $("#heroActions");
+  if (heroActions) heroActions.hidden = !noForecast;
   if (noForecast) {
     $("#status").textContent = T("v2.status.noForecast");
     $("#hero").className = "panel hero no";
@@ -1117,11 +1122,18 @@ async function loadAlerts() {
   } catch (e) {}
 }
 
+function setRefreshBusy(busy) {
+  for (const id of ["btnRefreshSnap", "btnHeroRefresh"]) {
+    const b = $("#" + id);
+    if (!b) continue;
+    b.disabled = busy;
+    b.textContent = T(busy ? "v2.refresh.running" : "v2.refresh.button");
+  }
+}
 async function refreshSnapshot() {
-  const btn = $("#btnRefreshSnap");
-  if (!btn || btn.disabled) return;
-  btn.disabled = true;
-  btn.textContent = T("v2.refresh.running");
+  const main = $("#btnRefreshSnap");
+  if (main && main.disabled) return;
+  setRefreshBusy(true);
   const st = $("#status");
   if (st) st.textContent = T("v2.refresh.runningHint");
   try {
@@ -1142,8 +1154,7 @@ async function refreshSnapshot() {
       window.LD_SHELL.toast(T("v2.refresh.fail", { msg: e.message }), "err");
     if (st) st.textContent = T("v2.refresh.fail", { msg: e.message });
   } finally {
-    btn.disabled = false;
-    btn.textContent = T("v2.refresh.button");
+    setRefreshBusy(false);
   }
 }
 
@@ -1293,6 +1304,7 @@ async function loadDeskEvents(notify) {
 
 $("#eventsRefresh").onclick = () => { loadAgents(); loadDeskEvents(true); };
 $("#btnRefreshSnap").onclick = () => { refreshSnapshot(); };
+$("#btnHeroRefresh").onclick = () => { refreshSnapshot(); };
 
 /* ── F15: B6а лестница зон + B6б лента сигналов + B7 портфель/хэши ── */
 const B7_TABS = ["positions", "risk-limits", "trade-history", "capital-flow"];

@@ -119,9 +119,9 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
-| `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats |
+| `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks) |
 | `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |
-| `web/dashboard.html` | Classic deep dashboard at `/classic`: overview, live thesis, AI verdict, forecast, validation, advice, news parser, journal |
+| `web/dashboard.html` | Legacy deep dashboard kept for reference; its tabs are merged into `/` («Глубже»), and `/classic` redirects to `/` for old bookmarks |
 | `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
 | `web/reviews.html` | Verdict post-mortems across symbols: expected vs fact, why it failed, where the money was |
@@ -262,7 +262,7 @@ Yahoo and TwelveData date bars differently, and `GC=F` is a futures contract aga
 
 ```
  *.py                      logic: strategy, backtest, sentinel, advice, oracle, journal, webui
- web/dashboard.html        dashboard (single page, tabs: Overview/Chart/Forecast/Journal/Validation/Advice/Pyramid/My verdicts/News parser)
+ web/desk_v2.html          main decision desk (deep tabs inside); web/dashboard.html is legacy reference
  *.json (config)           risk_guard, sentinel_config, atr_baseline
  *.json (artifacts)        backtest_stats, backtest_grid, oracle — generated snapshots
  scripts/windows/run_*.bat Windows wrappers

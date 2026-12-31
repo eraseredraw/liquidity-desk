@@ -224,4 +224,5 @@ def test_ny_open_is_routed_only_to_us_indices():
     assert "ny_open" in agent_loop._route("NDX", "^NDX", {})
     # DAX opens in Frankfurt; the 09:30 ET opening range is not its open.
     assert "ny_open" not in agent_loop._route("DAX", "^GDAXI", {})
-    assert "m5" in agent_loop._route("DAX", "^GDAXI", {})
+    # M5 sniper is research-only (NO-GO) and must not be routed actively.
+    assert "m5" not in agent_loop._route("DAX", "^GDAXI", {})

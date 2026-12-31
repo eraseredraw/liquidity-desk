@@ -11,8 +11,8 @@
   (opened/duplicate/conflict/expired/missed/rejected), **выключен по умолчанию**
   (`LD_PAPER_AUTO=1`). Это соответствует `PRIORITY_TRADING_INTELLIGENCE.md` —
   автосимуляция не включается бездумно.
-- **paper_trading.py** остаётся unwired archived candidate (проверено, не
-  переписывался).
+- **paper_trading.py** был unwired archived candidate и удалён 31.12.2026 как
+  неиспользуемый дубль `paper_engine.py`.
 - **Независимость счетов:** `single_entry`/`lot_acceleration` — отдельные
   ledgers; cross-account leakage покрыт тестами
   (`test_paper_lifecycle.test_account_isolation...`).
@@ -76,7 +76,7 @@ pnl_usd, marked_bars. Отклонённые/неисполненные сигн
 ## 6. Тесты
 
 `test_paper_engine.py` (19), `test_paper_lifecycle.py` (9),
-`test_paper_trading.py` (5), `test_setups_backtest.py` (14),
+`test_setups_backtest.py` (14),
 `test_f9_validation.py` (13), `test_f9b_validation.py` (10),
 `test_replay.py` (8) — зелёные. Полный suite: 608 passed / 2 skipped /
 1 known CRLF fail.

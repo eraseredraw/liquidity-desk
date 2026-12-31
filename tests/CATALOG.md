@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 918 Python tests, 13 Node test files.
+Summary: 122 files, 913 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -926,16 +926,6 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_health_surfaces_and_clears_sample_write_error` — test health surfaces and clears sample write error
 - `tests/test_paper_tick.py::test_sample_summary_detects_broken_seq_and_invalid_json` — test sample summary detects broken seq and invalid json
 - `tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields` — test sample summary survives malformed fields
-
-## `tests/test_paper_trading.py` (5 tests)
-
-paper_trading is an archived candidate: it must not create broken trades.
-
-- `tests/test_paper_trading.py::test_virtual_trade_uses_complete_plan_and_correct_geometry` — test virtual trade uses complete plan and correct geometry
-- `tests/test_paper_trading.py::test_no_plan_no_invented_geometry` — test no plan no invented geometry
-- `tests/test_paper_trading.py::test_holdout_veto_and_score_gate` — test holdout veto and score gate
-- `tests/test_paper_trading.py::test_bad_geometry_is_rejected` — test bad geometry is rejected
-- `tests/test_paper_trading.py::test_one_pass_dedups_open_trades` — test one pass dedups open trades
 
 ## `tests/test_paper_ui_cancel.py` (4 tests)
 

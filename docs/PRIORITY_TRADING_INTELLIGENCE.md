@@ -61,8 +61,8 @@ controls. Measure incremental value on preregistered OOS experiments; retain the
   strategies. Preserve full trade lifecycle, costs, partial exits/stop management where
   supported, chain progression, persistent state, event history, and strategy version.
 - Audit the current gap before implementation: `trading/paper_engine.py` requires an
-  explicit owner-submitted order, while `trading/paper_trading.py` is documented as an
-  unwired candidate. Do not describe either as automatic strategy simulation today.
+  explicit owner-submitted order; the unwired duplicate `trading/paper_trading.py` was
+  removed 31.12.2026. Do not describe `paper_engine.py` as automatic strategy simulation today.
 - Support configurable starting equity, including $200, without weakening risk gates.
 - Keep experiments isolated from historical/live journals and make runs reproducible.
 

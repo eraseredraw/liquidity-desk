@@ -201,8 +201,6 @@
         "liquidity_desk.core.verdict_log",
         "liquidity_desk.data.thesis",
         "liquidity_desk.llm.verdict",
-        "liquidity_desk.research",
-        "liquidity_desk.research.m5_sniper",
         "liquidity_desk.trading",
         "liquidity_desk.trading.advice",
         "liquidity_desk.trading.agent_loop",
@@ -4782,50 +4780,6 @@
         }
       ]
     },
-    "tests/test_paper_trading.py": {
-      "kind": "python",
-      "description": "paper_trading is an archived candidate: it must not create broken trades.",
-      "imports": [
-        "liquidity_desk.trading.paper_trading"
-      ],
-      "tests": [
-        {
-          "id": "tests/test_paper_trading.py::test_virtual_trade_uses_complete_plan_and_correct_geometry",
-          "name": "test_virtual_trade_uses_complete_plan_and_correct_geometry",
-          "line": 18,
-          "description": "test virtual trade uses complete plan and correct geometry",
-          "markers": []
-        },
-        {
-          "id": "tests/test_paper_trading.py::test_no_plan_no_invented_geometry",
-          "name": "test_no_plan_no_invented_geometry",
-          "line": 28,
-          "description": "test no plan no invented geometry",
-          "markers": []
-        },
-        {
-          "id": "tests/test_paper_trading.py::test_holdout_veto_and_score_gate",
-          "name": "test_holdout_veto_and_score_gate",
-          "line": 33,
-          "description": "test holdout veto and score gate",
-          "markers": []
-        },
-        {
-          "id": "tests/test_paper_trading.py::test_bad_geometry_is_rejected",
-          "name": "test_bad_geometry_is_rejected",
-          "line": 38,
-          "description": "test bad geometry is rejected",
-          "markers": []
-        },
-        {
-          "id": "tests/test_paper_trading.py::test_one_pass_dedups_open_trades",
-          "name": "test_one_pass_dedups_open_trades",
-          "line": 44,
-          "description": "test one pass dedups open trades",
-          "markers": []
-        }
-      ]
-    },
     "tests/test_paper_ui_cancel.py": {
       "kind": "python",
       "description": "Phase E (S7): cancel API for pending orders + paper UI fields.",
@@ -7741,8 +7695,8 @@
     }
   },
   "summary": {
-    "files": 123,
-    "python_tests": 918,
+    "files": 122,
+    "python_tests": 913,
     "node_files": 13
   }
 }

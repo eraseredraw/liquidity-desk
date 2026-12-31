@@ -238,7 +238,6 @@ def test_analysis_for_legacy_cache_has_complete_advice_contract():
 
 
 def test_build_advice_accepts_analysis_for_row(monkeypatch):
-    from liquidity_desk.research import m5_sniper
     from liquidity_desk.trading import advice
 
     ana = _full_analysis()
@@ -251,10 +250,7 @@ def test_build_advice_accepts_analysis_for_row(monkeypatch):
     row = ctx.analysis_for("EURUSD")[0]
     monkeypatch.setattr(advice, "atr_risk_factor", lambda sym, atr, update=True: (1.0, atr))
     monkeypatch.setattr(advice, "asian_range", lambda *a, **k: {"bias": "neutral"})
-    monkeypatch.setattr(advice, "m5_break_of_structure",
-                        lambda *a, **k: {"confirmed": False, "detail": "test"})
     monkeypatch.setattr(advice, "check_news_veto", None)
-    monkeypatch.setattr(m5_sniper, "check", lambda *a, **k: None)
     report = advice.build_advice(row, {"symbols": []}, {}, [], False, 1000.0)
     assert report.startswith("# ADVICE EURUSD")
     assert "confluence=" in report

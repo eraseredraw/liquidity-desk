@@ -11,7 +11,7 @@ statistical reliability. Do not claim realistic execution or profitability.
 | Backtesting | WORKING | `setups_backtest.py`, `research/backtest.py`, `grid_backtest.py`, labs |
 | Paper Trading | WORKING, manual/opt-in auto | `paper_engine.py` |
 | Shadow Mode | MISSING | no observation-only ledger |
-| Automatic candidate paper loop | unwired | `paper_trading.py` explicitly archived candidate |
+| Automatic candidate paper loop | unwired | `paper_trading.py` removed 31.12.2026 (was archived candidate) |
 
 ## 2. Paper Engine v2
 

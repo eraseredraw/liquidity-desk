@@ -23,8 +23,7 @@ advisory quality and UI/API regressions with deterministic tests.
     `test_setups.py`, `test_zone_strategy.py`;
   - risk/sizing: `test_sizing.py`, `test_atr_risk_guard.py`,
     `test_hedge_zero_risk.py`, `test_trading_gates.py`;
-  - paper: `test_paper_engine.py`, `test_paper_lifecycle.py`,
-    `test_paper_trading.py`;
+  - paper: `test_paper_engine.py`, `test_paper_lifecycle.py`;
   - research: `test_research_lab.py`, `test_research_orchestrator.py`,
     `test_setups_backtest.py`, `test_f9_validation.py`,
     `test_f9b_validation.py`;

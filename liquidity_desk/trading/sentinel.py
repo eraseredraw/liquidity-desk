@@ -40,7 +40,9 @@ DEFAULT_CONFIG = {
     "zone_pct_atr_mult": 0.5,
     "symbols": ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX"],
     "ny_open": {"enabled": True},
-    "m5": {"enabled": True, "min_rr": 1.5, "max_rr": 6.0, "min_tp_dist": 0.0005, "dedup_h": 12},
+    "m5": {"enabled": False,
+           "reason": "research NO-GO 31.12.2026: 86 trades avg -0.202R, OOS 21 avg -0.279R, paper replay -0.496R; see docs/M5_SNIPER_RESEARCH.md",
+           "min_rr": 1.5, "max_rr": 6.0, "min_tp_dist": 0.0005, "dedup_h": 12},
     "zone": {"enabled": True, "zone_pct": 0.5, "min_rr": 1.0, "max_rr": 6.0},
 }
 ALERT_SOUNDS = {

@@ -180,7 +180,7 @@ def test_agent_desk_emits_ten_mtf_events_once(tmp_path, monkeypatch):
     rows = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
     assert all(r.get("timeframe") == "15m" and r.get("model") == "orb_m15" for r in rows)
     chief = next(r for r in rows if r["seat"] == "CHIEF")
-    assert "MTF 15M orb_m15" in chief["text"] and "не гарантия" in chief["text"]
+    assert "M15 ORB" in chief["text"] and "9/10" in chief["text"] and "не гарантия" in chief["text"]
     again = agent_desk.run_for_signals([_sig()])
     assert again["events"] == 0 and again["skipped"] == 1
 

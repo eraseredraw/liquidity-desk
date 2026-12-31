@@ -148,7 +148,7 @@
 - [x] **Грейдинг MTF-сигналов**: `grade_signals()` / `--grade` / авто в
   `--loop`; исходы видны в API и на карточках `/`; первый live-исход
   USDJPY M15 EMA pullback — miss −1.00R.
-- [ ] **Обновить docs/README, TASKS, CHECKPOINT** по каждому этапу.
+- [x] **Обновить docs/README, TASKS, CHECKPOINT** по каждому этапу: PROGRESS/STRICT_TODO/TASKS/README/CHECKPOINT/MTF_VALIDATION/LEGACY_PAGES обновлены в этой сессии.
 
 ## Definition of Done для текущего этапа
 

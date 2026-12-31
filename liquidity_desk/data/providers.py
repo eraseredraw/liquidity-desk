@@ -440,6 +440,31 @@ def session_calendar(provider: str | None, asset_class: str) -> str | None:
     return None
 
 
+def expected_last_bar_start(day_epoch: float, asset_class: str,
+                            calendar: str | None = None) -> float | None:
+    """Expected start (epoch) of the last H1 bar of a UTC day.
+
+    Gap-detection windows are approximate; paper-exit finality needs the real
+    session end. For indices (DAX/Xetra, the only index in the universe) the
+    close is 17:30 Europe/Berlin, so the last H1 bar starts at the UTC hour
+    containing that close: 16:00 UTC in CET (winter), 15:00 UTC in CEST
+    (summer) — matching observed Yahoo ^GDAXI H1 bars. Other classes use the
+    last open hour from _slot_closed.
+    """
+    dt = datetime.fromtimestamp(day_epoch, tz=timezone.utc)
+    if asset_class == "index":
+        if dt.weekday() >= 5:
+            return None
+        close_local = datetime(dt.year, dt.month, dt.day, 17, 30,
+                               tzinfo=ZoneInfo("Europe/Berlin"))
+        close_utc = close_local.astimezone(timezone.utc).timestamp()
+        return float(int(close_utc // 3600 * 3600))
+    for hour in range(23, -1, -1):
+        if not _slot_closed(day_epoch + hour * 3600, asset_class, calendar):
+            return float(day_epoch + hour * 3600)
+    return None
+
+
 def _slot_closed(epoch: float, asset_class: str, calendar: str | None = None) -> bool:
     """True when the venue is closed at this UTC slot (bar is not expected)."""
     if calendar == "yahoo_fx":

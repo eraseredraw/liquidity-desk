@@ -21,7 +21,8 @@
     gross-результата net-результатом.
 
 Счета `single_entry` (ручной/базовый, совместим с прежним форматом файла),
-`lot_acceleration` и `d1_breakout` (авто-ордера D1-сканера) независимы: свои
+`lot_acceleration`, `d1_breakout` (авто-ордера D1-сканера) и `intraday`
+(H4/H1/M15 MTF-сканер) независимы: свои
 cash/equity, ордера, события, сигналы и статистика. Состояние изолировано в
 `var/paper_state.json` (не трогает архивный `var/journal.json` и UI-журнал
 `var/ui_journal.json`).
@@ -49,16 +50,18 @@ LOCK = threading.RLock()
 
 STATE_VERSION = 2
 DEFAULT_ACCOUNT = "single_entry"
-ACCOUNTS = ("single_entry", "lot_acceleration", "d1_breakout")
+ACCOUNTS = ("single_entry", "lot_acceleration", "d1_breakout", "intraday")
 STRATEGY_BY_ACCOUNT = {
     "single_entry": "single_entry",
     "lot_acceleration": "lot_acceleration",
     "d1_breakout": "d1_breakout",
+    "intraday": "intraday",
 }
 STRATEGY_VERSIONS = {
     "single_entry": "single-entry-v1",
     "lot_acceleration": "lot-acceleration-v1",
     "d1_breakout": "d1-breakout-v1",
+    "intraday": "intraday-mtf-v1",
 }
 PAPER_AUTO_ENV = "LD_PAPER_AUTO"
 SIGNAL_TTL_S = 3600

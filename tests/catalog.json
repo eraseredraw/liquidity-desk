@@ -3046,6 +3046,71 @@
         }
       ]
     },
+    "tests/test_mtf_signals.py": {
+      "kind": "python",
+      "description": "Offline tests for the H4/H1/M15 paper/research signal scanner.",
+      "imports": [
+        "liquidity_desk",
+        "liquidity_desk.trading",
+        "liquidity_desk.trading.mtf_signals",
+        "liquidity_desk.trading.paper_engine",
+        "liquidity_desk.trading.strategy",
+        "liquidity_desk.trading.strategy_registry",
+        "liquidity_desk.trading.telegram_alert",
+        "liquidity_desk.webui"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_mtf_signals.py::test_m15_orb_signal_from_latest_closed_bar",
+          "name": "test_m15_orb_signal_from_latest_closed_bar",
+          "line": 36,
+          "description": "test m15 orb signal from latest closed bar",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_scan_combines_timeframes",
+          "name": "test_scan_combines_timeframes",
+          "line": 54,
+          "description": "test scan combines timeframes",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_place_mtf_paper_orders_records_signal_and_dedupes",
+          "name": "test_place_mtf_paper_orders_records_signal_and_dedupes",
+          "line": 67,
+          "description": "test place mtf paper orders records signal and dedupes",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_run_once_records_and_notifies_but_dry_skips_paper",
+          "name": "test_run_once_records_and_notifies_but_dry_skips_paper",
+          "line": 93,
+          "description": "test run once records and notifies but dry skips paper",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_notify_dedupes_and_formats_mtf",
+          "name": "test_notify_dedupes_and_formats_mtf",
+          "line": 110,
+          "description": "test notify dedupes and formats mtf",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_h1_zone_signal_uses_engine_result",
+          "name": "test_h1_zone_signal_uses_engine_result",
+          "line": 124,
+          "description": "test h1 zone signal uses engine result",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_mtf_signals_api_enriches_paper_order",
+          "name": "test_mtf_signals_api_enriches_paper_order",
+          "line": 142,
+          "description": "test mtf signals api enriches paper order",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_news_bias.py": {
       "kind": "python",
       "description": "Шаг 2 ROADMAP раздела 1: типизированный смысл новостей.",
@@ -7487,8 +7552,8 @@
     }
   },
   "summary": {
-    "files": 119,
-    "python_tests": 889,
+    "files": 120,
+    "python_tests": 896,
     "node_files": 13
   }
 }

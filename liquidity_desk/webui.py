@@ -2089,6 +2089,67 @@ def d1_validation_api():
     }, headers={"Cache-Control": "no-store"})
 
 
+@app.get("/api/mtf-signals")
+def mtf_signals_api():
+    """Latest H4/H1/M15 research/paper signals + intraday paper summary."""
+    path = HERE / "var" / "mtf_signals.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        raw = {"signals": []}
+    signals = raw.get("signals") if isinstance(raw, dict) else raw
+    signals = signals if isinstance(signals, list) else []
+    signals = sorted(signals, key=lambda m: (m.get("time") or 0), reverse=True)
+    try:
+        from liquidity_desk.trading import telegram_alert
+        tg_on = telegram_alert.configured()
+    except Exception:
+        tg_on = False
+    paper_summary = None
+    try:
+        import liquidity_desk.trading.paper_engine as paper_engine
+        snap = paper_engine.snapshot("intraday")
+        orders_by_signal = {
+            o.get("signal_id"): o for o in snap.get("orders") or []
+            if o.get("signal_id")
+        }
+        enriched = []
+        for m in signals:
+            if not isinstance(m, dict):
+                continue
+            m = dict(m)
+            o = orders_by_signal.get(m.get("id"))
+            if o:
+                m["paper_account"] = "intraday"
+                m["paper_order_id"] = o.get("id")
+                m["paper_status"] = o.get("status")
+                m["paper_lots"] = o.get("lots")
+                m["paper_closed_r"] = o.get("closed_r")
+                m["paper_pnl_usd"] = o.get("pnl_usd")
+                m["paper_close_reason"] = o.get("close_reason")
+            enriched.append(m)
+        signals = enriched
+        paper_summary = {
+            "account": "intraday",
+            "equity": snap.get("equity"),
+            "open": (snap.get("stats") or {}).get("open"),
+            "closed": (snap.get("stats") or {}).get("closed"),
+            "realized_r": snap.get("realized_r"),
+            "realized_pnl": snap.get("realized_pnl"),
+        }
+    except Exception:
+        paper_summary = None
+    return JSONResponse({
+        "signals": signals,
+        "count": len(signals),
+        "updated": raw.get("updated") if isinstance(raw, dict) else None,
+        "telegram_configured": tg_on,
+        "paper": paper_summary,
+        "note": ("H4/H1/M15 research/paper candidates; virtual orders live in "
+                 "account intraday; not a live execution; costs assumption."),
+    }, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/entry-markers")
 def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str = "live"):
     """Preregistered entry arrows from the archive, placed on real H1 bars.
@@ -2164,6 +2225,55 @@ def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str =
                 "status": m.get("status") or "pending",
                 "source": "live",
                 "record_id": m.get("record_id") or m.get("id") or f"d1_{sym}_{t}",
+            })
+            live.append(item)
+        mtf_path = HERE / "var" / "mtf_signals.json"
+        try:
+            raw_mtf = json.loads(mtf_path.read_text(encoding="utf-8"))
+            stored_mtf = raw_mtf.get("signals") if isinstance(raw_mtf, dict) else raw_mtf
+            stored_mtf = stored_mtf if isinstance(stored_mtf, list) else []
+        except Exception:
+            stored_mtf = []
+        for m in stored_mtf:
+            if not isinstance(m, dict):
+                continue
+            sym = m.get("symbol")
+            if symbol and sym != symbol:
+                continue
+            if sym not in YAHOO_SYMBOLS:
+                continue
+            try:
+                t = int(m.get("time") or m.get("bar_time") or 0)
+            except (TypeError, ValueError):
+                continue
+            if t <= 0:
+                continue
+            placed_t, placed_px = t, m.get("price")
+            candles = lookup(sym) or []
+            if candles:
+                best = None
+                for c in candles:
+                    ct = c.get("time")
+                    if not isinstance(ct, (int, float)):
+                        continue
+                    if abs(ct - t) <= 7200 and (best is None or abs(ct - t) < abs(best.get("time", 0) - t)):
+                        best = c
+                if best is not None:
+                    placed_t = int(best["time"])
+                    if isinstance(best.get("close"), (int, float)):
+                        placed_px = float(best["close"])
+            item = dict(m)
+            item.update({
+                "symbol": sym,
+                "time": placed_t,
+                "price": placed_px,
+                "fired": True,
+                "marker_type": "mtf",
+                "basis": "mtf",
+                "direction": "long" if m.get("direction") == "long" else "short",
+                "status": m.get("status") or "pending",
+                "source": "live",
+                "record_id": m.get("record_id") or m.get("id") or f"mtf_{sym}_{t}",
             })
             live.append(item)
         live.sort(key=lambda m: (m.get("time") or 0, str(m.get("record_id") or "")), reverse=True)

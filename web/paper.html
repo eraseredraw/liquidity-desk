@@ -57,6 +57,7 @@ header select{width:auto;max-width:240px}
     <option value="single_entry">single_entry · ручной</option>
     <option value="lot_acceleration">lot_acceleration</option>
     <option value="d1_breakout">d1_breakout · D1 авто</option>
+    <option value="intraday">intraday · H4/H1/M15</option>
   </select>
   <button id="mark" type="button">проверить SL/TP</button>
   <button id="reload" type="button">обновить</button>
@@ -151,7 +152,7 @@ const ts=s=>{
   return esc(String(s||"").slice(0,19).replace("T"," "));
 };
 let DATA=null,GATES=null,PRICES={},SAMPLE=null;
-const ACCOUNTS=["single_entry","lot_acceleration","d1_breakout"];
+const ACCOUNTS=["single_entry","lot_acceleration","d1_breakout","intraday"];
 let ACCOUNT=(()=>{try{const q=new URLSearchParams(location.search).get("account");return ACCOUNTS.includes(q)?q:"single_entry";}catch(e){return "single_entry";}})();
 function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
 function renderSample(){

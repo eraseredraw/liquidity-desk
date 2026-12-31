@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 119 files, 889 Python tests, 13 Node test files.
+Summary: 120 files, 896 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -615,6 +615,18 @@ Deterministic tests for shared metrics + full paper loop E2E fixture.
 - `tests/test_metrics.py::test_shadow_metrics_realize_barrier_r_not_barrier_bar_close` — test shadow metrics realize barrier r not barrier bar close
 - `tests/test_metrics.py::test_session_of_buckets` — test session of buckets
 - `tests/test_metrics.py::test_end_to_end_fixture_market_to_signal_risk_paper_metrics` — Deterministic: features -> canonical signal -> risk -> paper -> close -> metrics.
+
+## `tests/test_mtf_signals.py` (7 tests)
+
+Offline tests for the H4/H1/M15 paper/research signal scanner.
+
+- `tests/test_mtf_signals.py::test_m15_orb_signal_from_latest_closed_bar` — test m15 orb signal from latest closed bar
+- `tests/test_mtf_signals.py::test_scan_combines_timeframes` — test scan combines timeframes
+- `tests/test_mtf_signals.py::test_place_mtf_paper_orders_records_signal_and_dedupes` — test place mtf paper orders records signal and dedupes
+- `tests/test_mtf_signals.py::test_run_once_records_and_notifies_but_dry_skips_paper` — test run once records and notifies but dry skips paper
+- `tests/test_mtf_signals.py::test_notify_dedupes_and_formats_mtf` — test notify dedupes and formats mtf
+- `tests/test_mtf_signals.py::test_h1_zone_signal_uses_engine_result` — test h1 zone signal uses engine result
+- `tests/test_mtf_signals.py::test_mtf_signals_api_enriches_paper_order` — test mtf signals api enriches paper order
 
 ## `tests/test_news_bias.py` (18 tests)
 

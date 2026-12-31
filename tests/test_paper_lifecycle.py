@@ -145,7 +145,7 @@ def test_independent_ledgers_settlement_and_stats_are_isolated():
     assert pe.snapshot("lot_acceleration")["stats"]["closed"] == 1
 
     all_result = pe.mark_to_bars({}, PRICES, account="all")
-    assert set(all_result["accounts"]) == {"single_entry", "lot_acceleration", "d1_breakout"}
+    assert set(all_result["accounts"]) == {"single_entry", "lot_acceleration", "d1_breakout", "intraday"}
 
 
 def test_order_freezes_strategy_version_signal_and_data_quality():
@@ -363,7 +363,7 @@ def test_webui_paper_accounts_are_routed_and_isolated(monkeypatch):
 
     marked = webui.paper_mark()
     assert marked["touched"] == 0
-    assert set(marked["accounts"]) == {"single_entry", "lot_acceleration", "d1_breakout"}
+    assert set(marked["accounts"]) == {"single_entry", "lot_acceleration", "d1_breakout", "intraday"}
 
     closed = webui.paper_close(opened["order"]["id"])
     assert closed["ok"] is True and closed["account"] == "lot_acceleration"

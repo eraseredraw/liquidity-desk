@@ -552,9 +552,14 @@ function draw(){
   }
   MARKERS.filter(m=>m.symbol===SYM&&m.time&&m.fired).slice(0,120).forEach(m=>{
     const isD1=m.basis==="d1_breakout"||m.strategy==="d1_breakout";
-    const col=isD1?(m.direction==="long"?C.up:C.down):m.status==="hit"?C.up:m.status==="miss"?C.down:m.status==="graded"?C.warn:C.text;
+    const isMTF=m.basis==="mtf"||m.marker_type==="mtf";
+    const col=(isD1||isMTF)?(m.direction==="long"?C.up:C.down):m.status==="hit"?C.up:m.status==="miss"?C.down:m.status==="graded"?C.warn:C.text;
     const tag=isD1?"D1":m.source==="replay"?"РЕПЛЕЙ":"АРХИВ";
-    const label=isD1
+    const tf=String(m.timeframe||"MTF").toUpperCase();
+    const model=String(m.model||"MTF").replace(/_m15$/,"").replace(/_/g," ").toUpperCase();
+    const label=isMTF
+      ? `${tf} ${model} ${m.direction==="long"?"LONG":"SHORT"}`
+      : isD1
       ? `D1 ${m.direction==="long"?"LONG":"SHORT"} ${m.status}`
       : m.marker_type==="zone"
       ? `${tag} ЗОНА ${m.direction==="long"?"↑":"↓"} ${m.status}${m.probability_pct!=null?" "+m.probability_pct+"%":""}`
@@ -563,10 +568,11 @@ function draw(){
       m.note||"",
       m.basis?`основание: ${m.basis}`:"",
       m.price!=null?`цена: ${fmtPrice(m.price)}`:"",
-      m.level!=null?`уровень: ${fmtPrice(m.level)}`:""
+      m.level!=null?`уровень: ${fmtPrice(m.level)}`:"",
+      m.paper_status?`вирт: ${m.paper_status}${m.paper_order_id?" #"+String(m.paper_order_id).slice(0,8):""}${m.paper_reason?" ("+m.paper_reason+")":""}`:""
     ].filter(Boolean).join(" · ");
     add({time:m.time,position:m.direction==="long"?"belowBar":"aboveBar",shape:m.direction==="long"?"arrowUp":"arrowDown",color:col,text:label},
-      {source:"entry",seat:isD1?"D1":m.source==="replay"?"REPLAY":"JOURNAL",kind:m.marker_type||"entry",
+      {source:"entry",seat:isMTF?tf:isD1?"D1":m.source==="replay"?"REPLAY":"JOURNAL",kind:isMTF?model:(m.marker_type||"entry"),
        ts:m.forecast_at||new Date(m.time*1000).toISOString(),utc:isoUtc(m.time),text:details||label});
   });
   buildEventMarkers().forEach(em=>{

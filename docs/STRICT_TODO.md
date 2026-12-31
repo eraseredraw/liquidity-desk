@@ -66,8 +66,17 @@
     зоны и условные входы ограничены двумя ближайшими уровнями без жёлтых
     подписей на оси цен; D1-стрелка и вход/стоп/цель не перекрываются
     стопкой. `tests/b2_b3_render_test.mjs` обновлён под новый контракт.
-- [x] **Коммит и пуш текущего результата** (D1 paper auto-orders + chart cleanup + docs):
-  `0fd0ebd` и `3bce738` в `origin/main`; CI success (run `52914816581`).
+- [x] **MTF: не только D1, но и H4/H1/M15**
+  - `liquidity_desk/trading/mtf_signals.py`: H4 EMA pullback, H1 Zone Liquidity,
+    M15 ORB/EMA pullback по закрытым барам; маркеры на `/chart`, панель на `/`,
+    `/api/mtf-signals`, Telegram-алерты с дедупом.
+  - Отдельный paper-счёт `intraday` (risk 0.25%, тот же Risk Engine, дедуп,
+    вето-кулдаун); каждый сигнал включая вето — в журнале `signals`;
+    `/paper?account=intraday` и переключатель счетов.
+  - Проверка: `tests/test_mtf_signals.py` (7); targeted 77 passed; ruff clean;
+    13 Node OK; каталог 896 Python-тестов; живой сигнал USDJPY M15 открыт.
+- [~] **Коммит и пуш текущего результата** (D1 paper + MTF + chart cleanup + docs)
+  и зелёный CI.
 
 ## P1 — рабочая система и деньги
 
@@ -82,8 +91,10 @@
   `/api/d1-signals` и на графике.
 - [x] **Больше точек входа без потери качества**: H4 Donchian проверен на
   2y H1→H4 — OOS отрицательный (лучший вариант около нуля/минуса), не
-  добавлен; M15/Vembit остаются research-only до положительного paper OOS;
-  D1 выбран как основной кандидат.
+  добавлен; добавлен MTF H4/H1/M15 research/paper-сканер (`mtf_signals.py`,
+  счёт `intraday`) по просьбе владельца «всё вплоть до M15»; M15/Vembit
+  остаются research/paper-only до положительного paper OOS; D1 — основной
+  кандидат с положительным scorecard.
 - [x] **Telegram-бот**: `/d1`, `/signals`, `/status`; env-fallback
   `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` (без `data_source.json`);
   long-polling бот запущен; `tests/test_d1_breakout.py` проверяет `cmd_d1`;

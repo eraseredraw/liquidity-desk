@@ -1492,3 +1492,5 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     прогон: **847 passed, 2 skipped, 4 deselected** (остались только 2
     environment-fail из-за отсутствия `var/` кэшей; `paper_state` появился после
     тестового paper-тика), 71 c; ruff clean; каталог обновлён (820 Python-тестов).
+
+- **Продуктовые UI-детали (31.12.2026):** `21037bf` — главная `web/desk_v2.html` при `status=no_forecast` показывает понятное пустое состояние с переходом в `/classic` для сборки первого снимка (и на `/chart`), RU/EN; `5ee3548` — в шапке главной добавлен бейдж гейтов из `/api/gates`, а при `snapshot_stale`/`owner_override` — явное предупреждение со списком символов и ссылкой на `/capital` (RU/EN). `tests/desk_v2_render_test.mjs` расширен сценариями stale/override/clean/no-forecast; все 13 Node render-тестов OK, `test_ui_modes/test_ui_shell/test_trading_gates` → 39 passed; live `/api/gates` на порту 8765 подтверждает 5 stale и 4 override. Торговая логика/гейты/HOLDOUT не менялись.

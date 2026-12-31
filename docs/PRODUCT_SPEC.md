@@ -39,9 +39,9 @@ Liquidity Desk — локальный однопользовательский *
 
 | Module id | Ответственность | Зависит от | Текущее состояние |
 |---|---|---|---|
-| `product-shell` | Портативный запуск, health/doctor, понятная точка входа, карта документации, тестовый каталог | — | **в работе:** портируем скрипты, чиним README/индекс |
+| `product-shell` | Портативный запуск, health/doctor, понятная точка входа, карта документации, тестовый каталог | — | **готово для локального запуска:** портируемые скрипты, `doctor`, README/карта, проверено на живом сервере |
 | `data-trust` | Провайдеры, integrity/gap/jump/stale, provenance, cross-source, календарь | — | в основном готово; есть тесты и честные статусы |
-| `decision-desk` | Главная страница, скринер, график, расчёт лота/риска, план и WAIT | `data-trust`, `product-shell` | работает; нужно проверять на живых данных и убирать трение |
+| `decision-desk` | Главная страница, скринер, график, расчёт лота/риска, план и WAIT | `data-trust`, `product-shell` | работает; добавлены empty state и предупреждения stale/override гейтов; проверять на живых данных |
 | `alerts-journal` | Telegram-алерты/бот, журнал сигналов, paper-журнал, экспорт | `decision-desk` | код есть; нужна проверка реального контура и понятный onboarding |
 | `paper-loop` | Автономный paper-тик, append-only выборка, грейдинг, метрики | `data-trust`, `decision-desk` | готово; выборка зависит от чистых рыночных данных |
 | `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge |
@@ -147,7 +147,7 @@ def _finite_number(value) -> bool:
 
 ## 9. Success Criteria
 
-### Milestone 1 — Product Shell (сейчас)
+### Milestone 1 — Product Shell (выполнено 31.12.2026)
 - `bash scripts/restart_webui.sh` работает из любой папки репозитория и находит Python/tmux/лог,
   не требуя жёстких `/root/work/...` и `/root/venvs/...`.
 - `scripts/watchdog_services.sh --dry-run` использует тот же порт/Python/лог.
@@ -156,7 +156,7 @@ def _finite_number(value) -> bool:
 - Полный offline-safe прогон не хуже `841 passed` (3 известных env-fail), `ruff check` clean,
   render-тесты зелёные; каталог тестов свежий.
 
-### Milestone 2 — Decision Desk
+### Milestone 2 — Decision Desk (в работе; empty state и stale/override сделаны)
 - На `/` за один взгляд: активные планы или WAIT, лот/риск в деньгах, свежесть данных, статус гейтов
   и предупреждение о stale/override.
 - Ошибки данных/сети видны как причина, а не пустой экран; время загрузки из кэша — секунды.

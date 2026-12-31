@@ -820,5 +820,13 @@ def test_expected_last_bar_start_uses_real_index_session_close():
     assert datetime.fromtimestamp(w, timezone.utc).hour == 16
     assert datetime.fromtimestamp(s, timezone.utc).hour == 15
     assert providers.expected_last_bar_start(sat, "index") is None
-    fx = providers.expected_last_bar_start(fri, "forex", "yahoo_fx")
-    assert datetime.fromtimestamp(fx, timezone.utc).hour == 21
+    fx_summer = providers.expected_last_bar_start(
+        int(datetime(2026, 7, 17, tzinfo=timezone.utc).timestamp()),
+        "forex", "yahoo_fx")
+    fx_winter = providers.expected_last_bar_start(fri, "forex", "yahoo_fx")
+    assert datetime.fromtimestamp(fx_summer, timezone.utc).hour == 21
+    assert datetime.fromtimestamp(fx_winter, timezone.utc).hour == 22
+    mon = int(datetime(2026, 1, 12, tzinfo=timezone.utc).timestamp())
+    assert datetime.fromtimestamp(
+        providers.expected_last_bar_start(mon, "forex", "yahoo_fx"),
+        timezone.utc).hour == 23

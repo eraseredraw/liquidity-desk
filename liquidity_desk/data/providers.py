@@ -459,6 +459,17 @@ def expected_last_bar_start(day_epoch: float, asset_class: str,
                                tzinfo=ZoneInfo("Europe/Berlin"))
         close_utc = close_local.astimezone(timezone.utc).timestamp()
         return float(int(close_utc // 3600 * 3600))
+    if asset_class == "forex" and calendar == "yahoo_fx":
+        # Yahoo FX H1 feed includes the flat bar stamped at the NY 17:00 close
+        # (21:00 UTC EDT / 22:00 UTC EST on Friday); Mon-Thu ends at 23:00.
+        if dt.weekday() >= 5:
+            return None
+        if dt.weekday() == 4:
+            close_local = datetime(dt.year, dt.month, dt.day, 17, 0,
+                                   tzinfo=SESSION_TZ_ET)
+            close_utc = close_local.astimezone(timezone.utc).timestamp()
+            return float(int(close_utc // 3600 * 3600))
+        return float(day_epoch + 23 * 3600)
     for hour in range(23, -1, -1):
         if not _slot_closed(day_epoch + hour * 3600, asset_class, calendar):
             return float(day_epoch + hour * 3600)

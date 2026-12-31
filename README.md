@@ -202,7 +202,7 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(847 passed, 2 skipped, 4 deselected on 2026-12-31; 2 known environment-only failures in this
+(848 passed, 2 skipped, 4 deselected on 2026-12-31; 2 known environment-only failures in this
 worktree because `var/` candle caches are absent — a truly fresh clone without
 `var/paper_state.json` may show one more in lifecycle comparison). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render

@@ -395,68 +395,81 @@ $1.2k+ при 1 ATR и 0.5% риска); меньший депозит не на
 отчёт: [`reports/vembit_wave2.json`](../reports/vembit_wave2.json),
 тесты: `tests/test_vembit_wave2.py`.
 
-**Метод.** 15 стратегий; расширенные сетки (широкие стопы
-`stop_buffer_atr` 0.1/0.5/1.0 на M15 и 0.5/1.0 на H1, цели 1.5–4R / 2–4R,
-вариации периодов); контекстные фильтры: `all`, `trend` (цена по сторону
-EMA200), `session` (07:00–20:00 UTC), `trend+session` (только M15).
-Издержки — **per-symbol assumption** `core.costs.cost_r` (спред+комиссия+своп
-за время удержания, `measured=false`), а не плоские 0.05R. Параметры
-выбираются **только на train** (min 30 train-сделок, метрика `avg_net_r`);
-OOS и holdout — окна оценки, holdout не используется для выбора. BH-поправка
-Benjamini–Hochberg применяется ко всем проверенным trial'ам. Строгий
-критерий промоушена: train>0, OOS n≥100 и avg>0, OOS PF>1.1, WR>40%,
-≥7/10 символов >0, BH q<0.05 и holdout>0.
+**Метод (обновлён после ревью 31.12).** 15 стратегий; расширенные сетки
+(широкие стопы `stop_buffer_atr` 0.1/0.5/1.0 на M15 и 0.5/1.0 на H1, цели
+1.5–4R / 2–4R, вариации периодов); контекстные фильтры: `all`, `trend`
+(цена по сторону EMA200), `session` (07:00–20:00 UTC), `trend+session`
+(только M15). Издержки — **per-symbol assumption** `core.costs.cost_r`
+(спред+комиссия+своп за время удержания, `measured=false`); ошибки
+конфигурации издержек пробрасываются, а не подменяются плоскими 0.05R.
+Параметры выбираются **только на train** (min 30 train-сделок, метрика
+`avg_net_r`); OOS и holdout — окна оценки, holdout не используется для
+выбора. **Сделки, пересекающие границу train/OOS или OOS/holdout, вычищаются
+с обеих сторон** (`split_trades`), поэтому train не использует цены OOS, а
+OOS — цены holdout. BH-поправка Benjamini–Hochberg применяется ко всем
+проверенным trial'ам. Строгий критерий промоушена: train>0, OOS n≥100 и
+avg>0, OOS PF>1.1, WR>40%, ≥7/10 символов >0, BH q<0.05 и holdout>0.
+Отчёт перегенерирован после исправления (31.12): H1 — **810 trial'ов**,
+M15 — **2 640 trial'ов**.
 
 ### 8.1. M15 60d (10 символов, 50 968 баров)
 
 Split 50/25/25: train до 2026-11-20 19:00 UTC, OOS до 2026-12-10 17:00 UTC,
-holdout — последние ~20 дней. Проверено **2 640 trial'ов**, 272 с
-положительным train. Лучшие по train (OOS/holdout — честная проверка):
+holdout — последние ~20 дней. Проверено **2 640 trial'ов**, 282 с
+положительным train. **Строгих survivors: 0, watchlist: 0.** Лучшие по train
+и лучший OOS (после boundary purge):
 
-| Стратегия | Фильтр | Train avg (n) | OOS avg (n) | OOS PF | Символов >0 | Holdout avg (n) | p OOS | q (все trial'ы) |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| `v_channel_breakout` | session | +0.0496 (1861) | **+0.0869** (898) | 1.138 | 5/10 | −0.0756 (834) | 0.118 | 0.25* |
-| `v_session_range_breakout` | all/session | +0.0802 (291) | +0.0768 (142) | 1.118 | 5/10 | −0.2713 (130) | 0.592 | 0.72* |
-| `v_supertrend_flip` | trend | +0.0095 (376) | +0.0395 (214) | 1.096 | 7/10 | −0.1068 (194) | 0.611 | 0.72* |
-| `v_ichimoku_cloud_breakout` | trend+session | +0.0865 (265) | +0.0156 (163) | 1.027 | 5/10 | **+0.0033** (100) | 0.887 | 0.927 |
+| Стратегия | Фильтр | Train avg (n) | OOS avg (n) | OOS PF | Символов >0 | Holdout avg (n) | p OOS | q |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `v_session_range_breakout` | trend | +0.0702 (169) | **+0.1421** (77) | 1.218 | 6/10 | +0.0662 (74) | 0.480 | 0.564 |
+| `v_channel_breakout` | session | +0.0535 (1839) | +0.0059 (862) | 1.009 | 4/10 | −0.0756 (834) | 0.915 | 0.945 |
+| `v_session_range_breakout` | all/session | +0.0279 (289) | +0.0164 (140) | 1.025 | 5/10 | −0.2597 (130) | 0.899 | 0.934 |
+| `v_ichimoku_cloud_breakout` | trend+session | +0.0542 (261) | +0.0185 (160) | 1.033 | 5/10 | +0.0117 (100) | 0.853 | 0.895 |
 
-* q для семейства выбранных кандидатов (27 стратегия×фильтр); по всем 2640
-trial'ам q ещё выше. **Строгих survivors: 0.** Лучший OOS `v_channel_breakout`
-session отрицателен на holdout; `v_session_range_breakout` 12:00 UTC тоже
-проваливает holdout. Единственный кандидат, положительный во всех трёх окнах
-— `v_ichimoku_cloud_breakout` + trend+session (tenkan 9/kijun 26/senkou 52,
-tp 3R, stop buffer 0.5 ATR), но его edge микроскопический (PF 1.027,
-4–5/10 символов, p=0.887, q=0.927).
+Лучший OOS `v_session_range_breakout` + trend положителен и на holdout, но
+OOS n=77 < 100, PF 1.218 при p=0.480 и q=0.564 — недостаточно для строгого
+критерия. `v_channel_breakout` session после boundary purge имеет OOS всего
++0.0059R и отрицательный holdout; `v_session_range_breakout` all проваливает
+holdout (−0.2597R). Вариант `v_ichimoku_cloud_breakout` trend+session
+(tp 2R, stop buffer 0.5 ATR) положителен во всех трёх окнах, но не выбран
+по train (уступает tp 3R) и ниже строгих порогов (PF 1.033, 5/10, q 0.895).
+До boundary purge эти цифры были заметно оптимистичнее (например
+`v_channel_breakout` session OOS +0.0869R): граничные сделки, чей выход
+лежал уже в OOS/holdout, давали look-ahead-преимущество; после вычистки
+результат честно ухудшился.
 
 ### 8.2. H1 2y (10 символов, 119 733 бара)
 
 Split: train до 2025-11-01, OOS 2025-11-01..2026-07-01, holdout с 2026-07-01.
 M15-only session-правила (`v_session_range_breakout`, `v_ict_silver_bullet`)
-на H1 не генерируют событий и исключены. Проверено **1 088 trial'ов**, 91 с
+на H1 не генерируют событий и исключены. Проверено **810 trial'ов**, 90 с
 положительным train:
 
-| Стратегия | Фильтр | Train avg (n) | OOS avg (n) | OOS PF | Символов >0 | Holdout avg (n) | p OOS | q (все trial'ы) |
-|---|---|---|---:|---:|---:|---:|---:|---:|
-| `v_golden_cross` | session | +0.0701 (387) | +0.0343 (316) | 1.051 | 6/10 | −0.1587 (221) | — | — |
-| `v_keltner_channel_breakout` | session | +0.0680 (1652) | +0.0372 (1211) | 1.072 | 5/10 | −0.0346 (795) | — | 0.716 |
-| `v_ichimoku_cloud_breakout` | all | +0.0597 (1457) | +0.0474 (1195) | 1.089 | 5/10 | −0.0301 (752) | — | 0.567 |
-| `v_ichimoku_cloud_breakout` | trend | +0.0316 (834) | +0.0162 (699) | 1.030 | 4/10 | **+0.0417** (483) | 0.760 | 1.000 |
+| Стратегия | Фильтр | Train avg (n) | OOS avg (n) | OOS PF | Символов >0 | Holdout avg (n) | p OOS | q |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `v_golden_cross` | session | +0.0729 (386) | +0.0343 (316) | 1.051 | 6/10 | −0.1587 (221) | 0.721 | 0.873 |
+| `v_keltner_channel_breakout` | session | +0.0649 (1645) | +0.0388 (1203) | 1.075 | 5/10 | −0.0346 (795) | 0.314 | 0.510 |
+| `v_ichimoku_cloud_breakout` | all | +0.0590 (1453) | **+0.0481** (1192) | 1.091 | 5/10 | −0.0301 (752) | 0.236 | 0.416 |
+| `v_ichimoku_cloud_breakout` | trend | +0.0306 (833) | +0.0147 (698) | 1.027 | 4/10 | **+0.0417** (483) | 0.783 | 0.904 |
 
 **Строгих survivors: 0.** Ни один H1-вариант не проходит BH-порог; лучший q
-≈ 0.567. Единственный кандидат, положительный в train/OOS/holdout —
-`v_ichimoku_cloud_breakout` + trend (tp 4R, stop buffer 1.0 ATR, фильтр EMA200),
-но edge слабый (OOS +0.016R, PF 1.03, 4/10 символов, p=0.760).
+≈ 0.416. Единственный watchlist-кандидат, положительный в train/OOS/holdout —
+`v_ichimoku_cloud_breakout` + trend (tp 4R, stop buffer 1.0 ATR, фильтр
+EMA200), но edge слабый и статистически незначимый (OOS +0.0147R, PF 1.027,
+4/10 символов, p=0.783, q=0.904). Лучший по OOS `v_ichimoku` all (+0.0481R)
+отрицателен на holdout (−0.0301R).
 
 ### 8.3. Проверка на виртуальной paper-системе (replay)
 
 Replay через `research/paper_replay.py` на 5 paper-символах (EURUSD, GBPUSD,
-GBPJPY, XAUUSD, DAX; до 40 событий/символ, risk 0.5%, equity $100k):
+GBPJPY, XAUUSD, DAX; до 40 событий/символ, risk 0.5%, equity $100k) для
+watchlist H1 `v_ichimoku_cloud_breakout` + trend (OOS):
 
-- H1 `v_ichimoku_cloud_breakout` + trend (OOS): EURUSD +0.2367R (n=40),
-  GBPUSD +0.0681R (40), XAUUSD −0.1049R (40); GBPJPY и DAX — 0 открытых,
-  все события отклонены margin cap.
-- M15 `v_channel_breakout` + session (OOS): EURUSD +0.4456R (40),
-  GBPUSD +0.1754R (39), XAUUSD −0.0105R (40); GBPJPY и DAX — veto margin cap.
+- EURUSD +0.2367R (n=40), GBPUSD +0.0681R (40), XAUUSD −0.1049R (40);
+  GBPJPY и DAX — 0 открытых, все события отклонены margin cap.
+- M15 `v_channel_breakout` session (больше не watchlist после boundary
+  purge): EURUSD +0.4456R (40), GBPUSD +0.1754R (39), XAUUSD −0.0105R (40);
+  GBPJPY и DAX — veto margin cap.
 
 Это малая выборка (40 событий/символ) и часть символов не открывается из-за
 margin cap, поэтому replay — только дополнительная проверка, не доказательство.
@@ -467,19 +480,19 @@ margin cap, поэтому replay — только дополнительная 
   Ни одна Vembit-стратегия не добавлена в live-сканер, Telegram-алерты,
   paper-авто или активные входы; слой остаётся opt-in research-only
   (`vembit=1` / чекбокс / `--vembit`).
-- **Watchlist (research-only, не сигнал):** `v_ichimoku_cloud_breakout`
-  (H1 + trend: tenkan 9, kijun 26, senkou 52, tp 4R, stop buffer 1.0 ATR,
-  EMA200 filter; M15 + trend+session: tp 3R, stop buffer 0.5 ATR).
-  Edge слабый и статистически незначимый; использовать только для
-  forward-наблюдения/paper-экспериментов, не для реальных входов.
+- **Watchlist (research-only, не сигнал):** только `v_ichimoku_cloud_breakout`
+  H1 + trend (tenkan 9, kijun 26, senkou 52, tp 4R, stop buffer 1.0 ATR,
+  EMA200 filter). Edge слабый и статистически незначимый; использовать только
+  для forward-наблюдения/paper-экспериментов, не для реальных входов.
+  M15 watchlist пуст после boundary purge.
 - **Что реализовано:** `research/vembit_wave2.py` (воспроизводимый offline
-  поиск + BH + отчёт), `reports/vembit_wave2.json`, `tests/test_vembit_wave2.py`,
-  метаданные `metadata()["wave2"]`. В активные пути ничего не подключено.
+  поиск + boundary purge + BH + отчёт), `reports/vembit_wave2.json`,
+  `tests/test_vembit_wave2.py`, метаданные `metadata()["wave2"]`.
+  В активные пути ничего не подключено.
 - **Почему не «имплементировали лучшую»:** лучшие по OOS варианты
-  (`v_channel_breakout` session, `v_keltner`/`v_ichimoku` H1) отрицательны на
-  holdout или имеют q≈0.57–0.72; это ровно тот случай, когда честный ответ —
-  «рабочего edge не найдено», а не подгонка под holdout.
+  отрицательны на holdout или имеют q≈0.42–0.90; это ровно тот случай, когда
+  честный ответ — «рабочего edge не найдено», а не подгонка под holdout.
 - **Что дальше:** накопить больше M15/H1 истории (Yahoo M15 ограничен 60
-  днями), проверить watchlist на forward paper (20+ закрытых сделок), и
-  только после этого обсуждать промоушен.
-
+  днями; локальный архив `var/history` уже пополняется), проверить watchlist
+  на forward paper (20+ закрытых сделок), и только после этого обсуждать
+  промоушен.

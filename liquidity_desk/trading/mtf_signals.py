@@ -227,7 +227,7 @@ def signals_from_rows(rows: list[dict], symbol: str, timeframe: str,
 
 
 def scan_m15(symbols: list[str], fetcher, now: dt.datetime,
-             prices: dict | None = None) -> list[dict]:
+             prices: dict | None = None, *, archive: bool = False) -> list[dict]:
     from liquidity_desk.core.symbols import YAHOO_SYMBOLS
 
     prices = prices if prices is not None else {}
@@ -238,6 +238,13 @@ def scan_m15(symbols: list[str], fetcher, now: dt.datetime,
         df = _fetch_df(fetcher, yahoo, "15m", "60d")
         df = _drop_forming(df, 900, now)
         rows = _rows_from_df(df)
+        if archive and rows:
+            try:
+                from liquidity_desk.data import bar_archive
+                bar_archive.archive_rows(sym, "15m", rows,
+                                         source="scanner:15m")
+            except Exception:
+                pass
         if len(rows) < 60:
             continue
         prices[sym] = float(rows[-1]["close"])
@@ -248,7 +255,7 @@ def scan_m15(symbols: list[str], fetcher, now: dt.datetime,
 def scan(symbols: list[str] | None = None, fetcher=None,
          now: dt.datetime | None = None, *,
          timeframes: list[str] | tuple[str, ...] | None = None,
-         return_prices: bool = False):
+         return_prices: bool = False, archive: bool = False):
     """Scan validated timeframes (M15 ORB) for latest closed-bar signals."""
     from liquidity_desk.core.symbols import YAHOO_SYMBOLS
     from liquidity_desk.trading.strategy import fetch_candles_yahoo
@@ -261,7 +268,7 @@ def scan(symbols: list[str] | None = None, fetcher=None,
     out: list[dict] = []
     for tf in tfs:
         if tf == "15m":
-            out.extend(scan_m15(symbols, fetcher, now, prices))
+            out.extend(scan_m15(symbols, fetcher, now, prices, archive=archive))
     out.sort(key=lambda s: (s.get("bar_time") or 0, s.get("symbol") or ""))
     if return_prices:
         return out, prices
@@ -533,6 +540,7 @@ def place_paper_orders(signals: list[dict], prices: dict | None = None, *,
             "plan_source": f"mtf:{tf}:{model}",
             "signal_id": sid,
             "signal": _paper_signal_snapshot(sig),
+            "max_hold_bars": GRADE_MAX_BARS,
         }
         try:
             res = paper_engine.place_order(req, prices or {}, account=account)
@@ -693,10 +701,11 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
              timeframes: list[str] | tuple[str, ...] | None = None) -> dict:
     if paper:
         signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
-                               timeframes=timeframes, return_prices=True)
+                               timeframes=timeframes, return_prices=True,
+                               archive=True)
     else:
         signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
-                               timeframes=timeframes), {}
+                               timeframes=timeframes, archive=True), {}
     demoted = None
     if paper and not dry and signals:
         try:

@@ -223,3 +223,23 @@ def test_grade_signals_hit_miss_and_time(tmp_path, monkeypatch):
     assert saved["m"]["outcome_reason"] == "stop"
     assert saved["t"]["status"] == "time" and saved["t"]["outcome_r"] == 0.4
     assert saved["done"]["status"] == "hit"
+
+
+def test_scan_m15_archives_scanner_fetched_closed_bars(tmp_path, monkeypatch):
+    import pandas as pd
+    from liquidity_desk.data import bar_archive
+
+    monkeypatch.setattr(bar_archive, "ARCHIVE_DIR", tmp_path / "history")
+    t0 = 1767225600
+    idx = pd.to_datetime([t0 + i * 900 for i in range(70)], unit="s", utc=True)
+    df = pd.DataFrame({"open": [100.0] * 70, "high": [100.5] * 70,
+                       "low": [99.5] * 70, "close": [100.0] * 70}, index=idx)
+    now = dt.datetime.fromtimestamp(t0 + 70 * 900, tz=dt.timezone.utc)
+    out = mtf_signals.scan_m15(
+        ["EURUSD"], lambda yahoo, interval, range_: df.copy(), now, archive=True)
+    assert isinstance(out, list)
+    data = bar_archive.load_archive("EURUSD", "15m")
+    assert len(data["rows"]) == 70
+    assert data["rows"][0]["time"] == t0
+    assert data["rows"][-1]["time"] == t0 + 69 * 900
+    assert data["source"] == "scanner:15m"

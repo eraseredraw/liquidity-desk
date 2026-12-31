@@ -3034,7 +3034,12 @@ def paper_mark():
         if cached and quality[sym]["ok"]:
             candles[sym] = [bar for bar in cached.get("candles") or []
                             if float(bar["time"]) <= quality[sym]["bar_time"]]
-    res = paper_engine.mark_to_bars(candles, prices, account="all")
+    account_candles, account_timeframes = _paper_account_candles(
+        YAHOO_SYMBOLS, candles, quality)
+    res = paper_engine.mark_to_bars(
+        candles, prices, account="all",
+        account_candles=account_candles,
+        account_timeframes=account_timeframes)
     return {**res, "data_quality": quality, "snapshot": paper_engine.snapshot()}
 
 
@@ -3192,6 +3197,12 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
     if not paper_engine.auto_paper_enabled():
         return {"enabled": False, "account": None, "attempted": 0,
                 "results": [], "skipped": []}
+    from liquidity_desk.core import paper_scoreboard
+    allowed, card = paper_scoreboard.model_allowed("single_entry")
+    if not allowed:
+        return {"enabled": True, "account": "single_entry", "attempted": 0,
+                "results": [], "skipped": [], "model_status": card,
+                "blocked": "demoted: forward paper avg closed_r <= 0"}
     import liquidity_desk.trading.strategy_intelligence as si
     results = []
     skipped = []
@@ -3236,6 +3247,89 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
             "attempted": len(results), "results": results, "skipped": skipped}
 
 
+def _closed_ohlc_rows(rows: list) -> list[dict]:
+    out = []
+    for bar in rows or []:
+        if not isinstance(bar, dict):
+            continue
+        try:
+            t = int(bar["time"])
+            o, h, l, c = (float(bar["open"]), float(bar["high"]),
+                          float(bar["low"]), float(bar["close"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if t <= 0 or not all(v > 0 and v == v and abs(v) != float("inf")
+                             for v in (o, h, l, c)):
+            continue
+        if h < l or h < max(o, c) or l > min(o, c):
+            continue
+        out.append({"time": t, "open": o, "high": h, "low": l, "close": c})
+    return out
+
+
+def _paper_account_candles(symbols, h1_candles: dict, quality: dict):
+    """Closed bars per account timeframe for faithful SL/TP and time exits.
+
+    d1_breakout is marked on closed daily bars (max hold 20 trading days),
+    intraday on closed M15 bars (32 bars = 8h), the legacy accounts keep H1.
+    A missing cache simply leaves that symbol unmarked for the tick rather
+    than settling it on a wrong timeframe.
+    """
+    now = time.time()
+    slot = int(now // 900 * 900)
+    today = int(now // 86400 * 86400)
+    d1: dict[str, list] = {}
+    m15: dict[str, list] = {}
+    for sym in symbols:
+        rows_by_time: dict[int, dict] = {}
+        cached15 = _candles_peek(sym, "15m", "60d")
+        if isinstance(cached15, dict) and isinstance(cached15.get("candles"), list):
+            for r in _closed_ohlc_rows(cached15["candles"]):
+                if r["time"] < slot:
+                    rows_by_time[r["time"]] = r
+        try:
+            from liquidity_desk.data import bar_archive
+            archived = bar_archive.load_archive(sym, "15m").get("rows") or []
+            for r in _closed_ohlc_rows(archived):
+                if r["time"] < slot:
+                    rows_by_time[r["time"]] = r
+        except Exception:  # noqa: BLE001 — archive is additive, cache still works
+            pass
+        if rows_by_time:
+            m15[sym] = [rows_by_time[t] for t in sorted(rows_by_time)]
+        try:
+            df, _src, _diag = _paper_d1_for_analysis(sym)
+        except Exception:  # noqa: BLE001 — diagnostic path must not kill tick
+            df = None
+        if df is not None and len(df):
+            rows = []
+            for ts, row in df.iterrows():
+                try:
+                    t = int(ts.timestamp()) if hasattr(ts, "timestamp") else int(ts)
+                    rows.append({"time": t, "open": float(row["open"]),
+                                 "high": float(row["high"]),
+                                 "low": float(row["low"]),
+                                 "close": float(row["close"])})
+                except (KeyError, TypeError, ValueError):
+                    continue
+            rows = [r for r in _closed_ohlc_rows(rows) if r["time"] < today]
+            if rows:
+                d1[sym] = rows
+    account_candles = {
+        "d1_breakout": d1,
+        "intraday": m15,
+        "single_entry": h1_candles,
+        "lot_acceleration": h1_candles,
+    }
+    account_timeframes = {
+        "d1_breakout": "1d",
+        "intraday": "15m",
+        "single_entry": "1h",
+        "lot_acceleration": "1h",
+    }
+    return account_candles, account_timeframes
+
+
 def _paper_tick_once() -> dict:
     """One deterministic paper tick: cached bars → quality gate → auto → mark."""
     import liquidity_desk.trading.paper_engine as paper_engine
@@ -3252,7 +3346,12 @@ def _paper_tick_once() -> dict:
                                     if float(bar["time"]) <= q["bar_time"]]
             prices = _paper_prices()
             auto = _paper_auto_tick(quality, prices)
-            res = paper_engine.mark_to_bars(candles, prices, account="all")
+            account_candles, account_timeframes = _paper_account_candles(
+                YAHOO_SYMBOLS, candles, quality)
+            res = paper_engine.mark_to_bars(
+                candles, prices, account="all",
+                account_candles=account_candles,
+                account_timeframes=account_timeframes)
             try:
                 cross_source = _cross_source_report()
             except Exception as exc:  # noqa: BLE001 — diagnostic cannot kill a tick

@@ -97,7 +97,22 @@ merge по timestamp, дедуп, сортировка, валидация OHLC,
 --from-cache|--status`. Бэкфилл из текущих кэшей: **279 182 бара**
 (15m 60d, H1 2y, 5m 1mo). Тесты: `tests/test_bar_archive.py`.
 
-### 3.3. Forward paper scoreboard определяет дальнейшие входы (`094337d`)
+### 3.3. Forward paper fidelity и ревью PR #1
+
+- Forward paper теперь закрывает сделки по правилам исследования: max-hold
+  time exit для `d1_breakout` (20 закрытых дневных баров) и `intraday`
+  (32 закрытых M15-бара = 8ч); `mark_to_bars` принимает per-account candles
+  и таймфреймы, при несовпадении time exit не применяется. Это позволяет
+  счётам реально накапливать закрытые сделки для scoreboard (20 → verdict).
+- `_paper_auto_tick` (`single_entry`) проверяет scoreboard и при `demoted`
+  не анализирует и не открывает новые ордера.
+- Исправления по ревью: measured defaults в `costs.py` только внутри
+  покрытия; `measured_costs_delta.py` пиннится к тем же свечам и отклоняет
+  `SAMPLE_MISMATCH`; `vembit_wave2.py` вычищает boundary-crossing сделки
+  и пробрасывает ошибки costs; `scan_m15` архивирует полученные сканером
+  M15-бары.
+
+### 3.4. Forward paper scoreboard определяет дальнейшие входы (`094337d`)
 
 Виртуальная торговля — обязательный forward-тест моделей. Добавлен
 `liquidity_desk/core/paper_scoreboard.py` + `GET /api/paper/scoreboard` +
@@ -120,28 +135,37 @@ merge по timestamp, дедуп, сортировка, валидация OHLC,
 (`research/vembit_wave2.py`, `reports/vembit_wave2.json`,
 `tests/test_vembit_wave2.py`):
 
+- Отчёт перегенерирован после ревью (boundary purge: сделки, пересекающие
+  train/OOS и OOS/holdout, вычищаются с обеих сторон; ошибки конфигурации
+  издержек пробрасываются, а не подменяются 0.05R).
 - M15 60d (10 символов, 50 968 баров): 2 640 trial'ов (широкие стопы, цели
   1.5–4R, фильтры trend/session), train-only выбор, per-symbol assumption
   издержки `core.costs.cost_r` (measured=false), BH по всем trial'ам.
-  **0 strict survivors.** Лучший OOS `v_channel_breakout` session (+0.0869R,
-  n=898, PF 1.138, 5/10) отрицателен на holdout (−0.0756R); единственный
-  положительный во всех трёх окнах — `v_ichimoku_cloud_breakout`
-  trend+session (+0.0865/+0.0156/+0.0033R, PF 1.027, p=0.887, q=0.927).
-- H1 2y (10 символов, 119 733 бара): 1 088 trial'ов. **0 strict survivors.**
-  Лучший OOS `v_ichimoku_cloud_breakout` all (+0.0474R, n=1195, PF 1.089,
-  5/10) отрицателен на holdout (−0.0301R), q=0.567; `v_keltner` session
-  +0.0372R, holdout −0.0346R, q=0.716; единственный положительный во всех
-  окнах — `v_ichimoku_cloud_breakout` trend (+0.0316/+0.0162/+0.0417R,
-  n=834/699/483, PF 1.030, 4/10, p=0.760, q=1.0).
-- Paper replay на 5 paper-символах (до 40 событий/символ) для двух лучших:
-  H1 ichimoku trend — EURUSD +0.2367R, GBPUSD +0.0681R, XAUUSD −0.1049R;
-  M15 channel breakout session — EURUSD +0.4456R, GBPUSD +0.1754R,
+  **0 strict survivors, watchlist пуст.** Лучший OOS `v_session_range_breakout`
+  trend (+0.1421R, n=77, PF 1.218, 6/10, holdout +0.0662R, n=74, p=0.480,
+  q=0.564), но OOS n=77 < 100; `v_channel_breakout` session после purge
+  +0.0059R (n=862) и holdout −0.0756R; `v_session_range_breakout` all
+  +0.0164R (n=140) и holdout −0.2597R. `v_ichimoku_cloud_breakout`
+  trend+session (tp 2R, stop 0.5 ATR) +0.0542/+0.0185/+0.0117R
+  (n=261/160/100, PF 1.033, p=0.853, q=0.895), но не выбран по train и ниже
+  строгих порогов.
+- H1 2y (10 символов, 119 733 бара): 810 trial'ов, 90 train-positive.
+  **0 strict survivors.** Лучший OOS `v_ichimoku_cloud_breakout` all
+  (+0.0481R, n=1192, PF 1.091, 5/10) отрицателен на holdout (−0.0301R),
+  q=0.416; `v_keltner` session +0.0388R (n=1203), holdout −0.0346R,
+  q=0.510; `v_golden_cross` session +0.0343R (n=316), holdout −0.1587R,
+  q=0.873; единственный положительный во всех окнах —
+  `v_ichimoku_cloud_breakout` trend (+0.0306/+0.0147/+0.0417R,
+  n=833/698/483, PF 1.027, 4/10, p=0.783, q=0.904).
+- Paper replay на 5 paper-символах (до 40 событий/символ): H1 ichimoku trend —
+  EURUSD +0.2367R, GBPUSD +0.0681R, XAUUSD −0.1049R; M15 channel breakout
+  session (уже не watchlist) — EURUSD +0.4456R, GBPUSD +0.1754R,
   XAUUSD −0.0105R; GBPJPY/DAX отклонены margin cap. Малая выборка, не
   доказательство.
 - **Вердикт: промоушена нет.** Ни одна Vembit-стратегия не подключена к
   live-сканеру, Telegram, paper-авто или активным входам. Слой остаётся
-  opt-in research-only; watchlist (research-only, не сигнал) —
-  `v_ichimoku_cloud_breakout` H1+trend и M15+trend+session. Подробности:
+  opt-in research-only; watchlist (research-only, не сигнал) — только
+  `v_ichimoku_cloud_breakout` H1+trend. Подробности:
   `docs/VEMBIT_LAYER.md` §8.
 
 ## 5. Проверки
@@ -151,7 +175,7 @@ merge по timestamp, дедуп, сортировка, валидация OHLC,
 - `python3 -m pytest -q tests/test_heat.py tests/test_breakout_quality.py tests/test_daily_range.py tests/test_ui_modes.py tests/test_ui_shell.py` → 42 passed.
 - `node tests/soon_pages_render_test.mjs` → 17 ok.
 - `ruff check .` → clean (после каждого шага).
-- Полный offline-safe прогон: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py` → **952 passed, 4 deselected** (102.56 s).
+- Полный offline-safe прогон после ревью-фиксов и time exits: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py` → **971 passed, 4 deselected** (97.07 s); `ruff check .` clean; `scripts/doctor.py` → manual/paper product READY, real-money NOT READY; `scripts/test_catalog.py check` → 941 python tests / 123 files.
 - Все Node render-тесты: **13/13 OK**; `scripts/test_catalog.py check` → ok (123 files, 921 python tests, 13 node files).
 - `python3 scripts/doctor.py` → `manual/paper product: READY`, `real-money live trading: NOT READY`; WARN только по F9/F9b NO-GO, assumption costs, stale snapshot/override.
 - Live: webui :8000 отвечает 200; `/api/gates` отдаёт `snapshot_generated`/`snapshot_age_days`/`snapshot_stale`; `/api/heat?symbol=EURUSD&window=6mo` → 65 bins; `/api/paper/scoreboard` → 4 счёта; `/heat` и `/paper` проверены Playwright (desktop 1280×900 и mobile 390×844, JS-ошибок и overflow нет).

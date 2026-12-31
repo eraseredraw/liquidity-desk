@@ -169,7 +169,7 @@
 - [x] `backtest_grid.json` помечен stale sidecar; `/api/gates` показывает `snapshot_generated`, возраст и stale.
 - [x] `POSITION_MANAGEMENT_SPEC.md` помечен design-only (не в активном backlog).
 - [x] Heatmap `/heat` работает и виден из главной; forward paper scoreboard останавливает demoted-модели.
-- [x] Vembit: вторая волна ресёрча — `research/vembit_wave2.py`, `reports/vembit_wave2.json`, 0 strict survivors (M15 2640 trial'ов, H1 1088), промоушена нет; watchlist v_ichimoku_cloud_breakout (research-only). См. `docs/VEMBIT_LAYER.md` §8.
+- [x] Vembit: вторая волна ресёрча — `research/vembit_wave2.py`, `reports/vembit_wave2.json` (перегенерирован после boundary purge), 0 strict survivors (M15 2640 trial'ов, H1 810), промоушена нет; watchlist только v_ichimoku_cloud_breakout H1+trend (research-only, M15 watchlist пуст). См. `docs/VEMBIT_LAYER.md` §8.
 
 - [x] Legacy-страницы удалены (index/desk/dashboard/tradingview/legacy + 2 render-теста), ссылки/аудит/доки обновлены.
 - [x] M5 sniper возвращён в активные пути по решению владельца; research NO-GO остаётся, paper/watch без заявления прибыльности.

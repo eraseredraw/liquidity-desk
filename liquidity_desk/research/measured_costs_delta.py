@@ -185,6 +185,59 @@ def compute_delta(assumption_f9: dict, measured_f9: dict,
     }
 
 
+def _sample_signature(d: dict) -> dict:
+    return {"bars": d.get("bars"), "start": d.get("start"), "end": d.get("end")}
+
+
+def _f9_signatures(report: dict) -> dict:
+    out = {}
+    for sym, kinds in (report.get("symbols") or {}).items():
+        if not isinstance(kinds, dict):
+            continue
+        for kind, cell in kinds.items():
+            if isinstance(cell, dict) and isinstance(cell.get("data"), dict):
+                out[f"{sym}:{kind}"] = _sample_signature(cell["data"])
+    return out
+
+
+def _f9b_signatures(report: dict) -> dict:
+    out = {}
+    for sym, kinds in (report.get("symbols") or {}).items():
+        if not isinstance(kinds, dict):
+            continue
+        for kind, blocks in kinds.items():
+            if not isinstance(blocks, dict):
+                continue
+            for tkey, cell in blocks.items():
+                if isinstance(cell, dict) and isinstance(cell.get("data"), dict):
+                    out[f"{sym}:{kind}:{tkey}"] = _sample_signature(cell["data"])
+    return out
+
+
+def sample_mismatches(baseline: dict, measured: dict, label: str) -> list[dict]:
+    """Reject comparisons where the frozen baseline and the measured rerun did
+    not use the exact same candle sample (bars/start/end per cell)."""
+    base_sig = _f9_signatures(baseline) if label == "f9" else _f9b_signatures(baseline)
+    meas_sig = _f9_signatures(measured) if label == "f9" else _f9b_signatures(measured)
+    if not base_sig:
+        return []
+    out = []
+    for cell, sig in base_sig.items():
+        if cell not in meas_sig:
+            out.append({"report": label, "cell": cell,
+                        "reason": "missing in measured run", "baseline": sig})
+        elif meas_sig[cell] != sig:
+            out.append({"report": label, "cell": cell,
+                        "reason": "sample changed",
+                        "baseline": sig, "measured": meas_sig[cell]})
+    for cell, sig in meas_sig.items():
+        if cell not in base_sig:
+            out.append({"report": label, "cell": cell,
+                        "reason": "unexpected cell in measured run",
+                        "measured": sig})
+    return out
+
+
 def _read_json(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -219,14 +272,42 @@ def run_delta(*, out_path: Path | str | None = DELTA_REPORT,
             "measured": env.get("measured"),
             "reason": "assumption baseline reports f9/f9b not found",
         }
+    default_runners = runner_f9 is None or runner_f9b is None
     if runner_f9 is None:
         from liquidity_desk.trading import validation_f9
         runner_f9 = validation_f9.run_validation
     if runner_f9b is None:
         from liquidity_desk.trading import validation_f9b
         runner_f9b = validation_f9b.run_validation
-    measured_f9 = runner_f9()
-    measured_f9b = runner_f9b()
+    # Pin the default runners to local closed-bar caches so the measured rerun
+    # uses the same candle sample as the frozen assumption baseline; if the
+    # sample differs, reject the comparison instead of blaming costs.
+    prev_prefer = os.environ.get("LD_F9_PREFER_CACHE")
+    if default_runners:
+        os.environ["LD_F9_PREFER_CACHE"] = "1"
+    try:
+        measured_f9 = runner_f9()
+        measured_f9b = runner_f9b()
+    finally:
+        if default_runners:
+            if prev_prefer is None:
+                os.environ.pop("LD_F9_PREFER_CACHE", None)
+            else:
+                os.environ["LD_F9_PREFER_CACHE"] = prev_prefer
+    mismatches = (sample_mismatches(assumption_f9, measured_f9, "f9")
+                  + sample_mismatches(assumption_f9b, measured_f9b, "f9b"))
+    if mismatches:
+        return {
+            "status": "SAMPLE_MISMATCH",
+            "generated": _iso_now(),
+            "costs_source": env.get("costs_source"),
+            "measured": env.get("measured"),
+            "measured_file": env.get("measured_file"),
+            "reason": ("measured rerun used a different candle sample than the "
+                       "frozen assumption baseline; delta is not attributable to costs"),
+            "mismatches": mismatches[:20],
+            "mismatch_count": len(mismatches),
+        }
     payload = {
         "status": env["status"],
         "generated": _iso_now(),
@@ -280,6 +361,8 @@ def main(argv: list[str] | None = None) -> int:
     }, ensure_ascii=False, indent=2))
     if args.strict and payload.get("status") == "BLOCKED":
         return 2
+    if payload.get("status") == "SAMPLE_MISMATCH":
+        return 3
     return 0
 
 

@@ -51,6 +51,25 @@
   `d1_breakout`/`intraday` не эмитят новые входы у demoted-модели.
   Risk Engine и гейты не ослаблены.
 
+### Ревью PR #1 (round 1) и точность forward paper
+
+- `research/measured_costs_delta.py`: дефолтные прогоны пиннятся к локальным
+  closed-bar кэшам (`LD_F9_PREFER_CACHE=1`) и сверяют sample (bars/start/end)
+  с frozen assumption baseline; при несовпадении — `SAMPLE_MISMATCH`
+  (exit 3), отчёт не пишется.
+- `core/costs.py`: measured defaults применяются только к покрытым символам;
+  непокрытые символы сохраняют assumption slippage/commission и `measured=false`.
+- `research/vembit_wave2.py`: `split_trades` вычищает сделки, пересекающие
+  границы train/OOS/holdout (train не использует OOS-цены, OOS — holdout);
+  ошибки конфигурации издержек больше не подменяются плоскими 0.05R, а
+  пробрасываются; отчёт перегенерирован.
+- `trading/mtf_signals.py`: `scan_m15(..., archive=True)` архивирует
+  фактически полученные сканером закрытые M15-бары (а не только чужие кэши).
+- `trading/paper_engine.py` + `webui.py`: max-hold time exits для
+  `d1_breakout` (20 daily bars) и `intraday` (32 M15 bars = 8h) на
+  соответствующих таймфреймах; при несовпадении таймфрейма time exit не
+  применяется; `single_entry` auto tick уважает demoted scoreboard.
+
 ### Накопление истории
 
 - `data/bar_archive.py`: append-only архив закрытых M15/H1/5m баров в
@@ -63,9 +82,10 @@
 - Вторая волна offline-ресёрча: `research/vembit_wave2.py` +
   `reports/vembit_wave2.json` + `tests/test_vembit_wave2.py`; 15 стратегий,
   расширенные сетки/фильтры, per-symbol assumption costs, train-only выбор,
-  OOS/holdout, BH multiple-testing: M15 60d — 2 640 trial'ов, H1 2y — 1 088,
-  **0 strict survivors**. Промоушена нет; watchlist (research-only, не сигнал)
-  — `v_ichimoku_cloud_breakout` (H1+trend, M15+trend+session). Слой остаётся
+  OOS/holdout, BH multiple-testing: M15 60d — 2 640 trial'ов, H1 2y — 810
+  (отчёт перегенерирован после boundary purge), **0 strict survivors**.
+  Промоушена нет; watchlist (research-only, не сигнал) — только
+  `v_ichimoku_cloud_breakout` H1+trend (M15 watchlist пуст). Слой остаётся
   opt-in research-only. Подробности: `docs/VEMBIT_LAYER.md` §8.
 
 ## Ранее (2026-12-29 — 2026-12-31, до этой ветки)

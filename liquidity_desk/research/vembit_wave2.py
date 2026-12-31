@@ -9,6 +9,8 @@ holdout splits, and Benjamini–Hochberg correction over every tested trial.
 Rules of honesty:
   * parameters are selected on TRAIN only; OOS and holdout are evaluation
     windows, never selection inputs;
+  * trades crossing a split boundary are purged from both sides, so no split
+    ever consumes prices from a later window;
   * the holdout window is reported for transparency and is never tuned on;
   * a strategy is promoted only if it passes strict criteria (positive train
     and OOS, OOS n >= 100, PF > 1.1, WR > 40%, >= 7/10 positive symbols,
@@ -209,8 +211,10 @@ def evaluate_strategy(bars_by_sym: dict[str, list[dict]], ctx: dict,
             days = max(0.0, t["bars_held"] * bar_hours / 24.0)
             try:
                 c = core_costs.cost_r(sym, t["entry"], t["stop"], days)["cost_r"]
-            except Exception:
-                c = 0.05
+            except Exception as exc:
+                raise ValueError(
+                    f"cost configuration failed for {sym}: "
+                    f"{type(exc).__name__}: {exc}") from exc
             t["cost_r"] = round(c, 4)
             t["net_r"] = round(t["gross_r"] - c, 4)
             t["symbol"] = sym
@@ -231,6 +235,29 @@ def _ctx(bars_by_sym: dict[str, list[dict]]) -> dict:
     return out
 
 
+def split_trades(trades: list[dict], train_end: int,
+                 oos_end: int) -> tuple[list[dict], list[dict], list[dict]]:
+    """Chronological train / OOS / holdout split with boundary purging.
+
+    A trade belongs to a split only when BOTH its entry and its exit bar are
+    inside that split's window. Trades whose holding period crosses a split
+    boundary are purged from both sides, so train statistics never consume
+    OOS prices and OOS statistics never consume holdout prices.
+    """
+    tr, oo, ho = [], [], []
+    for t in trades:
+        et, xt = t.get("entry_time"), t.get("exit_time")
+        if et is None or xt is None:
+            continue
+        if et < train_end and xt < train_end:
+            tr.append(t)
+        elif train_end <= et < oos_end and xt < oos_end:
+            oo.append(t)
+        elif et >= oos_end:
+            ho.append(t)
+    return tr, oo, ho
+
+
 def run_tf(tf: str, *, root: Path | str | None = None, min_train: int = MIN_TRAIN_TRADES) -> dict:
     from liquidity_desk.research import quant_audit as qa
 
@@ -247,9 +274,7 @@ def run_tf(tf: str, *, root: Path | str | None = None, min_train: int = MIN_TRAI
                 continue
             for fname, ffn in flt.items():
                 sub = [t for t in trades if ffn(t)]
-                tr = [t for t in sub if t["entry_time"] < train_end]
-                oo = [t for t in sub if train_end <= t["entry_time"] < oos_end]
-                ho = [t for t in sub if t["entry_time"] >= oos_end]
+                tr, oo, ho = split_trades(sub, train_end, oos_end)
                 per_sym: dict[str, list[float]] = {}
                 for t in oo:
                     per_sym.setdefault(t["symbol"], []).append(t["net_r"])

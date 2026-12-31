@@ -1024,9 +1024,16 @@
           "markers": []
         },
         {
+          "id": "tests/test_costs.py::test_measured_defaults_do_not_leak_to_uncovered_symbols",
+          "name": "test_measured_defaults_do_not_leak_to_uncovered_symbols",
+          "line": 68,
+          "description": "test measured defaults do not leak to uncovered symbols",
+          "markers": []
+        },
+        {
           "id": "tests/test_costs.py::test_costs_json_is_documented_assumption",
           "name": "test_costs_json_is_documented_assumption",
-          "line": 68,
+          "line": 91,
           "description": "test costs json is documented assumption",
           "markers": []
         }
@@ -3079,7 +3086,10 @@
       "description": "Tests for F9/F9b measured-vs-assumption cost delta (F1 step 2).",
       "imports": [
         "liquidity_desk.core.costs",
-        "liquidity_desk.research.measured_costs_delta"
+        "liquidity_desk.research.measured_costs_delta",
+        "liquidity_desk.trading",
+        "liquidity_desk.trading.validation_f9",
+        "liquidity_desk.trading.validation_f9b"
       ],
       "tests": [
         {
@@ -3111,9 +3121,23 @@
           "markers": []
         },
         {
+          "id": "tests/test_measured_costs_delta.py::test_sample_mismatch_is_rejected_without_writing",
+          "name": "test_sample_mismatch_is_rejected_without_writing",
+          "line": 230,
+          "description": "test sample mismatch is rejected without writing",
+          "markers": []
+        },
+        {
+          "id": "tests/test_measured_costs_delta.py::test_default_runners_are_pinned_to_cache",
+          "name": "test_default_runners_are_pinned_to_cache",
+          "line": 263,
+          "description": "test default runners are pinned to cache",
+          "markers": []
+        },
+        {
           "id": "tests/test_measured_costs_delta.py::test_baseline_missing_returns_error",
           "name": "test_baseline_missing_returns_error",
-          "line": 230,
+          "line": 308,
           "description": "test baseline missing returns error",
           "markers": []
         }
@@ -3194,6 +3218,8 @@
       "description": "Offline tests for the H4/H1/M15 paper/research signal scanner.",
       "imports": [
         "liquidity_desk",
+        "liquidity_desk.data",
+        "liquidity_desk.data.bar_archive",
         "liquidity_desk.trading",
         "liquidity_desk.trading.agent_desk",
         "liquidity_desk.trading.mtf_signals",
@@ -3264,6 +3290,13 @@
           "name": "test_grade_signals_hit_miss_and_time",
           "line": 193,
           "description": "test grade signals hit miss and time",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_scan_m15_archives_scanner_fetched_closed_bars",
+          "name": "test_scan_m15_archives_scanner_fetched_closed_bars",
+          "line": 228,
+          "description": "test scan m15 archives scanner fetched closed bars",
           "markers": []
         }
       ]
@@ -4178,6 +4211,27 @@
           "line": 421,
           "description": "test settle before entry epoch is clamped to zero",
           "markers": []
+        },
+        {
+          "id": "tests/test_paper_engine.py::test_time_exit_closes_intraday_order_after_max_hold_bars",
+          "name": "test_time_exit_closes_intraday_order_after_max_hold_bars",
+          "line": 426,
+          "description": "test time exit closes intraday order after max hold bars",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_engine.py::test_time_exit_is_disabled_when_candle_timeframe_does_not_match",
+          "name": "test_time_exit_is_disabled_when_candle_timeframe_does_not_match",
+          "line": 460,
+          "description": "test time exit is disabled when candle timeframe does not match",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_engine.py::test_d1_time_exit_uses_daily_bars_and_20_day_default",
+          "name": "test_d1_time_exit_uses_daily_bars_and_20_day_default",
+          "line": 481,
+          "description": "test d1 time exit uses daily bars and 20 day default",
+          "markers": []
         }
       ]
     },
@@ -4755,6 +4809,8 @@
       "imports": [
         "liquidity_desk.core.symbols",
         "liquidity_desk.core.symbols.SYMBOL_PARAMS",
+        "liquidity_desk.data",
+        "liquidity_desk.data.bar_archive",
         "liquidity_desk.trading.paper_engine",
         "liquidity_desk.trading.paper_samples",
         "liquidity_desk.trading.strategy_intelligence",
@@ -4764,120 +4820,134 @@
         {
           "id": "tests/test_paper_tick.py::test_tick_uses_only_quality_ok_closed_bars_and_cache_only",
           "name": "test_tick_uses_only_quality_ok_closed_bars_and_cache_only",
-          "line": 68,
+          "line": 70,
           "description": "test tick uses only quality ok closed bars and cache only",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_integrity_gate_excludes_bad_symbol_but_reports_it",
           "name": "test_tick_integrity_gate_excludes_bad_symbol_but_reports_it",
-          "line": 103,
+          "line": 108,
           "description": "test tick integrity gate excludes bad symbol but reports it",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_auto_path_opens_only_confirmed_signal_and_is_idempotent",
           "name": "test_tick_auto_path_opens_only_confirmed_signal_and_is_idempotent",
-          "line": 131,
+          "line": 136,
           "description": "test tick auto path opens only confirmed signal and is idempotent",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_auto_path_respects_engine_veto_for_unconfirmed_signal",
           "name": "test_tick_auto_path_respects_engine_veto_for_unconfirmed_signal",
-          "line": 170,
+          "line": 175,
           "description": "test tick auto path respects engine veto for unconfirmed signal",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_tick_auto_path_stops_emitting_when_single_entry_demoted",
+          "name": "test_tick_auto_path_stops_emitting_when_single_entry_demoted",
+          "line": 197,
+          "description": "test tick auto path stops emitting when single entry demoted",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_paper_tick_analysis_reads_cache_only_and_overrides_entry_after_analysis",
           "name": "test_paper_tick_analysis_reads_cache_only_and_overrides_entry_after_analysis",
-          "line": 192,
+          "line": 222,
           "description": "test paper tick analysis reads cache only and overrides entry after analysis",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_paper_tick_analysis_reports_missing_or_malformed_cache_honestly",
           "name": "test_paper_tick_analysis_reports_missing_or_malformed_cache_honestly",
-          "line": 234,
+          "line": 264,
           "description": "test paper tick analysis reports missing or malformed cache honestly",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_route_and_health_fields_are_registered",
           "name": "test_tick_route_and_health_fields_are_registered",
-          "line": 252,
+          "line": 282,
           "description": "test tick route and health fields are registered",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_records_error_state_when_mark_fails",
           "name": "test_tick_records_error_state_when_mark_fails",
-          "line": 265,
+          "line": 295,
           "description": "test tick records error state when mark fails",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_bad_data_blocks_auto_lifecycle_without_false_signal",
           "name": "test_tick_bad_data_blocks_auto_lifecycle_without_false_signal",
-          "line": 281,
+          "line": 311,
           "description": "test tick bad data blocks auto lifecycle without false signal",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_appends_immutable_sample_observation_and_exposes_route",
           "name": "test_tick_appends_immutable_sample_observation_and_exposes_route",
-          "line": 332,
+          "line": 362,
           "description": "test tick appends immutable sample observation and exposes route",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_write_failure_never_loses_settled_tick",
           "name": "test_sample_write_failure_never_loses_settled_tick",
-          "line": 369,
+          "line": 399,
           "description": "test sample write failure never loses settled tick",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_paper_d1_fallback_resamples_validated_h1_6mo_without_network",
           "name": "test_paper_d1_fallback_resamples_validated_h1_6mo_without_network",
-          "line": 387,
+          "line": 417,
           "description": "test paper d1 fallback resamples validated h1 6mo without network",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_tick_records_signal_features_and_sample_summary",
           "name": "test_tick_records_signal_features_and_sample_summary",
-          "line": 441,
+          "line": 471,
           "description": "test tick records signal features and sample summary",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_aggregates_diagnostics",
           "name": "test_sample_summary_aggregates_diagnostics",
-          "line": 491,
+          "line": 521,
           "description": "test sample summary aggregates diagnostics",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_health_surfaces_and_clears_sample_write_error",
           "name": "test_health_surfaces_and_clears_sample_write_error",
-          "line": 514,
+          "line": 544,
           "description": "test health surfaces and clears sample write error",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_detects_broken_seq_and_invalid_json",
           "name": "test_sample_summary_detects_broken_seq_and_invalid_json",
-          "line": 537,
+          "line": 567,
           "description": "test sample summary detects broken seq and invalid json",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields",
           "name": "test_sample_summary_survives_malformed_fields",
-          "line": 559,
+          "line": 589,
           "description": "test sample summary survives malformed fields",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_account_exit_candles_do_not_depend_on_h1_quality",
+          "name": "test_account_exit_candles_do_not_depend_on_h1_quality",
+          "line": 619,
+          "description": "test account exit candles do not depend on h1 quality",
           "markers": []
         }
       ]
@@ -7217,6 +7287,8 @@
       "kind": "python",
       "description": "Tests for the second-wave Vembit-style research module.",
       "imports": [
+        "liquidity_desk.core",
+        "liquidity_desk.core.costs",
         "liquidity_desk.research",
         "liquidity_desk.research.vembit_layer",
         "liquidity_desk.research.vembit_wave2"
@@ -7272,9 +7344,23 @@
           "markers": []
         },
         {
+          "id": "tests/test_vembit_wave2.py::test_split_trades_purges_boundary_crossing_trades",
+          "name": "test_split_trades_purges_boundary_crossing_trades",
+          "line": 105,
+          "description": "test split trades purges boundary crossing trades",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_wave2.py::test_cost_config_failure_propagates_instead_of_flat_fallback",
+          "name": "test_cost_config_failure_propagates_instead_of_flat_fallback",
+          "line": 119,
+          "description": "test cost config failure propagates instead of flat fallback",
+          "markers": []
+        },
+        {
           "id": "tests/test_vembit_wave2.py::test_vembit_layer_metadata_mentions_wave2",
           "name": "test_vembit_layer_metadata_mentions_wave2",
-          "line": 105,
+          "line": 142,
           "description": "test vembit layer metadata mentions wave2",
           "markers": []
         }
@@ -7846,7 +7932,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 931,
+    "python_tests": 942,
     "node_files": 11
   }
 }

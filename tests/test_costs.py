@@ -65,6 +65,29 @@ def test_invalid_geometry_raises():
         costs.cost_r("EURUSD", 0, 1.0)
 
 
+def test_measured_defaults_do_not_leak_to_uncovered_symbols(tmp_path, monkeypatch):
+    import json
+    row = {"spread_pct": 0.00012, "commission_pct": 0.00005,
+           "swap_pct_per_day": 0.00002, "slippage_pct": 0.00002}
+    path = tmp_path / "measured.json"
+    path.write_text(json.dumps({
+        "_meta": {"measured": True, "source": "mt5-demo-2026-12-31",
+                  "date": "2026-12-31"},
+        "defaults": dict(row),
+        "symbols": {"EURUSD": dict(row)},
+    }), encoding="utf-8")
+    monkeypatch.setenv(costs.MEASURED_COSTS_ENV, str(path))
+    eur = costs.symbol_costs("EURUSD")
+    assert eur["measured"] is True
+    assert eur["slippage_pct"] == pytest.approx(0.00002)
+    assert eur["spread_pct"] == pytest.approx(0.00012)
+    xau = costs.symbol_costs("XAUUSD")
+    assert xau["measured"] is False and xau["source"] == "assumption"
+    assert xau["slippage_pct"] == pytest.approx(0.0)
+    assert xau["spread_pct"] == pytest.approx(0.00008)
+    assert xau["commission_pct"] == pytest.approx(0.0)
+
+
 def test_costs_json_is_documented_assumption():
     import json
     data = json.loads((HERE / "config" / "costs.json").read_text(encoding="utf-8"))

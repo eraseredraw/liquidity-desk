@@ -120,8 +120,13 @@ def load_costs(force: bool = False) -> dict:
     m_symbols = measured.get("symbols") or {}
     covered = set(m_symbols)
     missing = sorted(set(DEFAULT_SYMBOLS) - covered)
-    merged["defaults"] = {**merged["defaults"], **m_defaults}
-    merged["symbols"] = {**merged["symbols"], **m_symbols}
+    # Measured defaults apply ONLY inside measured coverage: uncovered symbols
+    # must keep their assumption values (including assumption slippage), never
+    # inherit a measured slippage/commission they were not measured for.
+    merged["defaults"] = dict(merged["defaults"])
+    for sym in covered:
+        merged["symbols"][sym] = {**merged["symbols"].get(sym, {}),
+                                  **m_defaults, **m_symbols[sym]}
     merged["_meta"] = {
         "source": str(m_meta.get("source") or "measured"),
         "measured": not missing,

@@ -1,11 +1,11 @@
 {
- "generated": "2026-12-31T08:50:00+00:00",
+ "generated": "2026-12-31T09:18:51.424149+00:00",
  "promotion": "research_only_no_promotion",
  "note": "Second-wave Vembit-style research: parameter/filter search with train-only selection, OOS and holdout reporting, assumption costs (measured=false), BH multiple-testing correction. Nothing is wired to live/paper/alerts.",
  "results": {
   "h1": {
    "tf": "h1",
-   "generated": "2026-12-31T08:38:31.982509+00:00",
+   "generated": "2026-12-31T09:31:47.767577+00:00",
    "splits": {
     "train_end": 1761955200,
     "oos_end": 1782864000,
@@ -14,19 +14,19 @@
    },
    "costs": "per-symbol assumption cost_r via core.costs.cost_r (measured=false)",
    "symbols": [
-    "EURUSD",
-    "GBPUSD",
-    "USDJPY",
     "AUDUSD",
-    "USDCHF",
-    "GBPJPY",
-    "EURJPY",
-    "XAUUSD",
+    "BTCUSD",
     "DAX",
-    "BTCUSD"
+    "EURJPY",
+    "EURUSD",
+    "GBPJPY",
+    "GBPUSD",
+    "USDCHF",
+    "USDJPY",
+    "XAUUSD"
    ],
-   "trials": 1088,
-   "eligible_train_positive": 91,
+   "trials": 810,
+   "eligible_train_positive": 90,
    "strict_survivors": [],
    "promotion": "research_only_no_promotion",
    "watchlist": [
@@ -41,20 +41,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 834,
-      "avg": 0.0316,
-      "gross": 0.0714,
-      "pf": 1.056,
+      "n": 833,
+      "avg": 0.0306,
+      "gross": 0.0704,
+      "pf": 1.054,
       "wr": 0.376,
-      "total": 26.39
+      "total": 25.47
      },
      "oos": {
-      "n": 699,
-      "avg": 0.0162,
-      "gross": 0.063,
-      "pf": 1.03,
-      "wr": 0.395,
-      "total": 11.34
+      "n": 698,
+      "avg": 0.0147,
+      "gross": 0.0615,
+      "pf": 1.027,
+      "wr": 0.394,
+      "total": 10.23
      },
      "holdout": {
       "n": 483,
@@ -64,10 +64,10 @@
       "wr": 0.404,
       "total": 20.12
      },
-     "p_oos": 0.75983,
+     "p_oos": 0.78263,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.90432
     }
    ],
    "selected": [
@@ -81,12 +81,12 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 387,
-      "avg": 0.0701,
-      "gross": 0.1341,
-      "pf": 1.103,
-      "wr": 0.344,
-      "total": 27.13
+      "n": 386,
+      "avg": 0.0729,
+      "gross": 0.137,
+      "pf": 1.107,
+      "wr": 0.345,
+      "total": 28.15
      },
      "oos": {
       "n": 316,
@@ -107,7 +107,7 @@
      "p_oos": 0.72105,
      "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.87302
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -119,20 +119,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 1652,
-      "avg": 0.068,
-      "gross": 0.0999,
-      "pf": 1.137,
-      "wr": 0.427,
-      "total": 112.28
+      "n": 1645,
+      "avg": 0.0649,
+      "gross": 0.0967,
+      "pf": 1.131,
+      "wr": 0.426,
+      "total": 106.68
      },
      "oos": {
-      "n": 1211,
-      "avg": 0.0372,
-      "gross": 0.0761,
-      "pf": 1.072,
+      "n": 1203,
+      "avg": 0.0388,
+      "gross": 0.0778,
+      "pf": 1.075,
       "wr": 0.412,
-      "total": 44.99
+      "total": 46.65
      },
      "holdout": {
       "n": 795,
@@ -142,10 +142,10 @@
       "wr": 0.419,
       "total": -27.5
      },
-     "p_oos": 0.33291,
+     "p_oos": 0.31374,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.71582
+     "q_oos": 0.5103
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -158,20 +158,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1457,
-      "avg": 0.0597,
-      "gross": 0.0985,
-      "pf": 1.113,
-      "wr": 0.41,
-      "total": 86.92
+      "n": 1453,
+      "avg": 0.059,
+      "gross": 0.0978,
+      "pf": 1.112,
+      "wr": 0.409,
+      "total": 85.67
      },
      "oos": {
-      "n": 1195,
-      "avg": 0.0474,
-      "gross": 0.0945,
-      "pf": 1.089,
+      "n": 1192,
+      "avg": 0.0481,
+      "gross": 0.0953,
+      "pf": 1.091,
       "wr": 0.412,
-      "total": 56.64
+      "total": 57.32
      },
      "holdout": {
       "n": 752,
@@ -181,10 +181,10 @@
       "wr": 0.383,
       "total": -22.6
      },
-     "p_oos": 0.24168,
+     "p_oos": 0.23576,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.5667
+     "q_oos": 0.41605
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -196,20 +196,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 3182,
-      "avg": 0.0522,
-      "gross": 0.0882,
-      "pf": 1.101,
-      "wr": 0.412,
-      "total": 166.03
+      "n": 3169,
+      "avg": 0.0504,
+      "gross": 0.0864,
+      "pf": 1.098,
+      "wr": 0.411,
+      "total": 159.66
      },
      "oos": {
-      "n": 2317,
-      "avg": 0.0024,
-      "gross": 0.0456,
-      "pf": 1.004,
-      "wr": 0.397,
-      "total": 5.6
+      "n": 2304,
+      "avg": -0.0001,
+      "gross": 0.043,
+      "pf": 1.0,
+      "wr": 0.396,
+      "total": -0.28
      },
      "holdout": {
       "n": 1689,
@@ -219,7 +219,7 @@
       "wr": 0.373,
       "total": -158.07
      },
-     "p_oos": 0.93102,
+     "p_oos": 0.99652,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
      "q_oos": 1.0
@@ -235,20 +235,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 922,
-      "avg": 0.0464,
-      "gross": 0.0826,
-      "pf": 1.088,
-      "wr": 0.407,
-      "total": 42.8
+      "n": 918,
+      "avg": 0.0453,
+      "gross": 0.0815,
+      "pf": 1.086,
+      "wr": 0.406,
+      "total": 41.54
      },
      "oos": {
-      "n": 734,
-      "avg": 0.0027,
-      "gross": 0.046,
-      "pf": 1.005,
-      "wr": 0.407,
-      "total": 1.98
+      "n": 731,
+      "avg": 0.0036,
+      "gross": 0.0471,
+      "pf": 1.007,
+      "wr": 0.408,
+      "total": 2.66
      },
      "holdout": {
       "n": 481,
@@ -258,10 +258,48 @@
       "wr": 0.387,
       "total": -2.8
      },
-     "p_oos": 0.95665,
+     "p_oos": 0.94169,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.98042
+    },
+    {
+     "strategy": "v_golden_cross",
+     "filter": "all",
+     "params": {
+      "fast": 20,
+      "slow": 100,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 722,
+      "avg": 0.0306,
+      "gross": 0.0978,
+      "pf": 1.043,
+      "wr": 0.323,
+      "total": 22.08
+     },
+     "oos": {
+      "n": 525,
+      "avg": 0.0142,
+      "gross": 0.0875,
+      "pf": 1.02,
+      "wr": 0.31,
+      "total": 7.47
+     },
+     "holdout": {
+      "n": 377,
+      "avg": -0.1058,
+      "gross": -0.0246,
+      "pf": 0.86,
+      "wr": 0.273,
+      "total": -39.88
+     },
+     "p_oos": 0.8501,
+     "oos_pos_symbols": 7,
+     "oos_symbols": 10,
+     "q_oos": 0.93177
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -274,20 +312,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 834,
-      "avg": 0.0316,
-      "gross": 0.0714,
-      "pf": 1.056,
+      "n": 833,
+      "avg": 0.0306,
+      "gross": 0.0704,
+      "pf": 1.054,
       "wr": 0.376,
-      "total": 26.39
+      "total": 25.47
      },
      "oos": {
-      "n": 699,
-      "avg": 0.0162,
-      "gross": 0.063,
-      "pf": 1.03,
-      "wr": 0.395,
-      "total": 11.34
+      "n": 698,
+      "avg": 0.0147,
+      "gross": 0.0615,
+      "pf": 1.027,
+      "wr": 0.394,
+      "total": 10.23
      },
      "holdout": {
       "n": 483,
@@ -297,48 +335,48 @@
       "wr": 0.404,
       "total": 20.12
      },
-     "p_oos": 0.75983,
+     "p_oos": 0.78263,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.90432
     },
     {
-     "strategy": "v_golden_cross",
+     "strategy": "v_supertrend_flip",
      "filter": "all",
      "params": {
-      "fast": 20,
-      "slow": 100,
+      "period": 7,
+      "mult": 3.0,
       "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
+      "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 724,
-      "avg": 0.0285,
-      "gross": 0.0958,
-      "pf": 1.04,
-      "wr": 0.322,
-      "total": 20.64
+      "n": 1448,
+      "avg": 0.0217,
+      "gross": 0.0473,
+      "pf": 1.053,
+      "wr": 0.456,
+      "total": 31.45
      },
      "oos": {
-      "n": 527,
-      "avg": 0.0142,
-      "gross": 0.0875,
-      "pf": 1.02,
-      "wr": 0.311,
-      "total": 7.48
+      "n": 1062,
+      "avg": -0.0036,
+      "gross": 0.0271,
+      "pf": 0.991,
+      "wr": 0.439,
+      "total": -3.86
      },
      "holdout": {
-      "n": 377,
-      "avg": -0.1058,
-      "gross": -0.0246,
-      "pf": 0.86,
-      "wr": 0.273,
-      "total": -39.88
+      "n": 787,
+      "avg": -0.0205,
+      "gross": 0.0137,
+      "pf": 0.951,
+      "wr": 0.427,
+      "total": -16.15
      },
-     "p_oos": 0.85,
-     "oos_pos_symbols": 7,
+     "p_oos": 0.90991,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.96218
     },
     {
      "strategy": "v_golden_cross",
@@ -350,12 +388,12 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 316,
-      "avg": 0.0243,
-      "gross": 0.0902,
-      "pf": 1.035,
-      "wr": 0.32,
-      "total": 7.68
+      "n": 315,
+      "avg": 0.0197,
+      "gross": 0.0856,
+      "pf": 1.028,
+      "wr": 0.317,
+      "total": 6.21
      },
      "oos": {
       "n": 234,
@@ -376,45 +414,44 @@
      "p_oos": 0.11624,
      "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.32262
+     "q_oos": 0.23897
     },
     {
-     "strategy": "v_supertrend_flip",
+     "strategy": "v_channel_breakout",
      "filter": "all",
      "params": {
-      "period": 7,
-      "mult": 3.0,
+      "lookback": 10,
       "tp_r": 4.0,
-      "stop_buffer_atr": 0.5
+      "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1454,
-      "avg": 0.0221,
-      "gross": 0.0476,
-      "pf": 1.054,
-      "wr": 0.456,
-      "total": 32.07
+      "n": 8831,
+      "avg": 0.0176,
+      "gross": 0.0658,
+      "pf": 1.028,
+      "wr": 0.355,
+      "total": 155.1
      },
      "oos": {
-      "n": 1071,
-      "avg": -0.0039,
-      "gross": 0.0267,
-      "pf": 0.991,
-      "wr": 0.44,
-      "total": -4.2
+      "n": 6158,
+      "avg": -0.0022,
+      "gross": 0.0578,
+      "pf": 0.997,
+      "wr": 0.35,
+      "total": -13.64
      },
      "holdout": {
-      "n": 787,
-      "avg": -0.0205,
-      "gross": 0.0137,
-      "pf": 0.951,
-      "wr": 0.427,
-      "total": -16.15
+      "n": 4349,
+      "avg": -0.0054,
+      "gross": 0.0597,
+      "pf": 0.991,
+      "wr": 0.354,
+      "total": -23.67
      },
-     "p_oos": 0.90252,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.91174,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.96285
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -426,20 +463,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 2624,
-      "avg": 0.0197,
-      "gross": 0.0556,
-      "pf": 1.037,
+      "n": 2614,
+      "avg": 0.0175,
+      "gross": 0.0534,
+      "pf": 1.033,
       "wr": 0.399,
-      "total": 51.72
+      "total": 45.7
      },
      "oos": {
-      "n": 2001,
-      "avg": 0.0193,
-      "gross": 0.0629,
-      "pf": 1.036,
-      "wr": 0.4,
-      "total": 38.66
+      "n": 1989,
+      "avg": 0.016,
+      "gross": 0.0595,
+      "pf": 1.03,
+      "wr": 0.399,
+      "total": 31.75
      },
      "holdout": {
       "n": 1437,
@@ -449,47 +486,10 @@
       "wr": 0.381,
       "total": -91.03
      },
-     "p_oos": 0.52664,
+     "p_oos": 0.60137,
      "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 0.97035
-    },
-    {
-     "strategy": "v_channel_breakout",
-     "filter": "all",
-     "params": {
-      "lookback": 10,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 8853,
-      "avg": 0.0182,
-      "gross": 0.0665,
-      "pf": 1.029,
-      "wr": 0.355,
-      "total": 161.43
-     },
-     "oos": {
-      "n": 6181,
-      "avg": -0.0003,
-      "gross": 0.0597,
-      "pf": 1.0,
-      "wr": 0.35,
-      "total": -1.65
-     },
-     "holdout": {
-      "n": 4349,
-      "avg": -0.0054,
-      "gross": 0.0597,
-      "pf": 0.991,
-      "wr": 0.354,
-      "total": -23.67
-     },
-     "p_oos": 0.98934,
-     "oos_pos_symbols": 4,
-     "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.79682
     },
     {
      "strategy": "v_supertrend_flip",
@@ -501,20 +501,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 1040,
-      "avg": 0.0154,
-      "gross": 0.0403,
-      "pf": 1.038,
-      "wr": 0.451,
-      "total": 15.98
+      "n": 1036,
+      "avg": 0.0146,
+      "gross": 0.0396,
+      "pf": 1.036,
+      "wr": 0.452,
+      "total": 15.15
      },
      "oos": {
-      "n": 766,
-      "avg": -0.0086,
-      "gross": 0.0208,
-      "pf": 0.979,
+      "n": 758,
+      "avg": -0.0076,
+      "gross": 0.0219,
+      "pf": 0.982,
       "wr": 0.441,
-      "total": -6.58
+      "total": -5.72
      },
      "holdout": {
       "n": 589,
@@ -524,10 +524,10 @@
       "wr": 0.426,
       "total": -7.35
      },
-     "p_oos": 0.81727,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.83965,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.92649
     },
     {
      "strategy": "v_channel_breakout",
@@ -538,20 +538,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 4046,
-      "avg": 0.0032,
-      "gross": 0.0468,
+      "n": 4035,
+      "avg": 0.0033,
+      "gross": 0.047,
       "pf": 1.005,
       "wr": 0.362,
-      "total": 12.75
+      "total": 13.33
      },
      "oos": {
-      "n": 2912,
-      "avg": -0.026,
-      "gross": 0.0316,
-      "pf": 0.959,
-      "wr": 0.355,
-      "total": -75.78
+      "n": 2899,
+      "avg": -0.0284,
+      "gross": 0.0292,
+      "pf": 0.955,
+      "wr": 0.354,
+      "total": -82.45
      },
      "holdout": {
       "n": 1978,
@@ -561,10 +561,10 @@
       "wr": 0.338,
       "total": -253.68
      },
-     "p_oos": 0.34965,
+     "p_oos": 0.3069,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.73868
+     "q_oos": 0.50322
     },
     {
      "strategy": "v_rsi_reversal",
@@ -577,20 +577,20 @@
       "overbought": 75.0
      },
      "train": {
-      "n": 458,
-      "avg": 0.0004,
-      "gross": 0.0428,
-      "pf": 1.001,
-      "wr": 0.38,
-      "total": 0.19
+      "n": 457,
+      "avg": 0.0003,
+      "gross": 0.0426,
+      "pf": 1.0,
+      "wr": 0.379,
+      "total": 0.12
      },
      "oos": {
-      "n": 360,
-      "avg": -0.0813,
-      "gross": -0.0275,
-      "pf": 0.87,
-      "wr": 0.344,
-      "total": -29.26
+      "n": 356,
+      "avg": -0.0846,
+      "gross": -0.0311,
+      "pf": 0.865,
+      "wr": 0.343,
+      "total": -30.1
      },
      "holdout": {
       "n": 230,
@@ -600,10 +600,10 @@
       "wr": 0.387,
       "total": 34.21
      },
-     "p_oos": 0.27338,
+     "p_oos": 0.258,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.61622
+     "q_oos": 0.44529
     }
    ],
    "top_oos_among_eligible": [
@@ -618,20 +618,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1457,
-      "avg": 0.0597,
-      "gross": 0.0985,
-      "pf": 1.113,
-      "wr": 0.41,
-      "total": 86.92
+      "n": 1453,
+      "avg": 0.059,
+      "gross": 0.0978,
+      "pf": 1.112,
+      "wr": 0.409,
+      "total": 85.67
      },
      "oos": {
-      "n": 1195,
-      "avg": 0.0474,
-      "gross": 0.0945,
-      "pf": 1.089,
+      "n": 1192,
+      "avg": 0.0481,
+      "gross": 0.0953,
+      "pf": 1.091,
       "wr": 0.412,
-      "total": 56.64
+      "total": 57.32
      },
      "holdout": {
       "n": 752,
@@ -641,48 +641,10 @@
       "wr": 0.383,
       "total": -22.6
      },
-     "p_oos": 0.24168,
+     "p_oos": 0.23576,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.5667
-    },
-    {
-     "strategy": "v_golden_cross",
-     "filter": "session",
-     "params": {
-      "fast": 50,
-      "slow": 100,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 335,
-      "avg": 0.0265,
-      "gross": 0.0899,
-      "pf": 1.039,
-      "wr": 0.319,
-      "total": 8.89
-     },
-     "oos": {
-      "n": 250,
-      "avg": 0.0453,
-      "gross": 0.1138,
-      "pf": 1.065,
-      "wr": 0.3,
-      "total": 11.32
-     },
-     "holdout": {
-      "n": 179,
-      "avg": -0.2263,
-      "gross": -0.1479,
-      "pf": 0.702,
-      "wr": 0.263,
-      "total": -40.52
-     },
-     "p_oos": 0.68806,
-     "oos_pos_symbols": 6,
-     "oos_symbols": 10,
-     "q_oos": 1.0
+     "q_oos": 0.41605
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -694,20 +656,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 2817,
-      "avg": 0.0037,
-      "gross": 0.0464,
-      "pf": 1.006,
+      "n": 2808,
+      "avg": 0.0021,
+      "gross": 0.0448,
+      "pf": 1.004,
       "wr": 0.368,
-      "total": 10.38
+      "total": 5.84
      },
      "oos": {
-      "n": 2336,
-      "avg": 0.0422,
-      "gross": 0.0942,
-      "pf": 1.07,
+      "n": 2325,
+      "avg": 0.0411,
+      "gross": 0.0931,
+      "pf": 1.068,
       "wr": 0.372,
-      "total": 98.58
+      "total": 95.47
      },
      "holdout": {
       "n": 1590,
@@ -717,10 +679,48 @@
       "wr": 0.376,
       "total": 5.69
      },
-     "p_oos": 0.18562,
+     "p_oos": 0.19877,
      "oos_pos_symbols": 7,
      "oos_symbols": 10,
-     "q_oos": 0.46641
+     "q_oos": 0.36509
+    },
+    {
+     "strategy": "v_golden_cross",
+     "filter": "session",
+     "params": {
+      "fast": 50,
+      "slow": 100,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 334,
+      "avg": 0.0299,
+      "gross": 0.0932,
+      "pf": 1.044,
+      "wr": 0.32,
+      "total": 9.98
+     },
+     "oos": {
+      "n": 249,
+      "avg": 0.0394,
+      "gross": 0.1081,
+      "pf": 1.056,
+      "wr": 0.297,
+      "total": 9.8
+     },
+     "holdout": {
+      "n": 179,
+      "avg": -0.2263,
+      "gross": -0.1479,
+      "pf": 0.702,
+      "wr": 0.263,
+      "total": -40.52
+     },
+     "p_oos": 0.72771,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.87715
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -732,20 +732,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 1652,
-      "avg": 0.068,
-      "gross": 0.0999,
-      "pf": 1.137,
-      "wr": 0.427,
-      "total": 112.28
+      "n": 1645,
+      "avg": 0.0649,
+      "gross": 0.0967,
+      "pf": 1.131,
+      "wr": 0.426,
+      "total": 106.68
      },
      "oos": {
-      "n": 1211,
-      "avg": 0.0372,
-      "gross": 0.0761,
-      "pf": 1.072,
+      "n": 1203,
+      "avg": 0.0388,
+      "gross": 0.0778,
+      "pf": 1.075,
       "wr": 0.412,
-      "total": 44.99
+      "total": 46.65
      },
      "holdout": {
       "n": 795,
@@ -755,10 +755,10 @@
       "wr": 0.419,
       "total": -27.5
      },
-     "p_oos": 0.33291,
+     "p_oos": 0.31374,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.71582
+     "q_oos": 0.5103
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -771,20 +771,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1457,
-      "avg": 0.0315,
-      "gross": 0.0702,
-      "pf": 1.06,
+      "n": 1453,
+      "avg": 0.0307,
+      "gross": 0.0694,
+      "pf": 1.058,
       "wr": 0.412,
-      "total": 45.88
+      "total": 44.63
      },
      "oos": {
-      "n": 1195,
-      "avg": 0.0365,
-      "gross": 0.0834,
-      "pf": 1.069,
+      "n": 1192,
+      "avg": 0.0372,
+      "gross": 0.0842,
+      "pf": 1.071,
       "wr": 0.414,
-      "total": 43.65
+      "total": 44.34
      },
      "holdout": {
       "n": 752,
@@ -794,10 +794,10 @@
       "wr": 0.387,
       "total": -19.28
      },
-     "p_oos": 0.33912,
+     "p_oos": 0.33129,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.72346
+     "q_oos": 0.53138
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -809,20 +809,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 3049,
-      "avg": 0.0159,
-      "gross": 0.0586,
-      "pf": 1.027,
-      "wr": 0.366,
-      "total": 48.35
+      "n": 3032,
+      "avg": 0.0124,
+      "gross": 0.055,
+      "pf": 1.021,
+      "wr": 0.365,
+      "total": 37.51
      },
      "oos": {
-      "n": 2227,
-      "avg": 0.0363,
-      "gross": 0.0876,
-      "pf": 1.061,
+      "n": 2215,
+      "avg": 0.0362,
+      "gross": 0.0875,
+      "pf": 1.06,
       "wr": 0.366,
-      "total": 80.82
+      "total": 80.09
      },
      "holdout": {
       "n": 1558,
@@ -832,10 +832,10 @@
       "wr": 0.352,
       "total": -94.45
      },
-     "p_oos": 0.26186,
+     "p_oos": 0.26506,
      "oos_pos_symbols": 7,
      "oos_symbols": 10,
-     "q_oos": 0.60106
+     "q_oos": 0.452
     },
     {
      "strategy": "v_golden_cross",
@@ -847,12 +847,12 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 387,
-      "avg": 0.0701,
-      "gross": 0.1341,
-      "pf": 1.103,
-      "wr": 0.344,
-      "total": 27.13
+      "n": 386,
+      "avg": 0.0729,
+      "gross": 0.137,
+      "pf": 1.107,
+      "wr": 0.345,
+      "total": 28.15
      },
      "oos": {
       "n": 316,
@@ -873,45 +873,7 @@
      "p_oos": 0.72105,
      "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 1.0
-    },
-    {
-     "strategy": "v_keltner_channel_breakout",
-     "filter": "session",
-     "params": {
-      "ema_period": 40,
-      "mult": 2.0,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 1893,
-      "avg": 0.0497,
-      "gross": 0.0783,
-      "pf": 1.111,
-      "wr": 0.442,
-      "total": 94.0
-     },
-     "oos": {
-      "n": 1416,
-      "avg": 0.0337,
-      "gross": 0.0681,
-      "pf": 1.074,
-      "wr": 0.434,
-      "total": 47.7
-     },
-     "holdout": {
-      "n": 1010,
-      "avg": -0.0994,
-      "gross": -0.063,
-      "pf": 0.797,
-      "wr": 0.397,
-      "total": -100.41
-     },
-     "p_oos": 0.28645,
-     "oos_pos_symbols": 6,
-     "oos_symbols": 10,
-     "q_oos": 0.63864
+     "q_oos": 0.87302
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -923,20 +885,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 1652,
-      "avg": 0.0455,
-      "gross": 0.0773,
-      "pf": 1.093,
-      "wr": 0.43,
-      "total": 75.23
+      "n": 1645,
+      "avg": 0.0419,
+      "gross": 0.0736,
+      "pf": 1.085,
+      "wr": 0.429,
+      "total": 68.91
      },
      "oos": {
-      "n": 1211,
-      "avg": 0.0306,
-      "gross": 0.0695,
-      "pf": 1.059,
+      "n": 1203,
+      "avg": 0.0323,
+      "gross": 0.0713,
+      "pf": 1.063,
       "wr": 0.414,
-      "total": 37.08
+      "total": 38.87
      },
      "holdout": {
       "n": 795,
@@ -946,10 +908,10 @@
       "wr": 0.42,
       "total": -30.86
      },
-     "p_oos": 0.40639,
+     "p_oos": 0.38249,
      "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 0.81578
+     "q_oos": 0.59125
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -958,36 +920,36 @@
       "ema_period": 40,
       "mult": 2.0,
       "tp_r": 4.0,
-      "stop_buffer_atr": 0.5
+      "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1893,
-      "avg": 0.0624,
-      "gross": 0.0957,
-      "pf": 1.126,
-      "wr": 0.423,
-      "total": 118.09
+      "n": 1885,
+      "avg": 0.0489,
+      "gross": 0.0775,
+      "pf": 1.109,
+      "wr": 0.442,
+      "total": 92.13
      },
      "oos": {
-      "n": 1416,
-      "avg": 0.0299,
-      "gross": 0.07,
-      "pf": 1.058,
-      "wr": 0.413,
-      "total": 42.38
+      "n": 1407,
+      "avg": 0.0316,
+      "gross": 0.066,
+      "pf": 1.07,
+      "wr": 0.433,
+      "total": 44.48
      },
      "holdout": {
       "n": 1010,
-      "avg": -0.1126,
-      "gross": -0.0701,
-      "pf": 0.794,
-      "wr": 0.38,
-      "total": -113.68
+      "avg": -0.0994,
+      "gross": -0.063,
+      "pf": 0.797,
+      "wr": 0.397,
+      "total": -100.41
      },
-     "p_oos": 0.39383,
-     "oos_pos_symbols": 6,
+     "p_oos": 0.3176,
+     "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.80091
+     "q_oos": 0.51348
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -999,20 +961,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 3049,
-      "avg": 0.013,
-      "gross": 0.0485,
-      "pf": 1.024,
-      "wr": 0.393,
-      "total": 39.55
+      "n": 3031,
+      "avg": 0.0102,
+      "gross": 0.0457,
+      "pf": 1.019,
+      "wr": 0.392,
+      "total": 30.78
      },
      "oos": {
-      "n": 2228,
-      "avg": 0.0297,
-      "gross": 0.0725,
-      "pf": 1.055,
+      "n": 2216,
+      "avg": 0.0299,
+      "gross": 0.0727,
+      "pf": 1.056,
       "wr": 0.397,
-      "total": 66.17
+      "total": 66.18
      },
      "holdout": {
       "n": 1558,
@@ -1022,10 +984,48 @@
       "wr": 0.383,
       "total": -72.8
      },
-     "p_oos": 0.30529,
+     "p_oos": 0.30414,
      "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 0.66863
+     "q_oos": 0.4997
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 2.0,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 1885,
+      "avg": 0.0461,
+      "gross": 0.0793,
+      "pf": 1.094,
+      "wr": 0.426,
+      "total": 86.83
+     },
+     "oos": {
+      "n": 1408,
+      "avg": 0.0285,
+      "gross": 0.0685,
+      "pf": 1.056,
+      "wr": 0.415,
+      "total": 40.14
+     },
+     "holdout": {
+      "n": 1010,
+      "avg": -0.1088,
+      "gross": -0.0665,
+      "pf": 0.801,
+      "wr": 0.382,
+      "total": -109.88
+     },
+     "p_oos": 0.40294,
+     "oos_pos_symbols": 7,
+     "oos_symbols": 10,
+     "q_oos": 0.61815
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -1037,20 +1037,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 2185,
-      "avg": 0.0116,
-      "gross": 0.0466,
-      "pf": 1.022,
-      "wr": 0.405,
-      "total": 25.32
+      "n": 2177,
+      "avg": 0.0097,
+      "gross": 0.0446,
+      "pf": 1.018,
+      "wr": 0.404,
+      "total": 21.06
      },
      "oos": {
-      "n": 1613,
-      "avg": 0.0287,
-      "gross": 0.0704,
-      "pf": 1.054,
-      "wr": 0.394,
-      "total": 46.33
+      "n": 1606,
+      "avg": 0.0276,
+      "gross": 0.0693,
+      "pf": 1.051,
+      "wr": 0.393,
+      "total": 44.31
      },
      "holdout": {
       "n": 1079,
@@ -1060,17 +1060,511 @@
       "wr": 0.411,
       "total": -12.25
      },
-     "p_oos": 0.40215,
+     "p_oos": 0.42179,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.81176
+     "q_oos": 0.63504
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "all",
+     "params": {
+      "ema_period": 20,
+      "mult": 2.0,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 2666,
+      "avg": 0.0155,
+      "gross": 0.0506,
+      "pf": 1.03,
+      "wr": 0.414,
+      "total": 41.44
+     },
+     "oos": {
+      "n": 1887,
+      "avg": 0.0274,
+      "gross": 0.0692,
+      "pf": 1.052,
+      "wr": 0.399,
+      "total": 51.78
+     },
+     "holdout": {
+      "n": 1292,
+      "avg": -0.0494,
+      "gross": -0.0035,
+      "pf": 0.908,
+      "wr": 0.396,
+      "total": -63.76
+     },
+     "p_oos": 0.36422,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.56844
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 2440,
+      "avg": 0.01,
+      "gross": 0.049,
+      "pf": 1.017,
+      "wr": 0.376,
+      "total": 24.42
+     },
+     "oos": {
+      "n": 1845,
+      "avg": 0.0273,
+      "gross": 0.0746,
+      "pf": 1.047,
+      "wr": 0.372,
+      "total": 50.42
+     },
+     "holdout": {
+      "n": 1232,
+      "avg": -0.0982,
+      "gross": -0.0458,
+      "pf": 0.836,
+      "wr": 0.36,
+      "total": -120.95
+     },
+     "p_oos": 0.42956,
+     "oos_pos_symbols": 7,
+     "oos_symbols": 10,
+     "q_oos": 0.63893
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 2.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 1885,
+      "avg": 0.0621,
+      "gross": 0.0955,
+      "pf": 1.126,
+      "wr": 0.423,
+      "total": 117.12
+     },
+     "oos": {
+      "n": 1407,
+      "avg": 0.0273,
+      "gross": 0.0674,
+      "pf": 1.053,
+      "wr": 0.412,
+      "total": 38.42
+     },
+     "holdout": {
+      "n": 1010,
+      "avg": -0.1126,
+      "gross": -0.0701,
+      "pf": 0.794,
+      "wr": 0.38,
+      "total": -113.68
+     },
+     "p_oos": 0.43669,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.64665
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 2439,
+      "avg": 0.0022,
+      "gross": 0.0346,
+      "pf": 1.004,
+      "wr": 0.41,
+      "total": 5.43
+     },
+     "oos": {
+      "n": 1846,
+      "avg": 0.027,
+      "gross": 0.0664,
+      "pf": 1.052,
+      "wr": 0.41,
+      "total": 49.86
+     },
+     "holdout": {
+      "n": 1233,
+      "avg": -0.082,
+      "gross": -0.0395,
+      "pf": 0.844,
+      "wr": 0.393,
+      "total": -101.15
+     },
+     "p_oos": 0.36383,
+     "oos_pos_symbols": 7,
+     "oos_symbols": 10,
+     "q_oos": 0.56844
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "all",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 4024,
+      "avg": 0.0266,
+      "gross": 0.0694,
+      "pf": 1.045,
+      "wr": 0.373,
+      "total": 107.16
+     },
+     "oos": {
+      "n": 2871,
+      "avg": 0.0264,
+      "gross": 0.0773,
+      "pf": 1.044,
+      "wr": 0.367,
+      "total": 75.81
+     },
+     "holdout": {
+      "n": 2024,
+      "avg": -0.0835,
+      "gross": -0.0253,
+      "pf": 0.866,
+      "wr": 0.345,
+      "total": -169.05
+     },
+     "p_oos": 0.34622,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.54797
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 2.0,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 1885,
+      "avg": 0.0409,
+      "gross": 0.0695,
+      "pf": 1.092,
+      "wr": 0.444,
+      "total": 77.18
+     },
+     "oos": {
+      "n": 1408,
+      "avg": 0.0257,
+      "gross": 0.0601,
+      "pf": 1.057,
+      "wr": 0.433,
+      "total": 36.2
+     },
+     "holdout": {
+      "n": 1010,
+      "avg": -0.1101,
+      "gross": -0.0738,
+      "pf": 0.775,
+      "wr": 0.397,
+      "total": -111.25
+     },
+     "p_oos": 0.40264,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.61815
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "all",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 4023,
+      "avg": 0.012,
+      "gross": 0.0475,
+      "pf": 1.023,
+      "wr": 0.405,
+      "total": 48.45
+     },
+     "oos": {
+      "n": 2872,
+      "avg": 0.0255,
+      "gross": 0.0677,
+      "pf": 1.049,
+      "wr": 0.404,
+      "total": 73.19
+     },
+     "holdout": {
+      "n": 2025,
+      "avg": -0.0803,
+      "gross": -0.0328,
+      "pf": 0.855,
+      "wr": 0.377,
+      "total": -162.7
+     },
+     "p_oos": 0.29142,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.48263
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "all",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 4023,
+      "avg": 0.0268,
+      "gross": 0.0624,
+      "pf": 1.051,
+      "wr": 0.403,
+      "total": 107.85
+     },
+     "oos": {
+      "n": 2872,
+      "avg": 0.0255,
+      "gross": 0.0678,
+      "pf": 1.048,
+      "wr": 0.401,
+      "total": 73.12
+     },
+     "holdout": {
+      "n": 2025,
+      "avg": -0.0797,
+      "gross": -0.0319,
+      "pf": 0.857,
+      "wr": 0.374,
+      "total": -161.44
+     },
+     "p_oos": 0.30794,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.5039
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 2293,
+      "avg": 0.0369,
+      "gross": 0.0699,
+      "pf": 1.072,
+      "wr": 0.413,
+      "total": 84.6
+     },
+     "oos": {
+      "n": 1770,
+      "avg": 0.0246,
+      "gross": 0.0644,
+      "pf": 1.048,
+      "wr": 0.411,
+      "total": 43.46
+     },
+     "holdout": {
+      "n": 1216,
+      "avg": -0.0438,
+      "gross": -0.0009,
+      "pf": 0.914,
+      "wr": 0.407,
+      "total": -53.21
+     },
+     "p_oos": 0.42901,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.63893
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "all",
+     "params": {
+      "ema_period": 20,
+      "mult": 2.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 2666,
+      "avg": 0.0349,
+      "gross": 0.0701,
+      "pf": 1.067,
+      "wr": 0.413,
+      "total": 93.1
+     },
+     "oos": {
+      "n": 1887,
+      "avg": 0.0222,
+      "gross": 0.064,
+      "pf": 1.042,
+      "wr": 0.396,
+      "total": 41.81
+     },
+     "holdout": {
+      "n": 1292,
+      "avg": -0.0504,
+      "gross": -0.0043,
+      "pf": 0.906,
+      "wr": 0.395,
+      "total": -65.06
+     },
+     "p_oos": 0.47821,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.68679
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 2294,
+      "avg": 0.0478,
+      "gross": 0.0874,
+      "pf": 1.083,
+      "wr": 0.387,
+      "total": 109.56
+     },
+     "oos": {
+      "n": 1770,
+      "avg": 0.022,
+      "gross": 0.0698,
+      "pf": 1.038,
+      "wr": 0.379,
+      "total": 38.99
+     },
+     "holdout": {
+      "n": 1216,
+      "avg": -0.0511,
+      "gross": 0.001,
+      "pf": 0.911,
+      "wr": 0.377,
+      "total": -62.09
+     },
+     "p_oos": 0.52971,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.73103
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 40,
+      "mult": 1.5,
+      "tp_r": 3.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 2293,
+      "avg": 0.031,
+      "gross": 0.064,
+      "pf": 1.061,
+      "wr": 0.416,
+      "total": 71.14
+     },
+     "oos": {
+      "n": 1770,
+      "avg": 0.0207,
+      "gross": 0.0605,
+      "pf": 1.041,
+      "wr": 0.413,
+      "total": 36.7
+     },
+     "holdout": {
+      "n": 1216,
+      "avg": -0.0446,
+      "gross": -0.0018,
+      "pf": 0.912,
+      "wr": 0.41,
+      "total": -54.22
+     },
+     "p_oos": 0.48944,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.69552
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "session",
+     "params": {
+      "ema_period": 20,
+      "mult": 1.5,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 2439,
+      "avg": 0.0145,
+      "gross": 0.047,
+      "pf": 1.028,
+      "wr": 0.407,
+      "total": 35.3
+     },
+     "oos": {
+      "n": 1846,
+      "avg": 0.0196,
+      "gross": 0.0591,
+      "pf": 1.038,
+      "wr": 0.406,
+      "total": 36.15
+     },
+     "holdout": {
+      "n": 1233,
+      "avg": -0.0921,
+      "gross": -0.0494,
+      "pf": 0.826,
+      "wr": 0.39,
+      "total": -113.5
+     },
+     "p_oos": 0.52008,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.72632
     }
    ],
    "note": "Offline research only: train-only parameter selection, per-symbol assumption costs (measured=false), BH across all trials, holdout reported not tuned. No signals/orders/alerts are created."
   },
   "m15": {
    "tf": "m15",
-   "generated": "2026-12-31T08:02:17.537635+00:00",
+   "generated": "2026-12-31T09:44:42.574192+00:00",
    "splits": {
     "train_end": 1795201200.0,
     "oos_end": 1796922000.0,
@@ -1079,62 +1573,22 @@
    },
    "costs": "per-symbol assumption cost_r via core.costs.cost_r (measured=false)",
    "symbols": [
-    "EURUSD",
-    "GBPUSD",
-    "USDJPY",
     "AUDUSD",
-    "USDCHF",
-    "GBPJPY",
-    "EURJPY",
-    "XAUUSD",
+    "BTCUSD",
     "DAX",
-    "BTCUSD"
+    "EURJPY",
+    "EURUSD",
+    "GBPJPY",
+    "GBPUSD",
+    "USDCHF",
+    "USDJPY",
+    "XAUUSD"
    ],
    "trials": 2640,
-   "eligible_train_positive": 272,
+   "eligible_train_positive": 282,
    "strict_survivors": [],
    "promotion": "research_only_no_promotion",
-   "watchlist": [
-    {
-     "strategy": "v_ichimoku_cloud_breakout",
-     "filter": "trend+session",
-     "params": {
-      "tenkan": 9,
-      "kijun": 26,
-      "senkou": 52,
-      "tp_r": 3.0,
-      "stop_buffer_atr": 0.5
-     },
-     "train": {
-      "n": 265,
-      "avg": 0.0865,
-      "gross": 0.2036,
-      "pf": 1.142,
-      "wr": 0.396,
-      "total": 22.92
-     },
-     "oos": {
-      "n": 163,
-      "avg": 0.0156,
-      "gross": 0.1238,
-      "pf": 1.027,
-      "wr": 0.442,
-      "total": 2.54
-     },
-     "holdout": {
-      "n": 100,
-      "avg": 0.0033,
-      "gross": 0.1262,
-      "pf": 1.006,
-      "wr": 0.41,
-      "total": 0.33
-     },
-     "p_oos": 0.8868,
-     "oos_pos_symbols": 5,
-     "oos_symbols": 10,
-     "q_oos": 0.92719
-    }
-   ],
+   "watchlist": [],
    "selected": [
     {
      "strategy": "v_session_range_breakout",
@@ -1146,20 +1600,20 @@
       "buffer_atr": 0.5
      },
      "train": {
-      "n": 168,
-      "avg": 0.2114,
-      "gross": 0.3333,
-      "pf": 1.314,
-      "wr": 0.381,
-      "total": 35.51
+      "n": 167,
+      "avg": 0.2104,
+      "gross": 0.3327,
+      "pf": 1.31,
+      "wr": 0.377,
+      "total": 35.13
      },
      "oos": {
-      "n": 94,
-      "avg": -0.1177,
-      "gross": -0.004,
-      "pf": 0.83,
-      "wr": 0.298,
-      "total": -11.07
+      "n": 91,
+      "avg": -0.2168,
+      "gross": -0.103,
+      "pf": 0.697,
+      "wr": 0.275,
+      "total": -19.73
      },
      "holdout": {
       "n": 86,
@@ -1169,10 +1623,10 @@
       "wr": 0.244,
       "total": -18.57
      },
-     "p_oos": 0.4642,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.16134,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.58329
+     "q_oos": 0.23884
     },
     {
      "strategy": "v_session_range_breakout",
@@ -1184,20 +1638,20 @@
       "buffer_atr": 0.5
      },
      "train": {
-      "n": 168,
-      "avg": 0.2114,
-      "gross": 0.3333,
-      "pf": 1.314,
-      "wr": 0.381,
-      "total": 35.51
+      "n": 167,
+      "avg": 0.2104,
+      "gross": 0.3327,
+      "pf": 1.31,
+      "wr": 0.377,
+      "total": 35.13
      },
      "oos": {
-      "n": 94,
-      "avg": -0.1177,
-      "gross": -0.004,
-      "pf": 0.83,
-      "wr": 0.298,
-      "total": -11.07
+      "n": 91,
+      "avg": -0.2168,
+      "gross": -0.103,
+      "pf": 0.697,
+      "wr": 0.275,
+      "total": -19.73
      },
      "holdout": {
       "n": 86,
@@ -1207,10 +1661,10 @@
       "wr": 0.244,
       "total": -18.57
      },
-     "p_oos": 0.4642,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.16134,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.58329
+     "q_oos": 0.23884
     },
     {
      "strategy": "v_ict_silver_bullet",
@@ -1222,20 +1676,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 142,
-      "avg": 0.1575,
-      "gross": 0.3781,
-      "pf": 1.308,
-      "wr": 0.556,
-      "total": 22.36
+      "n": 141,
+      "avg": 0.1658,
+      "gross": 0.3879,
+      "pf": 1.327,
+      "wr": 0.56,
+      "total": 23.37
      },
      "oos": {
-      "n": 76,
-      "avg": -0.1997,
-      "gross": -0.0286,
-      "pf": 0.697,
-      "wr": 0.408,
-      "total": -15.18
+      "n": 75,
+      "avg": -0.2221,
+      "gross": -0.0489,
+      "pf": 0.668,
+      "wr": 0.4,
+      "total": -16.66
      },
      "holdout": {
       "n": 63,
@@ -1245,10 +1699,10 @@
       "wr": 0.476,
       "total": -2.53
      },
-     "p_oos": 0.12938,
+     "p_oos": 0.09114,
      "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.22725
+     "q_oos": 0.14698
     },
     {
      "strategy": "v_ict_silver_bullet",
@@ -1260,20 +1714,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 142,
-      "avg": 0.1575,
-      "gross": 0.3781,
-      "pf": 1.308,
-      "wr": 0.556,
-      "total": 22.36
+      "n": 141,
+      "avg": 0.1658,
+      "gross": 0.3879,
+      "pf": 1.327,
+      "wr": 0.56,
+      "total": 23.37
      },
      "oos": {
-      "n": 76,
-      "avg": -0.1997,
-      "gross": -0.0286,
-      "pf": 0.697,
-      "wr": 0.408,
-      "total": -15.18
+      "n": 75,
+      "avg": -0.2221,
+      "gross": -0.0489,
+      "pf": 0.668,
+      "wr": 0.4,
+      "total": -16.66
      },
      "holdout": {
       "n": 63,
@@ -1283,10 +1737,10 @@
       "wr": 0.476,
       "total": -2.53
      },
-     "p_oos": 0.12938,
+     "p_oos": 0.09114,
      "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.22725
+     "q_oos": 0.14698
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -1298,20 +1752,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1304,
-      "avg": 0.1294,
-      "gross": 0.2144,
-      "pf": 1.273,
-      "wr": 0.442,
-      "total": 168.73
+      "n": 1292,
+      "avg": 0.133,
+      "gross": 0.2184,
+      "pf": 1.28,
+      "wr": 0.443,
+      "total": 171.85
      },
      "oos": {
-      "n": 621,
-      "avg": -0.0883,
-      "gross": -0.0173,
-      "pf": 0.839,
-      "wr": 0.39,
-      "total": -54.85
+      "n": 609,
+      "avg": -0.1163,
+      "gross": -0.0446,
+      "pf": 0.792,
+      "wr": 0.379,
+      "total": -70.81
      },
      "holdout": {
       "n": 580,
@@ -1321,10 +1775,10 @@
       "wr": 0.428,
       "total": -39.89
      },
-     "p_oos": 0.07607,
+     "p_oos": 0.01948,
      "oos_pos_symbols": 2,
      "oos_symbols": 10,
-     "q_oos": 0.15216
+     "q_oos": 0.04219
     },
     {
      "strategy": "v_keltner_channel_breakout",
@@ -1336,20 +1790,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 775,
-      "avg": 0.1198,
-      "gross": 0.1899,
-      "pf": 1.269,
+      "n": 763,
+      "avg": 0.1258,
+      "gross": 0.1963,
+      "pf": 1.282,
       "wr": 0.453,
-      "total": 92.87
+      "total": 95.99
      },
      "oos": {
-      "n": 390,
-      "avg": -0.118,
-      "gross": -0.0606,
-      "pf": 0.77,
-      "wr": 0.4,
-      "total": -46.0
+      "n": 378,
+      "avg": -0.1639,
+      "gross": -0.1059,
+      "pf": 0.691,
+      "wr": 0.384,
+      "total": -61.96
      },
      "holdout": {
       "n": 342,
@@ -1359,10 +1813,10 @@
       "wr": 0.433,
       "total": -12.13
      },
-     "p_oos": 0.03621,
-     "oos_pos_symbols": 3,
+     "p_oos": 0.00326,
+     "oos_pos_symbols": 2,
      "oos_symbols": 10,
-     "q_oos": 0.08475
+     "q_oos": 0.01002
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -1375,20 +1829,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 265,
-      "avg": 0.0865,
-      "gross": 0.2036,
-      "pf": 1.142,
-      "wr": 0.396,
-      "total": 22.92
+      "n": 260,
+      "avg": 0.0886,
+      "gross": 0.2063,
+      "pf": 1.145,
+      "wr": 0.4,
+      "total": 23.05
      },
      "oos": {
-      "n": 163,
-      "avg": 0.0156,
-      "gross": 0.1238,
-      "pf": 1.027,
-      "wr": 0.442,
-      "total": 2.54
+      "n": 157,
+      "avg": -0.087,
+      "gross": 0.0236,
+      "pf": 0.854,
+      "wr": 0.42,
+      "total": -13.66
      },
      "holdout": {
       "n": 100,
@@ -1398,48 +1852,10 @@
       "wr": 0.41,
       "total": 0.33
      },
-     "p_oos": 0.8868,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.40724,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.92719
-    },
-    {
-     "strategy": "v_fvg_retest",
-     "filter": "trend",
-     "params": {
-      "min_gap_atr": 0.15,
-      "retest_window": 10,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 1245,
-      "avg": 0.0844,
-      "gross": 0.2464,
-      "pf": 1.121,
-      "wr": 0.355,
-      "total": 105.13
-     },
-     "oos": {
-      "n": 657,
-      "avg": -0.1722,
-      "gross": -0.0286,
-      "pf": 0.775,
-      "wr": 0.283,
-      "total": -113.14
-     },
-     "holdout": {
-      "n": 632,
-      "avg": -0.0827,
-      "gross": 0.0657,
-      "pf": 0.881,
-      "wr": 0.361,
-      "total": -52.25
-     },
-     "p_oos": 0.007,
-     "oos_pos_symbols": 3,
-     "oos_symbols": 10,
-     "q_oos": 0.02276
+     "q_oos": 0.49495
     },
     {
      "strategy": "v_session_range_breakout",
@@ -1451,20 +1867,20 @@
       "buffer_atr": 0.5
      },
      "train": {
-      "n": 291,
-      "avg": 0.0802,
-      "gross": 0.2079,
-      "pf": 1.116,
+      "n": 288,
+      "avg": 0.0849,
+      "gross": 0.2129,
+      "pf": 1.123,
       "wr": 0.354,
-      "total": 23.33
+      "total": 24.44
      },
      "oos": {
-      "n": 142,
-      "avg": 0.0768,
-      "gross": 0.1846,
-      "pf": 1.118,
-      "wr": 0.352,
-      "total": 10.9
+      "n": 138,
+      "avg": -0.0111,
+      "gross": 0.0957,
+      "pf": 0.983,
+      "wr": 0.333,
+      "total": -1.53
      },
      "holdout": {
       "n": 130,
@@ -1474,10 +1890,10 @@
       "wr": 0.231,
       "total": -35.27
      },
-     "p_oos": 0.59221,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.93688,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.69087
+     "q_oos": 0.95941
     },
     {
      "strategy": "v_session_range_breakout",
@@ -1489,20 +1905,20 @@
       "buffer_atr": 0.5
      },
      "train": {
-      "n": 291,
-      "avg": 0.0802,
-      "gross": 0.2079,
-      "pf": 1.116,
+      "n": 288,
+      "avg": 0.0849,
+      "gross": 0.2129,
+      "pf": 1.123,
       "wr": 0.354,
-      "total": 23.33
+      "total": 24.44
      },
      "oos": {
-      "n": 142,
-      "avg": 0.0768,
-      "gross": 0.1846,
-      "pf": 1.118,
-      "wr": 0.352,
-      "total": 10.9
+      "n": 138,
+      "avg": -0.0111,
+      "gross": 0.0957,
+      "pf": 0.983,
+      "wr": 0.333,
+      "total": -1.53
      },
      "holdout": {
       "n": 130,
@@ -1512,10 +1928,86 @@
       "wr": 0.231,
       "total": -35.27
      },
-     "p_oos": 0.59221,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.93688,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.69087
+     "q_oos": 0.95941
+    },
+    {
+     "strategy": "v_fvg_retest",
+     "filter": "trend",
+     "params": {
+      "min_gap_atr": 0.15,
+      "retest_window": 10,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 1236,
+      "avg": 0.0818,
+      "gross": 0.2444,
+      "pf": 1.117,
+      "wr": 0.354,
+      "total": 101.06
+     },
+     "oos": {
+      "n": 652,
+      "avg": -0.1927,
+      "gross": -0.0484,
+      "pf": 0.75,
+      "wr": 0.278,
+      "total": -125.63
+     },
+     "holdout": {
+      "n": 632,
+      "avg": -0.0827,
+      "gross": 0.0657,
+      "pf": 0.881,
+      "wr": 0.361,
+      "total": -52.25
+     },
+     "p_oos": 0.00241,
+     "oos_pos_symbols": 2,
+     "oos_symbols": 10,
+     "q_oos": 0.00772
+    },
+    {
+     "strategy": "v_keltner_channel_breakout",
+     "filter": "trend",
+     "params": {
+      "ema_period": 20,
+      "mult": 2.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 991,
+      "avg": 0.0809,
+      "gross": 0.1634,
+      "pf": 1.169,
+      "wr": 0.423,
+      "total": 80.13
+     },
+     "oos": {
+      "n": 489,
+      "avg": -0.1865,
+      "gross": -0.118,
+      "pf": 0.673,
+      "wr": 0.356,
+      "total": -91.22
+     },
+     "holdout": {
+      "n": 490,
+      "avg": -0.0385,
+      "gross": 0.0329,
+      "pf": 0.917,
+      "wr": 0.431,
+      "total": -18.87
+     },
+     "p_oos": 0.00038,
+     "oos_pos_symbols": 1,
+     "oos_symbols": 10,
+     "q_oos": 0.00164
     },
     {
      "strategy": "v_bollinger_mean_reversion",
@@ -1527,12 +2019,12 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 462,
-      "avg": 0.0773,
-      "gross": 0.2424,
-      "pf": 1.115,
-      "wr": 0.381,
-      "total": 35.7
+      "n": 460,
+      "avg": 0.0736,
+      "gross": 0.2391,
+      "pf": 1.109,
+      "wr": 0.38,
+      "total": 33.85
      },
      "oos": {
       "n": 302,
@@ -1553,11 +2045,11 @@
      "p_oos": 0.01215,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.03645
+     "q_oos": 0.02879
     },
     {
      "strategy": "v_keltner_channel_breakout",
-     "filter": "trend",
+     "filter": "trend+session",
      "params": {
       "ema_period": 20,
       "mult": 2.0,
@@ -1565,33 +2057,71 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1003,
-      "avg": 0.0768,
-      "gross": 0.1589,
-      "pf": 1.161,
-      "wr": 0.423,
-      "total": 77.01
+      "n": 595,
+      "avg": 0.0682,
+      "gross": 0.1373,
+      "pf": 1.148,
+      "wr": 0.425,
+      "total": 40.61
      },
      "oos": {
-      "n": 500,
-      "avg": -0.1585,
-      "gross": -0.0906,
-      "pf": 0.716,
-      "wr": 0.368,
-      "total": -79.25
+      "n": 328,
+      "avg": -0.1849,
+      "gross": -0.1261,
+      "pf": 0.649,
+      "wr": 0.375,
+      "total": -60.64
      },
      "holdout": {
-      "n": 490,
-      "avg": -0.0385,
-      "gross": 0.0329,
-      "pf": 0.917,
-      "wr": 0.431,
-      "total": -18.87
+      "n": 297,
+      "avg": 0.0087,
+      "gross": 0.0708,
+      "pf": 1.021,
+      "wr": 0.441,
+      "total": 2.59
      },
-     "p_oos": 0.00239,
-     "oos_pos_symbols": 1,
+     "p_oos": 0.00153,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.0092
+     "q_oos": 0.00535
+    },
+    {
+     "strategy": "v_fvg_retest",
+     "filter": "trend+session",
+     "params": {
+      "min_gap_atr": 0.05,
+      "retest_window": 10,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 840,
+      "avg": 0.0644,
+      "gross": 0.209,
+      "pf": 1.094,
+      "wr": 0.351,
+      "total": 54.11
+     },
+     "oos": {
+      "n": 442,
+      "avg": -0.2413,
+      "gross": -0.1137,
+      "pf": 0.682,
+      "wr": 0.283,
+      "total": -106.64
+     },
+     "holdout": {
+      "n": 420,
+      "avg": -0.0557,
+      "gross": 0.0723,
+      "pf": 0.917,
+      "wr": 0.364,
+      "total": -23.41
+     },
+     "p_oos": 0.00083,
+     "oos_pos_symbols": 2,
+     "oos_symbols": 10,
+     "q_oos": 0.00316
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -1604,20 +2134,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 419,
-      "avg": 0.0684,
-      "gross": 0.1742,
-      "pf": 1.122,
-      "wr": 0.408,
-      "total": 28.67
+      "n": 413,
+      "avg": 0.0642,
+      "gross": 0.1706,
+      "pf": 1.114,
+      "wr": 0.409,
+      "total": 26.5
      },
      "oos": {
-      "n": 254,
-      "avg": -0.1337,
-      "gross": -0.0441,
-      "pf": 0.779,
-      "wr": 0.366,
-      "total": -33.96
+      "n": 248,
+      "avg": -0.2138,
+      "gross": -0.1229,
+      "pf": 0.654,
+      "wr": 0.351,
+      "total": -53.03
      },
      "holdout": {
       "n": 194,
@@ -1627,86 +2157,47 @@
       "wr": 0.407,
       "total": -12.63
      },
-     "p_oos": 0.1085,
+     "p_oos": 0.00607,
      "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.19892
+     "q_oos": 0.01657
     },
     {
-     "strategy": "v_fvg_retest",
-     "filter": "trend+session",
+     "strategy": "v_channel_breakout",
+     "filter": "session",
      "params": {
-      "min_gap_atr": 0.05,
-      "retest_window": 10,
+      "lookback": 20,
       "tp_r": 4.0,
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 851,
-      "avg": 0.0678,
-      "gross": 0.2114,
-      "pf": 1.099,
-      "wr": 0.353,
-      "total": 57.73
+      "n": 1839,
+      "avg": 0.0535,
+      "gross": 0.1684,
+      "pf": 1.083,
+      "wr": 0.368,
+      "total": 98.42
      },
      "oos": {
-      "n": 450,
-      "avg": -0.1944,
-      "gross": -0.0679,
-      "pf": 0.739,
-      "wr": 0.296,
-      "total": -87.48
+      "n": 862,
+      "avg": 0.0059,
+      "gross": 0.1098,
+      "pf": 1.009,
+      "wr": 0.346,
+      "total": 5.09
      },
      "holdout": {
-      "n": 420,
-      "avg": -0.0557,
-      "gross": 0.0723,
-      "pf": 0.917,
-      "wr": 0.364,
-      "total": -23.41
+      "n": 834,
+      "avg": -0.0756,
+      "gross": 0.0289,
+      "pf": 0.881,
+      "wr": 0.362,
+      "total": -63.01
      },
-     "p_oos": 0.00788,
-     "oos_pos_symbols": 2,
+     "p_oos": 0.91543,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.02528
-    },
-    {
-     "strategy": "v_keltner_channel_breakout",
-     "filter": "trend+session",
-     "params": {
-      "ema_period": 20,
-      "mult": 2.0,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 607,
-      "avg": 0.0618,
-      "gross": 0.1303,
-      "pf": 1.135,
-      "wr": 0.425,
-      "total": 37.49
-     },
-     "oos": {
-      "n": 339,
-      "avg": -0.1436,
-      "gross": -0.0854,
-      "pf": 0.719,
-      "wr": 0.392,
-      "total": -48.67
-     },
-     "holdout": {
-      "n": 297,
-      "avg": 0.0087,
-      "gross": 0.0708,
-      "pf": 1.021,
-      "wr": 0.441,
-      "total": 2.59
-     },
-     "p_oos": 0.01356,
-     "oos_pos_symbols": 3,
-     "oos_symbols": 10,
-     "q_oos": 0.0396
+     "q_oos": 0.94478
     },
     {
      "strategy": "v_bollinger_mean_reversion",
@@ -1718,20 +2209,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 501,
-      "avg": 0.0532,
-      "gross": 0.1794,
-      "pf": 1.081,
-      "wr": 0.351,
-      "total": 26.66
+      "n": 493,
+      "avg": 0.0387,
+      "gross": 0.1655,
+      "pf": 1.059,
+      "wr": 0.349,
+      "total": 19.1
      },
      "oos": {
-      "n": 254,
-      "avg": -0.2311,
-      "gross": -0.1111,
-      "pf": 0.694,
-      "wr": 0.28,
-      "total": -58.71
+      "n": 252,
+      "avg": -0.2519,
+      "gross": -0.131,
+      "pf": 0.669,
+      "wr": 0.274,
+      "total": -63.48
      },
      "holdout": {
       "n": 260,
@@ -1741,47 +2232,47 @@
       "wr": 0.377,
       "total": 13.16
      },
-     "p_oos": 0.01671,
-     "oos_pos_symbols": 4,
+     "p_oos": 0.00856,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.04653
+     "q_oos": 0.02167
     },
     {
      "strategy": "v_channel_breakout",
-     "filter": "session",
+     "filter": "all",
      "params": {
       "lookback": 20,
       "tp_r": 4.0,
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1861,
-      "avg": 0.0496,
-      "gross": 0.1641,
-      "pf": 1.077,
-      "wr": 0.369,
-      "total": 92.31
+      "n": 3003,
+      "avg": 0.0331,
+      "gross": 0.167,
+      "pf": 1.049,
+      "wr": 0.354,
+      "total": 99.53
      },
      "oos": {
-      "n": 898,
-      "avg": 0.0869,
-      "gross": 0.1892,
-      "pf": 1.138,
-      "wr": 0.371,
-      "total": 78.05
+      "n": 1456,
+      "avg": -0.0153,
+      "gross": 0.1092,
+      "pf": 0.978,
+      "wr": 0.331,
+      "total": -22.32
      },
      "holdout": {
-      "n": 834,
-      "avg": -0.0756,
-      "gross": 0.0289,
-      "pf": 0.881,
-      "wr": 0.362,
-      "total": -63.01
+      "n": 1339,
+      "avg": -0.128,
+      "gross": -0.0091,
+      "pf": 0.81,
+      "wr": 0.344,
+      "total": -171.37
      },
-     "p_oos": 0.11816,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.72959,
+     "oos_pos_symbols": 6,
      "oos_symbols": 10,
-     "q_oos": 0.21106
+     "q_oos": 0.79362
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -1794,20 +2285,20 @@
       "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 437,
-      "avg": 0.0321,
-      "gross": 0.1513,
-      "pf": 1.052,
-      "wr": 0.389,
-      "total": 14.03
+      "n": 432,
+      "avg": 0.0328,
+      "gross": 0.1523,
+      "pf": 1.053,
+      "wr": 0.391,
+      "total": 14.16
      },
      "oos": {
-      "n": 233,
-      "avg": -0.1606,
-      "gross": -0.0545,
-      "pf": 0.749,
-      "wr": 0.373,
-      "total": -37.43
+      "n": 227,
+      "avg": -0.2363,
+      "gross": -0.1285,
+      "pf": 0.64,
+      "wr": 0.357,
+      "total": -53.63
      },
      "holdout": {
       "n": 176,
@@ -1817,47 +2308,10 @@
       "wr": 0.341,
       "total": -38.32
      },
-     "p_oos": 0.06075,
-     "oos_pos_symbols": 4,
+     "p_oos": 0.00391,
+     "oos_pos_symbols": 2,
      "oos_symbols": 10,
-     "q_oos": 0.12729
-    },
-    {
-     "strategy": "v_channel_breakout",
-     "filter": "all",
-     "params": {
-      "lookback": 20,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
-     },
-     "train": {
-      "n": 3025,
-      "avg": 0.0309,
-      "gross": 0.1643,
-      "pf": 1.046,
-      "wr": 0.354,
-      "total": 93.42
-     },
-     "oos": {
-      "n": 1492,
-      "avg": 0.0339,
-      "gross": 0.1571,
-      "pf": 1.049,
-      "wr": 0.347,
-      "total": 50.63
-     },
-     "holdout": {
-      "n": 1339,
-      "avg": -0.128,
-      "gross": -0.0091,
-      "pf": 0.81,
-      "wr": 0.344,
-      "total": -171.37
-     },
-     "p_oos": 0.4438,
-     "oos_pos_symbols": 7,
-     "oos_symbols": 10,
-     "q_oos": 0.56491
+     "q_oos": 0.01165
     },
     {
      "strategy": "v_channel_breakout",
@@ -1868,20 +2322,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 2223,
-      "avg": 0.0264,
-      "gross": 0.1553,
-      "pf": 1.039,
+      "n": 2201,
+      "avg": 0.0295,
+      "gross": 0.1589,
+      "pf": 1.044,
       "wr": 0.352,
-      "total": 58.76
+      "total": 64.87
      },
      "oos": {
-      "n": 1163,
-      "avg": -0.0173,
-      "gross": 0.1018,
-      "pf": 0.975,
-      "wr": 0.336,
-      "total": -20.15
+      "n": 1128,
+      "avg": -0.079,
+      "gross": 0.0417,
+      "pf": 0.889,
+      "wr": 0.316,
+      "total": -89.13
      },
      "holdout": {
       "n": 1082,
@@ -1891,10 +2345,10 @@
       "wr": 0.352,
       "total": -115.1
      },
-     "p_oos": 0.72244,
-     "oos_pos_symbols": 6,
+     "p_oos": 0.10516,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.80136
+     "q_oos": 0.16654
     },
     {
      "strategy": "v_channel_breakout",
@@ -1905,20 +2359,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1403,
-      "avg": 0.0178,
-      "gross": 0.1286,
-      "pf": 1.027,
-      "wr": 0.357,
-      "total": 24.91
+      "n": 1381,
+      "avg": 0.0225,
+      "gross": 0.1339,
+      "pf": 1.035,
+      "wr": 0.356,
+      "total": 31.01
      },
      "oos": {
-      "n": 738,
-      "avg": 0.0675,
-      "gross": 0.1701,
-      "pf": 1.108,
-      "wr": 0.37,
-      "total": 49.8
+      "n": 703,
+      "avg": -0.0273,
+      "gross": 0.0771,
+      "pf": 0.959,
+      "wr": 0.34,
+      "total": -19.18
      },
      "holdout": {
       "n": 686,
@@ -1928,10 +2382,10 @@
       "wr": 0.372,
       "total": -31.62
      },
-     "p_oos": 0.26288,
-     "oos_pos_symbols": 6,
+     "p_oos": 0.65064,
+     "oos_pos_symbols": 3,
      "oos_symbols": 10,
-     "q_oos": 0.38985
+     "q_oos": 0.72507
     },
     {
      "strategy": "v_golden_cross",
@@ -1951,12 +2405,12 @@
       "total": 2.68
      },
      "oos": {
-      "n": 107,
-      "avg": -0.0051,
-      "gross": 0.1394,
-      "pf": 0.993,
-      "wr": 0.336,
-      "total": -0.55
+      "n": 103,
+      "avg": -0.1158,
+      "gross": 0.0309,
+      "pf": 0.847,
+      "wr": 0.311,
+      "total": -11.93
      },
      "holdout": {
       "n": 107,
@@ -1966,10 +2420,10 @@
       "wr": 0.29,
       "total": -34.51
      },
-     "p_oos": 0.97458,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.45896,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.99186
+     "q_oos": 0.5453
     },
     {
      "strategy": "v_heikin_ashi_trend",
@@ -1980,20 +2434,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 852,
-      "avg": 0.0135,
-      "gross": 0.1025,
+      "n": 836,
+      "avg": 0.0136,
+      "gross": 0.1032,
       "pf": 1.025,
       "wr": 0.384,
-      "total": 11.47
+      "total": 11.36
      },
      "oos": {
-      "n": 449,
-      "avg": -0.0733,
-      "gross": 0.0008,
-      "pf": 0.863,
-      "wr": 0.367,
-      "total": -32.91
+      "n": 440,
+      "avg": -0.1044,
+      "gross": -0.0293,
+      "pf": 0.809,
+      "wr": 0.357,
+      "total": -45.92
      },
      "holdout": {
       "n": 444,
@@ -2003,10 +2457,48 @@
       "wr": 0.396,
       "total": -45.34
      },
-     "p_oos": 0.21984,
+     "p_oos": 0.07973,
      "oos_pos_symbols": 2,
      "oos_symbols": 10,
-     "q_oos": 0.3412
+     "q_oos": 0.1328
+    },
+    {
+     "strategy": "v_supertrend_flip",
+     "filter": "trend",
+     "params": {
+      "period": 7,
+      "mult": 3.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 372,
+      "avg": 0.0118,
+      "gross": 0.0765,
+      "pf": 1.029,
+      "wr": 0.449,
+      "total": 4.39
+     },
+     "oos": {
+      "n": 207,
+      "avg": -0.0218,
+      "gross": 0.0331,
+      "pf": 0.949,
+      "wr": 0.415,
+      "total": -4.52
+     },
+     "holdout": {
+      "n": 194,
+      "avg": -0.1068,
+      "gross": -0.0499,
+      "pf": 0.741,
+      "wr": 0.423,
+      "total": -20.72
+     },
+     "p_oos": 0.77318,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.82841
     },
     {
      "strategy": "v_fvg_retest",
@@ -2018,20 +2510,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1355,
-      "avg": 0.012,
-      "gross": 0.1597,
-      "pf": 1.017,
-      "wr": 0.345,
-      "total": 16.23
+      "n": 1344,
+      "avg": 0.0098,
+      "gross": 0.1581,
+      "pf": 1.014,
+      "wr": 0.344,
+      "total": 13.13
      },
      "oos": {
-      "n": 678,
-      "avg": -0.0481,
-      "gross": 0.0804,
-      "pf": 0.932,
-      "wr": 0.327,
-      "total": -32.6
+      "n": 670,
+      "avg": -0.0829,
+      "gross": 0.0463,
+      "pf": 0.884,
+      "wr": 0.319,
+      "total": -55.54
      },
      "holdout": {
       "n": 607,
@@ -2041,10 +2533,10 @@
       "wr": 0.349,
       "total": -81.73
      },
-     "p_oos": 0.45669,
+     "p_oos": 0.195,
      "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.57549
+     "q_oos": 0.27707
     },
     {
      "strategy": "v_ichimoku_cloud_breakout",
@@ -2057,20 +2549,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 722,
-      "avg": 0.0104,
-      "gross": 0.1153,
-      "pf": 1.018,
-      "wr": 0.404,
-      "total": 7.51
+      "n": 716,
+      "avg": 0.0075,
+      "gross": 0.1128,
+      "pf": 1.013,
+      "wr": 0.405,
+      "total": 5.34
      },
      "oos": {
-      "n": 391,
-      "avg": -0.1958,
-      "gross": -0.0999,
-      "pf": 0.679,
-      "wr": 0.353,
-      "total": -76.57
+      "n": 385,
+      "avg": -0.2484,
+      "gross": -0.1516,
+      "pf": 0.599,
+      "wr": 0.343,
+      "total": -95.64
      },
      "holdout": {
       "n": 329,
@@ -2080,48 +2572,86 @@
       "wr": 0.374,
       "total": -55.8
      },
-     "p_oos": 0.00179,
-     "oos_pos_symbols": 1,
+     "p_oos": 3e-05,
+     "oos_pos_symbols": 0,
      "oos_symbols": 10,
-     "q_oos": 0.00726
+     "q_oos": 0.00018
     },
     {
-     "strategy": "v_supertrend_flip",
-     "filter": "trend",
+     "strategy": "v_ict_silver_bullet",
+     "filter": "all",
      "params": {
-      "period": 7,
-      "mult": 3.0,
-      "tp_r": 4.0,
-      "stop_buffer_atr": 1.0
+      "min_gap_atr": 0.05,
+      "retest_window": 3,
+      "tp_r": 2.0,
+      "stop_buffer_atr": 0.5
      },
      "train": {
-      "n": 376,
-      "avg": 0.0095,
-      "gross": 0.074,
-      "pf": 1.023,
-      "wr": 0.447,
-      "total": 3.58
+      "n": 225,
+      "avg": 0.0037,
+      "gross": 0.2507,
+      "pf": 1.005,
+      "wr": 0.431,
+      "total": 0.83
      },
      "oos": {
-      "n": 214,
-      "avg": 0.0395,
-      "gross": 0.0938,
-      "pf": 1.096,
-      "wr": 0.435,
-      "total": 8.45
+      "n": 125,
+      "avg": -0.2428,
+      "gross": -0.0384,
+      "pf": 0.681,
+      "wr": 0.36,
+      "total": -30.35
      },
      "holdout": {
-      "n": 194,
-      "avg": -0.1068,
-      "gross": -0.0499,
-      "pf": 0.741,
-      "wr": 0.423,
-      "total": -20.72
+      "n": 92,
+      "avg": -0.0148,
+      "gross": 0.2,
+      "pf": 0.978,
+      "wr": 0.446,
+      "total": -1.36
      },
-     "p_oos": 0.61139,
-     "oos_pos_symbols": 7,
+     "p_oos": 0.04215,
+     "oos_pos_symbols": 2,
      "oos_symbols": 10,
-     "q_oos": 0.70669
+     "q_oos": 0.07886
+    },
+    {
+     "strategy": "v_ict_silver_bullet",
+     "filter": "session",
+     "params": {
+      "min_gap_atr": 0.05,
+      "retest_window": 3,
+      "tp_r": 2.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 225,
+      "avg": 0.0037,
+      "gross": 0.2507,
+      "pf": 1.005,
+      "wr": 0.431,
+      "total": 0.83
+     },
+     "oos": {
+      "n": 125,
+      "avg": -0.2428,
+      "gross": -0.0384,
+      "pf": 0.681,
+      "wr": 0.36,
+      "total": -30.35
+     },
+     "holdout": {
+      "n": 92,
+      "avg": -0.0148,
+      "gross": 0.2,
+      "pf": 0.978,
+      "wr": 0.446,
+      "total": -1.36
+     },
+     "p_oos": 0.04215,
+     "oos_pos_symbols": 2,
+     "oos_symbols": 10,
+     "q_oos": 0.07886
     },
     {
      "strategy": "v_rsi_reversal",
@@ -2160,7 +2690,7 @@
      "p_oos": 0.95229,
      "oos_pos_symbols": 4,
      "oos_symbols": 9,
-     "q_oos": 0.97424
+     "q_oos": 0.97142
     }
    ],
    "top_oos_among_eligible": [
@@ -2200,7 +2730,7 @@
      "p_oos": 0.48015,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.5968
+     "q_oos": 0.56413
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2238,7 +2768,7 @@
      "p_oos": 0.48015,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.5968
+     "q_oos": 0.56413
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2276,7 +2806,7 @@
      "p_oos": 0.35191,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.4799
+     "q_oos": 0.43889
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2314,7 +2844,7 @@
      "p_oos": 0.35191,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.4799
+     "q_oos": 0.43889
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2352,7 +2882,7 @@
      "p_oos": 0.53588,
      "oos_pos_symbols": 5,
      "oos_symbols": 9,
-     "q_oos": 0.64629
+     "q_oos": 0.62022
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2390,7 +2920,7 @@
      "p_oos": 0.53588,
      "oos_pos_symbols": 5,
      "oos_symbols": 9,
-     "q_oos": 0.64629
+     "q_oos": 0.62022
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2428,7 +2958,7 @@
      "p_oos": 0.65575,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.743
+     "q_oos": 0.72892
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2466,7 +2996,198 @@
      "p_oos": 0.65575,
      "oos_pos_symbols": 6,
      "oos_symbols": 9,
-     "q_oos": 0.743
+     "q_oos": 0.72892
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "all",
+     "params": {
+      "session_start_utc": "07:00",
+      "range_bars": 2,
+      "tp_r": 4.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 250,
+      "avg": 0.0252,
+      "gross": 0.1228,
+      "pf": 1.039,
+      "wr": 0.356,
+      "total": 6.29
+     },
+     "oos": {
+      "n": 122,
+      "avg": 0.0442,
+      "gross": 0.1404,
+      "pf": 1.066,
+      "wr": 0.336,
+      "total": 5.39
+     },
+     "holdout": {
+      "n": 118,
+      "avg": -0.036,
+      "gross": 0.0565,
+      "pf": 0.938,
+      "wr": 0.398,
+      "total": -4.24
+     },
+     "p_oos": 0.76598,
+     "oos_pos_symbols": 3,
+     "oos_symbols": 9,
+     "q_oos": 0.82236
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "session",
+     "params": {
+      "session_start_utc": "07:00",
+      "range_bars": 2,
+      "tp_r": 4.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 250,
+      "avg": 0.0252,
+      "gross": 0.1228,
+      "pf": 1.039,
+      "wr": 0.356,
+      "total": 6.29
+     },
+     "oos": {
+      "n": 122,
+      "avg": 0.0442,
+      "gross": 0.1404,
+      "pf": 1.066,
+      "wr": 0.336,
+      "total": 5.39
+     },
+     "holdout": {
+      "n": 118,
+      "avg": -0.036,
+      "gross": 0.0565,
+      "pf": 0.938,
+      "wr": 0.398,
+      "total": -4.24
+     },
+     "p_oos": 0.76598,
+     "oos_pos_symbols": 3,
+     "oos_symbols": 9,
+     "q_oos": 0.82236
+    },
+    {
+     "strategy": "v_ichimoku_cloud_breakout",
+     "filter": "trend+session",
+     "params": {
+      "tenkan": 9,
+      "kijun": 26,
+      "senkou": 52,
+      "tp_r": 2.0,
+      "stop_buffer_atr": 0.5
+     },
+     "train": {
+      "n": 261,
+      "avg": 0.0542,
+      "gross": 0.1712,
+      "pf": 1.093,
+      "wr": 0.429,
+      "total": 14.15
+     },
+     "oos": {
+      "n": 160,
+      "avg": 0.0185,
+      "gross": 0.1281,
+      "pf": 1.033,
+      "wr": 0.463,
+      "total": 2.97
+     },
+     "holdout": {
+      "n": 100,
+      "avg": 0.0117,
+      "gross": 0.1342,
+      "pf": 1.022,
+      "wr": 0.42,
+      "total": 1.17
+     },
+     "p_oos": 0.85292,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.8946
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "all",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 1,
+      "tp_r": 3.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 289,
+      "avg": 0.0279,
+      "gross": 0.1556,
+      "pf": 1.041,
+      "wr": 0.367,
+      "total": 8.06
+     },
+     "oos": {
+      "n": 140,
+      "avg": 0.0164,
+      "gross": 0.1241,
+      "pf": 1.025,
+      "wr": 0.357,
+      "total": 2.3
+     },
+     "holdout": {
+      "n": 130,
+      "avg": -0.2597,
+      "gross": -0.1383,
+      "pf": 0.662,
+      "wr": 0.246,
+      "total": -33.76
+     },
+     "p_oos": 0.89879,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.93417
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "session",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 1,
+      "tp_r": 3.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 289,
+      "avg": 0.0279,
+      "gross": 0.1556,
+      "pf": 1.041,
+      "wr": 0.367,
+      "total": 8.06
+     },
+     "oos": {
+      "n": 140,
+      "avg": 0.0164,
+      "gross": 0.1241,
+      "pf": 1.025,
+      "wr": 0.357,
+      "total": 2.3
+     },
+     "holdout": {
+      "n": 130,
+      "avg": -0.2597,
+      "gross": -0.1383,
+      "pf": 0.662,
+      "wr": 0.246,
+      "total": -33.76
+     },
+     "p_oos": 0.89879,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.93417
     },
     {
      "strategy": "v_channel_breakout",
@@ -2477,20 +3198,20 @@
       "stop_buffer_atr": 1.0
      },
      "train": {
-      "n": 1861,
-      "avg": 0.0496,
-      "gross": 0.1641,
-      "pf": 1.077,
-      "wr": 0.369,
-      "total": 92.31
+      "n": 1839,
+      "avg": 0.0535,
+      "gross": 0.1684,
+      "pf": 1.083,
+      "wr": 0.368,
+      "total": 98.42
      },
      "oos": {
-      "n": 898,
-      "avg": 0.0869,
-      "gross": 0.1892,
-      "pf": 1.138,
-      "wr": 0.371,
-      "total": 78.05
+      "n": 862,
+      "avg": 0.0059,
+      "gross": 0.1098,
+      "pf": 1.009,
+      "wr": 0.346,
+      "total": 5.09
      },
      "holdout": {
       "n": 834,
@@ -2500,86 +3221,10 @@
       "wr": 0.362,
       "total": -63.01
      },
-     "p_oos": 0.11816,
-     "oos_pos_symbols": 5,
+     "p_oos": 0.91543,
+     "oos_pos_symbols": 4,
      "oos_symbols": 10,
-     "q_oos": 0.21106
-    },
-    {
-     "strategy": "v_session_range_breakout",
-     "filter": "trend",
-     "params": {
-      "session_start_utc": "12:00",
-      "range_bars": 2,
-      "tp_r": 3.0,
-      "buffer_atr": 0.5
-     },
-     "train": {
-      "n": 174,
-      "avg": 0.0354,
-      "gross": 0.1343,
-      "pf": 1.058,
-      "wr": 0.397,
-      "total": 6.16
-     },
-     "oos": {
-      "n": 92,
-      "avg": 0.0794,
-      "gross": 0.1745,
-      "pf": 1.138,
-      "wr": 0.391,
-      "total": 7.3
-     },
-     "holdout": {
-      "n": 81,
-      "avg": -0.1536,
-      "gross": -0.0596,
-      "pf": 0.775,
-      "wr": 0.309,
-      "total": -12.44
-     },
-     "p_oos": 0.60723,
-     "oos_pos_symbols": 6,
-     "oos_symbols": 10,
-     "q_oos": 0.70311
-    },
-    {
-     "strategy": "v_session_range_breakout",
-     "filter": "trend+session",
-     "params": {
-      "session_start_utc": "12:00",
-      "range_bars": 2,
-      "tp_r": 3.0,
-      "buffer_atr": 0.5
-     },
-     "train": {
-      "n": 174,
-      "avg": 0.0354,
-      "gross": 0.1343,
-      "pf": 1.058,
-      "wr": 0.397,
-      "total": 6.16
-     },
-     "oos": {
-      "n": 92,
-      "avg": 0.0794,
-      "gross": 0.1745,
-      "pf": 1.138,
-      "wr": 0.391,
-      "total": 7.3
-     },
-     "holdout": {
-      "n": 81,
-      "avg": -0.1536,
-      "gross": -0.0596,
-      "pf": 0.775,
-      "wr": 0.309,
-      "total": -12.44
-     },
-     "p_oos": 0.60723,
-     "oos_pos_symbols": 6,
-     "oos_symbols": 10,
-     "q_oos": 0.70311
+     "q_oos": 0.94478
     },
     {
      "strategy": "v_session_range_breakout",
@@ -2591,20 +3236,20 @@
       "buffer_atr": 0.5
      },
      "train": {
-      "n": 291,
-      "avg": 0.0802,
-      "gross": 0.2079,
-      "pf": 1.116,
+      "n": 288,
+      "avg": 0.0849,
+      "gross": 0.2129,
+      "pf": 1.123,
       "wr": 0.354,
-      "total": 23.33
+      "total": 24.44
      },
      "oos": {
-      "n": 142,
-      "avg": 0.0768,
-      "gross": 0.1846,
-      "pf": 1.118,
-      "wr": 0.352,
-      "total": 10.9
+      "n": 138,
+      "avg": -0.0111,
+      "gross": 0.0957,
+      "pf": 0.983,
+      "wr": 0.333,
+      "total": -1.53
      },
      "holdout": {
       "n": 130,
@@ -2614,10 +3259,391 @@
       "wr": 0.231,
       "total": -35.27
      },
-     "p_oos": 0.59221,
+     "p_oos": 0.93688,
+     "oos_pos_symbols": 4,
+     "oos_symbols": 10,
+     "q_oos": 0.95941
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "session",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 1,
+      "tp_r": 4.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 288,
+      "avg": 0.0849,
+      "gross": 0.2129,
+      "pf": 1.123,
+      "wr": 0.354,
+      "total": 24.44
+     },
+     "oos": {
+      "n": 138,
+      "avg": -0.0111,
+      "gross": 0.0957,
+      "pf": 0.983,
+      "wr": 0.333,
+      "total": -1.53
+     },
+     "holdout": {
+      "n": 130,
+      "avg": -0.2713,
+      "gross": -0.1496,
+      "pf": 0.655,
+      "wr": 0.231,
+      "total": -35.27
+     },
+     "p_oos": 0.93688,
+     "oos_pos_symbols": 4,
+     "oos_symbols": 10,
+     "q_oos": 0.95941
+    },
+    {
+     "strategy": "v_rsi_reversal",
+     "filter": "trend",
+     "params": {
+      "period": 14,
+      "tp_r": 1.5,
+      "stop_buffer_atr": 1.0,
+      "oversold": 30.0,
+      "overbought": 70.0
+     },
+     "train": {
+      "n": 36,
+      "avg": 0.0005,
+      "gross": 0.1448,
+      "pf": 1.001,
+      "wr": 0.417,
+      "total": 0.02
+     },
+     "oos": {
+      "n": 34,
+      "avg": -0.0114,
+      "gross": 0.087,
+      "pf": 0.978,
+      "wr": 0.471,
+      "total": -0.39
+     },
+     "holdout": {
+      "n": 30,
+      "avg": 0.1084,
+      "gross": 0.2023,
+      "pf": 1.223,
+      "wr": 0.467,
+      "total": 3.25
+     },
+     "p_oos": 0.95229,
+     "oos_pos_symbols": 4,
+     "oos_symbols": 9,
+     "q_oos": 0.97142
+    },
+    {
+     "strategy": "v_channel_breakout",
+     "filter": "all",
+     "params": {
+      "lookback": 20,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 3003,
+      "avg": 0.0331,
+      "gross": 0.167,
+      "pf": 1.049,
+      "wr": 0.354,
+      "total": 99.53
+     },
+     "oos": {
+      "n": 1456,
+      "avg": -0.0153,
+      "gross": 0.1092,
+      "pf": 0.978,
+      "wr": 0.331,
+      "total": -22.32
+     },
+     "holdout": {
+      "n": 1339,
+      "avg": -0.128,
+      "gross": -0.0091,
+      "pf": 0.81,
+      "wr": 0.344,
+      "total": -171.37
+     },
+     "p_oos": 0.72959,
+     "oos_pos_symbols": 6,
+     "oos_symbols": 10,
+     "q_oos": 0.79362
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "trend",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 2,
+      "tp_r": 3.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 172,
+      "avg": 0.0384,
+      "gross": 0.1377,
+      "pf": 1.063,
+      "wr": 0.395,
+      "total": 6.61
+     },
+     "oos": {
+      "n": 89,
+      "avg": -0.0157,
+      "gross": 0.0793,
+      "pf": 0.974,
+      "wr": 0.371,
+      "total": -1.4
+     },
+     "holdout": {
+      "n": 81,
+      "avg": -0.1536,
+      "gross": -0.0596,
+      "pf": 0.775,
+      "wr": 0.309,
+      "total": -12.44
+     },
+     "p_oos": 0.91637,
+     "oos_pos_symbols": 4,
+     "oos_symbols": 10,
+     "q_oos": 0.94501
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "trend+session",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 2,
+      "tp_r": 3.0,
+      "buffer_atr": 0.5
+     },
+     "train": {
+      "n": 172,
+      "avg": 0.0384,
+      "gross": 0.1377,
+      "pf": 1.063,
+      "wr": 0.395,
+      "total": 6.61
+     },
+     "oos": {
+      "n": 89,
+      "avg": -0.0157,
+      "gross": 0.0793,
+      "pf": 0.974,
+      "wr": 0.371,
+      "total": -1.4
+     },
+     "holdout": {
+      "n": 81,
+      "avg": -0.1536,
+      "gross": -0.0596,
+      "pf": 0.775,
+      "wr": 0.309,
+      "total": -12.44
+     },
+     "p_oos": 0.91637,
+     "oos_pos_symbols": 4,
+     "oos_symbols": 10,
+     "q_oos": 0.94501
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "trend",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 2,
+      "tp_r": 4.0,
+      "buffer_atr": 0.1
+     },
+     "train": {
+      "n": 162,
+      "avg": 0.0814,
+      "gross": 0.2053,
+      "pf": 1.117,
+      "wr": 0.358,
+      "total": 13.19
+     },
+     "oos": {
+      "n": 92,
+      "avg": -0.0162,
+      "gross": 0.1056,
+      "pf": 0.976,
+      "wr": 0.315,
+      "total": -1.49
+     },
+     "holdout": {
+      "n": 79,
+      "avg": -0.1874,
+      "gross": -0.079,
+      "pf": 0.749,
+      "wr": 0.266,
+      "total": -14.81
+     },
+     "p_oos": 0.9256,
+     "oos_pos_symbols": 3,
+     "oos_symbols": 10,
+     "q_oos": 0.95081
+    },
+    {
+     "strategy": "v_session_range_breakout",
+     "filter": "trend+session",
+     "params": {
+      "session_start_utc": "12:00",
+      "range_bars": 2,
+      "tp_r": 4.0,
+      "buffer_atr": 0.1
+     },
+     "train": {
+      "n": 162,
+      "avg": 0.0814,
+      "gross": 0.2053,
+      "pf": 1.117,
+      "wr": 0.358,
+      "total": 13.19
+     },
+     "oos": {
+      "n": 92,
+      "avg": -0.0162,
+      "gross": 0.1056,
+      "pf": 0.976,
+      "wr": 0.315,
+      "total": -1.49
+     },
+     "holdout": {
+      "n": 79,
+      "avg": -0.1874,
+      "gross": -0.079,
+      "pf": 0.749,
+      "wr": 0.266,
+      "total": -14.81
+     },
+     "p_oos": 0.9256,
+     "oos_pos_symbols": 3,
+     "oos_symbols": 10,
+     "q_oos": 0.95081
+    },
+    {
+     "strategy": "v_supertrend_flip",
+     "filter": "trend",
+     "params": {
+      "period": 7,
+      "mult": 3.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 372,
+      "avg": 0.0118,
+      "gross": 0.0765,
+      "pf": 1.029,
+      "wr": 0.449,
+      "total": 4.39
+     },
+     "oos": {
+      "n": 207,
+      "avg": -0.0218,
+      "gross": 0.0331,
+      "pf": 0.949,
+      "wr": 0.415,
+      "total": -4.52
+     },
+     "holdout": {
+      "n": 194,
+      "avg": -0.1068,
+      "gross": -0.0499,
+      "pf": 0.741,
+      "wr": 0.423,
+      "total": -20.72
+     },
+     "p_oos": 0.77318,
      "oos_pos_symbols": 5,
      "oos_symbols": 10,
-     "q_oos": 0.69087
+     "q_oos": 0.82841
+    },
+    {
+     "strategy": "v_supertrend_flip",
+     "filter": "trend",
+     "params": {
+      "period": 10,
+      "mult": 3.0,
+      "tp_r": 4.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 372,
+      "avg": 0.0118,
+      "gross": 0.0765,
+      "pf": 1.029,
+      "wr": 0.449,
+      "total": 4.39
+     },
+     "oos": {
+      "n": 207,
+      "avg": -0.0218,
+      "gross": 0.0331,
+      "pf": 0.949,
+      "wr": 0.415,
+      "total": -4.52
+     },
+     "holdout": {
+      "n": 194,
+      "avg": -0.1068,
+      "gross": -0.0499,
+      "pf": 0.741,
+      "wr": 0.423,
+      "total": -20.72
+     },
+     "p_oos": 0.77318,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.82841
+    },
+    {
+     "strategy": "v_ichimoku_cloud_breakout",
+     "filter": "trend+session",
+     "params": {
+      "tenkan": 9,
+      "kijun": 26,
+      "senkou": 52,
+      "tp_r": 2.0,
+      "stop_buffer_atr": 1.0
+     },
+     "train": {
+      "n": 261,
+      "avg": 0.0492,
+      "gross": 0.1402,
+      "pf": 1.091,
+      "wr": 0.441,
+      "total": 12.83
+     },
+     "oos": {
+      "n": 159,
+      "avg": -0.0238,
+      "gross": 0.0596,
+      "pf": 0.954,
+      "wr": 0.465,
+      "total": -3.79
+     },
+     "holdout": {
+      "n": 100,
+      "avg": -0.037,
+      "gross": 0.0581,
+      "pf": 0.924,
+      "wr": 0.42,
+      "total": -3.7
+     },
+     "p_oos": 0.79278,
+     "oos_pos_symbols": 5,
+     "oos_symbols": 10,
+     "q_oos": 0.84495
     }
    ],
    "note": "Offline research only: train-only parameter selection, per-symbol assumption costs (measured=false), BH across all trials, holdout reported not tuned. No signals/orders/alerts are created."

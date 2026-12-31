@@ -539,6 +539,7 @@ def place_paper_orders(signals: list[dict], prices: dict | None = None, *,
             "plan_source": "d1_breakout",
             "signal_id": sid,
             "signal": _paper_signal_snapshot(sig),
+            "max_hold_bars": int(DEFAULTS["max_hold"]),
         }
         try:
             res = paper_engine.place_order(req, prices or {}, account=account)

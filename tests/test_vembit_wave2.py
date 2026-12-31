@@ -102,6 +102,43 @@ def test_run_tf_tiny_cache_never_promotes(tmp_path):
     assert res["trials"] >= 0
 
 
+def test_split_trades_purges_boundary_crossing_trades():
+    trades = [
+        {"id": "train_ok", "entry_time": 100, "exit_time": 190},
+        {"id": "train_cross", "entry_time": 150, "exit_time": 210},
+        {"id": "oos_ok", "entry_time": 220, "exit_time": 290},
+        {"id": "oos_cross", "entry_time": 260, "exit_time": 310},
+        {"id": "hold_ok", "entry_time": 320, "exit_time": 400},
+    ]
+    tr, oo, ho = w2.split_trades(trades, 200, 300)
+    assert [t["id"] for t in tr] == ["train_ok"]
+    assert [t["id"] for t in oo] == ["oos_ok"]
+    assert [t["id"] for t in ho] == ["hold_ok"]
+
+
+def test_cost_config_failure_propagates_instead_of_flat_fallback(monkeypatch):
+    from liquidity_desk.core import costs as core_costs
+    from liquidity_desk.research import vembit_layer as vl
+    rows = [{"time": 1700000000 + i * 900, "open": 1.0, "high": 1.001,
+             "low": 0.999, "close": 1.0} for i in range(10)]
+    monkeypatch.setitem(vl.VEMBIT_STRATEGIES["v_ema_trend_cross"], "fn",
+                        lambda rows, **p: [{"side": 1, "entry_bar": 1,
+                                            "signal_bar": 0, "stop": 0.9,
+                                            "tp_r": 2.0}])
+
+    def broken_cost(*a, **kw):
+        raise ValueError("measured costs file rejected")
+
+    monkeypatch.setattr(core_costs, "cost_r", broken_cost)
+    ctx = {"EURUSD": ([None] * len(rows), [0] * len(rows))}
+    try:
+        w2.evaluate_strategy({"EURUSD": rows}, ctx, "v_ema_trend_cross", {}, 0.25)
+    except ValueError as exc:
+        assert "cost configuration failed" in str(exc)
+    else:
+        raise AssertionError("cost configuration errors must not be masked")
+
+
 def test_vembit_layer_metadata_mentions_wave2():
     from liquidity_desk.research import vembit_layer as vl
 

@@ -227,6 +227,84 @@ def test_partial_coverage_reports_missing_symbols(tmp_path, monkeypatch):
     assert out.is_file()
 
 
+def test_sample_mismatch_is_rejected_without_writing(tmp_path, monkeypatch):
+    measured = _measured_file(tmp_path)
+    monkeypatch.setenv(costs.MEASURED_COSTS_ENV, str(measured))
+    base_f9 = _f9_report("NO-GO", {
+        "EURUSD:zone_liquidity": {**_split(0.10, 0.20, 0.30, False, "assumption"),
+                                  "data": {"bars": 100, "start": "a", "end": "b"}},
+    }, False, "assumption")
+    base_f9b = _f9b_report("NO-GO", {
+        "EURUSD:zone_liquidity:t1": {**_split(0.05, 0.10, 0.15, False, "assumption"),
+                                     "data": {"bars": 50, "start": "a", "end": "b"}},
+    }, False, "assumption")
+    p9 = tmp_path / "f9.json"
+    p9b = tmp_path / "f9b.json"
+    p9.write_text(json.dumps(base_f9), encoding="utf-8")
+    p9b.write_text(json.dumps(base_f9b), encoding="utf-8")
+    out = tmp_path / "delta.json"
+    payload = delta.run_delta(
+        out_path=out, assumption_f9_path=p9, assumption_f9b_path=p9b,
+        runner_f9=lambda: _f9_report("NO-GO", {
+            "EURUSD:zone_liquidity": {**_split(0.06, 0.12, 0.18),
+                                      "data": {"bars": 101, "start": "a", "end": "c"}},
+        }, True, "mt5-demo-2026-12-31"),
+        runner_f9b=lambda: _f9b_report("NO-GO", {
+            "EURUSD:zone_liquidity:t1": {**_split(0.01, 0.04, 0.08),
+                                         "data": {"bars": 50, "start": "a", "end": "b"}},
+        }, True, "mt5-demo-2026-12-31"),
+    )
+    assert payload["status"] == "SAMPLE_MISMATCH"
+    assert payload["mismatch_count"] == 1
+    assert payload["mismatches"][0]["report"] == "f9"
+    assert not out.exists()
+
+
+def test_default_runners_are_pinned_to_cache(tmp_path, monkeypatch):
+    import os
+    from liquidity_desk.trading import validation_f9, validation_f9b
+    measured = _measured_file(tmp_path)
+    monkeypatch.setenv(costs.MEASURED_COSTS_ENV, str(measured))
+    monkeypatch.delenv("LD_F9_PREFER_CACHE", raising=False)
+    base_f9 = _f9_report("NO-GO", {
+        "EURUSD:zone_liquidity": {**_split(0.10, 0.20, 0.30, False, "assumption"),
+                                  "data": {"bars": 100, "start": "a", "end": "b"}},
+    }, False, "assumption")
+    base_f9b = _f9b_report("NO-GO", {
+        "EURUSD:zone_liquidity:t1": {**_split(0.05, 0.10, 0.15, False, "assumption"),
+                                     "data": {"bars": 50, "start": "a", "end": "b"}},
+    }, False, "assumption")
+    p9 = tmp_path / "f9.json"
+    p9b = tmp_path / "f9b.json"
+    p9.write_text(json.dumps(base_f9), encoding="utf-8")
+    p9b.write_text(json.dumps(base_f9b), encoding="utf-8")
+    seen = {}
+
+    def run_f9():
+        seen["f9"] = os.environ.get("LD_F9_PREFER_CACHE")
+        return _f9_report("NO-GO", {
+            "EURUSD:zone_liquidity": {**_split(0.06, 0.12, 0.18),
+                                      "data": {"bars": 100, "start": "a", "end": "b"}},
+        }, True, "mt5-demo-2026-12-31")
+
+    def run_f9b():
+        seen["f9b"] = os.environ.get("LD_F9_PREFER_CACHE")
+        return _f9b_report("NO-GO", {
+            "EURUSD:zone_liquidity:t1": {**_split(0.01, 0.04, 0.08),
+                                         "data": {"bars": 50, "start": "a", "end": "b"}},
+        }, True, "mt5-demo-2026-12-31")
+
+    monkeypatch.setattr(validation_f9, "run_validation", run_f9)
+    monkeypatch.setattr(validation_f9b, "run_validation", run_f9b)
+    out = tmp_path / "delta.json"
+    payload = delta.run_delta(out_path=out, assumption_f9_path=p9,
+                              assumption_f9b_path=p9b)
+    assert payload["status"] == "OK"
+    assert seen == {"f9": "1", "f9b": "1"}
+    assert os.environ.get("LD_F9_PREFER_CACHE") is None
+    assert out.is_file()
+
+
 def test_baseline_missing_returns_error(tmp_path, monkeypatch):
     measured = _measured_file(tmp_path)
     monkeypatch.setenv(costs.MEASURED_COSTS_ENV, str(measured))

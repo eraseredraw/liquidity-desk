@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 931 Python tests, 11 Node test files.
+Summary: 123 files, 942 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -216,7 +216,7 @@ Phase D (S6): cost scenarios and expectancy sensitivity.
 - `tests/test_cost_scenarios.py::test_account_diagnostics_includes_aligned_cost_scenarios` — test account diagnostics includes aligned cost scenarios
 - `tests/test_cost_scenarios.py::test_paper_snapshot_exposes_cost_scenario_indicator_without_measuring` — test paper snapshot exposes cost scenario indicator without measuring
 
-## `tests/test_costs.py` (7 tests)
+## `tests/test_costs.py` (8 tests)
 
 Tests for costs.py — издержки сделки (F1, P0).
 
@@ -226,6 +226,7 @@ Tests for costs.py — издержки сделки (F1, P0).
 - `tests/test_costs.py::test_swap_grows_with_days_and_zero_for_btc` — test swap grows with days and zero for btc
 - `tests/test_costs.py::test_unknown_symbol_uses_defaults` — test unknown symbol uses defaults
 - `tests/test_costs.py::test_invalid_geometry_raises` — test invalid geometry raises
+- `tests/test_costs.py::test_measured_defaults_do_not_leak_to_uncovered_symbols` — test measured defaults do not leak to uncovered symbols
 - `tests/test_costs.py::test_costs_json_is_documented_assumption` — test costs json is documented assumption
 
 ## `tests/test_cross_source_monitor.py` (6 tests)
@@ -625,7 +626,7 @@ Optional verified market holiday / early-close calendar and integrity wiring.
 
 - `tests/test_market_quotes_api.py::test_quotes_endpoint_returns_live_bar_price` — test quotes endpoint returns live bar price
 
-## `tests/test_measured_costs_delta.py` (5 tests)
+## `tests/test_measured_costs_delta.py` (7 tests)
 
 Tests for F9/F9b measured-vs-assumption cost delta (F1 step 2).
 
@@ -633,6 +634,8 @@ Tests for F9/F9b measured-vs-assumption cost delta (F1 step 2).
 - `tests/test_measured_costs_delta.py::test_blocked_with_invalid_measured_file` — test blocked with invalid measured file
 - `tests/test_measured_costs_delta.py::test_delta_math_with_full_coverage` — test delta math with full coverage
 - `tests/test_measured_costs_delta.py::test_partial_coverage_reports_missing_symbols` — test partial coverage reports missing symbols
+- `tests/test_measured_costs_delta.py::test_sample_mismatch_is_rejected_without_writing` — test sample mismatch is rejected without writing
+- `tests/test_measured_costs_delta.py::test_default_runners_are_pinned_to_cache` — test default runners are pinned to cache
 - `tests/test_measured_costs_delta.py::test_baseline_missing_returns_error` — test baseline missing returns error
 
 ## `tests/test_metrics.py` (7 tests)
@@ -647,7 +650,7 @@ Deterministic tests for shared metrics + full paper loop E2E fixture.
 - `tests/test_metrics.py::test_session_of_buckets` — test session of buckets
 - `tests/test_metrics.py::test_end_to_end_fixture_market_to_signal_risk_paper_metrics` — Deterministic: features -> canonical signal -> risk -> paper -> close -> metrics.
 
-## `tests/test_mtf_signals.py` (9 tests)
+## `tests/test_mtf_signals.py` (10 tests)
 
 Offline tests for the H4/H1/M15 paper/research signal scanner.
 
@@ -660,6 +663,7 @@ Offline tests for the H4/H1/M15 paper/research signal scanner.
 - `tests/test_mtf_signals.py::test_telegram_bot_mtf_command` — test telegram bot mtf command
 - `tests/test_mtf_signals.py::test_agent_desk_emits_ten_mtf_events_once` — test agent desk emits ten mtf events once
 - `tests/test_mtf_signals.py::test_grade_signals_hit_miss_and_time` — test grade signals hit miss and time
+- `tests/test_mtf_signals.py::test_scan_m15_archives_scanner_fetched_closed_bars` — test scan m15 archives scanner fetched closed bars
 
 ## `tests/test_mtf_validation.py` (5 tests)
 
@@ -790,7 +794,7 @@ P0 block tests (Master Execution Task STEP 3 / Master Audit P0-1..P0-3).
 - `tests/test_p0_market_risk.py::test_envelope_fails_closed_on_unknown_fields` — test envelope fails closed on unknown fields
 - `tests/test_p0_market_risk.py::test_asset_class_from_universe` — test asset class from universe
 
-## `tests/test_paper_engine.py` (23 tests)
+## `tests/test_paper_engine.py` (26 tests)
 
 Virtual trading terminal: deterministic engine + Risk Engine authority.
 
@@ -817,6 +821,9 @@ Virtual trading terminal: deterministic engine + Risk Engine authority.
 - `tests/test_paper_engine.py::test_settle_charges_swap_for_multi_day_position` — test settle charges swap for multi day position
 - `tests/test_paper_engine.py::test_settle_same_day_charges_no_swap` — test settle same day charges no swap
 - `tests/test_paper_engine.py::test_settle_before_entry_epoch_is_clamped_to_zero` — test settle before entry epoch is clamped to zero
+- `tests/test_paper_engine.py::test_time_exit_closes_intraday_order_after_max_hold_bars` — test time exit closes intraday order after max hold bars
+- `tests/test_paper_engine.py::test_time_exit_is_disabled_when_candle_timeframe_does_not_match` — test time exit is disabled when candle timeframe does not match
+- `tests/test_paper_engine.py::test_d1_time_exit_uses_daily_bars_and_20_day_default` — test d1 time exit uses daily bars and 20 day default
 
 ## `tests/test_paper_fills.py` (15 tests)
 
@@ -926,7 +933,7 @@ Phase C (S5): setup-level vs execution-level paper statistics.
 - `tests/test_paper_setup_stats.py::test_setup_winrate_uses_one_unit_per_setup_not_each_execution` — test setup winrate uses one unit per setup not each execution
 - `tests/test_paper_setup_stats.py::test_legacy_orders_without_setup_are_reported_separately_not_hidden` — test legacy orders without setup are reported separately not hidden
 
-## `tests/test_paper_tick.py` (17 tests)
+## `tests/test_paper_tick.py` (19 tests)
 
 Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 
@@ -934,6 +941,7 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_tick_integrity_gate_excludes_bad_symbol_but_reports_it` — test tick integrity gate excludes bad symbol but reports it
 - `tests/test_paper_tick.py::test_tick_auto_path_opens_only_confirmed_signal_and_is_idempotent` — test tick auto path opens only confirmed signal and is idempotent
 - `tests/test_paper_tick.py::test_tick_auto_path_respects_engine_veto_for_unconfirmed_signal` — test tick auto path respects engine veto for unconfirmed signal
+- `tests/test_paper_tick.py::test_tick_auto_path_stops_emitting_when_single_entry_demoted` — test tick auto path stops emitting when single entry demoted
 - `tests/test_paper_tick.py::test_paper_tick_analysis_reads_cache_only_and_overrides_entry_after_analysis` — test paper tick analysis reads cache only and overrides entry after analysis
 - `tests/test_paper_tick.py::test_paper_tick_analysis_reports_missing_or_malformed_cache_honestly` — test paper tick analysis reports missing or malformed cache honestly
 - `tests/test_paper_tick.py::test_tick_route_and_health_fields_are_registered` — test tick route and health fields are registered
@@ -947,6 +955,7 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_health_surfaces_and_clears_sample_write_error` — test health surfaces and clears sample write error
 - `tests/test_paper_tick.py::test_sample_summary_detects_broken_seq_and_invalid_json` — test sample summary detects broken seq and invalid json
 - `tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields` — test sample summary survives malformed fields
+- `tests/test_paper_tick.py::test_account_exit_candles_do_not_depend_on_h1_quality` — test account exit candles do not depend on h1 quality
 
 ## `tests/test_paper_ui_cancel.py` (4 tests)
 
@@ -1397,7 +1406,7 @@ Deterministic offline tests for the optional Vembit-style research layer.
 - `tests/test_vembit_layer.py::test_layer_sweep_selects_on_train_and_returns_oos_trades` — test layer sweep selects on train and returns oos trades
 - `tests/test_vembit_layer.py::test_m15_research_api_vembit_flag_is_opt_in_and_layered` — test m15 research api vembit flag is opt in and layered
 
-## `tests/test_vembit_wave2.py` (8 tests)
+## `tests/test_vembit_wave2.py` (10 tests)
 
 Tests for the second-wave Vembit-style research module.
 
@@ -1408,6 +1417,8 @@ Tests for the second-wave Vembit-style research module.
 - `tests/test_vembit_wave2.py::test_compact_report_never_promotes_without_strict_survivors` — test compact report never promotes without strict survivors
 - `tests/test_vembit_wave2.py::test_load_bars_offline_missing_cache_is_empty` — test load bars offline missing cache is empty
 - `tests/test_vembit_wave2.py::test_run_tf_tiny_cache_never_promotes` — test run tf tiny cache never promotes
+- `tests/test_vembit_wave2.py::test_split_trades_purges_boundary_crossing_trades` — test split trades purges boundary crossing trades
+- `tests/test_vembit_wave2.py::test_cost_config_failure_propagates_instead_of_flat_fallback` — test cost config failure propagates instead of flat fallback
 - `tests/test_vembit_wave2.py::test_vembit_layer_metadata_mentions_wave2` — test vembit layer metadata mentions wave2
 
 ## `tests/test_venue_specs.py` (7 tests)

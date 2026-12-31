@@ -1480,3 +1480,15 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     offline-safe прогон после всех правок: **841 passed, 2 skipped, 4 deselected**
     (3 известных environment-зависимых fail: кэш daily-range и отсутствие
     `var/paper_state.json`), 99.6 c; `ruff check` clean.
+  - **Продуктовый разворот (31.12.2026):** `90888fe` — добавлены
+    `docs/PRODUCT_SPEC.md` (spec-driven: цель, capability map, критерии, открытые
+    вопросы по монетизации), `docs/README.md` (карта документации; legacy
+    `SYSTEM_BRIEF` помечен superseded), обновлён README; сервисные скрипты
+    (`restart_*`, `watchdog_services.sh`, `project_audit.py`) стали портируемыми
+    через `scripts/_common.sh` (без хардкода `/root/work`), +2 теста.
+    `b13a6e2` — `scripts/doctor.py` (read-only: manual/paper READY vs live
+    blockers), fail-closed `risk_guard.enforce_holdout` при недоступных гейтах,
+    `paper_samples.summary` устойчив к битым полям; +4 теста. Полный offline-safe
+    прогон: **847 passed, 2 skipped, 4 deselected** (остались только 2
+    environment-fail из-за отсутствия `var/` кэшей; `paper_state` появился после
+    тестового paper-тика), 71 c; ruff clean; каталог обновлён (820 Python-тестов).

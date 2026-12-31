@@ -1,0 +1,617 @@
+{
+  "generated": "2026-12-31T06:50:24.671205+00:00",
+  "note": "Descriptive OOS check of the scanner's mechanical detectors; costs are assumption (measured=false); not a profitability guarantee.",
+  "models": {
+    "h4_ema_pullback": {
+      "model": "h4_ema_pullback",
+      "timeframe": "4h",
+      "strategy": "ema_pullback_m15",
+      "params": {
+        "fast": 20,
+        "slow": 50,
+        "touch_atr": 0.15,
+        "stop_buffer_atr": 0.1,
+        "tp_r": 2.0,
+        "cooldown_bars": 4
+      },
+      "max_hold_bars": 32,
+      "split_ts": 1767225600,
+      "split_utc": "2026-01-01T00:00:00+00:00",
+      "costs": {
+        "cost_r": 0.05,
+        "measured": false,
+        "source": "assumption"
+      },
+      "symbols": [
+        "AUDUSD",
+        "BTCUSD",
+        "DAX",
+        "EURJPY",
+        "EURUSD",
+        "GBPJPY",
+        "GBPUSD",
+        "USDCHF",
+        "USDJPY",
+        "XAUUSD"
+      ],
+      "full": {
+        "n": 2225,
+        "avg": -0.0949,
+        "wr": 0.326,
+        "pf": 0.864
+      },
+      "train": {
+        "n": 1117,
+        "avg": -0.1314,
+        "wr": 0.314,
+        "pf": 0.816
+      },
+      "oos": {
+        "n": 1108,
+        "avg": -0.0582,
+        "wr": 0.338,
+        "pf": 0.915
+      },
+      "oos_cost_2x": {
+        "n": 1108,
+        "avg": -0.1082,
+        "wr": 0.338,
+        "pf": 0.849
+      },
+      "oos_cost_3x": {
+        "n": 1108,
+        "avg": -0.1582,
+        "wr": 0.334,
+        "pf": 0.789
+      },
+      "per_symbol_oos": {
+        "XAUUSD": {
+          "n": 115,
+          "avg": 0.2975,
+          "wr": 0.452,
+          "pf": 1.524
+        },
+        "GBPUSD": {
+          "n": 105,
+          "avg": -0.2285,
+          "wr": 0.276,
+          "pf": 0.691
+        },
+        "EURUSD": {
+          "n": 111,
+          "avg": 0.0355,
+          "wr": 0.369,
+          "pf": 1.054
+        },
+        "GBPJPY": {
+          "n": 114,
+          "avg": -0.3064,
+          "wr": 0.254,
+          "pf": 0.605
+        },
+        "DAX": {
+          "n": 42,
+          "avg": 0.2642,
+          "wr": 0.452,
+          "pf": 1.46
+        },
+        "BTCUSD": {
+          "n": 160,
+          "avg": 0.0076,
+          "wr": 0.362,
+          "pf": 1.012
+        },
+        "USDJPY": {
+          "n": 119,
+          "avg": -0.0849,
+          "wr": 0.336,
+          "pf": 0.878
+        },
+        "AUDUSD": {
+          "n": 106,
+          "avg": -0.0587,
+          "wr": 0.34,
+          "pf": 0.915
+        },
+        "EURJPY": {
+          "n": 115,
+          "avg": -0.2195,
+          "wr": 0.278,
+          "pf": 0.704
+        },
+        "USDCHF": {
+          "n": 121,
+          "avg": -0.1194,
+          "wr": 0.322,
+          "pf": 0.829
+        }
+      },
+      "paper_replay_oos": {
+        "n": 559,
+        "avg": -0.0155,
+        "wr": 0.363,
+        "pf": 0.977,
+        "opened": 559,
+        "vetoed": 203,
+        "avg_cost_r": 0.0612
+      },
+      "scorecard": {
+        "checks": {
+          "full_avg_positive": false,
+          "train_avg_positive": false,
+          "oos_avg_positive": false,
+          "oos_pf_above_1_1": false,
+          "oos_wr_above_40pct": false,
+          "oos_cost_2x_positive": false,
+          "oos_cost_3x_positive": false,
+          "oos_positive_symbols_ge_7_of_10": false,
+          "oos_trades_ge_100": true,
+          "paper_replay_oos_positive": false
+        },
+        "passed": 1,
+        "total": 10,
+        "positive_symbols": 4,
+        "target": "8/10 positive"
+      }
+    },
+    "h1_ema_pullback": {
+      "model": "h1_ema_pullback",
+      "timeframe": "1h",
+      "strategy": "ema_pullback_m15",
+      "params": {
+        "fast": 50,
+        "slow": 200,
+        "atr_period": 14,
+        "touch_atr": 0.25,
+        "stop_buffer_atr": 0.1,
+        "tp_r": 2.0,
+        "cooldown_bars": 8
+      },
+      "max_hold_bars": 32,
+      "split_ts": 1767225600,
+      "split_utc": "2026-01-01T00:00:00+00:00",
+      "costs": {
+        "cost_r": 0.05,
+        "measured": false,
+        "source": "assumption"
+      },
+      "symbols": [
+        "AUDUSD",
+        "BTCUSD",
+        "DAX",
+        "EURJPY",
+        "EURUSD",
+        "GBPJPY",
+        "GBPUSD",
+        "USDCHF",
+        "USDJPY",
+        "XAUUSD"
+      ],
+      "full": {
+        "n": 4173,
+        "avg": -0.15,
+        "wr": 0.31,
+        "pf": 0.79
+      },
+      "train": {
+        "n": 2078,
+        "avg": -0.1864,
+        "wr": 0.297,
+        "pf": 0.744
+      },
+      "oos": {
+        "n": 2095,
+        "avg": -0.1139,
+        "wr": 0.322,
+        "pf": 0.838
+      },
+      "oos_cost_2x": {
+        "n": 2095,
+        "avg": -0.1639,
+        "wr": 0.321,
+        "pf": 0.778
+      },
+      "oos_cost_3x": {
+        "n": 2095,
+        "avg": -0.2139,
+        "wr": 0.319,
+        "pf": 0.723
+      },
+      "per_symbol_oos": {
+        "XAUUSD": {
+          "n": 208,
+          "avg": -0.0315,
+          "wr": 0.351,
+          "pf": 0.953
+        },
+        "GBPUSD": {
+          "n": 212,
+          "avg": -0.2184,
+          "wr": 0.288,
+          "pf": 0.706
+        },
+        "EURUSD": {
+          "n": 203,
+          "avg": -0.1682,
+          "wr": 0.296,
+          "pf": 0.771
+        },
+        "GBPJPY": {
+          "n": 222,
+          "avg": -0.2376,
+          "wr": 0.279,
+          "pf": 0.684
+        },
+        "DAX": {
+          "n": 65,
+          "avg": -0.093,
+          "wr": 0.323,
+          "pf": 0.868
+        },
+        "BTCUSD": {
+          "n": 307,
+          "avg": 0.0295,
+          "wr": 0.375,
+          "pf": 1.046
+        },
+        "USDJPY": {
+          "n": 238,
+          "avg": 0.0133,
+          "wr": 0.37,
+          "pf": 1.02
+        },
+        "AUDUSD": {
+          "n": 195,
+          "avg": -0.0557,
+          "wr": 0.338,
+          "pf": 0.919
+        },
+        "EURJPY": {
+          "n": 226,
+          "avg": -0.2793,
+          "wr": 0.261,
+          "pf": 0.632
+        },
+        "USDCHF": {
+          "n": 219,
+          "avg": -0.1418,
+          "wr": 0.315,
+          "pf": 0.802
+        }
+      },
+      "paper_replay_oos": {
+        "n": 558,
+        "avg": -0.1147,
+        "wr": 0.344,
+        "pf": 0.842,
+        "opened": 558,
+        "vetoed": 227,
+        "avg_cost_r": 0.1183
+      },
+      "scorecard": {
+        "checks": {
+          "full_avg_positive": false,
+          "train_avg_positive": false,
+          "oos_avg_positive": false,
+          "oos_pf_above_1_1": false,
+          "oos_wr_above_40pct": false,
+          "oos_cost_2x_positive": false,
+          "oos_cost_3x_positive": false,
+          "oos_positive_symbols_ge_7_of_10": false,
+          "oos_trades_ge_100": true,
+          "paper_replay_oos_positive": false
+        },
+        "passed": 1,
+        "total": 10,
+        "positive_symbols": 2,
+        "target": "8/10 positive"
+      }
+    },
+    "m15_orb": {
+      "model": "m15_orb",
+      "timeframe": "15m",
+      "strategy": "orb_m15",
+      "params": {
+        "session_start_utc": "07:00",
+        "range_bars": 1,
+        "session_hours": 4.0,
+        "tp_r": 2.0,
+        "buffer_atr": 0.0,
+        "atr_period": 14,
+        "one_trade_per_session": true
+      },
+      "max_hold_bars": 32,
+      "split_ts": 1796631301,
+      "split_utc": "2026-12-07T08:15:01+00:00",
+      "costs": {
+        "cost_r": 0.05,
+        "measured": false,
+        "source": "assumption"
+      },
+      "symbols": [
+        "AUDUSD",
+        "BTCUSD",
+        "DAX",
+        "EURJPY",
+        "EURUSD",
+        "GBPJPY",
+        "GBPUSD",
+        "USDCHF",
+        "USDJPY",
+        "XAUUSD"
+      ],
+      "full": {
+        "n": 531,
+        "avg": 0.0261,
+        "wr": 0.377,
+        "pf": 1.041
+      },
+      "train": {
+        "n": 375,
+        "avg": -0.0236,
+        "wr": 0.36,
+        "pf": 0.964
+      },
+      "oos": {
+        "n": 156,
+        "avg": 0.1455,
+        "wr": 0.417,
+        "pf": 1.252
+      },
+      "oos_cost_2x": {
+        "n": 156,
+        "avg": 0.0955,
+        "wr": 0.404,
+        "pf": 1.157
+      },
+      "oos_cost_3x": {
+        "n": 156,
+        "avg": 0.0455,
+        "wr": 0.404,
+        "pf": 1.071
+      },
+      "per_symbol_oos": {
+        "XAUUSD": {
+          "n": 15,
+          "avg": 0.2182,
+          "wr": 0.4,
+          "pf": 1.388
+        },
+        "GBPUSD": {
+          "n": 17,
+          "avg": 0.2092,
+          "wr": 0.471,
+          "pf": 1.376
+        },
+        "EURUSD": {
+          "n": 16,
+          "avg": 0.3289,
+          "wr": 0.5,
+          "pf": 1.626
+        },
+        "GBPJPY": {
+          "n": 17,
+          "avg": -0.292,
+          "wr": 0.294,
+          "pf": 0.58
+        },
+        "DAX": {
+          "n": 0,
+          "avg": 0.0,
+          "wr": 0.0,
+          "pf": 0.0
+        },
+        "BTCUSD": {
+          "n": 23,
+          "avg": 0.1687,
+          "wr": 0.435,
+          "pf": 1.284
+        },
+        "USDJPY": {
+          "n": 17,
+          "avg": 0.1932,
+          "wr": 0.412,
+          "pf": 1.368
+        },
+        "AUDUSD": {
+          "n": 17,
+          "avg": 0.3057,
+          "wr": 0.471,
+          "pf": 1.583
+        },
+        "EURJPY": {
+          "n": 17,
+          "avg": -0.0437,
+          "wr": 0.353,
+          "pf": 0.931
+        },
+        "USDCHF": {
+          "n": 17,
+          "avg": 0.2319,
+          "wr": 0.412,
+          "pf": 1.406
+        }
+      },
+      "paper_replay_oos": {
+        "n": 122,
+        "avg": 0.1495,
+        "wr": 0.434,
+        "pf": 1.243,
+        "opened": 122,
+        "vetoed": 34,
+        "avg_cost_r": 0.139
+      },
+      "scorecard": {
+        "checks": {
+          "full_avg_positive": true,
+          "train_avg_positive": false,
+          "oos_avg_positive": true,
+          "oos_pf_above_1_1": true,
+          "oos_wr_above_40pct": true,
+          "oos_cost_2x_positive": true,
+          "oos_cost_3x_positive": true,
+          "oos_positive_symbols_ge_7_of_10": true,
+          "oos_trades_ge_100": true,
+          "paper_replay_oos_positive": true
+        },
+        "passed": 9,
+        "total": 10,
+        "positive_symbols": 7,
+        "target": "8/10 positive"
+      }
+    },
+    "m15_ema_pullback": {
+      "model": "m15_ema_pullback",
+      "timeframe": "15m",
+      "strategy": "ema_pullback_m15",
+      "params": {
+        "fast": 50,
+        "slow": 200,
+        "atr_period": 14,
+        "touch_atr": 0.25,
+        "stop_buffer_atr": 0.1,
+        "tp_r": 2.0,
+        "cooldown_bars": 8
+      },
+      "max_hold_bars": 32,
+      "split_ts": 1796770801,
+      "split_utc": "2026-12-08T23:00:01+00:00",
+      "costs": {
+        "cost_r": 0.05,
+        "measured": false,
+        "source": "assumption"
+      },
+      "symbols": [
+        "AUDUSD",
+        "BTCUSD",
+        "DAX",
+        "EURJPY",
+        "EURUSD",
+        "GBPJPY",
+        "GBPUSD",
+        "USDCHF",
+        "USDJPY",
+        "XAUUSD"
+      ],
+      "full": {
+        "n": 1753,
+        "avg": -0.0256,
+        "wr": 0.353,
+        "pf": 0.962
+      },
+      "train": {
+        "n": 1227,
+        "avg": -0.0177,
+        "wr": 0.355,
+        "pf": 0.973
+      },
+      "oos": {
+        "n": 526,
+        "avg": -0.044,
+        "wr": 0.35,
+        "pf": 0.935
+      },
+      "oos_cost_2x": {
+        "n": 526,
+        "avg": -0.094,
+        "wr": 0.346,
+        "pf": 0.867
+      },
+      "oos_cost_3x": {
+        "n": 526,
+        "avg": -0.144,
+        "wr": 0.346,
+        "pf": 0.806
+      },
+      "per_symbol_oos": {
+        "XAUUSD": {
+          "n": 42,
+          "avg": -0.4071,
+          "wr": 0.214,
+          "pf": 0.506
+        },
+        "GBPUSD": {
+          "n": 49,
+          "avg": -0.0486,
+          "wr": 0.367,
+          "pf": 0.927
+        },
+        "EURUSD": {
+          "n": 50,
+          "avg": 0.3245,
+          "wr": 0.48,
+          "pf": 1.594
+        },
+        "GBPJPY": {
+          "n": 62,
+          "avg": 0.1484,
+          "wr": 0.403,
+          "pf": 1.245
+        },
+        "DAX": {
+          "n": 5,
+          "avg": -0.45,
+          "wr": 0.2,
+          "pf": 0.464
+        },
+        "BTCUSD": {
+          "n": 70,
+          "avg": -0.015,
+          "wr": 0.371,
+          "pf": 0.977
+        },
+        "USDJPY": {
+          "n": 73,
+          "avg": -0.2701,
+          "wr": 0.26,
+          "pf": 0.648
+        },
+        "AUDUSD": {
+          "n": 50,
+          "avg": -0.0727,
+          "wr": 0.36,
+          "pf": 0.892
+        },
+        "EURJPY": {
+          "n": 58,
+          "avg": -0.1537,
+          "wr": 0.293,
+          "pf": 0.788
+        },
+        "USDCHF": {
+          "n": 67,
+          "avg": 0.0968,
+          "wr": 0.403,
+          "pf": 1.157
+        }
+      },
+      "paper_replay_oos": {
+        "n": 322,
+        "avg": -0.1868,
+        "wr": 0.357,
+        "pf": 0.759,
+        "opened": 322,
+        "vetoed": 204,
+        "avg_cost_r": 0.2167
+      },
+      "scorecard": {
+        "checks": {
+          "full_avg_positive": false,
+          "train_avg_positive": false,
+          "oos_avg_positive": false,
+          "oos_pf_above_1_1": false,
+          "oos_wr_above_40pct": false,
+          "oos_cost_2x_positive": false,
+          "oos_cost_3x_positive": false,
+          "oos_positive_symbols_ge_7_of_10": false,
+          "oos_trades_ge_100": true,
+          "paper_replay_oos_positive": false
+        },
+        "passed": 1,
+        "total": 10,
+        "positive_symbols": 3,
+        "target": "8/10 positive"
+      }
+    }
+  }
+}

@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 120 files, 898 Python tests, 13 Node test files.
+Summary: 121 files, 903 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -616,19 +616,28 @@ Deterministic tests for shared metrics + full paper loop E2E fixture.
 - `tests/test_metrics.py::test_session_of_buckets` — test session of buckets
 - `tests/test_metrics.py::test_end_to_end_fixture_market_to_signal_risk_paper_metrics` — Deterministic: features -> canonical signal -> risk -> paper -> close -> metrics.
 
-## `tests/test_mtf_signals.py` (9 tests)
+## `tests/test_mtf_signals.py` (8 tests)
 
 Offline tests for the H4/H1/M15 paper/research signal scanner.
 
 - `tests/test_mtf_signals.py::test_m15_orb_signal_from_latest_closed_bar` — test m15 orb signal from latest closed bar
-- `tests/test_mtf_signals.py::test_scan_combines_timeframes` — test scan combines timeframes
+- `tests/test_mtf_signals.py::test_scan_only_emits_validated_orb_model` — H4 EMA, H1 Zone and M15 EMA failed OOS and must not emit live signals.
 - `tests/test_mtf_signals.py::test_place_mtf_paper_orders_records_signal_and_dedupes` — test place mtf paper orders records signal and dedupes
 - `tests/test_mtf_signals.py::test_run_once_records_and_notifies_but_dry_skips_paper` — test run once records and notifies but dry skips paper
 - `tests/test_mtf_signals.py::test_notify_dedupes_and_formats_mtf` — test notify dedupes and formats mtf
-- `tests/test_mtf_signals.py::test_h1_zone_signal_uses_engine_result` — test h1 zone signal uses engine result
 - `tests/test_mtf_signals.py::test_mtf_signals_api_enriches_paper_order` — test mtf signals api enriches paper order
 - `tests/test_mtf_signals.py::test_telegram_bot_mtf_command` — test telegram bot mtf command
 - `tests/test_mtf_signals.py::test_agent_desk_emits_ten_mtf_events_once` — test agent desk emits ten mtf events once
+
+## `tests/test_mtf_validation.py` (5 tests)
+
+Offline tests for the H4/H1/M15 scanner validation bench.
+
+- `tests/test_mtf_validation.py::test_resample_h4_aggregates_ohlc` — test resample h4 aggregates ohlc
+- `tests/test_mtf_validation.py::test_split_time_is_chronological_boundary` — test split time is chronological boundary
+- `tests/test_mtf_validation.py::test_stats_handles_empty_and_wins` — test stats handles empty and wins
+- `tests/test_mtf_validation.py::test_validate_model_returns_scorecard_and_honest_costs` — test validate model returns scorecard and honest costs
+- `tests/test_mtf_validation.py::test_model_defaults_match_live_scanner_config` — test model defaults match live scanner config
 
 ## `tests/test_news_bias.py` (18 tests)
 
@@ -1293,7 +1302,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_journal.py::test_api_get_put_import_roundtrip` — test api get put import roundtrip
 - `tests/test_ui_journal.py::test_ui_has_server_sync_and_import_i18n` — test ui has server sync and import i18n
 
-## `tests/test_ui_modes.py` (13 tests)
+## `tests/test_ui_modes.py` (14 tests)
 
 Два режима интерфейса: «Просто» (по умолчанию) и «Детально».
 
@@ -1310,6 +1319,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_modes.py::test_desk_v2_renders_projection_scenarios` — test desk v2 renders projection scenarios
 - `tests/test_ui_modes.py::test_js_literal_translation_keys_exist` — JS-вызовы T("key") тоже обязаны иметь пару ru/en; иначе в UI
 - `tests/test_ui_modes.py::test_research_page_exposes_m15_panel` — test research page exposes m15 panel
+- `tests/test_ui_modes.py::test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels` — Первый экран — D1/MTF-сигналы, план и свежесть; глубокая валидация
 
 ## `tests/test_ui_shell.py` (14 tests)
 

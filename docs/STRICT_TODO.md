@@ -128,6 +128,12 @@
   (448px при 390px экране). Фикс: `main{grid-template-columns:minmax(0,1fr)}`
   в desk_v2/faq/chart/desk, перенос бейджей `.d1-head .badge`, перенос
   текста в `.evrow .sub` на /chart. Проверено Playwright-замером ширин.
+- [x] **Честная OOS-проверка MTF-моделей + гейтинг live-сканера**:
+  `research/mtf_validation.py`, `reports/mtf_validation.json`,
+  `docs/MTF_VALIDATION.md`. H4 EMA (1/10), H1 EMA (1/10), M15 EMA (1/10)
+  и H1 Zone (F9/F9b NO-GO) убраны из live-эмиссии; live-сканер эмитит только
+  M15 ORB (9/10: OOS +0.146R, n=156; paper +0.150R, n=122). Train-only sweep
+  не нашёл устойчивого edge у H4/M15 EMA.
 - [ ] **Удалить/пометить legacy** после проверки маршрутов и тестов.
 - [ ] **Обновить docs/README, TASKS, CHECKPOINT** по каждому этапу.
 

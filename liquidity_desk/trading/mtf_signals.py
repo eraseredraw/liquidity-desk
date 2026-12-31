@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
-"""mtf_signals.py — H4/H1/M15 research/paper entry scanner.
+"""mtf_signals.py — M15 ORB research/paper entry scanner.
 
-D1 breakout lives in ``d1_breakout.py``; this module covers the lower
-timeframes the owner asked for: H4 EMA-pullback continuation, H1 Zone
-Liquidity engine signal and M15 ORB / EMA-pullback. Signals are research /
-paper candidates: closed bars only, next-open research assumptions are
-approximated by the signal-bar close, costs are explicit assumptions
-(measured=false), and Risk Engine remains authoritative for virtual orders.
+D1 breakout lives in ``d1_breakout.py``; this module emits the one lower-
+timeframe model that passed the honest OOS validation bench
+(``research/mtf_validation.py``, ``docs/MTF_VALIDATION.md``): M15 Opening
+Range Breakout (07:00 UTC). H4 EMA pullback, H1 Zone Liquidity and M15 EMA
+pullback failed OOS (negative avg R / F9-F9b NO-GO) and stay research-only
+in ``research/m15_strategies.py``. Signals are research / paper candidates:
+closed bars only, next-open research assumptions are approximated by the
+signal-bar close, costs are explicit assumptions (measured=false), and Risk
+Engine remains authoritative for virtual orders.
 
 Every signal is recorded as a chart marker, sent to Telegram once, and
 submitted to the independent paper account ``intraday``. Even a Risk Engine
@@ -33,29 +36,19 @@ ALERTS_STATE = HERE / "var" / "mtf_alerts_state.json"
 PAPER_STATE = HERE / "var" / "mtf_paper_state.json"
 
 STRATEGY_ID = "intraday"
-TIMEFRAMES = ("4h", "1h", "15m")
-INTERVAL_SECONDS = {"4h": 14400, "1h": 3600, "15m": 900}
+TIMEFRAMES = ("15m",)
+INTERVAL_SECONDS = {"15m": 900}
 COST_R_ASSUMPTION = 0.05
 
-# Per-timeframe strategy configuration. H4 uses the pullback variant that was
-# positive in the small OOS sample; M15 uses the two core research detectors;
-# H1 uses the existing deterministic Zone Liquidity engine signal.
+# Live scanner emits only models that passed the OOS validation bench
+# (research/mtf_validation.py, docs/MTF_VALIDATION.md). M15 ORB scored 9/10;
+# H4 EMA pullback (1/10), H1 Zone Liquidity (F9/F9b NO-GO) and M15 EMA
+# pullback (1/10) stay research-only.
 DEFAULTS = {
-    "4h": {
-        "model": "ema_pullback_m15",
-        "params": {"fast": 20, "slow": 50, "touch_atr": 0.15,
-                   "stop_buffer_atr": 0.1, "tp_r": 2.0, "cooldown_bars": 4},
-        "basis": "H4 EMA pullback continuation",
-    },
-    "1h": {
-        "model": "zone_liquidity",
-        "params": {},
-        "basis": "H1 Zone Liquidity engine",
-    },
     "15m": {
-        "models": ("orb_m15", "ema_pullback_m15"),
+        "models": ("orb_m15",),
         "params": {},
-        "basis": "M15 intraday research strategy",
+        "basis": "M15 Opening Range Breakout (validated candidate)",
     },
 }
 
@@ -233,31 +226,6 @@ def signals_from_rows(rows: list[dict], symbol: str, timeframe: str,
     return out
 
 
-def scan_h4(symbols: list[str], fetcher, now: dt.datetime,
-            prices: dict | None = None) -> list[dict]:
-    from liquidity_desk.core.symbols import YAHOO_SYMBOLS
-
-    prices = prices if prices is not None else {}
-    out = []
-    for sym in symbols:
-        yahoo = YAHOO_SYMBOLS.get(sym, sym)
-        h1 = _fetch_df(fetcher, yahoo, "1h", "6mo")
-        h1 = _drop_forming(h1, 3600, now)
-        if h1 is None or len(h1) < 250:
-            continue
-        df = _drop_forming(_resample_h4(h1), 14400, now)
-        rows = _rows_from_df(df)
-        if len(rows) < 60:
-            continue
-        prices[sym] = float(rows[-1]["close"])
-        model = DEFAULTS["4h"]["model"]
-        out.extend(signals_from_rows(
-            rows, sym, "4h", [model], now=now,
-            params_by_model={model: DEFAULTS["4h"]["params"]},
-        ))
-    return out
-
-
 def scan_m15(symbols: list[str], fetcher, now: dt.datetime,
              prices: dict | None = None) -> list[dict]:
     from liquidity_desk.core.symbols import YAHOO_SYMBOLS
@@ -277,80 +245,11 @@ def scan_m15(symbols: list[str], fetcher, now: dt.datetime,
     return out
 
 
-def _h1_zone_signal(sym: str, yahoo: str, rows_h1: list[dict],
-                    rows_d1: list[dict], now: dt.datetime) -> dict | None:
-    from liquidity_desk.trading import strategy, strategy_registry as sr
-
-    if len(rows_h1) < 220 or len(rows_d1) < 60:
-        return None
-    h1 = pd.DataFrame(rows_h1)
-    h1["time"] = pd.to_datetime(h1["time"], unit="s", utc=True)
-    h1 = h1.set_index("time").sort_index()
-    h1["volume"] = float("nan")
-    d1 = pd.DataFrame(rows_d1)
-    d1["time"] = pd.to_datetime(d1["time"], unit="s", utc=True)
-    d1 = d1.set_index("time").sort_index()
-    d1["volume"] = float("nan")
-
-    def fetcher(_yahoo, interval, _range):
-        if interval == "1h":
-            return h1
-        if interval == "1d":
-            return d1
-        if interval == "4h":
-            return _resample_h4(h1)
-        raise RuntimeError(f"mtf h1 cache-only: {interval}")
-
-    try:
-        analysis = strategy.analyze_symbol(sym, yahoo, fetcher=fetcher)
-        sig = sr.check_strategy("zone", yahoo, sym, {"_analysis": [analysis]})
-    except Exception:
-        return None
-    if not sig or sig.get("dir") not in ("buy", "sell"):
-        return None
-    side = 1 if sig["dir"] == "buy" else -1
-    entry, sl, tp = sig.get("entry"), sig.get("sl"), sig.get("tp")
-    if not all(_num(v) and float(v) > 0 for v in (entry, sl, tp)):
-        return None
-    risk = abs(float(entry) - float(sl))
-    if risk <= 0:
-        return None
-    rr = abs(float(tp) - float(entry)) / risk
-    extra = dict(sig.get("extra") or {})
-    extra["basis"] = "H1 Zone Liquidity engine"
-    return _make_signal(
-        symbol=sym, timeframe="1h", model="zone_liquidity", side=side,
-        entry=float(entry), stop=float(sl), tp=float(tp), rr=rr,
-        bar_time=int(rows_h1[-1]["time"]), now=now, extra=extra,
-    )
-
-
-def scan_h1(symbols: list[str], fetcher, now: dt.datetime,
-            prices: dict | None = None) -> list[dict]:
-    from liquidity_desk.core.symbols import YAHOO_SYMBOLS
-
-    prices = prices if prices is not None else {}
-    out = []
-    for sym in symbols:
-        yahoo = YAHOO_SYMBOLS.get(sym, sym)
-        h1 = _drop_forming(_fetch_df(fetcher, yahoo, "1h", "2mo"), 3600, now)
-        d1 = _drop_forming(_fetch_df(fetcher, yahoo, "1d", "6mo"), 86400, now)
-        rows_h1 = _rows_from_df(h1)
-        rows_d1 = _rows_from_df(d1)
-        if len(rows_h1) < 220 or len(rows_d1) < 60:
-            continue
-        prices[sym] = float(rows_h1[-1]["close"])
-        sig = _h1_zone_signal(sym, yahoo, rows_h1, rows_d1, now)
-        if sig:
-            out.append(sig)
-    return out
-
-
 def scan(symbols: list[str] | None = None, fetcher=None,
          now: dt.datetime | None = None, *,
          timeframes: list[str] | tuple[str, ...] | None = None,
          return_prices: bool = False):
-    """Scan H4/H1/M15 for latest closed-bar signals."""
+    """Scan validated timeframes (M15 ORB) for latest closed-bar signals."""
     from liquidity_desk.core.symbols import YAHOO_SYMBOLS
     from liquidity_desk.trading.strategy import fetch_candles_yahoo
 
@@ -361,11 +260,7 @@ def scan(symbols: list[str] | None = None, fetcher=None,
     prices: dict[str, float] = {}
     out: list[dict] = []
     for tf in tfs:
-        if tf == "4h":
-            out.extend(scan_h4(symbols, fetcher, now, prices))
-        elif tf == "1h":
-            out.extend(scan_h1(symbols, fetcher, now, prices))
-        elif tf == "15m":
+        if tf == "15m":
             out.extend(scan_m15(symbols, fetcher, now, prices))
     out.sort(key=lambda s: (s.get("bar_time") or 0, s.get("symbol") or ""))
     if return_prices:

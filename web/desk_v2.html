@@ -209,11 +209,11 @@ details.fold[open] > summary{margin-bottom:10px}
 
   <section class="panel d1-panel" id="mtfPanel">
     <div class="d1-head">
-      <h2>MTF · H4 / H1 / M15</h2>
+      <h2>MTF · M15 ORB</h2>
       <span class="badge" id="mtfMeta">загрузка…</span>
     </div>
     <div id="mtfList" class="row"></div>
-    <div class="hint">H4 EMA-pullback, H1 Zone Liquidity и M15 ORB/EMA-pullback — research/paper-кандидаты по закрытым барам; издержки — assumption. Виртуальные ордера и вето — в <a href="/paper?account=intraday">терминале intraday</a>.</div>
+    <div class="hint">M15 Opening Range Breakout (07:00 UTC) — единственная модель сканера, прошедшая OOS-проверку (9/10; OOS +0.146R, n=156). H4/H1/M15 EMA и H1 Zone — research-only (отрицательный OOS/NO-GO). Издержки — assumption. Виртуальные ордера и вето — в <a href="/paper?account=intraday">терминале intraday</a>.</div>
   </section>
 
   <section id="tabPlan" class="row">
@@ -2214,7 +2214,7 @@ async function loadMtf() {
     const rows = (d && d.signals) || [];
     const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
     if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
-    if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных MTF-сигналов H4/H1/M15.</div>'; return; }
+    if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных MTF-сигналов M15 ORB.</div>'; return; }
     box.innerHTML = rows.slice(0, 8).map(s => {
       const side = s.direction === "long" ? "LONG" : "SHORT";
       const cls = s.direction === "long" ? "long" : "short";

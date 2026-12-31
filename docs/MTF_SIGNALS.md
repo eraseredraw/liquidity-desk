@@ -1,16 +1,22 @@
-# MTF-сигналы: H4 / H1 / M15
+# MTF-сигналы: M15 ORB (валидированный кандидат)
 
-D1 остаётся в `liquidity_desk/trading/d1_breakout.py`; этот слой закрывает
-нижние таймфреймы, которые просил владелец: **H4, H1 и M15**.
+D1 остаётся в `liquidity_desk/trading/d1_breakout.py`. После честной
+OOS-проверки ([MTF_VALIDATION.md](MTF_VALIDATION.md)) live-сканер отправляет
+только модель, прошедшую bench: **M15 Opening Range Breakout (07:00 UTC)**.
+H4 EMA pullback, H1 Zone Liquidity (F9/F9b NO-GO) и M15 EMA pullback
+показали отрицательный OOS и убраны из live-эмиссии — они остаются
+research-only в `research/m15_strategies.py` и перепроверяются
+`research/mtf_validation.py`.
 
 ## Что сканируется
 
 | ТФ | Модель | Правила | Статус |
 |---|---|---|---|
-| H4 | `ema_pullback` | fast=20, slow=50, откат к EMA в пределах 0.15×ATR, подтверждающее закрытие, стоп за тенью, цель 2R | research/paper, OOS-срез мал |
-| H1 | `zone_liquidity` | существующий детерминированный сигнал `strategy.analyze_symbol` + `strategy_registry` (зона ликвидности/трендовый фильтр) | research/paper, движок H1 |
-| M15 | `orb_m15` | пробой диапазона первой M15-свечи сессии 07:00 UTC, стоп за противоположной стороной, цель 2R | research/paper |
-| M15 | `ema_pullback_m15` | EMA fast=50/slow=200, откат к fast EMA, подтверждающее закрытие, стоп за тенью, цель 2R | research/paper |
+| M15 | `orb_m15` | пробой диапазона первой M15-свечи сессии 07:00 UTC, стоп за противоположной стороной, цель 2R | **live-кандидат: 9/10 проверок** (OOS +0.146R, n=156, paper +0.150R) |
+| H4 | `ema_pullback` | fast=20, slow=50, touch 0.15×ATR, 2R | research-only: OOS −0.058R, 1/10 |
+| H1 | `ema_pullback` | fast=50, slow=200, touch 0.25×ATR, 2R | research-only: OOS −0.114R, 1/10 |
+| H1 | `zone_liquidity` | движок `strategy.analyze_symbol` | research-only: F9/F9b NO-GO |
+| M15 | `ema_pullback_m15` | fast=50/slow=200, touch 0.25×ATR, 2R | research-only: OOS −0.044R, 1/10 |
 
 Все детекторы используют только **закрытые бары**; для последнего закрытого
 бара добавляется технический next-bar placeholder, чтобы получить событие на
@@ -49,10 +55,11 @@ API: `GET /api/mtf-signals`, `GET /api/entry-markers` (MTF-маркеры так
 
 ## Ограничения
 
-- H4/H1/M15-стратегии — research/paper-кандидаты; у H4/H1/M15 нет длинной
-  независимой OOS-выборки, издержки не измерены, multiple testing не поправлен.
-- M15-история бесплатных провайдеров ограничена ~60 днями; H4 собирается
-  ресемплом H1 6mo.
+- M15 ORB — research/paper-кандидат: OOS-окно 60 дней, train отрицателен,
+  издержки — assumption, multiple testing не поправлен (см. MTF_VALIDATION.md).
+- H4/H1/M15 EMA и H1 Zone — research-only: отрицательный OOS / NO-GO, в
+  Telegram и paper-счёт новые сигналы по ним не идут.
+- M15-история бесплатных провайдеров ограничена ~60 днями.
 - Risk Engine остаётся авторитетным: margin cap/max_concurrent могут дать
   вето; вето сохраняется в журнале сигналов для анализа.
 - F9/F9b NO-GO, HOLDOUT, `signal_from_features()`, `measured=false` не тронуты.

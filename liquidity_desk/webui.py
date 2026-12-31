@@ -2091,7 +2091,7 @@ def d1_validation_api():
 
 @app.get("/api/mtf-signals")
 def mtf_signals_api():
-    """Latest H4/H1/M15 research/paper signals + intraday paper summary."""
+    """Latest validated M15 ORB research/paper signals + intraday paper summary."""
     path = HERE / "var" / "mtf_signals.json"
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -2145,7 +2145,7 @@ def mtf_signals_api():
         "updated": raw.get("updated") if isinstance(raw, dict) else None,
         "telegram_configured": tg_on,
         "paper": paper_summary,
-        "note": ("H4/H1/M15 research/paper candidates; virtual orders live in "
+        "note": ("M15 ORB research/paper candidate (H4/H1/M15 EMA and H1 Zone are research-only, see docs/MTF_VALIDATION.md); virtual orders live in "
                  "account intraday; not a live execution; costs assumption."),
     }, headers={"Cache-Control": "no-store"})
 

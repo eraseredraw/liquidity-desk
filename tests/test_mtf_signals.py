@@ -51,17 +51,27 @@ def test_m15_orb_signal_from_latest_closed_bar():
     assert sig["extra"]["costs_measured"] is False
 
 
-def test_scan_combines_timeframes(monkeypatch):
+def test_scan_only_emits_validated_orb_model(monkeypatch):
+    """H4 EMA, H1 Zone and M15 EMA failed OOS and must not emit live signals."""
     seen = []
-    monkeypatch.setattr(mtf_signals, "scan_h4", lambda *a, **k: seen.append("4h") or [_sig(timeframe="4h", model="ema_pullback_m15")])
-    monkeypatch.setattr(mtf_signals, "scan_h1", lambda *a, **k: seen.append("1h") or [_sig(timeframe="1h", model="zone_liquidity")])
-    monkeypatch.setattr(mtf_signals, "scan_m15", lambda *a, **k: seen.append("15m") or [_sig()])
+    monkeypatch.setattr(mtf_signals, "scan_m15",
+                        lambda *a, **k: seen.append("15m") or [_sig()])
     out, prices = mtf_signals.scan(symbols=["EURUSD"], fetcher=lambda *a: None,
                                    now=dt.datetime(2026, 1, 2, tzinfo=dt.timezone.utc),
                                    return_prices=True)
-    assert seen == ["4h", "1h", "15m"]
-    assert {s["timeframe"] for s in out} == {"4h", "1h", "15m"}
+    assert seen == ["15m"]
+    assert {s["timeframe"] for s in out} == {"15m"}
+    assert {s["model"] for s in out} == {"orb_m15"}
     assert prices == {}
+    assert not hasattr(mtf_signals, "scan_h4")
+    assert not hasattr(mtf_signals, "scan_h1")
+    assert mtf_signals.DEFAULTS["15m"]["models"] == ("orb_m15",)
+    assert "4h" not in mtf_signals.DEFAULTS and "1h" not in mtf_signals.DEFAULTS
+    # Requesting a research-only timeframe yields nothing rather than a signal.
+    out2 = mtf_signals.scan(symbols=["EURUSD"], fetcher=lambda *a: None,
+                            now=dt.datetime(2026, 1, 2, tzinfo=dt.timezone.utc),
+                            timeframes=["4h", "1h"])
+    assert out2 == []
 
 
 def test_place_mtf_paper_orders_records_signal_and_dedupes(tmp_path, monkeypatch):
@@ -119,24 +129,6 @@ def test_notify_dedupes_and_formats_mtf(tmp_path, monkeypatch):
     assert len(sent) == 1
     assert "MTF 15M orb_m15 LONG EURUSD" in sent[0]
     assert "Research/paper" in sent[0]
-
-
-def test_h1_zone_signal_uses_engine_result(monkeypatch):
-    from liquidity_desk.trading import strategy, strategy_registry as sr
-    rows_h1 = [{"time": 1767225600 + i * 3600, "open": 1.0, "high": 1.01,
-                "low": 0.99, "close": 1.0} for i in range(230)]
-    rows_d1 = [{"time": 1767225600 + i * 86400, "open": 1.0, "high": 1.01,
-                "low": 0.99, "close": 1.0} for i in range(65)]
-    monkeypatch.setattr(strategy, "analyze_symbol", lambda *a, **k: {"signal": "sell"})
-    monkeypatch.setattr(sr, "check_strategy", lambda *a, **k: {
-        "dir": "sell", "entry": 1.0, "sl": 1.01, "tp": 0.98, "rr": 2.0,
-        "extra": {"zone_key": "liquidity_pool_above"},
-    })
-    now = dt.datetime(2026, 1, 2, tzinfo=dt.timezone.utc)
-    sig = mtf_signals._h1_zone_signal("EURUSD", "EURUSD=X", rows_h1, rows_d1, now)
-    assert sig is not None
-    assert sig["timeframe"] == "1h" and sig["model"] == "zone_liquidity"
-    assert sig["dir"] == "sell" and sig["tp"] < sig["entry"] < sig["sl"]
 
 
 def test_mtf_signals_api_enriches_paper_order(tmp_path, monkeypatch):

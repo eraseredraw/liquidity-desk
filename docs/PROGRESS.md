@@ -18,7 +18,9 @@
 
 - [x] **Главная упрощена + мобильный фикс (31.12)**: D1 scorecard переехал во вкладку ГЛУБЖЕ (`data-deep="scorecard"`), УСЛ и «Индикатор входа» свёрнуты в `<details>`, D1/MTF-панели видны только на вкладке ПЛАН. Реальный мобильный баг: grid-колонка `main` растягивалась под широкую ленту, карточки D1 обрезались справа (448px на 390px) — исправлено `grid-template-columns:minmax(0,1fr)` в desk_v2/faq/chart/desk, переносом `.d1-head .badge` и `.evrow .sub`. Проверено Playwright Chromium 390×844 и 1280×900 (скриншоты в `/root/.capy/work/pw`, 0 overflow/JS-ошибок).
 
-Последний код-коммит: см. `git log` (MTF H4/H1/M15 scanner + intraday paper account).
+- [x] **MTF OOS-валидация и гейтинг сканера (31.12)**: `research/mtf_validation.py` + `reports/mtf_validation.json` + `docs/MTF_VALIDATION.md`. Результаты: H4 EMA pullback 1/10 (OOS −0.058R, n=1108), H1 EMA pullback 1/10 (OOS −0.114R, n=2095), M15 EMA pullback 1/10 (OOS −0.044R, n=526), H1 Zone Liquidity — F9/F9b NO-GO; **M15 ORB — 9/10** (OOS +0.146R, n=156, PF 1.25, WR 41.7%, paper replay +0.150R, n=122, 34 вето; провален только train). Train-only sweep не спас H4/M15 EMA. Live-сканер `mtf_signals.py` теперь эмитит только M15 ORB (07:00 UTC), H4/H1/M15 EMA удалены из live-эмиссии и остались research-only; UI переименован в «MTF · M15 ORB». Тесты: `test_mtf_signals.py` (обновлён под валидированный набор), `test_mtf_validation.py` (5).
+
+Последний код-коммит: см. `git log` (MTF validation + gated scanner).
 
 ## Текущее состояние (проверено)
 

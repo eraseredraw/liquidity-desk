@@ -602,6 +602,60 @@
         }
       ]
     },
+    "tests/test_build_measured_costs.py": {
+      "kind": "python",
+      "description": "Tests for the broker-export → measured-costs converter (F1).",
+      "imports": [
+        "liquidity_desk.core.costs",
+        "liquidity_desk.data.build_measured_costs",
+        "liquidity_desk.data.validate_costs",
+        "liquidity_desk.data.validate_costs.validate_costs"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_build_measured_costs.py::test_build_measured_costs_writes_provenance_and_valid_file",
+          "name": "test_build_measured_costs_writes_provenance_and_valid_file",
+          "line": 53,
+          "description": "test build measured costs writes provenance and valid file",
+          "markers": []
+        },
+        {
+          "id": "tests/test_build_measured_costs.py::test_build_rejects_short_export_and_writes_nothing",
+          "name": "test_build_rejects_short_export_and_writes_nothing",
+          "line": 97,
+          "description": "test build rejects short export and writes nothing",
+          "markers": []
+        },
+        {
+          "id": "tests/test_build_measured_costs.py::test_build_rejects_missing_spread_and_bad_spec",
+          "name": "test_build_rejects_missing_spread_and_bad_spec",
+          "line": 108,
+          "description": "test build rejects missing spread and bad spec",
+          "markers": []
+        },
+        {
+          "id": "tests/test_build_measured_costs.py::test_build_rejects_assumption_source_and_finds_custom_export_name",
+          "name": "test_build_rejects_assumption_source_and_finds_custom_export_name",
+          "line": 124,
+          "description": "test build rejects assumption source and finds custom export name",
+          "markers": []
+        },
+        {
+          "id": "tests/test_build_measured_costs.py::test_validate_costs_accepts_optional_slippage_and_checks_provenance",
+          "name": "test_validate_costs_accepts_optional_slippage_and_checks_provenance",
+          "line": 142,
+          "description": "test validate costs accepts optional slippage and checks provenance",
+          "markers": []
+        },
+        {
+          "id": "tests/test_build_measured_costs.py::test_cli_returns_error_on_invalid_export",
+          "name": "test_cli_returns_error_on_invalid_export",
+          "line": 174,
+          "description": "test cli returns error on invalid export",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_calibration.py": {
       "kind": "python",
       "description": "Калибровка по закрытым H1-барам: Brier, conviction-корзины, reliability, Wilson.",
@@ -717,6 +771,13 @@
           "name": "test_mt5_export_gate_and_cli_exit_code",
           "line": 79,
           "description": "test mt5 export gate and cli exit code",
+          "markers": []
+        },
+        {
+          "id": "tests/test_check_f1_ready.py::test_measured_env_gate_requires_valid_file_and_provenance",
+          "name": "test_measured_env_gate_requires_valid_file_and_provenance",
+          "line": 112,
+          "description": "test measured env gate requires valid file and provenance",
           "markers": []
         }
       ]
@@ -7635,8 +7696,8 @@
     }
   },
   "summary": {
-    "files": 121,
-    "python_tests": 906,
+    "files": 122,
+    "python_tests": 913,
     "node_files": 13
   }
 }

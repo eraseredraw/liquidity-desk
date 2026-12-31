@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 121 files, 906 Python tests, 13 Node test files.
+Summary: 122 files, 913 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -136,6 +136,17 @@ Deterministic tests for offline breakout-quality diagnostics and API.
 - `tests/test_breakout_quality.py::test_no_lookahead_and_error_paths` — test no lookahead and error paths
 - `tests/test_breakout_quality.py::test_api_integration_with_daily_range` — test api integration with daily range
 
+## `tests/test_build_measured_costs.py` (6 tests)
+
+Tests for the broker-export → measured-costs converter (F1).
+
+- `tests/test_build_measured_costs.py::test_build_measured_costs_writes_provenance_and_valid_file` — test build measured costs writes provenance and valid file
+- `tests/test_build_measured_costs.py::test_build_rejects_short_export_and_writes_nothing` — test build rejects short export and writes nothing
+- `tests/test_build_measured_costs.py::test_build_rejects_missing_spread_and_bad_spec` — test build rejects missing spread and bad spec
+- `tests/test_build_measured_costs.py::test_build_rejects_assumption_source_and_finds_custom_export_name` — test build rejects assumption source and finds custom export name
+- `tests/test_build_measured_costs.py::test_validate_costs_accepts_optional_slippage_and_checks_provenance` — test validate costs accepts optional slippage and checks provenance
+- `tests/test_build_measured_costs.py::test_cli_returns_error_on_invalid_export` — test cli returns error on invalid export
+
 ## `tests/test_calibration.py` (6 tests)
 
 Калибровка по закрытым H1-барам: Brier, conviction-корзины, reliability, Wilson.
@@ -156,13 +167,14 @@ Deterministic tests for offline breakout-quality diagnostics and API.
 - `tests/test_chart_cache.py::test_chart_rejects_unknown_interval` — test chart rejects unknown interval
 - `tests/test_chart_cache.py::test_cache_is_bounded` — test cache is bounded
 
-## `tests/test_check_f1_ready.py` (3 tests)
+## `tests/test_check_f1_ready.py` (4 tests)
 
 Unit tests for the read-only F1 readiness gate.
 
 - `tests/test_check_f1_ready.py::test_data_source_existence_and_placeholder_keys` — test data source existence and placeholder keys
 - `tests/test_check_f1_ready.py::test_costs_measure_flag_and_schema_gate` — test costs measure flag and schema gate
 - `tests/test_check_f1_ready.py::test_mt5_export_gate_and_cli_exit_code` — test mt5 export gate and cli exit code
+- `tests/test_check_f1_ready.py::test_measured_env_gate_requires_valid_file_and_provenance` — test measured env gate requires valid file and provenance
 
 ## `tests/test_conditional_plan.py` (8 tests)
 

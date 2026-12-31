@@ -121,9 +121,49 @@ python scripts/check_f1_ready.py
   при цене 1.085 → `0.000138`. Для консервативности берите p95, а не avg.
 - `commission_pct` — из контракта брокера, **round-trip** (открытие+закрытие),
   не из M1 CSV. `swap_pct_per_day` — из таблицы свопов брокера.
-- Модель издержек и пороги **не менять**: `total = spread + commission + swap×days`,
+- Модель издержек и пороги **не менять**: `total = spread + commission + swap×days + slippage`,
   `cost_r = cost_price / |entry-stop|`, GO считается только по `net_r`
-  (`docs/COSTS.md`).
+  (`docs/COSTS.md`). `slippage_pct` — опциональное поле (по умолчанию 0.0,
+  assumption-числа не меняются); для measured-файла берите его из
+  контракта/исполнения брокера.
+
+### 6.1. Конвертер «экспорт → measured JSON с provenance»
+
+Вместо ручного заполнения `config/costs.json` используйте конвертер:
+
+```bash
+python -m liquidity_desk.data.build_measured_costs \
+  --mt5-dir data/mt5 \
+  --spec data/mt5/broker_spec.json \
+  --out data/measured_costs.json
+LD_MEASURED_COSTS=$PWD/data/measured_costs.json python scripts/check_f1_ready.py
+```
+
+`data/mt5/broker_spec.json` (не коммитится, лежит в `data/`):
+
+```json
+{
+  "_meta": {"source": "mt5-demo-2026-12-31", "date": "2026-12-31", "broker": "..."},
+  "symbols": {
+    "EURUSD": {"digits": 5, "commission_pct": 0.00005,
+               "swap_pct_per_day": 0.00002, "slippage_pct": 0.00002},
+    "XAUUSD": {"digits": 2, "commission_pct": 0.0, "swap_pct_per_day": 0.00003,
+               "slippage_pct": 0.00001, "export_file": "XAUUSDm_M1.csv"}
+  }
+}
+```
+
+Что делает конвертер:
+
+- парсит `<SYMBOL>_M1.csv/.tsv/.txt` через `import_mt5.parse_mt5_csv`;
+- считает `spread_pct` как p95 (nearest-rank) от
+  `spread_points × 10^-digits / close` по каждому бару;
+- требует SPREAD во всех строках, строго возрастающие метки времени и
+  покрытие ≥ 180 дней (настраивается `--min-days`);
+- пишет provenance-конверт: sha256 экспортов и spec, rows/first/last/span,
+  spread points stats, метод расчёта, per-symbol источники полей;
+- `measured=true` ставится только если все символы спецификации прошли
+  проверки; при любой ошибке файл **не пишется** (громкий отказ).
 
 ## 7. Чеклист «F1 готов» — 7 пунктов
 

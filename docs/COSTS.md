@@ -11,11 +11,19 @@ MT5 demo-экспорт M1/тиков и таблицы спредов/коми�
 Round-trip, в долях от цены входа:
 
 ```
-total_pct  = spread_pct + commission_pct + swap_pct_per_day * days
+total_pct  = spread_pct + commission_pct + swap_pct_per_day * days + slippage_pct
 cost_price = entry * total_pct
 cost_r     = cost_price / |entry - stop|      # 1R = расстояние до стопа
 net_r      = gross_r - cost_r
 ```
+
+`slippage_pct` — опциональное поле (по умолчанию 0.0 в assumption-конфиге,
+поэтому прежние цифры не меняются); в measured-файле заполняется из
+broker spec/исполнения. Opt-in путь: `build_measured_costs.py` собирает
+measured JSON с provenance-конвертом из MT5 M1 экспортов + broker spec,
+далее `LD_MEASURED_COSTS=/path/to/measured_costs.json` включает его в
+`costs.py`, F9/F9b и paper engine. Без валидного экспорта
+`costs_source=assumption`, F1 остаётся BLOCKED.
 
 `gross_r` и `net_r` возвращаются раздельно; основанием для GO считается
 только net.

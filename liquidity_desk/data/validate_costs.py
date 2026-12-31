@@ -14,23 +14,31 @@ import sys
 from pathlib import Path
 
 REQUIRED_FIELDS = ("spread_pct", "commission_pct", "swap_pct_per_day")
+OPTIONAL_FIELDS = ("slippage_pct",)
+PROVENANCE_SECTIONS = ("spread", "commission", "swap", "slippage", "symbols")
+
+
+def _check_field(row: dict, prefix: str, field: str) -> list[str]:
+    label = f"{prefix}.{field}"
+    if field not in row:
+        return [f"{label} missing"]
+    value = row[field]
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return [f"{label} must be a number"]
+    if not math.isfinite(value) or value < 0:
+        return [f"{label} must be finite and >= 0"]
+    if field == "spread_pct" and value == 0:
+        return [f"{label} must be > 0 for a measured spread"]
+    return []
 
 
 def _check_fields(row: dict, prefix: str) -> list[str]:
     errors: list[str] = []
     for field in REQUIRED_FIELDS:
-        label = f"{prefix}.{field}"
-        if field not in row:
-            errors.append(f"{label} missing")
-            continue
-        value = row[field]
-        if isinstance(value, bool) or not isinstance(value, (int, float)):
-            errors.append(f"{label} must be a number")
-            continue
-        if not math.isfinite(value) or value < 0:
-            errors.append(f"{label} must be finite and >= 0")
-        elif field == "spread_pct" and value == 0:
-            errors.append(f"{label} must be > 0 for a measured spread")
+        errors.extend(_check_field(row, prefix, field))
+    for field in OPTIONAL_FIELDS:
+        if field in row:
+            errors.extend(_check_field(row, prefix, field))
     return errors
 
 
@@ -74,6 +82,21 @@ def validate_costs(path: str | Path) -> tuple[bool, list[str]]:
                 errors.append(f"symbols.{symbol} must be an object")
                 continue
             errors.extend(_check_fields(row, f"symbols.{symbol}"))
+
+    prov = meta.get("provenance") if isinstance(meta, dict) else None
+    if prov is not None:
+        if not isinstance(prov, dict):
+            errors.append("_meta.provenance must be an object")
+        else:
+            for section in PROVENANCE_SECTIONS:
+                if not isinstance(prov.get(section), dict):
+                    errors.append(f"_meta.provenance.{section} missing")
+            prov_symbols = prov.get("symbols")
+            if isinstance(prov_symbols, dict) and isinstance(symbols, dict):
+                for symbol in symbols:
+                    if symbol not in prov_symbols:
+                        errors.append(
+                            f"_meta.provenance.symbols.{symbol} missing")
     return not errors, errors
 
 

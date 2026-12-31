@@ -42,14 +42,24 @@ LD_MEASURED_COSTS=$PWD/data/measured_costs.json \
   `docs/PRIORITY_TRADING_INTELLIGENCE.md`, `docs/REPOSITORY_STATE_REPORT.md`,
   `docs/TESTING_AND_VALIDATION_PLAN.md`, `docs/PHASE1_AUDIT.md`, `docs/TASKS.md`,
   `docs/master_audit/R07_paper_trading.md`.
-- **M5 sniper убран из активных путей и алертов, оставлен research-бенчем**
-  (`d676b9b`): `sentinel.DEFAULT_CONFIG["m5"]["enabled"]=False` с причиной
-  NO-GO, `strategy_registry.register("m5", ..., enabled=False)`,
-  из `advice.py` удалены блок «M5 СНАЙПЕР» и M5 BOS-подтверждение,
-  из `strategy.py` удалён неиспользуемый `m5_break_of_structure`;
-  `test_ny_open` проверяет, что m5 больше не маршрутизируется.
-  `research/m5_sniper.py`, `research/m5_bos.py`, `tests/test_m5_sniper.py`,
-  `tests/test_m5_bos.py`, `docs/M5_SNIPER_RESEARCH.md` сохранены.
+- **M5 sniper: сначала убран из активных путей (`d676b9b`), затем
+  возвращён по прямому решению владельца 31.12.2026.** В `d676b9b` были
+  отключены `sentinel.DEFAULT_CONFIG["m5"]`, `strategy_registry` (`enabled=False`),
+  удалены M5-блоки из `advice.py`/`strategy.py`. По сообщению владельца
+  «М5 можно вернуть» код возвращён (`advice.py`, `strategy.py`,
+  `strategy_registry.py`, `sentinel.py`), `config/sentinel_config.json`
+  `m5.enabled=true` с явной пометкой, что research NO-GO остаётся и это
+  watch/paper-сигнал без заявления прибыльности; `tests/test_ny_open.py`
+  снова проверяет маршрутизацию m5. `research/m5_sniper.py`,
+  `research/m5_bos.py`, `tests/test_m5_sniper.py`, `tests/test_m5_bos.py`,
+  `docs/M5_SNIPER_RESEARCH.md` сохранены.
+- **Удалены неиспользуемые legacy-страницы и их render-тесты**:
+  `web/index.html`, `web/desk.html`, `web/dashboard.html`,
+  `web/tradingview.html`, `web/legacy/dashboard.html`,
+  `tests/render_test.mjs`, `tests/desk_render_test.mjs`. Они не
+  маршрутизировались (`/classic`, `/desk`, `/tv`, `/v2` — 307 на `/`),
+  держались только старыми тестами. Обновлены `tests/test_ui_modes.py`,
+  `scripts/project_audit.py`, `docs/LEGACY_PAGES.md`, README, `docs/UI.md`.
 - **`reports/backtest_grid.json` не перегенерируется** (перегенерация изменила
   бы holdout-вердикты, на которых стоят гейты): добавлен sidecar
   `reports/backtest_grid.STALE.md` с датой 2026-08-18 и объяснением; в

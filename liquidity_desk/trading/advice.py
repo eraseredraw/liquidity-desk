@@ -17,7 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from liquidity_desk.trading.strategy import SYMBOL_PARAMS, YAHOO_SYMBOLS, analyze_all, correlation_matrix
-from liquidity_desk.trading.strategy import asian_range, in_kill_zone
+from liquidity_desk.trading.strategy import asian_range, in_kill_zone, m5_break_of_structure
 from liquidity_desk.trading.trade_signal import fetch_news, news_for_symbol, news_bias
 
 try:
@@ -497,6 +497,20 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
             ereasons.append(f"Asian Range байас ПРОТИВ сигнала: пробит уровень {ar['broken_level']:.3f} "
                             f"указывает на {ar['bias'].upper()}, осторожно")
 
+    # ── M5 Break of Structure: подтверждение входа (улучшение 2) ──
+    bos = None
+    if signal in ("buy", "sell") and not veto:
+        zone_price = a.get("liquidity_pool_below") if signal == "buy" else a.get("liquidity_pool_above")
+        bos = m5_break_of_structure(YAHOO_SYMBOLS[sym], signal, zone_price=zone_price)
+        if bos.get("confirmed"):
+            escore = min(100, escore + 15)
+            ereasons.insert(0, f"M5 BOS подтверждён ({bos['detail']}): вход {bos['entry_price']}, "
+                               f"SL {bos['sl_price']}, R/R ~{bos['r_ratio']}")
+            a["m5_entry"] = bos["entry_price"]
+            a["m5_sl"] = bos["sl_price"]
+        else:
+            ereasons.append(f"M5 BOS: нет подтверждения ({bos.get('detail', 'ждать пробоя структуры')})")
+
     signal = a["signal"]
     if signal == "disabled":
         import liquidity_desk.core.trading_gates as trading_gates
@@ -511,9 +525,13 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
     elif signal == "buy":
         verdict = f"ДЕЙСТВИЕ: лонг от {a['liquidity_pool_below']} (зона buy-стопов), "
         verdict += f"SL {a['liquidity_pool_below']*0.995:.3f}, TP {a['nearest_resistance']}"
+        if bos and bos.get("confirmed"):
+            verdict += f" | M5 BOS подтверждён: вход {a['m5_entry']}, SL {a['m5_sl']}"
     elif signal == "sell":
         verdict = f"ДЕЙСТВИЕ: шорт от {a['liquidity_pool_above']} (зона sell-стопов), "
         verdict += f"SL {a['liquidity_pool_above']*1.005:.3f}, TP {a['nearest_support']}"
+        if bos and bos.get("confirmed"):
+            verdict += f" | M5 BOS подтверждён: вход {a['m5_entry']}, SL {a['m5_sl']}"
     elif signal == "wait":
         verdict = f"ОЖИДАНИЕ: цена у {a['liquidity_pool_below'] or a['liquidity_pool_above']} "
         verdict += "без подтверждения тренда H4 — не входить, следить за зоной"
@@ -543,6 +561,20 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         f"- {verdict}",
     ]
     lines.append(f"- Kill Zone: {kz_name.upper() if in_kz else ('n/a (крипта 24/7)' if is_crypto else 'ВНЕ KILL ZONE')}")
+    try:
+        from liquidity_desk.research.m5_sniper import check as m5_check
+        m5 = m5_check(YAHOO_SYMBOLS[sym], sym, a.get("params") or {}, cfg={"dedup_h": 0},
+                      d1_trend=a["trend_d1"], h4_trend=a.get("trend_h4"))
+        if m5:
+            m5_tag = f"[KZ: {m5['kz_name']}]" if m5["kz_name"] else ("[24/7]" if m5["is_crypto"] else "[вне KZ]")
+            m5_h4 = ("[H4 OK]" if m5["h4_ok"] else
+                     "[H4 ПРОТИВ]" if m5["h4_ok"] is False else "[H4 n/a]")
+            lines.append(f"- **M5 СНАЙПЕР {m5_tag} {m5_h4}: {m5['dir'].upper()} @ {m5['entry']} "
+                         f"SL {m5['sl']} TP {m5['tp']} RR {m5['rr']}**")
+        else:
+            lines.append("- M5 снайпер: НЕТ активного входа (жду свежий BOS в направлении D1-тренда)")
+    except Exception:
+        pass
     if ar.get("high") and ar.get("low"):
         lines.append(f"- Asian Range: {ar['low']:.3f}–{ar['high']:.3f} ({ar['range_pct']}%) | байас: {ar['bias'].upper()}")
     if calendar_veto:

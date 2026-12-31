@@ -201,6 +201,8 @@
         "liquidity_desk.core.verdict_log",
         "liquidity_desk.data.thesis",
         "liquidity_desk.llm.verdict",
+        "liquidity_desk.research",
+        "liquidity_desk.research.m5_sniper",
         "liquidity_desk.trading",
         "liquidity_desk.trading.advice",
         "liquidity_desk.trading.agent_loop",
@@ -6892,86 +6894,79 @@
           "markers": []
         },
         {
-          "id": "tests/test_ui_modes.py::test_desk_simple_mode_markup",
-          "name": "test_desk_simple_mode_markup",
-          "line": 31,
-          "description": "test desk simple mode markup",
-          "markers": []
-        },
-        {
           "id": "tests/test_ui_modes.py::test_chart_simple_mode_markup",
           "name": "test_chart_simple_mode_markup",
-          "line": 39,
+          "line": 31,
           "description": "test chart simple mode markup",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_v2_page_markup",
           "name": "test_v2_page_markup",
-          "line": 45,
+          "line": 37,
           "description": "test v2 page markup",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_chart_and_reviews_point_to_single_entry",
           "name": "test_chart_and_reviews_point_to_single_entry",
-          "line": 59,
+          "line": 51,
           "description": "test chart and reviews point to single entry",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_language_switch_is_shared",
           "name": "test_language_switch_is_shared",
-          "line": 67,
+          "line": 59,
           "description": "test language switch is shared",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_screen_page_markup",
           "name": "test_screen_page_markup",
-          "line": 76,
+          "line": 68,
           "description": "test screen page markup",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_all_markup_keys_translated",
           "name": "test_all_markup_keys_translated",
-          "line": 85,
+          "line": 77,
           "description": "Каждый key из data-i18n* обязан быть в словаре. Пропуск — тихая",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_chart_renders_projection_layer",
           "name": "test_chart_renders_projection_layer",
-          "line": 98,
+          "line": 90,
           "description": "Условный слой УСЛ: полый маркер, панель сценариев, dashed линии и легенда.",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_desk_v2_renders_projection_scenarios",
           "name": "test_desk_v2_renders_projection_scenarios",
-          "line": 110,
+          "line": 102,
           "description": "test desk v2 renders projection scenarios",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_js_literal_translation_keys_exist",
           "name": "test_js_literal_translation_keys_exist",
-          "line": 119,
+          "line": 111,
           "description": "JS-вызовы T(\"key\") тоже обязаны иметь пару ru/en; иначе в UI",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_research_page_exposes_m15_panel",
           "name": "test_research_page_exposes_m15_panel",
-          "line": 133,
+          "line": 125,
           "description": "test research page exposes m15 panel",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels",
           "name": "test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels",
-          "line": 140,
+          "line": 132,
           "description": "Первый экран — D1/MTF-сигналы, план и свежесть; глубокая валидация",
           "markers": []
         }
@@ -7782,12 +7777,6 @@
       "imports": [],
       "tests": []
     },
-    "tests/desk_render_test.mjs": {
-      "kind": "node",
-      "description": "Runtime smoke test for web/desk.html: the page must paint from the snapshot",
-      "imports": [],
-      "tests": []
-    },
     "tests/desk_v2_render_test.mjs": {
       "kind": "node",
       "description": "Runtime smoke test for web/desk_v2.html: the page must paint a decision",
@@ -7803,12 +7792,6 @@
     "tests/portfolio_render_test.mjs": {
       "kind": "node",
       "description": "F13 / B4 portfolio: closed journal trades only, honest empty state (zero",
-      "imports": [],
-      "tests": []
-    },
-    "tests/render_test.mjs": {
-      "kind": "node",
-      "description": "tests/render_test.mjs — исполняет РЕАЛЬНЫЙ инлайн-JS дашборда в Node с",
       "imports": [],
       "tests": []
     },
@@ -7832,8 +7815,8 @@
     }
   },
   "summary": {
-    "files": 124,
-    "python_tests": 929,
-    "node_files": 13
+    "files": 122,
+    "python_tests": 928,
+    "node_files": 11
   }
 }

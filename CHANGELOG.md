@@ -27,10 +27,14 @@
 - Удалены `liquidity_desk/trading/paper_trading.py` и
   `tests/test_paper_trading.py` — неиспользуемый дубль `paper_engine.py`
   (ни одного импорта в коде; обновлены README и доки).
-- M5 sniper убран из активных путей: `sentinel.DEFAULT_CONFIG["m5"].enabled=false`
-  с причиной NO-GO, `strategy_registry` `enabled=False`, из `advice.py` и
-  `strategy.py` удалены M5-блоки/помощник; research-файлы и
-  `docs/M5_SNIPER_RESEARCH.md` сохранены.
+- M5 sniper: сначала убран из активных путей, затем возвращён по решению
+  владельца 31.12.2026 (`advice.py`, `strategy.py`, `strategy_registry.py`,
+  `sentinel.py`, `config/sentinel_config.json` `m5.enabled=true`); research
+  NO-GO остаётся, прибыльность не заявляется.
+- Удалены неиспользуемые legacy-страницы `web/index.html`, `web/desk.html`,
+  `web/dashboard.html`, `web/tradingview.html`, `web/legacy/dashboard.html`
+  и их render-тесты; обновлены `tests/test_ui_modes.py`,
+  `scripts/project_audit.py`, `docs/LEGACY_PAGES.md`, README, `docs/UI.md`.
 - `reports/backtest_grid.STALE.md`: `backtest_grid.json` (2026-08-18) явно
   помечен stale без перегенерации holdout-гейтов; `/api/gates` теперь отдаёт
   `snapshot_generated` вместе с `snapshot_age_days`/`snapshot_stale`.

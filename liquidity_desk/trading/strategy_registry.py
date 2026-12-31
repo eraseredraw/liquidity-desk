@@ -93,7 +93,7 @@ def _check_m5(yahoo_symbol: str, sym: str, cfg: dict,
     }
 
 
-register("m5", "M5 Break of Structure", _check_m5, M5_DEFAULTS, enabled=False)
+register("m5", "M5 Break of Structure", _check_m5, M5_DEFAULTS)
 
 
 # ── Strategy №2: NY Open 5m Candle (Casper SMC) ───────────────────────────

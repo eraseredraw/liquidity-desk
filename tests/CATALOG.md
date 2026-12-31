@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 124 files, 929 Python tests, 13 Node test files.
+Summary: 122 files, 928 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -1330,13 +1330,12 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_journal.py::test_api_get_put_import_roundtrip` — test api get put import roundtrip
 - `tests/test_ui_journal.py::test_ui_has_server_sync_and_import_i18n` — test ui has server sync and import i18n
 
-## `tests/test_ui_modes.py` (14 tests)
+## `tests/test_ui_modes.py` (13 tests)
 
 Два режима интерфейса: «Просто» (по умолчанию) и «Детально».
 
 - `tests/test_ui_modes.py::test_mode_script_is_shared` — test mode script is shared
 - `tests/test_ui_modes.py::test_pages_include_mode_toggle` — test pages include mode toggle
-- `tests/test_ui_modes.py::test_desk_simple_mode_markup` — test desk simple mode markup
 - `tests/test_ui_modes.py::test_chart_simple_mode_markup` — test chart simple mode markup
 - `tests/test_ui_modes.py::test_v2_page_markup` — test v2 page markup
 - `tests/test_ui_modes.py::test_chart_and_reviews_point_to_single_entry` — test chart and reviews point to single entry
@@ -1519,10 +1518,6 @@ Regression tests for the Zone Liquidity sentinel strategy.
 
 - F15 runtime smoke test: B6а zone ladder, B6б signals feed, B7 desk
 
-## `tests/desk_render_test.mjs` (node)
-
-- Runtime smoke test for web/desk.html: the page must paint from the snapshot
-
 ## `tests/desk_v2_render_test.mjs` (node)
 
 - Runtime smoke test for web/desk_v2.html: the page must paint a decision
@@ -1534,10 +1529,6 @@ Regression tests for the Zone Liquidity sentinel strategy.
 ## `tests/portfolio_render_test.mjs` (node)
 
 - F13 / B4 portfolio: closed journal trades only, honest empty state (zero
-
-## `tests/render_test.mjs` (node)
-
-- tests/render_test.mjs — исполняет РЕАЛЬНЫЙ инлайн-JS дашборда в Node с
 
 ## `tests/screen_render_test.mjs` (node)
 

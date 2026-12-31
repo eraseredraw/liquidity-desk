@@ -54,10 +54,10 @@ header select{width:auto;max-width:240px}
   <div class="title">LIQUIDITY DESK <em>// ВИРТ-ТЕРМИНАЛ</em></div>
   <span class="sub" id="meta">загрузка…</span>
   <select id="account" aria-label="paper account">
-    <option value="single_entry">single_entry · ручной</option>
-    <option value="lot_acceleration">lot_acceleration</option>
     <option value="d1_breakout">d1_breakout · D1 авто</option>
     <option value="intraday">intraday · M15 ORB (paper)</option>
+    <option value="single_entry">single_entry · ручной</option>
+    <option value="lot_acceleration">lot_acceleration · ручной</option>
   </select>
   <button id="mark" type="button">проверить SL/TP</button>
   <button id="reload" type="button">обновить</button>
@@ -161,7 +161,7 @@ const ts=s=>{
 };
 let DATA=null,GATES=null,PRICES={},SAMPLE=null,SB=null;
 const ACCOUNTS=["single_entry","lot_acceleration","d1_breakout","intraday"];
-let ACCOUNT=(()=>{try{const q=new URLSearchParams(location.search).get("account");return ACCOUNTS.includes(q)?q:"single_entry";}catch(e){return "single_entry";}})();
+let ACCOUNT=(()=>{try{const q=new URLSearchParams(location.search).get("account");return ACCOUNTS.includes(q)?q:"d1_breakout";}catch(e){return "d1_breakout";}})();
 function kpi(m,val){return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`;}
 function renderSample(){
   const s=SAMPLE||{};
@@ -368,7 +368,7 @@ $("mark").onclick=async()=>{
 $("reload").onclick=load;
 $("account").value=ACCOUNT;
 $("account").onchange=()=>{
-  ACCOUNT=ACCOUNTS.includes($("account").value)?$("account").value:"single_entry";
+  ACCOUNT=ACCOUNTS.includes($("account").value)?$("account").value:"d1_breakout";
   try{history.replaceState(null,"","/paper?account="+encodeURIComponent(ACCOUNT));}catch(e){}
   load();
 };

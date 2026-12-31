@@ -10,6 +10,7 @@
 | `/` | `web/desk_v2.html` |
 | `/chart` | `web/chart.html` |
 | `/paper` | `web/paper.html` |
+| `/heat` | `web/heat.html` |
 | `/research` | `web/research.html` |
 | `/screen` | `web/screen.html` |
 | `/faq` | `web/faq.html` |
@@ -18,22 +19,25 @@
 | `/diagnostics` | `web/diagnostics.html` |
 | `/validation`, `/replay`, `/verdicts`, `/calibration` | `validation.html`, `replay.html`, `verdicts.html`, `calibration.html` |
 | `/plans`, `/closed`, `/export`, `/capital`, `/alerts` | `plans.html`, `closed.html`, `export.html`, `capital.html`, `alerts.html` |
-| `/zones-map`, `/reversals`, `/breakouts`, `/pipeline`, `/llm-review`, `/oracle`, `/heat` | одноимённые HTML |
+| `/zones-map`, `/reversals`, `/breakouts`, `/pipeline`, `/llm-review`, `/oracle` | одноимённые HTML |
 
 Старые адреса `/v2`, `/desk`, `/classic`, `/tv` — 307-редирект на `/`.
 
-## Legacy-файлы (не маршрутизируются)
+## Удалённые legacy-файлы (31.12.2026)
 
-| Файл | Статус |
+Следующие файлы не маршрутизировались и не входили в навигацию; они были
+удалены вместе с тестами, которые проверяли только их разметку:
+
+| Файл | Почему удалён |
 |---|---|
-| `web/index.html` | старая таблица-дашборд, нигде не отдаётся; оставлена как исторический референс |
-| `web/desk.html` | старый «оксид»; используется только в `tests/desk_render_test.mjs` и проверках `test_ui_modes.py` |
-| `web/dashboard.html` | старый дашборд; используется только в `tests/render_test.mjs` и проверке i18n-ключей |
-| `web/tradingview.html` | старый TV-макет; маршрут `/tv` теперь редиректит на `/` |
-| `web/legacy/dashboard.html` | архивная копия дашборда; не подключена |
+| `web/index.html` | старая таблица-дашборд, нигде не отдавалась |
+| `web/desk.html` | старый «оксид»; `/desk` уже редиректит на `/` |
+| `web/dashboard.html` | старый дашборд; `/classic` уже редиректит на `/`, вкладки слиты в `/` («Глубже») |
+| `web/tradingview.html` | старый TV-макет; `/tv` уже редиректит на `/` |
+| `web/legacy/dashboard.html` | архивная копия дашборда, не подключена |
+| `tests/render_test.mjs`, `tests/desk_render_test.mjs` | проверяли только удалённые `dashboard.html`/`desk.html` |
 
-Ни один из этих файлов не отдаётся пользователю и не входит в навигацию
-активных страниц. Удалять их сейчас нельзя без переписывания старых
-render-тестов (`desk_render_test.mjs`, `render_test.mjs`, проверки
-`test_ui_modes.py`/`test_ui_shell.py`); они помечены HTML-комментарием
-`LEGACY: not routed` в начале файла.
+Вместо них активные страницы покрыты `tests/soon_pages_render_test.mjs`,
+`tests/test_ui_modes.py`, `tests/test_ui_shell.py` и остальными Node
+render-тестами; `scripts/project_audit.py` обновлён и больше не читает
+удалённые файлы.

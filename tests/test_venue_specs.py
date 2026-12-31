@@ -107,6 +107,10 @@ def test_align_lots_rounds_down_and_fails_closed():
     assert venue_specs.align_lots(0.74, full) == (0.7, "")
     assert venue_specs.align_lots(0.09, full) == (None, "below_min_lot")
     assert venue_specs.align_lots(5.0, full) == (2.0, "")
+    assert venue_specs.align_lots(0.5, complete_spec(lot_step=0.0)) == (
+        None, "invalid_venue_spec")
+    assert venue_specs.align_lots(0.5, complete_spec(min_lot=0.0)) == (
+        None, "invalid_venue_spec")
 
 
 def test_check_spec_risk_is_conservative():

@@ -220,7 +220,9 @@ def align_lots(lots: float, spec: dict) -> tuple[float | None, str]:
         max_lot = float(spec["max_lot"])
     except (KeyError, TypeError, ValueError):
         return None, "invalid_venue_spec"
-    if not all(map(math.isfinite, (value, step, min_lot, max_lot))):
+    if (not all(map(math.isfinite, (value, step, min_lot, max_lot)))
+            or value <= 0 or step <= 0 or min_lot <= 0 or max_lot <= 0
+            or min_lot > max_lot):
         return None, "invalid_venue_spec"
     if value < min_lot:
         return None, "below_min_lot"

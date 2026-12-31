@@ -40,8 +40,10 @@ def load_limits() -> dict:
             raw = json.loads(RISK_FILE.read_text(encoding="utf-8"))
             for key in ("max_risk_pct", "min_risk_pct", "kelly_fraction",
                         "margin_leverage", "max_margin_pct"):
-                if isinstance(raw.get(key), (int, float)) and raw[key] > 0:
-                    limits[key] = float(raw[key])
+                value = raw.get(key)
+                if (isinstance(value, (int, float)) and not isinstance(value, bool)
+                        and math.isfinite(float(value)) and value > 0):
+                    limits[key] = float(value)
     except (OSError, ValueError, TypeError):
         pass
     if limits["min_risk_pct"] > limits["max_risk_pct"]:
@@ -55,7 +57,9 @@ def clamp_risk(risk_pct: float, limits: dict | None = None) -> float:
     lim = limits or load_limits()
     try:
         value = float(risk_pct)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    if not math.isfinite(value):
         return 0.0
     return round(max(0.0, min(lim["max_risk_pct"], value)), 2)
 
@@ -246,15 +250,21 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
     except (TypeError, ValueError):
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "invalid geometry"}
-    if entry_f <= 0 or stop_f <= 0 or eq <= 0 or abs(entry_f - stop_f) <= 0:
+    if (not all(map(math.isfinite, (entry_f, stop_f, eq)))
+            or entry_f <= 0 or stop_f <= 0 or eq <= 0 or abs(entry_f - stop_f) <= 0):
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "invalid geometry"}
     if risk <= 0:
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": 0.0,
                 "reason": "risk_pct=0 (нет положительного эджа)"}
-    import liquidity_desk.trading.alerts as alerts
     from liquidity_desk.core.symbols import SYMBOL_SPECS
-    quote = SYMBOL_SPECS.get(sym, {}).get("quote", "USD")
+    spec = SYMBOL_SPECS.get(sym)
+    contract = spec.get("contract") if isinstance(spec, dict) else None
+    if (not isinstance(contract, (int, float)) or isinstance(contract, bool)
+            or not math.isfinite(float(contract)) or float(contract) <= 0):
+        return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                "reason": f"unknown symbol: {sym}"}
+    quote = spec.get("quote", "USD")
     normalized_prices = {str(k).upper(): (v.get("price") if isinstance(v, dict) else v)
                          for k, v in (prices or {}).items()}
     needs_conversion = {
@@ -265,17 +275,23 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
     if needs_conversion:
         conversion_symbol, convert = needs_conversion
         conversion_rate = normalized_prices.get(conversion_symbol)
-        if not isinstance(conversion_rate, (int, float)) or conversion_rate <= 0:
+        if (isinstance(conversion_rate, bool)
+                or not isinstance(conversion_rate, (int, float))
+                or not math.isfinite(float(conversion_rate))
+                or conversion_rate <= 0):
             return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                     "reason": f"missing {conversion_symbol} conversion rate"}
         quote_to_usd = convert(float(conversion_rate))
+        if not math.isfinite(quote_to_usd) or quote_to_usd <= 0:
+            return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
+                    "reason": "invalid risk conversion"}
     else:
         quote_to_usd = 1.0 if quote == "USD" else 0.0
     if quote_to_usd <= 0:
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "unsupported quote currency"}
     distance = abs(entry_f - stop_f)
-    risk_money_per_lot = distance * SYMBOL_SPECS[sym]["contract"] * quote_to_usd
+    risk_money_per_lot = distance * float(contract) * quote_to_usd
     if risk_money_per_lot <= 0:
         return {"symbol": sym, "veto": True, "lots": None, "risk_pct": risk,
                 "reason": "invalid risk conversion"}

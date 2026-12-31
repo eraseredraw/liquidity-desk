@@ -68,6 +68,26 @@ def test_risk_never_exceeds_cap():
     assert res["risk_pct"] == 2.0
 
 
+def test_clamp_risk_rejects_non_finite_values():
+    assert sizing.clamp_risk(float("nan")) == 0.0
+    assert sizing.clamp_risk(float("inf")) == 0.0
+    assert sizing.clamp_risk(float("-inf")) == 0.0
+    assert sizing.clamp_risk("nan") == 0.0
+    assert sizing.clamp_risk(0.5) == 0.5
+
+
+def test_size_trade_fails_closed_on_unknown_symbol_and_non_finite_inputs():
+    unknown = sizing.size_trade("ZZZ", 1.0, 0.9, 1000.0, 1.0, check_holdout=False)
+    assert unknown["veto"] is True and "unknown symbol" in unknown["reason"]
+    nan_price = sizing.size_trade("GBPJPY", 195.0, 196.0, 10000.0, 0.5,
+                                  prices={"USDJPY": float("nan")},
+                                  check_holdout=False)
+    assert nan_price["veto"] is True
+    inf_equity = sizing.size_trade("GBPJPY", 195.0, 196.0, float("inf"), 0.5,
+                                   prices={"USDJPY": 150.0}, check_holdout=False)
+    assert inf_equity["veto"] is True and inf_equity["reason"] == "invalid geometry"
+
+
 def test_trailing_long_moves_to_be_and_follows_structure():
     r = sizing.trail_stop("long", 100.0, 95.0, 105.0)
     assert r["moved_to_be"] is True

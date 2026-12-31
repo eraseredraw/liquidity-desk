@@ -4,11 +4,19 @@
 Continue `LIQUIDITY DESK` development safely with verified local commits, `$0` budget, no live/broker execution, no paid API, and push to GitHub after all changes per owner request. Preserve safety architecture, user data, F9/F9b NO-GO evidence and sealed HOLDOUT.
 
 ## Current point
-Code HEAD `ff0f49f` (`fix(data): reject Kraken ranges beyond free OHLC bar cap`), previous `dd72d41` (`docs: record diagnostics cross-source panel and focused verification`), `97d0ef4` (`feat(ui): surface read-only cross-source report on diagnostics page`), top of local `main`; docs/checkpoint commit follows. Remote `origin/main` was `dd72d41`; all local commits are pushed after this checkpoint commit. Tree clean.
+Code HEAD `1229bee` (`fix(sizing): fail closed on non-finite risk and validate venue lot specs`), on top of `b45333d` (`docs: record research cost provenance and degradation retest checks`); six small fix commits from the overnight hardening pass are listed under "Done (overnight hardening, 2026-12-31)" below. Tree clean; pushed to `origin/main`.
 Previous continuation commits: on top of `ee86996` and the earlier session history (`a410759`, `9b82fd5`, `4eb9d7f`, `8b153b3`, `688c520`, `f4a67a5`, `fec9321`, `0c5c68b`, `c0b410f`, plus Phases A→N). Earlier 14 commits from starting HEAD `e51b333`:
 `74e4eca` (A), `59fe33c` (B), `f6c02b6` (C/D), `5a12382` (E/F), `0f44a60` (G), `d443d8d` (H), `c64def6` (K), `a714877` (L), `f20da91` (M), `07afab9` (J follow-up), `7878407` (J/M follow-up), `b3aa8ef` (docs).
 
 Full verification at end of previous session (`0c9a16b`): `pytest -q` → **822 passed in 220.41s**; `ruff check .` → **All checks passed!**; all 13 `tests/*render_test.mjs` → **OK**. Subsequent `97d0ef4`/`ff0f49f` verified only selectively at owner's request (do not rerun full 600+ suite): `node tests/diagnostics_render_test.mjs` → **OK**; `pytest` targeted → **7 passed** (diagnostics route + cross_source_monitor), then **94 passed** (provider_validation, provider_capabilities, fault_injection, data_integrity, p0_market_risk) and **11 passed** (chart_cache, cross_source_monitor, diagnostics route); `ruff check` on touched Python files → clean. `var/paper_state.json` untouched (sha256 `15f5c05d…`, 0 orders, 0 signals).
+
+## Done (overnight hardening, 2026-12-31)
+- `1941e8a`: daily-range `now=None` no longer crashes; breakout level must be finite positive (not bool); dead local removed.
+- `24b11b1`: shadow metrics realize barrier R (`target_r` / `-1`) instead of barrier-bar close; true peak-to-trough drawdowns in shared metrics and lifecycle growth simulation; shadow rejects `wait/none` sides.
+- `3c5ec34`: orderbook trade-only streams return `INCOMPLETE/no_book_state`; no-op delta OFI fixed; absorption uses aggressed side best level; vacuum uses price-sorted levels.
+- `42153b3`: `providers.integrity_check` normalizes `fetched_at` once (numeric strings accepted, invalid reports `invalid_fetch_time` without TypeError).
+- `1229bee`: `clamp_risk` rejects NaN/Inf; `load_limits` ignores non-finite config; `size_trade` vetoes unknown symbols/non-finite conversion; `align_lots` validates positive step/min/max.
+- Verification: offline-safe pytest **833 passed, 2 skipped, 3 known environment fails** (missing local `var` caches/state), `ruff check .` clean, all Node render tests OK. No signal/risk/paper-state logic changed.
 
 ## Done (overnight master session)
 - **Phase A** (`74e4eca`): `docs/OVERNIGHT_ARCHITECTURE_MAP.md` reconciles code vs older audits; fixed 2 wall-clock-dependent tests in `tests/test_data_integrity.py`.

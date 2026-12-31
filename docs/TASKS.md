@@ -1437,3 +1437,30 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     `ruff check` по изменённым Python-файлам → clean; inline JS `node --check`
     → OK; полный `pytest -q` не запускался; F9/F9b NO-GO, HOLDOUT sealed,
     costs measured=false, paper state и Risk Engine не тронуты.
+
+- ВЫПОЛНЕНО 31.12.2026: **ночной аудит и исправление реальных дефектов диагностики/метрик (без изменения торговой логики)**
+  - `1941e8a`: `daily_range.analyze_daily_range(now=None)` падал с TypeError
+    (`max(..., None)`); теперь `as_of` = закрытие последнего закрытого бара.
+    `breakout_quality` отклоняет non-finite/bool уровень; удалён мёртвый local.
+  - `24b11b1`: `core.metrics.from_shadow_observations` для `tp_hit`/`sl_hit`
+    берёт реализованный barrier R (`target_r` / `-1`), а не close бара барьера;
+    `summarize_trades` игнорирует нечисловой `net_usd`; `max_drawdown_r/pct/usd`
+    считаются peak-to-trough от начальной точки; `lifecycle_audit._simulate`
+    отдаёт фактическую USD-просадку кривой и корректный R-drawdown;
+    `shadow_mode.evaluate_bars` отклоняет `side=wait/none` вместо трактовки как sell.
+  - `3c5ec34`: `data/orderbook.py` — поток только из trades возвращает
+    `INCOMPLETE/no_book_state` вместо IndexError; no-op delta больше не даёт
+    ложный OFI; absorption смотрит агрессированную сторону (buy→asks, sell→bids)
+    на лучшем уровне; vacuum qty берутся из отсортированных по цене уровней.
+  - `42153b3`: `providers.integrity_check` нормализует `fetched_at` один раз:
+    numeric string принимается, invalid/non-finite/bool дают
+    `invalid_fetch_time` вместо TypeError в stale-блоке.
+  - `1229bee`: `sizing.clamp_risk` отклоняет NaN/Inf (раньше NaN превращался
+    в max risk 2.0%); `load_limits` игнорирует non-finite config;
+    `size_trade` veto на неизвестный символ и non-finite цену/курс;
+    `venue_specs.align_lots` отклоняет неположительные lot_step/min/max.
+  - Новые тесты: +11 (всего в offline-safe прогоне **833 passed, 2 skipped**;
+    3 известных environment-зависимых fail: нет `var/cache` для daily-range API
+    и нет `var/paper_state.json` для read-only route). `ruff check .` clean;
+    Node render-тесты OK. Сигнальные формулы, Risk Engine, S3, paper state,
+    F9/F9b NO-GO и HOLDOUT не изменялись.

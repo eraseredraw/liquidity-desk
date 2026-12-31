@@ -114,5 +114,14 @@ OOS включает 0, издержки — assumption, 2025 около нул�
   токен и chat_id берутся из `config/data_source.json` или env
   `TELEGRAM_BOT_TOKEN` / `TELEGRAM_CHAT_ID`. Без них сообщения пишутся в
   `var/alerts/outbox.log` (dry-run), а не теряются.
+- Виртуальная торговля: отдельный paper-счёт `d1_breakout` в
+  `var/paper_state.json`; `d1_breakout.run_once` автоматически отправляет
+  каждый новый сигнал в `paper_engine.place_order` (risk 0.5%, тот же Risk
+  Engine, дедуп по `signal_id`, вето/лот/исход видны в
+  `/paper?account=d1_breakout` и в D1-панели `/`). Каждый сигнал, включая
+  вето Risk Engine, пишется в журнал `signals` счёта (`record_signal_decision`)
+  и виден в таблице «Сигналы счёта (включая вето)» на `/paper` — чтобы потом
+  разбирать поведение, а не только открытые сделки. `--no-paper` отключает
+  авто-размещение; `--dry` его не выполняет.
 - CLI: `python3 -m liquidity_desk.trading.d1_breakout --once --dry` или
   `--loop --interval 300`.

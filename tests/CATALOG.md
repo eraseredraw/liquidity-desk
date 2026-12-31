@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 119 files, 884 Python tests, 13 Node test files.
+Summary: 119 files, 889 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -225,7 +225,7 @@ Read-only cross-source discrepancy reporting over cached provider snapshots.
 - `tests/test_crypto_context.py::test_symbols_are_top_liquid` — test symbols are top liquid
 - `tests/test_crypto_context.py::test_context_never_marks_tradable` — test context never marks tradable
 
-## `tests/test_d1_breakout.py` (11 tests)
+## `tests/test_d1_breakout.py` (16 tests)
 
 Offline tests for the D1 Donchian breakout candidate.
 
@@ -240,6 +240,11 @@ Offline tests for the D1 Donchian breakout candidate.
 - `tests/test_d1_breakout.py::test_telegram_bot_d1_command` — test telegram bot d1 command
 - `tests/test_d1_breakout.py::test_grade_signals_marks_hit_and_miss` — test grade signals marks hit and miss
 - `tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox` — test notify dry run writes outbox
+- `tests/test_d1_breakout.py::test_place_paper_orders_opens_and_dedupes_signal` — test place paper orders opens and dedupes signal
+- `tests/test_d1_breakout.py::test_place_paper_orders_records_veto_without_spam` — test place paper orders records veto without spam
+- `tests/test_d1_breakout.py::test_run_once_places_d1_paper_order_and_reports_it` — test run once places d1 paper order and reports it
+- `tests/test_d1_breakout.py::test_place_paper_orders_accepts_marker_direction_shape` — test place paper orders accepts marker direction shape
+- `tests/test_d1_breakout.py::test_d1_signals_api_enriches_paper_order` — test d1 signals api enriches paper order
 
 ## `tests/test_d1_validation.py` (2 tests)
 

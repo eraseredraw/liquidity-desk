@@ -1015,10 +1015,13 @@
       "kind": "python",
       "description": "Offline tests for the D1 Donchian breakout candidate.",
       "imports": [
+        "liquidity_desk",
         "liquidity_desk.trading",
         "liquidity_desk.trading.d1_breakout",
+        "liquidity_desk.trading.paper_engine",
         "liquidity_desk.trading.telegram_alert",
-        "liquidity_desk.trading.telegram_bot"
+        "liquidity_desk.trading.telegram_bot",
+        "liquidity_desk.webui"
       ],
       "tests": [
         {
@@ -1038,64 +1041,99 @@
         {
           "id": "tests/test_d1_breakout.py::test_compute_signal_none_inside_channel",
           "name": "test_compute_signal_none_inside_channel",
-          "line": 45,
+          "line": 49,
           "description": "test compute signal none inside channel",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_forming_daily_bar_is_not_used",
           "name": "test_forming_daily_bar_is_not_used",
-          "line": 52,
+          "line": 56,
           "description": "test forming daily bar is not used",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_record_signal_is_idempotent_and_marker_shape",
           "name": "test_record_signal_is_idempotent_and_marker_shape",
-          "line": 60,
+          "line": 64,
           "description": "test record signal is idempotent and marker shape",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_telegram_env_fallback",
           "name": "test_telegram_env_fallback",
-          "line": 78,
+          "line": 82,
           "description": "test telegram env fallback",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_d1_alert_format",
           "name": "test_d1_alert_format",
-          "line": 87,
+          "line": 91,
           "description": "test d1 alert format",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_notify_sends_once_per_signal_id",
           "name": "test_notify_sends_once_per_signal_id",
-          "line": 100,
+          "line": 104,
           "description": "test notify sends once per signal id",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_telegram_bot_d1_command",
           "name": "test_telegram_bot_d1_command",
-          "line": 120,
+          "line": 124,
           "description": "test telegram bot d1 command",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_grade_signals_marks_hit_and_miss",
           "name": "test_grade_signals_marks_hit_and_miss",
-          "line": 139,
+          "line": 143,
           "description": "test grade signals marks hit and miss",
           "markers": []
         },
         {
           "id": "tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox",
           "name": "test_notify_dry_run_writes_outbox",
-          "line": 163,
+          "line": 167,
           "description": "test notify dry run writes outbox",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_place_paper_orders_opens_and_dedupes_signal",
+          "name": "test_place_paper_orders_opens_and_dedupes_signal",
+          "line": 200,
+          "description": "test place paper orders opens and dedupes signal",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_place_paper_orders_records_veto_without_spam",
+          "name": "test_place_paper_orders_records_veto_without_spam",
+          "line": 236,
+          "description": "test place paper orders records veto without spam",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_run_once_places_d1_paper_order_and_reports_it",
+          "name": "test_run_once_places_d1_paper_order_and_reports_it",
+          "line": 263,
+          "description": "test run once places d1 paper order and reports it",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_place_paper_orders_accepts_marker_direction_shape",
+          "name": "test_place_paper_orders_accepts_marker_direction_shape",
+          "line": 298,
+          "description": "test place paper orders accepts marker direction shape",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_d1_signals_api_enriches_paper_order",
+          "name": "test_d1_signals_api_enriches_paper_order",
+          "line": 310,
+          "description": "test d1 signals api enriches paper order",
           "markers": []
         }
       ]
@@ -7450,7 +7488,7 @@
   },
   "summary": {
     "files": 119,
-    "python_tests": 884,
+    "python_tests": 889,
     "node_files": 13
   }
 }

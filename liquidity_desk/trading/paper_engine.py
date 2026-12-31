@@ -20,10 +20,11 @@
   - издержки — `core.costs.cost_r` с честным `measured=false` и без подмены
     gross-результата net-результатом.
 
-Счета `single_entry` (ручной/базовый, совместим с прежним форматом файла) и
-`lot_acceleration` независимы: свои cash/equity, ордера, события, сигналы и
-статистика. Состояние изолировано в `var/paper_state.json` (не трогает архивный
-`var/journal.json` и UI-журнал `var/ui_journal.json`).
+Счета `single_entry` (ручной/базовый, совместим с прежним форматом файла),
+`lot_acceleration` и `d1_breakout` (авто-ордера D1-сканера) независимы: свои
+cash/equity, ордера, события, сигналы и статистика. Состояние изолировано в
+`var/paper_state.json` (не трогает архивный `var/journal.json` и UI-журнал
+`var/ui_journal.json`).
 """
 
 from __future__ import annotations
@@ -48,14 +49,16 @@ LOCK = threading.RLock()
 
 STATE_VERSION = 2
 DEFAULT_ACCOUNT = "single_entry"
-ACCOUNTS = ("single_entry", "lot_acceleration")
+ACCOUNTS = ("single_entry", "lot_acceleration", "d1_breakout")
 STRATEGY_BY_ACCOUNT = {
     "single_entry": "single_entry",
     "lot_acceleration": "lot_acceleration",
+    "d1_breakout": "d1_breakout",
 }
 STRATEGY_VERSIONS = {
     "single_entry": "single-entry-v1",
     "lot_acceleration": "lot-acceleration-v1",
+    "d1_breakout": "d1-breakout-v1",
 }
 PAPER_AUTO_ENV = "LD_PAPER_AUTO"
 SIGNAL_TTL_S = 3600
@@ -107,7 +110,9 @@ def _empty_account() -> dict:
 def _empty() -> dict:
     state = _empty_account()
     state["version"] = STATE_VERSION
-    state["accounts"] = {"lot_acceleration": _empty_account()}
+    state["accounts"] = {
+        name: _empty_account() for name in ACCOUNTS if name != DEFAULT_ACCOUNT
+    }
     return state
 
 
@@ -165,9 +170,11 @@ def load_state() -> dict:
     state = _normalize_account(raw)
     state["version"] = STATE_VERSION
     accounts = raw.get("accounts") if isinstance(raw.get("accounts"), dict) else {}
-    lot = accounts.get("lot_acceleration")
     state["accounts"] = {
-        "lot_acceleration": _normalize_account(lot if isinstance(lot, dict) else None),
+        name: _normalize_account(
+            accounts.get(name) if isinstance(accounts.get(name), dict) else None
+        )
+        for name in ACCOUNTS if name != DEFAULT_ACCOUNT
     }
     return state
 
@@ -180,7 +187,9 @@ def save_state(state: dict) -> dict:
     if not isinstance(accounts, dict):
         accounts = {}
         state["accounts"] = accounts
-    accounts["lot_acceleration"] = _normalize_account(accounts.get("lot_acceleration"))
+    for name in ACCOUNTS:
+        if name != DEFAULT_ACCOUNT:
+            accounts[name] = _normalize_account(accounts.get(name))
     state["updated_at"] = _now()
     _account(state, DEFAULT_ACCOUNT)["updated_at"] = state["updated_at"]
     tmp = STATE.with_suffix(".tmp")
@@ -592,6 +601,53 @@ def place_order(req: dict, prices: dict | None = None, *,
         result, _ = _open_in_state(state, req, prices, name)
         save_state(state)
         return result
+
+
+def record_signal_decision(signal: dict, result: dict, *,
+                           account: str | None = None) -> dict:
+    """Записать автоматический сигнал в журнал счёта — включая вето.
+
+    Нужен для анализа поведения: каждый сигнал (открыт или отклонён Risk
+    Engine) остаётся в ``signals`` с причиной и связанным ордером. Ордера и
+    риск не создаёт; авторитет Risk Engine не меняется.
+    """
+    name = _account_name(account)
+    snapshot = _freeze_snapshot(signal)
+    if snapshot is None:
+        raise ValueError("signal snapshot is not serializable")
+    sid = str(snapshot.get("signal_id") or snapshot.get("id") or "").strip()
+    if not sid:
+        raise ValueError("signal_id is required")
+    with LOCK:
+        state = load_state()
+        acct = _account(state, name)
+        existing = _find_signal(acct, sid)
+        ok = bool(result.get("ok") and isinstance(result.get("order"), dict))
+        order = result.get("order") if ok else None
+        if existing is None:
+            record = {
+                "signal_id": sid,
+                "setup_id": str(snapshot.get("setup_id") or "").strip()
+                or f"setup:{sid}",
+                "received_at": _now(),
+                "snapshot": snapshot,
+                "status": "opened" if ok else "rejected",
+                "reason": "" if ok else str(result.get("reason") or "вето Risk Engine"),
+                "order_id": order.get("id") if order else None,
+                "updated_at": _now(),
+            }
+            acct["signals"].append(record)
+        else:
+            record = existing
+            if ok:
+                _set_signal_status(record, "opened", "", order_id=order.get("id"))
+            elif record.get("status") != "opened":
+                _set_signal_status(
+                    record, "rejected",
+                    str(result.get("reason") or "вето Risk Engine"),
+                )
+        save_state(state)
+        return copy.deepcopy(record)
 
 
 def locate_order(order_id: str) -> tuple[str | None, dict | None]:
@@ -1055,7 +1111,7 @@ def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
     бара. Если в одном баре затронуты и SL, и TP — консервативно считается
     стоп и выставляется `ambiguous_exit=true` (OHLC не знает порядок).
     Pending-ордера истекают по expires_at: на баре открытия момента истечения
-    или позже заявка не исполняется. `account="all"` обрабатывает оба счёта.
+    или позже заявка не исполняется. `account="all"` обрабатывает все счета.
     """
     prices = _flat_prices(prices)
     if str(account or "").strip().lower() == "all":

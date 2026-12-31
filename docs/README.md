@@ -6,10 +6,11 @@
 
 1. [README проекта](../README.md) — что это, быстрый запуск, честный статус.
 2. [PRODUCT_SPEC.md](PRODUCT_SPEC.md) — цель продукта, capability map, критерии готовности и вопросы владельцу.
-3. [TASKS.md](TASKS.md) — журнал выполненных работ и текущий фокус.
-4. [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md) — действующий приоритет исследований.
-5. [ROADMAP.md](ROADMAP.md) — направление развития (частично историческое; сверяться с PRODUCT_SPEC/TASKS).
-6. `python3 scripts/doctor.py` — read-only проверка: что работает, что блокирует real-money live.
+3. [PROGRESS.md](PROGRESS.md) — короткий журнал: что сделано, чем проверено, что дальше.
+4. [TASKS.md](TASKS.md) — журнал выполненных работ и текущий фокус.
+5. [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md) — действующий приоритет исследований.
+6. [ROADMAP.md](ROADMAP.md) — направление развития (частично историческое; сверяться с PRODUCT_SPEC/TASKS).
+7. `python3 scripts/doctor.py` — read-only проверка: что работает, что блокирует real-money live.
 
 ## Актуальные технические документы
 

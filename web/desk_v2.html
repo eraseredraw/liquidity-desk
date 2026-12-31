@@ -203,7 +203,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
       <span class="badge" id="d1Meta">загрузка…</span>
     </div>
     <div id="d1List" class="row"></div>
-    <div class="hint">Дневной пробой Donchian-20: стоп 2×ATR, цель 4R, удержание до 20 дней. OOS 2023–2026: +0.091R на сделку (351 сделка, PF 1.18), но издержки — оценка, а не измерение; это кандидат, а не гарантия. Стрелки также видны на <a href="/chart">графике</a>.</div>
+    <div class="hint">Дневной пробой Donchian-20: стоп 2×ATR, цель 4R, удержание до 20 дней. OOS 2023–2026: +0.091R на сделку (351 сделка, PF 1.18), но издержки — оценка, а не измерение; это кандидат, а не гарантия. Стрелки также видны на <a href="/chart">графике</a>, виртуальные ордера — в <a href="/paper?account=d1_breakout">терминале D1</a>.</div>
   </section>
 
   <section id="tabPlan" class="row">
@@ -2154,13 +2154,23 @@ async function loadD1() {
     const r = await fetch("/api/d1-signals", { cache: "no-store" });
     const d = await r.json();
     const rows = (d && d.signals) || [];
-    if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF");
+    const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
+    if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
     if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных D1-пробоев. Скан запускается по закрытию дня.</div>'; return; }
     box.innerHTML = rows.slice(0, 8).map(s => {
       const side = s.direction === "long" ? "LONG" : "SHORT";
       const cls = s.direction === "long" ? "long" : "short";
+      const pstatus = s.paper_status || "";
+      const paperTxt = pstatus === "veto"
+        ? "вирт: вето — " + (s.paper_reason || "Risk Engine")
+        : pstatus === "closed"
+          ? "вирт: закрыт · " + (s.paper_closed_r != null ? Number(s.paper_closed_r).toFixed(2) + "R" : "—") + (s.paper_pnl_usd != null ? " · $" + Number(s.paper_pnl_usd).toFixed(2) : "")
+          : pstatus
+            ? "вирт: " + pstatus + (s.paper_lots != null ? " · лот " + s.paper_lots : "")
+            : "вирт: —";
       return '<div class="card d1-card ' + cls + '"><div class="top"><a class="sym" href="/chart?symbol=' + encodeURIComponent(s.symbol || "") + '">' + esc(s.symbol || "—") + '</a><span class="tag ' + cls + '">' + side + '</span><span class="px">' + esc(String(s.entry ?? "—")) + '</span></div>' +
         '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div><div class="kv"><div class="m">0.01 лот</div><b>' + (s.min_deposit_0_01_usd != null ? "~$" + esc(String(s.min_deposit_0_01_usd)) : "—") + '</b></div></div>' +
+        '<div class="whyline">' + esc(paperTxt) + '</div>' +
         '<div class="whyline">' + esc(s.note || "") + '</div></div>';
     }).join("");
   } catch (e) {

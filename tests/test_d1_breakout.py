@@ -33,8 +33,12 @@ def test_compute_signal_long_uses_prior_channel_and_closed_bars():
 
 
 def test_compute_signal_short():
-    closes = [100.0] * 25 + [90.0]
-    df = _bars(closes)
+    closes = [1.0] * 25 + [0.99]
+    idx = pd.date_range("2026-01-01", periods=len(closes), freq="D", tz="UTC")
+    df = pd.DataFrame({
+        "open": closes, "high": [c + 0.002 for c in closes],
+        "low": [c - 0.002 for c in closes], "close": closes, "volume": 1000,
+    }, index=idx)
     now = dt.datetime(2026, 1, 27, 12, tzinfo=dt.timezone.utc)
     sig = d1_breakout.compute_signal(df, "EURUSD", now=now)
     assert sig is not None
@@ -173,3 +177,150 @@ def test_notify_dry_run_writes_outbox(tmp_path, monkeypatch):
     text = outbox.read_text(encoding="utf-8")
     assert "D1 BREAKOUT LONG DAX" in text
     assert "Research-кандидат" in text
+
+
+def _sig(symbol="EURUSD", bar_time=1767225600, direction="sell"):
+    if direction == "sell":
+        return {
+            "symbol": symbol, "dir": "sell", "entry": 1.06, "sl": 1.07,
+            "tp": 1.02, "rr": 4.0, "bar_time": bar_time,
+            "ts": "2026-12-31T00:00:00+00:00", "timeframe": "1D",
+            "extra": {"lookback": 20, "stop_atr": 2.0, "target_r": 4.0,
+                      "max_hold": 20, "bar_date": "2026-12-30"},
+        }
+    return {
+        "symbol": symbol, "dir": "buy", "entry": 1.06, "sl": 1.05,
+        "tp": 1.10, "rr": 4.0, "bar_time": bar_time,
+        "ts": "2026-12-31T00:00:00+00:00", "timeframe": "1D",
+        "extra": {"lookback": 20, "stop_atr": 2.0, "target_r": 4.0,
+                  "max_hold": 20, "bar_date": "2026-12-30"},
+    }
+
+
+def test_place_paper_orders_opens_and_dedupes_signal(tmp_path, monkeypatch):
+    from liquidity_desk.trading import paper_engine as pe
+    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "d1_signals.json")
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    sig = _sig()
+    d1_breakout.record_signal(sig)
+    prices = {"EURUSD": 1.06}
+
+    first = d1_breakout.place_paper_orders([sig], prices)
+    assert first[0]["ok"] is True and first[0]["account"] == "d1_breakout"
+    assert first[0]["order_id"]
+    d1_breakout._attach_paper_results(first)
+    marker = json.loads((tmp_path / "d1_signals.json").read_text())["signals"][0]
+    assert marker["paper_status"] == "open"
+    assert marker["paper_order_id"] == first[0]["order_id"]
+    assert marker["paper_account"] == "d1_breakout"
+
+    snap = pe.snapshot("d1_breakout")
+    assert snap["stats"]["open"] == 1
+    assert len(snap["signals"]) == 1
+    assert snap["signals"][0]["status"] == "opened"
+    assert snap["signals"][0]["order_id"] == first[0]["order_id"]
+    order = snap["orders"][0]
+    assert order["strategy"] == "d1_breakout"
+    assert order["strategy_version"] == pe.STRATEGY_VERSIONS["d1_breakout"]
+    assert order["signal_id"] == d1_breakout._signal_id(sig)
+    assert order["plan_source"] == "d1_breakout"
+    assert pe.snapshot("single_entry")["stats"]["open"] == 0
+    assert pe.snapshot("lot_acceleration")["stats"]["open"] == 0
+
+    second = d1_breakout.place_paper_orders([sig], prices)
+    assert second[0]["skipped"] == "already_ordered"
+    assert pe.snapshot("d1_breakout")["stats"]["open"] == 1
+
+
+def test_place_paper_orders_records_veto_without_spam(tmp_path, monkeypatch):
+    from liquidity_desk.trading import paper_engine as pe
+    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "d1_signals.json")
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    first = _sig(bar_time=1767225600)
+    second = _sig(bar_time=1767312000)
+    d1_breakout.record_signal(first)
+    d1_breakout.record_signal(second)
+    results = d1_breakout.place_paper_orders([first, second], {"EURUSD": 1.06})
+    assert results[0]["ok"] is True
+    assert results[1]["ok"] is False and results[1]["veto"] is True
+    assert "уже есть открытая" in results[1]["reason"]
+    d1_breakout._attach_paper_results(results)
+    markers = {m["id"]: m for m in json.loads((tmp_path / "d1_signals.json").read_text())["signals"]}
+    assert markers[d1_breakout._signal_id(second)]["paper_status"] == "veto"
+    assert "уже есть открытая" in markers[d1_breakout._signal_id(second)]["paper_reason"]
+    again = d1_breakout.place_paper_orders([first, second], {"EURUSD": 1.06})
+    assert again[1]["skipped"] == "veto_cooldown"
+    snap = pe.snapshot("d1_breakout")
+    assert snap["stats"]["open"] == 1
+    by_id = {s["signal_id"]: s for s in snap["signals"]}
+    assert by_id[d1_breakout._signal_id(first)]["status"] == "opened"
+    assert by_id[d1_breakout._signal_id(second)]["status"] == "rejected"
+    assert "уже есть открытая" in by_id[d1_breakout._signal_id(second)]["reason"]
+
+
+def test_run_once_places_d1_paper_order_and_reports_it(tmp_path, monkeypatch):
+    from liquidity_desk.trading import paper_engine as pe
+    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "d1_signals.json")
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    closes = [1.0] * 25 + [0.99]
+    idx = pd.date_range("2026-01-01", periods=len(closes), freq="D", tz="UTC")
+    df = pd.DataFrame({
+        "open": closes, "high": [c + 0.002 for c in closes],
+        "low": [c - 0.002 for c in closes], "close": closes, "volume": 1000,
+    }, index=idx)
+    now = dt.datetime(2026, 1, 27, 12, tzinfo=dt.timezone.utc)
+
+    def fetcher(_yahoo, _interval, _range):
+        return df
+
+    result = d1_breakout.run_once(
+        symbols=["EURUSD"], fetcher=fetcher, now=now, record=True,
+        notify_tg=False, agents=False, paper=True, dry=False,
+    )
+    assert len(result["signals"]) == 1
+    assert result["paper"] and result["paper"][0]["ok"] is True
+    assert result["signals"][0]["paper"]["order_id"] == result["paper"][0]["order_id"]
+    assert pe.snapshot("d1_breakout")["stats"]["open"] == 1
+    marker = json.loads((tmp_path / "d1_signals.json").read_text())["signals"][0]
+    assert marker["paper_status"] == "open"
+
+    dry = d1_breakout.run_once(
+        symbols=["EURUSD"], fetcher=fetcher, now=now, record=True,
+        notify_tg=False, agents=False, paper=True, dry=True,
+    )
+    assert dry["paper"] is None
+    assert pe.snapshot("d1_breakout")["stats"]["open"] == 1
+
+
+def test_place_paper_orders_accepts_marker_direction_shape(tmp_path, monkeypatch):
+    from liquidity_desk.trading import paper_engine as pe
+    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "d1_signals.json")
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    sig = _sig()
+    marker = d1_breakout.record_signal(sig)
+    results = d1_breakout.place_paper_orders([marker], {"EURUSD": 1.06})
+    assert results[0]["ok"] is True
+    assert results[0]["signal_id"] == marker["id"]
+
+
+def test_d1_signals_api_enriches_paper_order(tmp_path, monkeypatch):
+    from liquidity_desk import webui
+    from liquidity_desk.trading import paper_engine as pe
+    monkeypatch.setattr(webui, "HERE", tmp_path)
+    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "var" / "d1_signals.json")
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    sig = _sig()
+    d1_breakout.record_signal(sig)
+    d1_breakout.place_paper_orders([sig], {"EURUSD": 1.06})
+    resp = webui.d1_signals_api()
+    data = json.loads(resp.body)
+    assert data["count"] == 1
+    assert data["signals"][0]["paper_status"] == "open"
+    assert data["signals"][0]["paper_account"] == "d1_breakout"
+    assert data["paper"]["account"] == "d1_breakout"
+    assert data["paper"]["open"] == 1

@@ -377,16 +377,6 @@ function buildEventMarkers(){
     out.push({time:Math.floor(ms/1000),position,shape,color,
       text:`${kind.toUpperCase()} · ${SYM}`,meta});
   });
-  DESK_EVENTS.forEach(e=>{
-    const ms=Date.parse(e.ts);if(!isFinite(ms))return;
-    const sym=String(e.symbol||e.sym||"").toUpperCase();
-    if(sym!==SYM)return;
-    const kind=String(e.kind||"event");
-    const meta={source:"desk",seat:String(e.seat||"—"),kind,ts:e.ts,utc:isoUtc(ms/1000),
-      text:cleanEventText(e.text)||"—"};
-    out.push({time:Math.floor(ms/1000),position:"aboveBar",shape:"square",color:C.eq,
-      text:`${meta.seat} · ${kind}`,meta});
-  });
   return out;
 }
 function eventListItems(){
@@ -508,10 +498,10 @@ function ensureChart(){
   new ResizeObserver(()=>{TV.applyOptions({width:$("#chart").clientWidth,height:Math.max(420,$("#chart").clientHeight)});drawProjectionOverlay();}).observe($("#chart"));
   TV.timeScale().subscribeVisibleLogicalRangeChange(()=>drawProjectionOverlay());
 }
-function priceLine(price,title,color,dashed){
+function priceLine(price,title,color,dashed,axisLabel=true){
   if(typeof price!=="number"||!isFinite(price))return;
   TVLINES.push(TVS.createPriceLine({price,color,lineWidth:dashed?2:1,
-    lineStyle:dashed?LightweightCharts.LineStyle.Dashed:LightweightCharts.LineStyle.Solid,axisLabelVisible:true,title}));
+    lineStyle:dashed?LightweightCharts.LineStyle.Dashed:LightweightCharts.LineStyle.Solid,axisLabelVisible:axisLabel,title}));
 }
 function draw(){
   ensureChart();
@@ -531,12 +521,15 @@ function draw(){
     const pr=precision(price);
     TVS.applyOptions({priceFormat:{type:"price",precision:pr,minMove:Math.pow(10,-pr)}});
   }
-  (REVIEW.zones||[]).forEach(z=>priceLine(z.level,`ЗОНА ${z.basis||""} ${z.direction==="up"?"↑":"↓"}${z.probability_pct??""}%`,C.warn,true));
+  const zones=(REVIEW.zones||[]).filter(z=>typeof z.level==="number"&&isFinite(z.level));
+  zones.sort((a,b)=>Math.abs(a.level-price)-Math.abs(b.level-price));
+  zones.slice(0,2).forEach(z=>priceLine(z.level,`ЗОНА ${z.basis||""}`,C.warn,true,false));
   [["ВХОД",th.entry,C.up],["СТОП",th.sl,C.down],["ЦЕЛЬ",th.tp,C.eq]].forEach(([t,v,c])=>priceLine(v,t,c,false));
   const proj=activeProjection();
-  if(proj)(proj.conditional_entries||[]).forEach(e=>{
-    if(typeof e.trigger_level!=="number")return;
-    priceLine(e.trigger_level,`УСЛ ${e.side==="long"?"ЛОНГ":"ШОРТ"} ${fmtPrice(e.trigger_level)}`,C.warn,true);
+  const cond=((proj&&proj.conditional_entries)||[]).filter(e=>typeof e.trigger_level==="number"&&isFinite(e.trigger_level));
+  cond.sort((a,b)=>Math.abs(a.trigger_level-price)-Math.abs(b.trigger_level-price));
+  cond.slice(0,2).forEach(e=>{
+    priceLine(e.trigger_level,`УСЛ ${e.side==="long"?"ЛОНГ":"ШОРТ"} ${fmtPrice(e.trigger_level)}`,C.warn,true,false);
   });
   priceLine(price,"СЕЙЧАС",C.eq,false);
   const markers=[],seenM=new Set();

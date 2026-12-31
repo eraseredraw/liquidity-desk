@@ -32,6 +32,7 @@ from liquidity_desk.trading import telegram_alert
 HERE = Path(__file__).resolve().parents[2]
 SIGNALS_PATH = HERE / "var" / "d1_signals.json"
 ALERTS_STATE = HERE / "var" / "d1_alerts_state.json"
+PAPER_STATE = HERE / "var" / "d1_paper_state.json"
 OUTBOX = HERE / "var" / "alerts" / "outbox.log"
 
 DEFAULTS = {
@@ -168,8 +169,13 @@ def check(yahoo_symbol: str, sym: str, cfg: dict | None = None,
 
 
 def scan(symbols: list[str] | None = None, fetcher=None,
-         now: dt.datetime | None = None) -> list[dict]:
-    """Scan symbols for a D1 breakout; network/parse errors are skipped per symbol."""
+         now: dt.datetime | None = None, *,
+         return_prices: bool = False):
+    """Scan symbols for a D1 breakout; network/parse errors are skipped per symbol.
+
+    With ``return_prices=True`` returns ``(signals, prices)`` so the paper
+    placement path can reuse the exact closed-bar prices for FX conversion.
+    """
     from liquidity_desk.core.symbols import YAHOO_SYMBOLS
     from liquidity_desk.trading.strategy import fetch_candles_yahoo
 
@@ -205,6 +211,8 @@ def scan(symbols: list[str] | None = None, fetcher=None,
                 pass
     except Exception:
         pass
+    if return_prices:
+        return out, prices
     return out
 
 
@@ -354,6 +362,16 @@ def grade_signals(bars_by_symbol: dict | None = None,
     return summary
 
 
+def _paper_message_line(sig: dict) -> str:
+    paper = sig.get("paper") if isinstance(sig.get("paper"), dict) else None
+    if not paper:
+        return ""
+    if paper.get("ok"):
+        return (f"Вирт: ордер <b>{str(paper.get('order_id') or '')[:8]}</b> · "
+                f"{paper.get('status') or 'open'} · лот {paper.get('lots')}\n")
+    return f"Вирт: вето — {paper.get('reason') or 'Risk Engine'}\n"
+
+
 def format_message(sig: dict) -> str:
     emoji = "🟢" if sig.get("dir") == "buy" else "🔴"
     side = "LONG" if sig.get("dir") == "buy" else "SHORT"
@@ -364,13 +382,212 @@ def format_message(sig: dict) -> str:
         f"RR: {sig.get('rr')} · Donchian {sig.get('extra', {}).get('lookback', 20)} · 1D\n"
         + (f"0.01 лот: риск ~$" + str((sig.get("extra") or {}).get("risk_0_01_usd")) + " · нужен депозит ~$" + str((sig.get("extra") or {}).get("min_deposit_0_01_usd")) + "\n"
            if (sig.get("extra") or {}).get("min_deposit_0_01_usd") is not None else "")
-        + f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
+        + _paper_message_line(sig)
+        + f"<i>Research-кандидат, не исполненная live-сделка. Издержки — assumption.</i>"
     )
 
 
 def _signal_id(sig: dict) -> str:
-    direction = "long" if sig.get("dir") == "buy" else "short"
+    raw_dir = sig.get("dir")
+    if raw_dir in ("buy", "sell"):
+        direction = "long" if raw_dir == "buy" else "short"
+    elif sig.get("direction") in ("long", "short"):
+        direction = str(sig["direction"])
+    else:
+        direction = "short"
     return f"{sig.get('symbol')}_{int(sig.get('bar_time') or 0)}_{direction}"
+
+
+def _signal_side(sig: dict) -> str | None:
+    raw = sig.get("dir") or sig.get("direction")
+    if raw in ("buy", "long"):
+        return "buy"
+    if raw in ("sell", "short"):
+        return "sell"
+    return None
+
+
+def _load_paper_state() -> dict:
+    try:
+        data = json.loads(PAPER_STATE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def _save_paper_state(state: dict) -> None:
+    PAPER_STATE.parent.mkdir(parents=True, exist_ok=True)
+    PAPER_STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def _paper_signal_snapshot(sig: dict) -> dict:
+    extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
+    return {
+        "signal_id": _signal_id(sig),
+        "source": "d1_breakout",
+        "strategy": STRATEGY_ID,
+        "symbol": sig.get("symbol"),
+        "side": _signal_side(sig),
+        "entry": sig.get("entry"),
+        "stop": sig.get("sl"),
+        "tp": sig.get("tp"),
+        "rr": sig.get("rr"),
+        "timeframe": sig.get("timeframe") or "1D",
+        "bar_time": sig.get("bar_time"),
+        "bar_date": extra.get("bar_date"),
+        "basis": extra.get("basis") or "D1 Donchian breakout",
+        "atr": sig.get("atr"),
+        "lookback": extra.get("lookback"),
+        "stop_atr": extra.get("stop_atr"),
+        "target_r": extra.get("target_r"),
+        "max_hold": extra.get("max_hold"),
+    }
+
+
+def _attach_paper_results(records: list[dict]) -> None:
+    """Write the virtual-order outcome onto the chart marker for visibility."""
+    if not records:
+        return
+    markers = _load_markers()
+    if not markers:
+        return
+    by_id = {str(r.get("signal_id")): r for r in records if r.get("signal_id")}
+    changed = False
+    for marker in markers:
+        if not isinstance(marker, dict):
+            continue
+        rec = by_id.get(str(marker.get("id") or ""))
+        if not rec:
+            continue
+        marker["paper_account"] = rec.get("account")
+        marker["paper_status"] = "open" if rec.get("ok") else "veto"
+        marker["paper_order_id"] = rec.get("order_id")
+        marker["paper_lots"] = rec.get("lots")
+        marker["paper_reason"] = rec.get("reason")
+        marker["paper_at"] = rec.get("at")
+        if rec.get("min_deposit_0_01_usd") is not None:
+            marker["paper_min_deposit_0_01_usd"] = rec.get("min_deposit_0_01_usd")
+        changed = True
+    if changed:
+        SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+        SIGNALS_PATH.write_text(
+            json.dumps({"updated": dt.datetime.now(dt.timezone.utc).isoformat(),
+                        "signals": markers}, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+
+def _sync_paper_signal(paper_engine, sig: dict, rec: dict, account: str) -> None:
+    snapshot = _paper_signal_snapshot(sig)
+    snapshot["strategy_version"] = paper_engine.STRATEGY_VERSIONS["d1_breakout"]
+    order = {"id": rec.get("order_id")} if rec.get("order_id") else None
+    result = {
+        "ok": bool(rec.get("ok") and order),
+        "order": order,
+        "reason": rec.get("reason") or "",
+    }
+    try:
+        paper_engine.record_signal_decision(snapshot, result, account=account)
+    except Exception:
+        pass
+
+
+def place_paper_orders(signals: list[dict], prices: dict | None = None, *,
+                       account: str = "d1_breakout",
+                       retry_veto_s: int = 3600) -> list[dict]:
+    """Auto-place D1 signals into the independent virtual account.
+
+    Dedupe: one order per signal_id; a veto is retried at most once per
+    ``retry_veto_s`` so capacity/margin can free up without event spam.
+    Risk Engine remains authoritative: this function only submits the request.
+    """
+    from liquidity_desk.trading import paper_engine
+
+    state = _load_paper_state()
+    attempted = state.get("attempted") if isinstance(state.get("attempted"), dict) else {}
+    now_ts = time.time()
+    results: list[dict] = []
+    changed = False
+    for sig in signals:
+        sid = _signal_id(sig)
+        prev = attempted.get(sid) if isinstance(attempted.get(sid), dict) else None
+        if prev and prev.get("order_id"):
+            _sync_paper_signal(paper_engine, sig, prev, account)
+            results.append({**prev, "skipped": "already_ordered"})
+            continue
+        if prev and prev.get("retry_after") and now_ts < float(prev["retry_after"]):
+            _sync_paper_signal(paper_engine, sig, prev, account)
+            results.append({**prev, "skipped": "veto_cooldown"})
+            continue
+        sym = str(sig.get("symbol") or "").upper()
+        entry, stop, tp = sig.get("entry"), sig.get("sl"), sig.get("tp")
+        req = {
+            "symbol": sym,
+            "side": _signal_side(sig),
+            "type": "market",
+            "entry": entry,
+            "stop": stop,
+            "tp": tp,
+            "risk_pct": 0.5,
+            "strategy": STRATEGY_ID,
+            "strategy_version": paper_engine.STRATEGY_VERSIONS["d1_breakout"],
+            "hypothesis": (
+                "D1 Donchian-20 breakout: close beyond prior 20-day channel, "
+                "stop 2xATR(14), target 4R, max hold 20 trading days."
+            ),
+            "hypothesis_source": "d1_breakout",
+            "plan_source": "d1_breakout",
+            "signal_id": sid,
+            "signal": _paper_signal_snapshot(sig),
+        }
+        try:
+            res = paper_engine.place_order(req, prices or {}, account=account)
+        except Exception as exc:
+            res = {"ok": False, "veto": True,
+                   "reason": f"paper placement error: {type(exc).__name__}: {exc}"}
+        if res.get("ok") and isinstance(res.get("order"), dict):
+            order = res["order"]
+            rec = {
+                "signal_id": sid, "symbol": sym, "account": account,
+                "ok": True, "order_id": order.get("id"),
+                "status": order.get("status"), "lots": order.get("lots"),
+                "entry": order.get("entry"), "stop": order.get("stop"),
+                "tp": order.get("tp"), "rr": order.get("rr"),
+                "risk_pct": order.get("risk_pct"),
+                "risk_money": order.get("risk_money"),
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+            }
+        else:
+            reason = str(res.get("reason") or "veto")
+            hint = None
+            try:
+                from liquidity_desk.core.sizing import min_lot_required_deposit
+                p = dict(prices or {})
+                try:
+                    p.setdefault(sym, float(entry))
+                except (TypeError, ValueError):
+                    pass
+                hint = min_lot_required_deposit(
+                    sym, entry, stop, risk_pct=0.5, prices=p
+                ).get("required_deposit_usd")
+            except Exception:
+                hint = None
+            rec = {
+                "signal_id": sid, "symbol": sym, "account": account,
+                "ok": False, "veto": True, "reason": reason,
+                "min_deposit_0_01_usd": hint,
+                "at": dt.datetime.now(dt.timezone.utc).isoformat(),
+                "retry_after": now_ts + max(60, int(retry_veto_s)),
+            }
+        _sync_paper_signal(paper_engine, sig, rec, account)
+        attempted[sid] = rec
+        results.append(rec)
+        changed = True
+    if changed:
+        state["attempted"] = attempted
+        state["updated"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        _save_paper_state(state)
+    return results
 
 
 def _load_alert_state() -> dict:
@@ -416,10 +633,26 @@ def notify(signals: list[dict], dry: bool = False, force: bool = False) -> list[
 
 def run_once(symbols: list[str] | None = None, *, dry: bool = False,
              record: bool = True, notify_tg: bool = True, force: bool = False,
-             agents: bool = True, fetcher=None,
+             agents: bool = True, paper: bool = True, fetcher=None,
              now: dt.datetime | None = None) -> dict:
-    signals = scan(symbols=symbols, fetcher=fetcher, now=now)
+    if paper:
+        signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
+                               return_prices=True)
+    else:
+        signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now), {}
     markers = [record_signal(s) for s in signals] if record else []
+    paper_result = None
+    if paper and not dry and signals:
+        try:
+            paper_result = place_paper_orders(signals, prices)
+            _attach_paper_results(paper_result)
+            by_id = {r.get("signal_id"): r for r in paper_result if r.get("signal_id")}
+            for sig in signals:
+                rec = by_id.get(_signal_id(sig))
+                if rec and not rec.get("skipped"):
+                    sig["paper"] = rec
+        except Exception as exc:
+            paper_result = [{"error": f"{type(exc).__name__}: {exc}"}]
     sent = notify(signals, dry=dry, force=force) if notify_tg else []
     agent_result = None
     if agents and signals:
@@ -429,7 +662,8 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
         except Exception as exc:
             agent_result = {"error": f"{type(exc).__name__}: {exc}"}
     return {"signals": signals, "markers": markers,
-            "notifications": sent, "agents": agent_result}
+            "notifications": sent, "paper": paper_result,
+            "agents": agent_result}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -438,6 +672,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--dry", action="store_true", help="write alerts to outbox, do not send")
     ap.add_argument("--symbols", default="", help="comma-separated symbols (default: all)")
     ap.add_argument("--no-telegram", action="store_true", help="do not send/outbox alerts")
+    ap.add_argument("--no-paper", action="store_true", help="do not auto-place D1 virtual orders")
     ap.add_argument("--force", action="store_true", help="re-send already notified signals")
     ap.add_argument("--grade", action="store_true", help="grade pending markers and exit")
     ap.add_argument("--loop", action="store_true", help="scan every --interval seconds")
@@ -449,11 +684,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     while True:
         result = run_once(symbols=symbols, dry=args.dry,
-                          notify_tg=not args.no_telegram, force=args.force)
+                          notify_tg=not args.no_telegram, force=args.force,
+                          paper=not args.no_paper)
         print(json.dumps({
             "signals": len(result["signals"]),
             "symbols": [s["symbol"] + ":" + s["dir"] for s in result["signals"]],
             "notifications": result["notifications"],
+            "paper": result.get("paper"),
             "agents": result.get("agents"),
         }, ensure_ascii=False))
         if not args.loop:

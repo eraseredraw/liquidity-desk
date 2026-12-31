@@ -2022,12 +2022,48 @@ def d1_signals_api():
         tg_on = telegram_alert.configured()
     except Exception:
         tg_on = False
+    paper_summary = None
+    try:
+        import liquidity_desk.trading.paper_engine as paper_engine
+        snap = paper_engine.snapshot("d1_breakout")
+        orders_by_signal = {
+            o.get("signal_id"): o for o in snap.get("orders") or []
+            if o.get("signal_id")
+        }
+        enriched = []
+        for m in signals:
+            if not isinstance(m, dict):
+                continue
+            m = dict(m)
+            o = orders_by_signal.get(m.get("id"))
+            if o:
+                m["paper_account"] = "d1_breakout"
+                m["paper_order_id"] = o.get("id")
+                m["paper_status"] = o.get("status")
+                m["paper_lots"] = o.get("lots")
+                m["paper_closed_r"] = o.get("closed_r")
+                m["paper_pnl_usd"] = o.get("pnl_usd")
+                m["paper_close_reason"] = o.get("close_reason")
+            enriched.append(m)
+        signals = enriched
+        paper_summary = {
+            "account": "d1_breakout",
+            "equity": snap.get("equity"),
+            "open": (snap.get("stats") or {}).get("open"),
+            "closed": (snap.get("stats") or {}).get("closed"),
+            "realized_r": snap.get("realized_r"),
+            "realized_pnl": snap.get("realized_pnl"),
+        }
+    except Exception:
+        paper_summary = None
     return JSONResponse({
         "signals": signals,
         "count": len(signals),
         "updated": raw.get("updated") if isinstance(raw, dict) else None,
         "telegram_configured": tg_on,
-        "note": "D1 Donchian-20 breakout candidate; not an executed order; costs assumption.",
+        "paper": paper_summary,
+        "note": ("D1 Donchian-20 breakout candidate; virtual paper orders live in "
+                 "account d1_breakout; not a live execution; costs assumption."),
     }, headers={"Cache-Control": "no-store"})
 
 
@@ -2860,7 +2896,7 @@ def paper_page():
 
 @app.get("/api/paper")
 def paper_snapshot(account: str | None = None):
-    """Счёт, ордера, события терминала (account: single_entry | lot_acceleration)."""
+    """Счёт, ордера, события терминала (account: single_entry | lot_acceleration | d1_breakout)."""
     import liquidity_desk.trading.paper_engine as paper_engine
     try:
         return paper_engine.snapshot(account)

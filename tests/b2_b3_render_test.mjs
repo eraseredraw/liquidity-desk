@@ -407,7 +407,7 @@ async function testChartB3() {
 
   chk(typeof state.clickCb === "function", "chart did not register subscribeClick");
   const placed = state.markersSets[state.markersSets.length - 1] || [];
-  chk(placed.length >= 4, `expected >=4 placed markers, got ${placed.length}`);
+  chk(placed.length >= 3, `expected >=3 placed markers, got ${placed.length}`);
   chk(placed.every((m, i) => i === 0 || placed[i - 1].time <= m.time), "markers not sorted chronologically");
 
   const zoneM = placed.find((m) => /АРХИВ ЗОНА/.test(m.text) && /↑/.test(m.text) && /hit/.test(m.text));
@@ -417,7 +417,7 @@ async function testChartB3() {
   chk(!!zoneM, "archive live zone hit marker missing");
   chk(!!ruleM, "archive replay rule miss marker missing");
   chk(!!goM, "alert go event marker missing");
-  chk(!!deskM, "symbol-specific desk event marker missing");
+  chk(!deskM, "symbol-specific desk event must not clutter the chart as a marker");
   chk(!placed.some((m) => /CHIEF ·|llm_review_skipped|validation_f9/.test(m.text)),
     "global CHIEF desk event leaked onto the symbol chart");
   chk(!placed.some((m) => /GBPUSD/.test(m.text)), "marker for another symbol leaked into chart");

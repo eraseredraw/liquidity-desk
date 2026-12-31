@@ -47,7 +47,26 @@
   - Вызов из `d1_breakout.run_once`; CLI `python3 -m liquidity_desk.trading.agent_desk --once`.
   - Проверка: `tests/test_agent_desk.py` (2); live `/api/agents` →
     `seats_with_events=10`, 30 событий по 3 сигналам (все 10 мест).
-- [~] **Коммит и пуш текущего результата** (D1 + TG + design + skills + agents + docs)
+- [x] **D1-сигналы автоматически попадают в виртуальную торговлю**
+  - Добавлен независимый paper-счёт `d1_breakout` (`ACCOUNTS`,
+    `STRATEGY_BY_ACCOUNT`, `STRATEGY_VERSIONS`, нормализация state);
+    `d1_breakout.run_once` вызывает `paper_engine.place_order` через тот же
+    Risk Engine (risk 0.5%, market, SL/TP из сигнала, дедуп по `signal_id`,
+    повтор вето не чаще раза в час).
+  - В `/api/d1-signals` и D1-панели `/` видны `paper_status`, лот, ордер и
+    исход; в `/paper?account=d1_breakout` — полный терминал со всеми
+    счетами и таблица «Сигналы счёта (включая вето)»; каждый сигнал
+    (opened или rejected Risk Engine) пишется в `signals` счёта
+    (`record_signal_decision`); `--no-paper` отключает авто-размещение.
+  - Проверка: `tests/test_d1_breakout.py` (16), `test_paper_lifecycle.py`,
+    полный offline-safe прогон **918 passed, 2 skipped, 4 deselected**;
+    ruff clean; 13 Node render-тестов OK.
+- [x] **Чистка `/chart` от визуального мусора**
+  - Убраны маркеры агентских событий с графика (остались в списке событий);
+    зоны и условные входы ограничены двумя ближайшими уровнями без жёлтых
+    подписей на оси цен; D1-стрелка и вход/стоп/цель не перекрываются
+    стопкой. `tests/b2_b3_render_test.mjs` обновлён под новый контракт.
+- [~] **Коммит и пуш текущего результата** (D1 paper auto-orders + chart cleanup + docs)
   и зелёный CI.
 
 ## P1 — рабочая система и деньги

@@ -114,3 +114,17 @@ def test_desk_v2_renders_projection_scenarios():
     assert "УСЛ" in html
     assert 'data-i18n="v2.proj.title"' in html
     assert "v2.card.proj" in html
+
+
+def test_js_literal_translation_keys_exist():
+    """JS-вызовы T("key") тоже обязаны иметь пару ru/en; иначе в UI
+    покажется сырой ключ (например, пометка «мало данных»)."""
+    import re
+    keys = set()
+    for name in ("desk_v2.html", "chart.html", "screen.html", "dashboard.html", "desk.html"):
+        html = read(name)
+        keys.update(k for k in re.findall(r'\bT\("([a-zA-Z0-9_.-]+)"', html)
+                    if not k.endswith("."))
+    js = read("i18n.js")
+    missing = sorted(k for k in keys if js.count(f'"{k}"') < 2)
+    assert not missing, f"нет перевода ru/en для JS-ключей: {missing}"

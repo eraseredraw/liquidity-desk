@@ -6199,6 +6199,13 @@
           "line": 110,
           "description": "test desk v2 renders projection scenarios",
           "markers": []
+        },
+        {
+          "id": "tests/test_ui_modes.py::test_js_literal_translation_keys_exist",
+          "name": "test_js_literal_translation_keys_exist",
+          "line": 119,
+          "description": "JS-вызовы T(\"key\") тоже обязаны иметь пару ru/en; иначе в UI",
+          "markers": []
         }
       ]
     },
@@ -6917,7 +6924,7 @@
   },
   "summary": {
     "files": 111,
-    "python_tests": 820,
+    "python_tests": 821,
     "node_files": 13
   }
 }

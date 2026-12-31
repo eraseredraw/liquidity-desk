@@ -121,6 +121,17 @@
 - Живой USDJPY intraday закрылся по SL (`-1.3678R`, `-341.18 USD`) после
   фикса; scoreboard intraday: 2 closed, avg +0.1353R (collecting до 20).
 
+### Проверенный FX-календарь для paper integrity
+
+- `config/market_calendar.json` — официальный график OANDA US для FX
+  (2026-12-24 и 2026-12-31 early close 16:59 ET; 2026-12-25 и 2027-01-01
+  closed), включается через `LD_MARKET_CALENDAR`. Календарь исключает
+  только подтверждённые закрытые слоты; реальные пропуски по-прежнему
+  отклоняются `policy=reject`. После включения quality-гейт проходят
+  GBPUSD/EURUSD/USDCHF/GBPJPY/AUDUSD/EURJPY; single_entry auto tick снова
+  оценивает FX-сигналы (сейчас WAIT/NO TRADE). USDJPY/BTCUSD отклоняются
+  по abnormal jumps, DAX — по stale-свече, XAUUSD — proxy-инструмент.
+
 ### Накопление истории
 
 - `data/bar_archive.py`: append-only архив закрытых M15/H1/5m баров в

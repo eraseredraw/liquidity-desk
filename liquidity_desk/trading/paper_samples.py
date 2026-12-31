@@ -135,6 +135,30 @@ def read_samples(*, path: Path | str | None = None, limit: int = 20) -> dict:
     }
 
 
+_ENTRY_FEATURE_KEYS = (
+    "signal", "tradable", "gate_mode", "confluence",
+    "trend_h1", "trend_h4", "trend_d1", "trend_w1",
+    "last_price", "h1_ema200", "h4_ema50", "atr_h1", "rsi_h1", "volume_z_d1",
+    "liquidity_pool_below", "liquidity_pool_above",
+    "nearest_support", "nearest_resistance", "equilibrium", "d1_source",
+)
+
+
+def _entry_point(ticked_at, symbol: str, state: str, reason,
+                 features) -> dict:
+    point = {
+        "ticked_at": ticked_at,
+        "symbol": symbol,
+        "state": state,
+        "reason": str(reason or "")[:240],
+    }
+    if isinstance(features, dict):
+        for key in _ENTRY_FEATURE_KEYS:
+            if key in features:
+                point[key] = features[key]
+    return point
+
+
 def summary(*, path: Path | str | None = None) -> dict:
     """Aggregate the accumulated sample without modifying it.
 
@@ -149,6 +173,7 @@ def summary(*, path: Path | str | None = None) -> dict:
         "auto_attempts": 0, "auto_wait": 0, "auto_blocked_by_quality": 0,
         "d1_sources": {},
         "auto_wait_by_symbol": {},
+        "latest_entry_points": {},
         "quality_reject_reasons": {},
         "signals": {}, "orders": {}, "closed_trades": 0,
         "net_pnl_usd": 0.0, "equity_first": None, "equity_last": None,
@@ -215,12 +240,20 @@ def summary(*, path: Path | str | None = None) -> dict:
                     issues.append(f"line {lineno}: auto_results is not an array")
                     auto_results = []
                 out["auto_attempts"] += len(auto_results)
+                ticked_at = r.get("ticked_at")
                 for item in auto_results:
                     if not isinstance(item, dict):
                         continue
                     src = item.get("d1_source")
                     if src:
                         out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
+                    sym = str(item.get("symbol") or "")
+                    if sym:
+                        ok = item.get("ok") is True or item.get("opened") is True
+                        state = "signal" if ok else "signal_rejected"
+                        reason = item.get("reason") or item.get("status") or ""
+                        out["latest_entry_points"][sym] = _entry_point(
+                            ticked_at, sym, state, reason, item.get("features"))
                 auto_skipped = r.get("auto_skipped")
                 if auto_skipped is None:
                     auto_skipped = []
@@ -243,6 +276,16 @@ def summary(*, path: Path | str | None = None) -> dict:
                     src = features.get("d1_source") if isinstance(features, dict) else None
                     if src:
                         out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
+                    sym = str(item.get("symbol") or "")
+                    if sym:
+                        if "WAIT/NO TRADE" in reason:
+                            state = "wait"
+                        elif "качество данных" in reason:
+                            state = "quality_blocked"
+                        else:
+                            state = "skipped"
+                        out["latest_entry_points"][sym] = _entry_point(
+                            ticked_at, sym, state, reason, features)
                 signals = r.get("signals")
                 if signals is None:
                     signals = []
@@ -272,6 +315,7 @@ def summary(*, path: Path | str | None = None) -> dict:
     out["integrity"]["seq_ok"] = not any("seq " in i for i in issues)
     out["integrity"]["ok"] = issue_count == 0
     out["auto_wait_by_symbol"] = dict(sorted(out["auto_wait_by_symbol"].items()))
+    out["latest_entry_points"] = dict(sorted(out["latest_entry_points"].items()))
     out["quality_reject_reasons"] = dict(sorted(
         out["quality_reject_reasons"].items(),
         key=lambda kv: -sum(kv[1].values())))

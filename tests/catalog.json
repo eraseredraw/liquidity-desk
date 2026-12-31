@@ -4069,28 +4069,28 @@
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_aggregates_diagnostics",
           "name": "test_sample_summary_aggregates_diagnostics",
-          "line": 485,
+          "line": 491,
           "description": "test sample summary aggregates diagnostics",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_health_surfaces_and_clears_sample_write_error",
           "name": "test_health_surfaces_and_clears_sample_write_error",
-          "line": 507,
+          "line": 514,
           "description": "test health surfaces and clears sample write error",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_detects_broken_seq_and_invalid_json",
           "name": "test_sample_summary_detects_broken_seq_and_invalid_json",
-          "line": 530,
+          "line": 537,
           "description": "test sample summary detects broken seq and invalid json",
           "markers": []
         },
         {
           "id": "tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields",
           "name": "test_sample_summary_survives_malformed_fields",
-          "line": 552,
+          "line": 559,
           "description": "test sample summary survives malformed fields",
           "markers": []
         }

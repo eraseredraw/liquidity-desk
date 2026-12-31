@@ -470,6 +470,9 @@ def test_tick_records_signal_features_and_sample_summary(monkeypatch):
     assert summary["equity_first"] == 100000.0
     assert summary["d1_sources"] == {"native_d1": 1}
     assert summary["signals"] == {"total": 0, "by_status": {}}
+    ep = summary["latest_entry_points"]["GBPJPY"]
+    assert ep["state"] == "signal" and ep["signal"] == "buy"
+    assert ep["last_price"] == 206.2
 
     # WAIT branch also records canonical features.
     monkeypatch.setattr(si, "build_signal", lambda *a, **kw: None)
@@ -480,6 +483,9 @@ def test_tick_records_signal_features_and_sample_summary(monkeypatch):
     summary2 = ps.summary(path=webui.PAPER_SAMPLES_PATH)
     assert summary2["ticks"] == 2 and summary2["auto_wait"] == 1
     assert summary2["auto_wait_by_symbol"] == {"GBPJPY": 1}
+    ep2 = summary2["latest_entry_points"]["GBPJPY"]
+    assert ep2["state"] == "wait" and "WAIT/NO TRADE" in ep2["reason"]
+    assert ep2["signal"] == "buy"
 
 
 def test_sample_summary_aggregates_diagnostics(tmp_path):
@@ -499,6 +505,7 @@ def test_sample_summary_aggregates_diagnostics(tmp_path):
     s = ps.summary(path=path)
     assert s["auto_wait"] == 2
     assert s["auto_wait_by_symbol"] == {"AUDUSD": 2}
+    assert s["latest_entry_points"]["AUDUSD"]["state"] == "wait"
     assert s["quality_reject_reasons"] == {
         "последняя H1-свеча устарела (N с)": {"EURUSD": 2}}
     assert s["integrity"]["ok"] is True
@@ -571,6 +578,8 @@ def test_sample_summary_survives_malformed_fields(tmp_path):
     assert out["equity_last"] == 100000.0
     assert out["equity_min"] == 100000.0
     assert out["auto_wait"] == 1
+    assert out["latest_entry_points"]["EURUSD"]["state"] == "wait"
+    assert "signal" not in out["latest_entry_points"]["EURUSD"]
     assert out["closed_trades"] == 1
     assert out["net_pnl_usd"] == 0.0
     assert out["integrity"]["ok"] is False

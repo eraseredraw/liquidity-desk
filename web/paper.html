@@ -68,6 +68,14 @@ label{display:block;color:var(--mut);font-size:11px;margin:7px 0 3px}
     <div class="note" id="sampleNote"></div>
     <div class="note" id="sampleDiagnostics"></div>
   </div>
+  <div class="panel">
+    <b>Виртуальные точки входа (paper, не live)</b> <span class="sub" id="entryMeta"></span>
+    <table>
+      <thead><tr><th>символ</th><th>состояние</th><th>сигнал</th><th>цена</th><th>поддержка</th><th>сопротивление</th><th>H1 EMA200</th><th>H4 EMA50</th><th>причина</th></tr></thead>
+      <tbody id="entryPoints"></tbody>
+    </table>
+    <div class="note">Виртуальные наблюдения paper-тика по закрытым барам без будущего: не live-сигнал и не гарантия входа; издержки measured=false.</div>
+  </div>
   <div class="cols">
     <div class="panel">
       <b>Ордера</b> <span class="sub" id="ordersMeta"></span>
@@ -140,6 +148,17 @@ function renderSample(){
   $("sampleDiagnostics").textContent=waitBy.length||rejects.length
     ? `WAIT по символам: ${waitBy.map(([k,n])=>`${esc(k)} ${n}`).join(" · ")||"—"} · топ причины reject: ${rejects.join(" | ")||"—"}`
     : "Диагностика появится после первых тиков.";
+  const entries=Object.entries(s.latest_entry_points||{});
+  const stateLabel={signal:"сигнал",signal_rejected:"сигнал отклонён",wait:"WAIT",quality_blocked:"качество",skipped:"пропуск"};
+  $("entryMeta").textContent=entries.length?`последний тик ${ts(s.last_ticked_at)}`:"нет наблюдений";
+  $("entryPoints").innerHTML=entries.map(([sym,e])=>{
+    const p=e||{};
+    return `<tr><td><b>${esc(sym)}</b></td><td><span class="badge">${esc(stateLabel[p.state]||p.state||"—")}</span></td>`+
+      `<td>${esc(p.signal||"—")}</td><td>${v(p.last_price,5)}</td>`+
+      `<td>${v(p.nearest_support,5)}</td><td>${v(p.nearest_resistance,5)}</td>`+
+      `<td>${v(p.h1_ema200,5)}</td><td>${v(p.h4_ema50,5)}</td>`+
+      `<td>${esc(p.reason||"—")}</td></tr>`;
+  }).join("")||'<tr><td colspan="9" class="sub">Виртуальных точек входа пока нет: paper-тик ещё не провёл анализ (проверьте качество данных или запустите тик).</td></tr>';
 }
 function render(){
   const d=DATA||{},st=d.stats||{},orders=d.orders||[],ev=d.events||[];

@@ -212,6 +212,9 @@ routes["/api/gates"] = { GBPJPY: { enabled: true, snapshot_stale: false, owner_o
 await sandbox.loadGates();
 chk(/гейты: 1 вкл\./.test(text("gates")), "чистые гейты не показаны как ok");
 chk(get("gatesWarn").hidden === true, "предупреждение о гейтах не скрылось");
+routes["/api/gates"] = {};
+await sandbox.loadGates();
+chk(/нет данных/.test(text("gates")), "пустой ответ гейтов не показан честно");
 
 // fresh clone / no forecast: root page must explain how to build the first snapshot
 routes["/api/assistant-forecast/latest"] = { symbols: {}, status: "no_forecast" };

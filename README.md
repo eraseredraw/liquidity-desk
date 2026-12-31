@@ -134,6 +134,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `chain.py` | E5b/E5c zero-risk hedge chain candidate generator: `chain_candidate` events, positive-lock SL, chain limits (`chain_max_depth`, `growth_cap`, `chain_margin_reserve`); `docs/SESSION_REPORT_F8.md` |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
+| `data/bar_archive.py` | Append-only local archive of closed M15/H1/5m bars in `var/history` (gitignored); MTF loop merges fresh cached bars each pass so M15 ORB can be re-validated on longer history; CLI `--from-cache`/`--status` |
 | `paper_scoreboard.py` | Forward paper scoreboard: closed virtual trades (`avg closed_r`) decide whether a model keeps emitting entry points (demote at ≥20 closed and avg ≤ 0) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
 | `web/desk_v2.html` | Main decision page at `/`: D1 breakout entry points, what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks); modern skin `web/redesign.css` |

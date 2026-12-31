@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 122 files, 928 Python tests, 11 Node test files.
+Summary: 123 files, 931 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -126,6 +126,14 @@ Regression tests for the ATR volatility veto in advice.risk_guard.
 - `tests/test_audit_fixes.py::test_corrupt_journal_does_not_crash_advice_or_palace` — Битый journal.json и записи без status не должны ронять advice/dump_state.
 - `tests/test_audit_fixes.py::test_signals_cache_missing_returns_empty_snapshot` — test signals cache missing returns empty snapshot
 - `tests/test_audit_fixes.py::test_verdict_list_is_compact_but_detail_keeps_levels` — test verdict list is compact but detail keeps levels
+
+## `tests/test_bar_archive.py` (3 tests)
+
+Tests for the append-only local closed-bar archive.
+
+- `tests/test_bar_archive.py::test_archive_rows_merges_dedupes_and_sorts` — test archive rows merges dedupes and sorts
+- `tests/test_bar_archive.py::test_archive_rejects_bad_rows_and_paths` — test archive rejects bad rows and paths
+- `tests/test_bar_archive.py::test_archive_from_caches_reads_all_local_formats` — test archive from caches reads all local formats
 
 ## `tests/test_breakout_quality.py` (4 tests)
 

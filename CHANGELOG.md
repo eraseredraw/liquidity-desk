@@ -51,6 +51,13 @@
   `d1_breakout`/`intraday` не эмитят новые входы у demoted-модели.
   Risk Engine и гейты не ослаблены.
 
+### Накопление истории
+
+- `data/bar_archive.py`: append-only архив закрытых M15/H1/5m баров в
+  `var/history` (gitignored), merge/дедуп по timestamp, хук в
+  `mtf_signals --loop`, CLI `--from-cache`/`--status`; бэкфилл 279 182 бара
+  из локальных кэшей; тесты `tests/test_bar_archive.py`.
+
 ### Vembit / стратегии
 
 - Вторая волна offline-ресёрча: `research/vembit_wave2.py` +

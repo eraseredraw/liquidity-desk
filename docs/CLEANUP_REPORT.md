@@ -85,7 +85,19 @@ LD_MEASURED_COSTS=$PWD/data/measured_costs.json \
    Проверено Playwright: 65 интервалов и горячие зоны рисуются за ~0.4–0.8 с,
    390px без overflow, JS-ошибок нет.
 
-### 3.2. Forward paper scoreboard определяет дальнейшие входы (`094337d`)
+### 3.2. Накопление M15/H1 истории (`bar_archive.py`)
+
+Yahoo отдаёт M15 только ~60 дней, поэтому единственный валидированный
+M15-кандидат (ORB) перепроверяется на коротком окне. Добавлен
+`liquidity_desk/data/bar_archive.py`: append-only локальный архив закрытых
+баров в `var/history/{SYMBOL}_{5m|15m|1h}.json` (runtime, gitignored) —
+merge по timestamp, дедуп, сортировка, валидация OHLC, без сети и
+синтетики. `mtf_signals --loop` после каждого прохода сливает свежие
+кэшированные бары; CLI `python -m liquidity_desk.data.bar_archive
+--from-cache|--status`. Бэкфилл из текущих кэшей: **279 182 бара**
+(15m 60d, H1 2y, 5m 1mo). Тесты: `tests/test_bar_archive.py`.
+
+### 3.3. Forward paper scoreboard определяет дальнейшие входы (`094337d`)
 
 Виртуальная торговля — обязательный forward-тест моделей. Добавлен
 `liquidity_desk/core/paper_scoreboard.py` + `GET /api/paper/scoreboard` +

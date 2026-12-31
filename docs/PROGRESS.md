@@ -52,4 +52,6 @@
 - [x] Документы: `docs/CLEANUP_REPORT.md`, `CHANGELOG.md`, обновлены README, docs/README, REPOSITORY_STATE_REPORT, POSITION_MANAGEMENT_SPEC.
 
 - [x] **M5 sniper возвращён по решению владельца (31.12.2026)**: восстановлены `advice.py`, `strategy.py`, `strategy_registry.py`, `sentinel.py`; `config/sentinel_config.json` `m5.enabled=true` с пометкой, что research NO-GO остаётся и прибыльность не заявляется; `test_ny_open` снова проверяет маршрутизацию m5.
+- [x] **Архив истории баров**: `data/bar_archive.py` + хук в `mtf_signals --loop`, `var/history` (279 182 бара из кэшей 15m/H1/5m), тесты `tests/test_bar_archive.py`; M15 ORB можно перепроверять на растущей истории.
+- [x] **DST-проверка M15 ORB (31.12)**: сессии 06/07/08/09 UTC на M15 60d — 07:00 UTC лучшая (OOS +0.134R, n=160), 08:00 UTC OOS −0.058R; оставляем 07:00 UTC, DST-перепривязка не улучшает.
 - [x] **Удалены legacy-страницы и их render-тесты**: `web/index.html`, `web/desk.html`, `web/dashboard.html`, `web/tradingview.html`, `web/legacy/dashboard.html`, `tests/render_test.mjs`, `tests/desk_render_test.mjs`; обновлены `tests/test_ui_modes.py`, `scripts/project_audit.py`, `docs/LEGACY_PAGES.md`, README, `docs/UI.md`. `/paper` по умолчанию открывает активный счёт `d1_breakout` (раньше — пустой `single_entry`).

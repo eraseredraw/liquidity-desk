@@ -770,6 +770,11 @@ def main(argv: list[str] | None = None) -> int:
             "agents": result.get("agents"),
             "grade": result.get("grade"),
         }, ensure_ascii=False))
+        try:
+            from liquidity_desk.data import bar_archive
+            bar_archive.archive_from_caches()
+        except Exception:
+            pass
         if not args.loop:
             return 0
         time.sleep(max(60, int(args.interval)))

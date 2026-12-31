@@ -562,6 +562,36 @@
         }
       ]
     },
+    "tests/test_bar_archive.py": {
+      "kind": "python",
+      "description": "Tests for the append-only local closed-bar archive.",
+      "imports": [
+        "liquidity_desk.data.bar_archive"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_bar_archive.py::test_archive_rows_merges_dedupes_and_sorts",
+          "name": "test_archive_rows_merges_dedupes_and_sorts",
+          "line": 22,
+          "description": "test archive rows merges dedupes and sorts",
+          "markers": []
+        },
+        {
+          "id": "tests/test_bar_archive.py::test_archive_rejects_bad_rows_and_paths",
+          "name": "test_archive_rejects_bad_rows_and_paths",
+          "line": 37,
+          "description": "test archive rejects bad rows and paths",
+          "markers": []
+        },
+        {
+          "id": "tests/test_bar_archive.py::test_archive_from_caches_reads_all_local_formats",
+          "name": "test_archive_from_caches_reads_all_local_formats",
+          "line": 50,
+          "description": "test archive from caches reads all local formats",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_breakout_quality.py": {
       "kind": "python",
       "description": "Deterministic tests for offline breakout-quality diagnostics and API.",
@@ -7815,8 +7845,8 @@
     }
   },
   "summary": {
-    "files": 122,
-    "python_tests": 928,
+    "files": 123,
+    "python_tests": 931,
     "node_files": 11
   }
 }

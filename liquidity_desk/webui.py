@@ -3469,11 +3469,13 @@ def research_results():
 
 
 @app.get("/api/research/m15")
-def research_m15(symbol: str | None = None, warm: bool = False):
+def research_m15(symbol: str | None = None, warm: bool = False, vembit: bool = False):
     """Read-only M15 entry research: impulse/range projection + strategy results.
 
     Uses only the local 15m cache (no network); a missing cache returns
-    `no_cache` with a hint how to warm it via /api/chart.
+    `no_cache` with a hint how to warm it via /api/chart. `vembit=1` adds
+    the optional Vembit-style research layer (independent rules, no API or
+    live connection); it is never wired to orders or alerts.
     """
     import liquidity_desk.core.heat as heat
     import liquidity_desk.research.m15_strategies as m15
@@ -3486,7 +3488,14 @@ def research_m15(symbol: str | None = None, warm: bool = False):
     out = {
         "status": "ok", "read_only": True, "production_change_allowed": False,
         "available": available, "note": m15.NOTE,
+        "costs": {"cost_r": 0.05, "measured": False, "source": "assumption"},
+        "vembit": {"enabled": bool(vembit)},
     }
+    layer = None
+    if vembit:
+        from liquidity_desk.research import vembit_layer
+        layer = vembit_layer
+        out["vembit"] = {**vembit_layer.metadata(), "enabled": True}
     if not symbol:
         out["note"] = "pass symbol=<SYMBOL> to run M15 projection and strategy checks"
         return out
@@ -3509,22 +3518,31 @@ def research_m15(symbol: str | None = None, warm: bool = False):
         return out
     try:
         projection = m15.intraday_projection(bars)
-        runs = m15.backtest_all(bars, cost_r=0.0)
+        runs = m15.backtest_all(bars, cost_r=0.05)
+        if layer is not None:
+            runs.update(m15.backtest_all(bars, cost_r=0.05,
+                                         registry=layer.VEMBIT_STRATEGIES))
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
+
+    def _result(name: str, res: dict, layer_name: str) -> dict:
+        return {
+            "layer": layer_name,
+            "title": res["title"], "source": res["source"],
+            "params": res["params"], "summary": res["summary"],
+            "events_count": len(res["events"]),
+            "last_event": res["events"][-1] if res["events"] else None,
+            "last_trade": res["trades"][-1] if res["trades"] else None,
+        }
+
+    core_names = set(m15.STRATEGIES)
     out.update({
         "symbol": sym, "bars": len(bars),
         "fetched_at": cached.get("fetched_at"),
         "provider": cached.get("provider"),
         "projection": projection,
         "results": {
-            name: {
-                "title": res["title"], "source": res["source"],
-                "params": res["params"], "summary": res["summary"],
-                "events_count": len(res["events"]),
-                "last_event": res["events"][-1] if res["events"] else None,
-                "last_trade": res["trades"][-1] if res["trades"] else None,
-            }
+            name: _result(name, res, "core" if name in core_names else "vembit")
             for name, res in runs.items()
         },
     })

@@ -4060,6 +4060,45 @@
         }
       ]
     },
+    "tests/test_paper_replay.py": {
+      "kind": "python",
+      "description": "Deterministic tests for isolated paper-engine replay of M15 research events.",
+      "imports": [
+        "liquidity_desk.research.paper_replay",
+        "liquidity_desk.research.vembit_layer",
+        "liquidity_desk.trading.paper_engine"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_paper_replay.py::test_replay_events_uses_paper_engine_and_restores_state",
+          "name": "test_replay_events_uses_paper_engine_and_restores_state",
+          "line": 21,
+          "description": "test replay events uses paper engine and restores state",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_replay.py::test_replay_events_records_margin_cap_veto_without_opening",
+          "name": "test_replay_events_records_margin_cap_veto_without_opening",
+          "line": 46,
+          "description": "test replay events records margin cap veto without opening",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_replay.py::test_replay_strategy_adds_params_and_evaluator_with_vembit_registry",
+          "name": "test_replay_strategy_adds_params_and_evaluator_with_vembit_registry",
+          "line": 63,
+          "description": "test replay strategy adds params and evaluator with vembit registry",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_replay.py::test_replay_time_exit_uses_bar_clock_not_wall_clock",
+          "name": "test_replay_time_exit_uses_bar_clock_not_wall_clock",
+          "line": 80,
+          "description": "test replay time exit uses bar clock not wall clock",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_paper_setup_stats.py": {
       "kind": "python",
       "description": "Phase C (S5): setup-level vs execution-level paper statistics.",
@@ -6491,6 +6530,80 @@
         }
       ]
     },
+    "tests/test_vembit_layer.py": {
+      "kind": "python",
+      "description": "Deterministic offline tests for the optional Vembit-style research layer.",
+      "imports": [
+        "liquidity_desk.research.m15_strategies",
+        "liquidity_desk.research.vembit_layer",
+        "liquidity_desk.webui"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_vembit_layer.py::test_layer_metadata_is_honest_and_excludes_grid_dca",
+          "name": "test_layer_metadata_is_honest_and_excludes_grid_dca",
+          "line": 22,
+          "description": "test layer metadata is honest and excludes grid dca",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_all_layer_strategies_run_offline_without_lookahead_on_prefix",
+          "name": "test_all_layer_strategies_run_offline_without_lookahead_on_prefix",
+          "line": 32,
+          "description": "test all layer strategies run offline without lookahead on prefix",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_ema_cross_and_channel_breakout_events_have_next_open_and_stop",
+          "name": "test_ema_cross_and_channel_breakout_events_have_next_open_and_stop",
+          "line": 58,
+          "description": "test ema cross and channel breakout events have next open and stop",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_rsi_reversal_triggers_out_of_oversold",
+          "name": "test_rsi_reversal_triggers_out_of_oversold",
+          "line": 70,
+          "description": "test rsi reversal triggers out of oversold",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_fvg_retest_and_silver_bullet_enter_on_retest",
+          "name": "test_fvg_retest_and_silver_bullet_enter_on_retest",
+          "line": 83,
+          "description": "test fvg retest and silver bullet enter on retest",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_supertrend_flip_and_heikin_ashi_streak",
+          "name": "test_supertrend_flip_and_heikin_ashi_streak",
+          "line": 111,
+          "description": "test supertrend flip and heikin ashi streak",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_wrappers_relabel_core_events",
+          "name": "test_wrappers_relabel_core_events",
+          "line": 130,
+          "description": "test wrappers relabel core events",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_layer_sweep_selects_on_train_and_returns_oos_trades",
+          "name": "test_layer_sweep_selects_on_train_and_returns_oos_trades",
+          "line": 145,
+          "description": "test layer sweep selects on train and returns oos trades",
+          "markers": []
+        },
+        {
+          "id": "tests/test_vembit_layer.py::test_m15_research_api_vembit_flag_is_opt_in_and_layered",
+          "name": "test_m15_research_api_vembit_flag_is_opt_in_and_layered",
+          "line": 162,
+          "description": "test m15 research api vembit flag is opt in and layered",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_venue_specs.py": {
       "kind": "python",
       "description": "Deterministic tests for the opt-in venue specification layer.",
@@ -7068,8 +7181,8 @@
     }
   },
   "summary": {
-    "files": 112,
-    "python_tests": 840,
+    "files": 114,
+    "python_tests": 853,
     "node_files": 13
   }
 }

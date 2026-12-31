@@ -78,13 +78,17 @@ Read-only API (только локальный кэш 15m, без сети):
 
 ```http
 GET /api/research/m15?symbol=EURUSD
+GET /api/research/m15?symbol=EURUSD&vembit=1
 ```
 
 Если кэша нет, вернётся `status=no_cache` с подсказкой открыть
 `/api/chart?symbol=EURUSD&interval=15m&range=60d`. При наличии кэша API
 отдаёт `projection`, `results` по каждой стратегии (summary, последний
 сигнал/сделка) и явные флаги `read_only=true`,
-`production_change_allowed=false`.
+`production_change_allowed=false`, `costs={cost_r:0.05, measured:false}`.
+`vembit=1` добавляет отдельный research-слой Vembit-style (15 стратегий,
+по умолчанию выключен; см. [VEMBIT_LAYER.md](VEMBIT_LAYER.md)); он не
+подключён к live/алертам/paper auto и помечен `research_only_no_promotion`.
 
 ## 4. Ограничения и честный статус
 
@@ -139,8 +143,8 @@ cost 1x/2x и paper-выборка.
    писать OOS-сделки в CSV.
 
 ```bash
-python3 -m liquidity_desk.research.m15_strategies --data bars_m15.json \\
-  --strategy orb_m15 --sweep --train-frac 0.7 --cost-r 0.05 \\
+python3 -m liquidity_desk.research.m15_strategies --data bars_m15.json \
+  --strategy orb_m15 --sweep --train-frac 0.7 --cost-r 0.05 \
   --min-trades 20 --out-trades orb_oos_trades.csv
 ```
 
@@ -167,6 +171,16 @@ sweep на XAUUSD тоже; ORB и EMA pullback выглядели положи�
 train и издержки не измерены. Для реальных денег это **не сигнал** — нужны
 более длинная история, train/OOS на нескольких периодах, cost 1x/2x,
 paper-выборка и независимое подтверждение.
+
+## 6.1. Vembit-style слой и проверка на виртуальной системе
+
+Отдельный опциональный слой `research/vembit_layer.py` (15 стратегий по
+публичному списку Vembit, без API/аккаунта) включается чекбоксом на `/research`
+и `/chart` или `--vembit` в CLI. Глубокий ресёрч (10 символов, 60d M15),
+таблицы train/OOS, издержки и обязательный прогон через изолированный
+`paper_engine` (`research/paper_replay.py`) описаны в
+[VEMBIT_LAYER.md](VEMBIT_LAYER.md). Итог: ни одна стратегия не прошла надёжный
+paper OOS-фильтр; слой остаётся research-only, без промоушена.
 
 ## 7. Следующие шаги
 

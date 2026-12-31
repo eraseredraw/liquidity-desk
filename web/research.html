@@ -60,7 +60,7 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
   </div>
   <div class="panel">
     <h2>M15 INTRADAY / ENTRY RESEARCH</h2>
-    <div class="note">Внутридневные точки входа по закрытым M15-барам: ORB, liquidity sweep, BOS+FVG, EMA pullback и описательный импульс/ATR-диапазон. Это research-only: не live-сигнал, не ордер и не гарантия; издержки measured=false.</div>
+    <div class="note">Внутридневные точки входа по закрытым M15-барам: ORB, liquidity sweep, BOS+FVG, EMA pullback и описательный импульс/ATR-диапазон. Это research-only: не live-сигнал, не ордер и не гарантия; издержки measured=false (в расчёте assumption 0.05R).</div>
     <div class="m15row">
       <select id="m15sym" aria-label="Символ M15">
         <option value="EURUSD">EURUSD</option><option value="GBPUSD">GBPUSD</option>
@@ -70,6 +70,7 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
         <option value="DAX">DAX</option><option value="BTCUSD">BTCUSD</option>
       </select>
       <button id="m15load" type="button">показать M15</button>
+      <label class="note" title="Независимая research-реализация по публичному списку Vembit; без API, аккаунта и live-ордеров"><input type="checkbox" id="m15vembit"> Vembit-style слой (research)</label>
       <span id="m15status" class="note"></span>
     </div>
     <div id="m15out" class="note"></div>
@@ -231,9 +232,15 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
         ' — ' + esc(p.reason || d.note || "") + '</div>');
     }
     var res = d.results || {};
+    if (d.vembit && d.vembit.enabled) {
+      out.push('<div class="note">' + esc(d.vembit.note || "") +
+        (d.vembit.paper_note ? ' ' + esc(d.vembit.paper_note) : "") +
+        (d.vembit.excluded ? ' Исключены: ' + esc(Object.keys(d.vembit.excluded).join(", ")) : "") + '</div>');
+    }
     Object.keys(res).sort().forEach(function (name) {
       var r = res[name] || {}, s = r.summary || {}, le = r.last_event || {};
-      out.push('<div class="card"><b>' + esc(name) + '</b> <span class="badge">' + esc(r.title || "") +
+      out.push('<div class="card"><b>' + esc(name) + '</b> <span class="badge">' +
+        (r.layer === "vembit" ? 'Vembit-style · ' : '') + esc(r.title || "") +
         '</span><div>n=' + esc(s.n) + ' · win=' + esc(s.win_rate_pct) + '% · avg_net_r=' +
         esc(s.avg_net_r) + ' · total_net_r=' + esc(s.total_net_r) + ' · PF=' + esc(s.profit_factor) +
         ' · DD_R=' + esc(s.max_drawdown_r) + '</div><div class="note">последний сигнал: ' +
@@ -246,8 +253,9 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
   }
   function loadM15() {
     var sym = byId("m15sym").value;
+    var vembit = byId("m15vembit") && byId("m15vembit").checked ? "&vembit=1" : "";
     byId("m15status").textContent = "загрузка…";
-    fetch("/api/research/m15?symbol=" + encodeURIComponent(sym) + "&warm=1", { cache: "no-store" })
+    fetch("/api/research/m15?symbol=" + encodeURIComponent(sym) + "&warm=1" + vembit, { cache: "no-store" })
       .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
       .then(function (d) { byId("m15status").textContent = d.status === "ok" ? "" : (d.status || ""); renderM15(d); })
       .catch(function (e) { byId("m15status").textContent = "ошибка: " + e.message; });
@@ -270,6 +278,7 @@ select{background:var(--surface);border:1px solid var(--line);color:var(--text);
   byId("resume").addEventListener("click", function () { control(false); });
   byId("reload").addEventListener("click", load);
   byId("m15load").addEventListener("click", loadM15);
+  byId("m15vembit").onchange = loadM15;
   loadM15();
   load();
 })();

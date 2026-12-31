@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 112 files, 840 Python tests, 13 Node test files.
+Summary: 114 files, 853 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -788,6 +788,15 @@ Autonomous execution S1: order model, lifecycle, cancellation, expiry.
 - `tests/test_paper_orders_lifecycle.py::test_pending_survives_bars_before_expiry` — test pending survives bars before expiry
 - `tests/test_paper_orders_lifecycle.py::test_expired_pending_frees_risk_slot` — test expired pending frees risk slot
 
+## `tests/test_paper_replay.py` (4 tests)
+
+Deterministic tests for isolated paper-engine replay of M15 research events.
+
+- `tests/test_paper_replay.py::test_replay_events_uses_paper_engine_and_restores_state` — test replay events uses paper engine and restores state
+- `tests/test_paper_replay.py::test_replay_events_records_margin_cap_veto_without_opening` — test replay events records margin cap veto without opening
+- `tests/test_paper_replay.py::test_replay_strategy_adds_params_and_evaluator_with_vembit_registry` — test replay strategy adds params and evaluator with vembit registry
+- `tests/test_paper_replay.py::test_replay_time_exit_uses_bar_clock_not_wall_clock` — test replay time exit uses bar clock not wall clock
+
 ## `tests/test_paper_setup_stats.py` (4 tests)
 
 Phase C (S5): setup-level vs execution-level paper statistics.
@@ -1253,6 +1262,20 @@ Unit tests for costs.json validation (F1 gate).
 - `tests/test_validate_costs.py::test_measured_config_is_valid` — test measured config is valid
 - `tests/test_validate_costs.py::test_assumption_config_is_rejected_by_api_and_cli` — test assumption config is rejected by api and cli
 - `tests/test_validate_costs.py::test_incomplete_fields_and_missing_file` — test incomplete fields and missing file
+
+## `tests/test_vembit_layer.py` (9 tests)
+
+Deterministic offline tests for the optional Vembit-style research layer.
+
+- `tests/test_vembit_layer.py::test_layer_metadata_is_honest_and_excludes_grid_dca` — test layer metadata is honest and excludes grid dca
+- `tests/test_vembit_layer.py::test_all_layer_strategies_run_offline_without_lookahead_on_prefix` — test all layer strategies run offline without lookahead on prefix
+- `tests/test_vembit_layer.py::test_ema_cross_and_channel_breakout_events_have_next_open_and_stop` — test ema cross and channel breakout events have next open and stop
+- `tests/test_vembit_layer.py::test_rsi_reversal_triggers_out_of_oversold` — test rsi reversal triggers out of oversold
+- `tests/test_vembit_layer.py::test_fvg_retest_and_silver_bullet_enter_on_retest` — test fvg retest and silver bullet enter on retest
+- `tests/test_vembit_layer.py::test_supertrend_flip_and_heikin_ashi_streak` — test supertrend flip and heikin ashi streak
+- `tests/test_vembit_layer.py::test_wrappers_relabel_core_events` — test wrappers relabel core events
+- `tests/test_vembit_layer.py::test_layer_sweep_selects_on_train_and_returns_oos_trades` — test layer sweep selects on train and returns oos trades
+- `tests/test_vembit_layer.py::test_m15_research_api_vembit_flag_is_opt_in_and_layered` — test m15 research api vembit flag is opt in and layered
 
 ## `tests/test_venue_specs.py` (7 tests)
 

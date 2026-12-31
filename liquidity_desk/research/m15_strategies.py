@@ -563,11 +563,13 @@ def intraday_projection(rows, *, atr_period: int = 14, fast: int = 50,
 
 
 def backtest(rows, strategy: str, params: dict | None = None, *,
-             cost_r: float = 0.0, max_hold_bars: int = 32) -> dict:
+             cost_r: float = 0.0, max_hold_bars: int = 32,
+             registry: dict | None = None) -> dict:
     """Run one M15 detector plus deterministic next-open evaluation."""
-    if strategy not in STRATEGIES:
+    reg = registry if registry is not None else STRATEGIES
+    if strategy not in reg:
         raise ValueError(f"unknown strategy: {strategy}")
-    spec = STRATEGIES[strategy]
+    spec = reg[strategy]
     merged = {**spec["defaults"], **(params or {})}
     bars = _clean_rows(rows)
     events = spec["fn"](bars, **merged)
@@ -599,7 +601,7 @@ SWEEP_GRIDS: dict[str, dict[str, list]] = {
 def sweep(rows, strategy: str, grid: dict | None = None, *,
           train_frac: float = 0.7, cost_r: float = 0.0,
           max_hold_bars: int = 32, min_trades: int = 20,
-          metric: str = "avg_net_r") -> dict:
+          metric: str = "avg_net_r", registry: dict | None = None) -> dict:
     """Select parameters on the train slice and describe them on OOS test.
 
     This is a research optimisation helper, not independent validation: the
@@ -607,7 +609,8 @@ def sweep(rows, strategy: str, grid: dict | None = None, *,
     is not corrected and costs remain assumptions. Trades are simulated from
     closed bars with next-open entry and stop-before-target.
     """
-    if strategy not in STRATEGIES:
+    reg = registry if registry is not None else STRATEGIES
+    if strategy not in reg:
         raise ValueError(f"unknown strategy: {strategy}")
     if not 0.1 <= float(train_frac) <= 0.9:
         raise ValueError("train_frac must be between 0.1 and 0.9")
@@ -619,7 +622,7 @@ def sweep(rows, strategy: str, grid: dict | None = None, *,
     split = int(len(bars) * float(train_frac))
     if split < 10 or len(bars) - split < 10:
         raise ValueError("train/test slices are too small")
-    spec = STRATEGIES[strategy]
+    spec = reg[strategy]
     use_grid = grid if grid is not None else SWEEP_GRIDS.get(strategy, {})
     if not use_grid:
         use_grid = {}
@@ -687,10 +690,13 @@ def sweep(rows, strategy: str, grid: dict | None = None, *,
     }
 
 
-def backtest_all(rows, *, cost_r: float = 0.0, max_hold_bars: int = 32) -> dict:
+def backtest_all(rows, *, cost_r: float = 0.0, max_hold_bars: int = 32,
+                 registry: dict | None = None) -> dict:
     """Run every registered M15 strategy on the same bars."""
-    return {name: backtest(rows, name, cost_r=cost_r, max_hold_bars=max_hold_bars)
-            for name in STRATEGIES}
+    reg = registry if registry is not None else STRATEGIES
+    return {name: backtest(rows, name, cost_r=cost_r, max_hold_bars=max_hold_bars,
+                           registry=reg)
+            for name in reg}
 
 
 def load_bars(path: Path | str) -> list[dict]:
@@ -714,8 +720,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--projection", action="store_true",
                         help="print descriptive ATR impulse/range instead of strategies")
     parser.add_argument("--data", help="JSON/CSV file with time,open,high,low,close")
-    parser.add_argument("--strategy", default="all",
-                        choices=["all", *STRATEGIES])
+    parser.add_argument("--strategy", default="all")
+    parser.add_argument("--vembit", action="store_true",
+                        help="include the optional Vembit-style research layer")
     parser.add_argument("--cost-r", type=float, default=0.0,
                         help="assumed cost per trade in R (measured=False)")
     parser.add_argument("--max-hold-bars", type=int, default=32)
@@ -728,9 +735,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out-trades", help="write selected test trades to CSV")
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args(argv)
+    strategies = dict(STRATEGIES)
+    grids = dict(SWEEP_GRIDS)
+    if args.vembit:
+        from liquidity_desk.research import vembit_layer
+        strategies.update(vembit_layer.VEMBIT_STRATEGIES)
+        grids.update(vembit_layer.VEMBIT_SWEEP_GRIDS)
+    if args.strategy != "all" and args.strategy not in strategies:
+        parser.error(f"unknown strategy: {args.strategy}")
     if args.list:
         print(json.dumps({k: {"title": v["title"], "defaults": v["defaults"],
-                              "source": v["source"]} for k, v in STRATEGIES.items()},
+                              "source": v["source"]} for k, v in strategies.items()},
                          ensure_ascii=False, indent=2))
         return 0
     if not args.data:
@@ -752,15 +767,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.sweep:
         if args.strategy == "all":
-            out = {name: sweep(rows, name, train_frac=args.train_frac,
-                               cost_r=args.cost_r,
+            out = {name: sweep(rows, name, grids.get(name, {}),
+                               train_frac=args.train_frac, cost_r=args.cost_r,
                                max_hold_bars=args.max_hold_bars,
-                               min_trades=args.min_trades, metric=args.metric)
-                   for name in STRATEGIES}
+                               min_trades=args.min_trades, metric=args.metric,
+                               registry=strategies)
+                   for name in strategies}
         else:
-            out = sweep(rows, args.strategy, train_frac=args.train_frac,
-                        cost_r=args.cost_r, max_hold_bars=args.max_hold_bars,
-                        min_trades=args.min_trades, metric=args.metric)
+            out = sweep(rows, args.strategy, grids.get(args.strategy, {}),
+                        train_frac=args.train_frac, cost_r=args.cost_r,
+                        max_hold_bars=args.max_hold_bars,
+                        min_trades=args.min_trades, metric=args.metric,
+                        registry=strategies)
         if args.out_trades:
             if args.strategy == "all":
                 trades = []
@@ -791,10 +809,11 @@ def main(argv: list[str] | None = None) -> int:
             print(NOTE)
         return 0
     if args.strategy == "all":
-        out = backtest_all(rows, cost_r=args.cost_r, max_hold_bars=args.max_hold_bars)
+        out = backtest_all(rows, cost_r=args.cost_r,
+                           max_hold_bars=args.max_hold_bars, registry=strategies)
     else:
         out = backtest(rows, args.strategy, cost_r=args.cost_r,
-                       max_hold_bars=args.max_hold_bars)
+                       max_hold_bars=args.max_hold_bars, registry=strategies)
     if args.json:
         print(json.dumps(out, ensure_ascii=False, indent=2))
     else:

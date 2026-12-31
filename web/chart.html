@@ -123,7 +123,9 @@ tr:last-child td{border-bottom:0}
       <div class="note" data-i18n="chart.ind.note">Скор — сходимость сигналов, не вероятность. Сначала демо и риск ≤ 0.5–2% на сделку.</div></div>
     <div class="panel" id="projPanel"><h2 data-i18n="chart.proj.title">Условные сценарии (УСЛ)</h2><div id="projection">—</div>
       <div class="note" data-i18n="chart.proj.note">Взгляд вперёд: не сработавший сигнал и не ордер. УСЛ — уровень, где сценарий станет входом.</div></div>
-    <div class="panel" id="m15Panel"><h2 data-i18n="chart.m15.title">M15 внутридневной импульс</h2><div id="m15">—</div>
+    <div class="panel" id="m15Panel"><h2 data-i18n="chart.m15.title">M15 внутридневной импульс</h2>
+      <label class="sub" style="display:flex;gap:6px;align-items:center;margin:2px 0 4px"><input type="checkbox" id="m15vembit"> <span data-i18n="chart.m15.vembit">Vembit-style слой (research)</span></label>
+      <div id="m15">—</div>
       <div class="note" data-i18n="chart.m15.note">Описательный импульс/ATR-диапазон и research-стратегии M15; не прогноз вероятности и не ордер.</div></div>
   </aside>
 </main>
@@ -634,20 +636,25 @@ function renderM15(d){
     html+=`<div class="sub">${esc(p.reason||p.status||"—")}</div>`;
   }
   const res=d.results||{};
-  html+=`<div class="note" style="margin-top:6px"><b>${esc(T("chart.m15.strategies"))}</b></div>`;
+  if(d.vembit&&d.vembit.enabled){
+    html+=`<div class="sub" style="margin-top:4px">${esc(T("chart.m15.vembitNote"))}</div>`;
+  }
+  html+=`<div class="note" style="margin-top:6px"><b>${esc(T("chart.m15.strategies"))}</b> · ${esc(T("chart.m15.cost"))}</div>`;
   const names=Object.keys(res).sort();
   if(!names.length) html+=`<div class="sub">${esc(T("chart.m15.none"))}</div>`;
   names.forEach(name=>{
     const r=res[name]||{}, s=r.summary||{}, le=r.last_event||{};
     const last=le.side===1?"buy":le.side===-1?"sell":"—";
-    html+=`<div class="note"><b>${esc(name)}</b>: n=${esc(s.n)} · win=${esc(s.win_rate_pct)}% · avg=${esc(s.avg_net_r)}R · PF=${esc(s.profit_factor)} · ${esc(T("chart.m15.last"))}: ${esc(last)}</div>`;
+    const tag=r.layer==="vembit"?` [${esc(T("chart.m15.vembitTag"))}]`: "";
+    html+=`<div class="note"><b>${esc(name)}</b>${tag}: n=${esc(s.n)} · win=${esc(s.win_rate_pct)}% · avg=${esc(s.avg_net_r)}R · PF=${esc(s.profit_factor)} · ${esc(T("chart.m15.last"))}: ${esc(last)}</div>`;
   });
   el.innerHTML=html;
 }
 async function loadM15(){
   const el=$("#m15"); if(el) el.innerHTML=`<div class="sub">${esc(T("chart.m15.loading"))}</div>`;
   try{
-    const d=await jget(`/api/research/m15?symbol=${encodeURIComponent(SYM)}&warm=1`);
+    const vembit=$("#m15vembit")&&$("#m15vembit").checked?"&vembit=1":"";
+    const d=await jget(`/api/research/m15?symbol=${encodeURIComponent(SYM)}&warm=1${vembit}`);
     M15=d; renderM15(d);
   }catch(e){
     if(el) el.innerHTML=`<div class="sub">${esc(e.message)}</div>`;
@@ -675,6 +682,7 @@ async function load(){
     $("#symSel").onchange=()=>{location.href="/chart?symbol="+encodeURIComponent($("#symSel").value)};
   }).catch(()=>{});
   indP.then(ind=>{IND=ind;renderIndicator();}).catch(()=>{IND=null;renderIndicator();});
+  if($("#m15vembit")) $("#m15vembit").onchange=loadM15;
   loadM15();
 
   const [chart,rev]=await Promise.all([chartP,revP]);

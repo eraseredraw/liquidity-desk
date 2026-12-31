@@ -607,8 +607,13 @@ def locate_order(order_id: str) -> tuple[str | None, dict | None]:
 
 
 def close_order(order_id: str, prices: dict | None = None, *,
-                account: str | None = None) -> dict:
-    """Ручное закрытие по последней известной цене закрытого H1-бара."""
+                account: str | None = None,
+                exit_epoch: float | None = None) -> dict:
+    """Ручное закрытие по последней известной цене закрытого H1-бара.
+
+    `exit_epoch` is optional and only for deterministic replay/backtest
+    harnesses; normal manual closes keep using wall-clock holding time.
+    """
     with LOCK:
         state = load_state()
         if account is None:
@@ -634,7 +639,8 @@ def close_order(order_id: str, prices: dict | None = None, *,
                 or _pnl_usd(order["symbol"], order["side"], order["entry"],
                             order["stop"], order["lots"], prices) is None):
             return {"ok": False, "reason": "нет точного FX-курса для USD settlement"}
-        order = _settle(state, acct, order, float(price), "manual", prices)
+        order = _settle(state, acct, order, float(price), "manual", prices,
+                        exit_epoch=exit_epoch)
         save_state(state)
         return {"ok": True, "order": order, "account": name}
 

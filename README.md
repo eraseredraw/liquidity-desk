@@ -183,6 +183,7 @@ python3 -m liquidity_desk.webui        # http://127.0.0.1:8000/
 # background/tmux alternative (portable from any repo path):
 bash scripts/restart_webui.sh
 curl -s http://127.0.0.1:8000/api/health
+python3 scripts/doctor.py       # manual/paper ready vs live blockers
 ```
 
 The app works without API keys using the free/keyless provider chain. `/` is the decision

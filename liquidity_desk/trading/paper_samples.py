@@ -12,6 +12,7 @@ paper ledger so a growing, auditable sample survives restarts.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import threading
@@ -25,6 +26,11 @@ DEFAULT_PATH = Path(os.environ.get(
 LOCK = threading.Lock()
 MAX_EVENTS = 40
 MAX_LIMIT = 200
+
+
+def _finite_number(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
 
 _STATE = {"path": None, "seq": 0}
 
@@ -181,11 +187,18 @@ def summary(*, path: Path | str | None = None) -> dict:
                     out["equity_first"] = r.get("equity")
                 out["last_ticked_at"] = r.get("ticked_at")
                 eq = r.get("equity")
-                if isinstance(eq, (int, float)):
+                if _finite_number(eq):
+                    eq = float(eq)
                     out["equity_last"] = eq
                     out["equity_min"] = eq if out["equity_min"] is None else min(out["equity_min"], eq)
                     out["equity_max"] = eq if out["equity_max"] is None else max(out["equity_max"], eq)
-                for sym, q in (r.get("quality") or {}).items():
+                quality = r.get("quality")
+                if quality is None:
+                    quality = {}
+                elif not isinstance(quality, dict):
+                    issues.append(f"line {lineno}: quality is not an object")
+                    quality = {}
+                for sym, q in quality.items():
                     if not isinstance(q, dict):
                         continue
                     if q.get("ok") is True:
@@ -195,12 +208,28 @@ def summary(*, path: Path | str | None = None) -> dict:
                         reason = re.sub(r"\(\d+ с\)", "(N с)", str(q.get("reason") or "нет"))
                         bucket = out["quality_reject_reasons"].setdefault(reason, {})
                         bucket[sym] = bucket.get(sym, 0) + 1
-                out["auto_attempts"] += len(r.get("auto_results") or [])
-                for item in r.get("auto_results") or []:
+                auto_results = r.get("auto_results")
+                if auto_results is None:
+                    auto_results = []
+                elif not isinstance(auto_results, list):
+                    issues.append(f"line {lineno}: auto_results is not an array")
+                    auto_results = []
+                out["auto_attempts"] += len(auto_results)
+                for item in auto_results:
+                    if not isinstance(item, dict):
+                        continue
                     src = item.get("d1_source")
                     if src:
                         out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
-                for item in r.get("auto_skipped") or []:
+                auto_skipped = r.get("auto_skipped")
+                if auto_skipped is None:
+                    auto_skipped = []
+                elif not isinstance(auto_skipped, list):
+                    issues.append(f"line {lineno}: auto_skipped is not an array")
+                    auto_skipped = []
+                for item in auto_skipped:
+                    if not isinstance(item, dict):
+                        continue
                     reason = str(item.get("reason") or "")
                     if "WAIT/NO TRADE" in reason:
                         out["auto_wait"] += 1
@@ -210,19 +239,32 @@ def summary(*, path: Path | str | None = None) -> dict:
                                 out["auto_wait_by_symbol"].get(sym, 0) + 1)
                     elif "качество данных" in reason:
                         out["auto_blocked_by_quality"] += 1
-                    src = item.get("features", {}).get("d1_source")
+                    features = item.get("features")
+                    src = features.get("d1_source") if isinstance(features, dict) else None
                     if src:
                         out["d1_sources"][src] = out["d1_sources"].get(src, 0) + 1
-                for sig in r.get("signals") or []:
+                signals = r.get("signals")
+                if signals is None:
+                    signals = []
+                elif not isinstance(signals, list):
+                    issues.append(f"line {lineno}: signals is not an array")
+                    signals = []
+                for sig in signals:
                     if isinstance(sig, dict) and sig.get("signal_id"):
                         out["signals"][sig["signal_id"]] = sig.get("status")
-                for order in r.get("orders") or []:
+                orders = r.get("orders")
+                if orders is None:
+                    orders = []
+                elif not isinstance(orders, list):
+                    issues.append(f"line {lineno}: orders is not an array")
+                    orders = []
+                for order in orders:
                     if isinstance(order, dict) and order.get("id"):
                         out["orders"][order["id"]] = order.get("status")
-                        if order.get("status") == "closed" and isinstance(
-                                order.get("pnl_usd"), (int, float)):
+                        if order.get("status") == "closed" and _finite_number(
+                                order.get("pnl_usd")):
                             closed_pnl[order["id"]] = float(order["pnl_usd"])
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, AttributeError) as exc:
         issues.append(f"read error: {type(exc).__name__}: {exc}")
     issue_count = len(issues)
     out["integrity"]["issues"] = issues[:20]

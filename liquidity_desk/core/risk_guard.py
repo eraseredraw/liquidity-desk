@@ -116,8 +116,12 @@ def enforce_holdout(symbol: str) -> dict:
                 "veto": True,
                 "reason": trading_gates.gate_reason(symbol.upper()) or "holdout failed",
             }
-    except Exception:
-        pass  # gates unavailable: keep legacy permissive behaviour
+    except Exception as exc:  # fail closed: an unavailable gate is not approval
+        return {
+            "holdout_ok": False,
+            "veto": True,
+            "reason": f"trading gates unavailable: {type(exc).__name__}: {exc}",
+        }
     return {"holdout_ok": True, "veto": False, "reason": ""}
 
 

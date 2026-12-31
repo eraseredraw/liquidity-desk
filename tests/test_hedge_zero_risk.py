@@ -353,3 +353,15 @@ def test_holdout_enforced(tmp_path, monkeypatch):
         open_positions=[{"symbol": "EURUSD"}],
         corr_pairs={"EURUSD/GBPJPY": 0.8})
     assert corr["veto"] is True and "corr" in corr["reason"]
+
+
+def test_holdout_gate_fails_closed_when_trading_gates_unavailable(monkeypatch):
+    def broken(_symbol):
+        raise RuntimeError("gates module broken")
+
+    monkeypatch.setattr(trading_gates, "is_enabled", broken)
+    gate = risk_guard.enforce_holdout("GBPJPY")
+    assert gate["veto"] is True and gate["holdout_ok"] is False
+    assert "unavailable" in gate["reason"]
+    blocked = risk_guard.pre_trade_check("GBPJPY", "buy", 2.0, risk_pct=1.0)
+    assert blocked["veto"] is True and blocked["risk_pct"] == 0.0

@@ -2139,6 +2139,13 @@
           "line": 324,
           "description": "test holdout enforced",
           "markers": []
+        },
+        {
+          "id": "tests/test_hedge_zero_risk.py::test_holdout_gate_fails_closed_when_trading_gates_unavailable",
+          "name": "test_holdout_gate_fails_closed_when_trading_gates_unavailable",
+          "line": 358,
+          "description": "test holdout gate fails closed when trading gates unavailable",
+          "markers": []
         }
       ]
     },
@@ -4079,6 +4086,13 @@
           "line": 530,
           "description": "test sample summary detects broken seq and invalid json",
           "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields",
+          "name": "test_sample_summary_survives_malformed_fields",
+          "line": 552,
+          "description": "test sample summary survives malformed fields",
+          "markers": []
         }
       ]
     },
@@ -4817,15 +4831,22 @@
         {
           "id": "tests/test_service_scripts.py::test_service_scripts_are_portable_and_syntax_valid",
           "name": "test_service_scripts_are_portable_and_syntax_valid",
-          "line": 21,
+          "line": 22,
           "description": "test service scripts are portable and syntax valid",
           "markers": []
         },
         {
           "id": "tests/test_service_scripts.py::test_common_helper_resolves_repo_root_and_python",
           "name": "test_common_helper_resolves_repo_root_and_python",
-          "line": 36,
+          "line": 37,
           "description": "test common helper resolves repo root and python",
+          "markers": []
+        },
+        {
+          "id": "tests/test_service_scripts.py::test_doctor_json_reports_honest_readiness_without_network",
+          "name": "test_doctor_json_reports_honest_readiness_without_network",
+          "line": 54,
+          "description": "test doctor json reports honest readiness without network",
           "markers": []
         }
       ]
@@ -6896,7 +6917,7 @@
   },
   "summary": {
     "files": 111,
-    "python_tests": 817,
+    "python_tests": 820,
     "node_files": 13
   }
 }

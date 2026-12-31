@@ -1,6 +1,7 @@
 """Static portability and syntax checks for service scripts."""
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -48,3 +49,20 @@ def test_common_helper_resolves_repo_root_and_python(tmp_path):
     assert Path(lines[1]).exists()
     assert Path(lines[2]) == tmp_path / "logs"
     assert lines[3] == "8000"
+
+
+def test_doctor_json_reports_honest_readiness_without_network():
+    proc = subprocess.run(
+        [sys.executable, str(ROOT / "scripts/doctor.py"), "--json", "--port", "9"],
+        cwd=ROOT, capture_output=True, text=True, timeout=30,
+    )
+    assert proc.returncode == 0, proc.stderr
+    data = json.loads(proc.stdout)
+    assert data["manual_paper_ready"] is True
+    assert data["live_trading_ready"] is False
+    ids = {c["id"] for c in data["checks"]}
+    assert {"python", "dependencies", "configs", "costs", "gates", "server"} <= ids
+    assert data["f9"] == "NO-GO" and data["f9b"] == "NO-GO"
+    assert data["costs_measured"] is False
+    assert any("measured=false" in item for item in data["live_blockers"])
+    assert any("broker/live" in item for item in data["live_blockers"])

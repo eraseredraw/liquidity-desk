@@ -68,9 +68,10 @@ python3 -m liquidity_desk.webui                    # http://127.0.0.1:8000/
 bash scripts/restart_webui.sh
 bash scripts/watchdog_services.sh --dry-run
 
-# проверка живости
+# проверка живости и честной готовности продукта
 curl -s http://127.0.0.1:8000/api/health
 curl -s http://127.0.0.1:8000/api/paper/samples/summary
+python3 scripts/doctor.py
 
 # тесты: быстрый цикл по изменённым модулям
 python3 scripts/test_catalog.py run liquidity_desk/core/metrics.py

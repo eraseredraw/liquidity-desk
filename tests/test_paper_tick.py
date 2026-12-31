@@ -547,3 +547,31 @@ def test_sample_summary_detects_broken_seq_and_invalid_json(tmp_path):
     assert bad["integrity"]["seq_ok"] is False
     assert bad["integrity"]["issue_count"] == 2
     assert bad["ticks"] == 2  # valid records still aggregated
+
+
+def test_sample_summary_survives_malformed_fields(tmp_path):
+    import json
+    import liquidity_desk.trading.paper_samples as ps
+
+    path = tmp_path / "samples.jsonl"
+    records = [
+        {"seq": 1, "ticked_at": "2026-12-25T00:00:00+00:00",
+         "quality": ["bad"], "mark": {}, "equity": float("nan"),
+         "auto_results": {"x": 1}, "auto_skipped": [], "signals": {}, "orders": {}},
+        {"seq": 2, "ticked_at": "2026-12-25T01:00:00+00:00",
+         "quality": {}, "mark": {}, "equity": 100000.0,
+         "auto_results": [], "auto_skipped": [
+             {"symbol": "EURUSD", "reason": "WAIT/NO TRADE", "features": "bad"}],
+         "signals": ["bad"], "orders": [{"id": "o1", "status": "closed",
+                                             "pnl_usd": float("nan")}]},
+    ]
+    path.write_text("\n".join(json.dumps(r) for r in records), encoding="utf-8")
+    out = ps.summary(path=path)
+    assert out["ticks"] == 2
+    assert out["equity_last"] == 100000.0
+    assert out["equity_min"] == 100000.0
+    assert out["auto_wait"] == 1
+    assert out["closed_trades"] == 1
+    assert out["net_pnl_usd"] == 0.0
+    assert out["integrity"]["ok"] is False
+    assert out["integrity"]["issue_count"] >= 4

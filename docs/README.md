@@ -9,6 +9,7 @@
 3. [TASKS.md](TASKS.md) — журнал выполненных работ и текущий фокус.
 4. [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md) — действующий приоритет исследований.
 5. [ROADMAP.md](ROADMAP.md) — направление развития (частично историческое; сверяться с PRODUCT_SPEC/TASKS).
+6. `python3 scripts/doctor.py` — read-only проверка: что работает, что блокирует real-money live.
 
 ## Актуальные технические документы
 
@@ -40,5 +41,6 @@ PRIORITY_TRADING_INTELLIGENCE. Не переписывать историчес�
 ## Тесты
 
 - [tests/CATALOG.md](../tests/CATALOG.md) — краткое описание всех тестов.
+- `python3 scripts/doctor.py --json` — машинная сводка готовности продукта и блокеров.
 - `python3 scripts/test_catalog.py run <module>` — запуск только связанных тестов.
 - `python3 scripts/test_catalog.py check` — проверка свежести каталога.

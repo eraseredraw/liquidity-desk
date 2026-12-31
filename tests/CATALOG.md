@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 111 files, 817 Python tests, 13 Node test files.
+Summary: 111 files, 820 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -414,7 +414,7 @@ Heat liquidity: эмпирическая плотность касаний по 
 - `tests/test_heat.py::test_heat_api` — test heat api
 - `tests/test_heat.py::test_real_cached_history_has_bars` — Фактические сохранённые файлы: не пустые, детерминированный пересчёт.
 
-## `tests/test_hedge_zero_risk.py` (17 tests)
+## `tests/test_hedge_zero_risk.py` (18 tests)
 
 E5b/E5c zero-risk hedge chain tests (required matrix + holdout gate).
 
@@ -435,6 +435,7 @@ E5b/E5c zero-risk hedge chain tests (required matrix + holdout gate).
 - `tests/test_hedge_zero_risk.py::test_martingale_check` — test martingale check
 - `tests/test_hedge_zero_risk.py::test_sl_formula_exact` — test sl formula exact
 - `tests/test_hedge_zero_risk.py::test_holdout_enforced` — test holdout enforced
+- `tests/test_hedge_zero_risk.py::test_holdout_gate_fails_closed_when_trading_gates_unavailable` — test holdout gate fails closed when trading gates unavailable
 
 ## `tests/test_import_mt5.py` (4 tests)
 
@@ -773,7 +774,7 @@ Phase C (S5): setup-level vs execution-level paper statistics.
 - `tests/test_paper_setup_stats.py::test_setup_winrate_uses_one_unit_per_setup_not_each_execution` — test setup winrate uses one unit per setup not each execution
 - `tests/test_paper_setup_stats.py::test_legacy_orders_without_setup_are_reported_separately_not_hidden` — test legacy orders without setup are reported separately not hidden
 
-## `tests/test_paper_tick.py` (16 tests)
+## `tests/test_paper_tick.py` (17 tests)
 
 Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 
@@ -793,6 +794,7 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_sample_summary_aggregates_diagnostics` — test sample summary aggregates diagnostics
 - `tests/test_paper_tick.py::test_health_surfaces_and_clears_sample_write_error` — test health surfaces and clears sample write error
 - `tests/test_paper_tick.py::test_sample_summary_detects_broken_seq_and_invalid_json` — test sample summary detects broken seq and invalid json
+- `tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields` — test sample summary survives malformed fields
 
 ## `tests/test_paper_trading.py` (5 tests)
 
@@ -944,12 +946,13 @@ Deterministic tests for explicit bull/bear/neutral scenario diagnostics.
 - `tests/test_scenario_diagnostics.py::test_deterministic_and_readonly_api` — test deterministic and readonly api
 - `tests/test_scenario_diagnostics.py::test_empty_context_returns_no_scenarios` — test empty context returns no scenarios
 
-## `tests/test_service_scripts.py` (2 tests)
+## `tests/test_service_scripts.py` (3 tests)
 
 Static portability and syntax checks for service scripts.
 
 - `tests/test_service_scripts.py::test_service_scripts_are_portable_and_syntax_valid` — test service scripts are portable and syntax valid
 - `tests/test_service_scripts.py::test_common_helper_resolves_repo_root_and_python` — test common helper resolves repo root and python
+- `tests/test_service_scripts.py::test_doctor_json_reports_honest_readiness_without_network` — test doctor json reports honest readiness without network
 
 ## `tests/test_setups.py` (17 tests)
 

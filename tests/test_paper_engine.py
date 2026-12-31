@@ -98,6 +98,26 @@ def test_vetoes_geometry_holdout_duplicate_and_max_concurrent(monkeypatch):
     assert third["veto"] and "max_concurrent" in third["reason"]
 
 
+def test_paper_validate_returns_min_lot_deposit_hint_on_veto(monkeypatch):
+    monkeypatch.setattr(webui, "_paper_prices", lambda: PRICES)
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: fresh_paper_cache())
+    st = pe._empty()
+    acct = pe._account(st)
+    acct["equity"] = 100.0
+    acct["cash"] = 100.0
+    pe.save_state(st)
+    res = webui.paper_validate(order_req())
+    assert res["veto"] is True and "минимальный лот" in res["reason"]
+    hint = res["min_lot_required_deposit"]
+    assert hint and hint["min_lot"] == 0.01
+    assert hint["required_deposit_usd"] > 100.0
+    assert hint["measured"] is False and hint["source"] == "assumption"
+    ok_state = pe._empty()
+    pe.save_state(ok_state)
+    ok = webui.paper_validate(order_req())
+    assert ok["veto"] is False and ok["min_lot_required_deposit"] is None
+
+
 def test_mark_to_bars_settles_sl_tp_once_and_updates_equity():
     order = pe.place_order(order_req(), PRICES)["order"]
     start = later_bar(order)
@@ -355,6 +375,8 @@ def test_paper_page_and_nav_wiring():
     for asset in ("/tokens.css", "/components.css", "/i18n.js", "/mode.js", "/shell.js", "/strip.js"):
         assert asset in html
     assert "data-ld-strip" in html
+    assert "min_lot_required_deposit" in html
+    assert "нужен депозит" in html
     assert ":root" not in html
     assert webui.paper_page().status_code == 200
     shell = (ROOT / "web" / "shell.js").read_text(encoding="utf-8")

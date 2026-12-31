@@ -22,6 +22,7 @@
 - [PHASE1_AUDIT.md](PHASE1_AUDIT.md), [PHASE2_STRATEGY_INTELLIGENCE.md](PHASE2_STRATEGY_INTELLIGENCE.md), [PHASE3_AUTONOMOUS_RESEARCH_LAB.md](PHASE3_AUTONOMOUS_RESEARCH_LAB.md) — Phase 1–3.
 - [M15_STRATEGIES.md](M15_STRATEGIES.md) — внутридневные M15-стратегии (ORB, liquidity sweep, BOS+FVG, EMA pullback) и описательный ATR-импульс; research-only.
 - [VEMBIT_LAYER.md](VEMBIT_LAYER.md) — разбор Vembit, отдельный research-слой 15 стратегий, статистика train/OOS, bootstrap-аудит (все CI включают 0), walk-forward из 3 фолдов, проверка на виртуальной paper-системе и 0.01-лот/депозиты; NO-GO для промоушена.
+- [M5_SNIPER_RESEARCH.md](M5_SNIPER_RESEARCH.md) — offline-проверка M5 BOS sniper на 10 символах, bootstrap-аудит, paper replay OOS и NO-GO для активных алертов.
 - [TRADING_SKILLS_RESEARCH.md](TRADING_SKILLS_RESEARCH.md) — обзор публичных трейдерских Agent Skills и рекомендация без установки сторонних скриптов.
 - [UI.md](UI.md), [UI_UX_REDESIGN_PLAN.md](UI_UX_REDESIGN_PLAN.md) — UI-контракты и планы.
 - [CONFIG.md](CONFIG.md), [COSTS.md](COSTS.md), [ALERTS.md](ALERTS.md), [MT5_EXPORT_GUIDE.md](MT5_EXPORT_GUIDE.md).

@@ -124,6 +124,21 @@ def test_h4_disagreement_is_false_not_unknown(monkeypatch):
     assert res is not None and res["h4_ok"] is False
 
 
+def test_check_accepts_injected_df5_without_fetching(monkeypatch):
+    df = _frame()
+    df.loc[df.index[10], "low"] = 98.0
+    df.loc[df.index[20], "low"] = 99.5
+    df.loc[df.index[15], "high"] = 100.0
+    df.loc[df.index[30], "high"] = 103.5
+    df.loc[df.index[-1], "close"] = 100.1
+    _patch_market(monkeypatch, df)
+    monkeypatch.setattr(m5, "fetch_candles",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")))
+    res = m5.check("EURUSD=X", "EURUSD", params={}, d1_trend="bullish",
+                   h4_trend="bullish", df5=df)
+    assert res is not None and res["dir"] == "buy" and res["h4_ok"] is True
+
+
 def test_registry_check_m5_reuses_analysis_and_passes_h4(monkeypatch):
     captured = {}
     monkeypatch.setattr(registry, "SYMBOL_PARAMS", {"EURUSD": {"k": 2}})

@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 115 files, 862 Python tests, 13 Node test files.
+Summary: 116 files, 868 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -527,7 +527,16 @@ Deterministic offline tests for M15 entry-point research strategies.
 - `tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv` — test cli sweep exports test trades csv
 - `tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache` — test m15 research api warm fetches missing cache
 
-## `tests/test_m5_sniper.py` (5 tests)
+## `tests/test_m5_bos.py` (4 tests)
+
+Deterministic offline tests for the M5 BOS research bench.
+
+- `tests/test_m5_bos.py::test_detect_events_enters_next_open_and_marks_kz_h4` — test detect events enters next open and marks kz h4
+- `tests/test_m5_bos.py::test_detect_events_prefix_no_lookahead_and_kz_filter` — test detect events prefix no lookahead and kz filter
+- `tests/test_m5_bos.py::test_backtest_m5_target_costs_and_read_only` — test backtest m5 target costs and read only
+- `tests/test_m5_bos.py::test_dedup_suppresses_same_side_within_window` — test dedup suppresses same side within window
+
+## `tests/test_m5_sniper.py` (6 tests)
 
 Regression tests for the M5 BOS sniper strategy.
 
@@ -535,6 +544,7 @@ Regression tests for the M5 BOS sniper strategy.
 - `tests/test_m5_sniper.py::test_sell_signal_computes_reward_over_risk` — test sell signal computes reward over risk
 - `tests/test_m5_sniper.py::test_sell_signal_rejects_chasing_more_than_015pct_below_break` — test sell signal rejects chasing more than 015pct below break
 - `tests/test_m5_sniper.py::test_h4_disagreement_is_false_not_unknown` — test h4 disagreement is false not unknown
+- `tests/test_m5_sniper.py::test_check_accepts_injected_df5_without_fetching` — test check accepts injected df5 without fetching
 - `tests/test_m5_sniper.py::test_registry_check_m5_reuses_analysis_and_passes_h4` — test registry check m5 reuses analysis and passes h4
 
 ## `tests/test_market_calendar.py` (10 tests)
@@ -689,12 +699,13 @@ P0 block tests (Master Execution Task STEP 3 / Master Audit P0-1..P0-3).
 - `tests/test_p0_market_risk.py::test_envelope_fails_closed_on_unknown_fields` — test envelope fails closed on unknown fields
 - `tests/test_p0_market_risk.py::test_asset_class_from_universe` — test asset class from universe
 
-## `tests/test_paper_engine.py` (22 tests)
+## `tests/test_paper_engine.py` (23 tests)
 
 Virtual trading terminal: deterministic engine + Risk Engine authority.
 
 - `tests/test_paper_engine.py::test_validate_uses_risk_engine_and_costs` — test validate uses risk engine and costs
 - `tests/test_paper_engine.py::test_vetoes_geometry_holdout_duplicate_and_max_concurrent` — test vetoes geometry holdout duplicate and max concurrent
+- `tests/test_paper_engine.py::test_paper_validate_returns_min_lot_deposit_hint_on_veto` — test paper validate returns min lot deposit hint on veto
 - `tests/test_paper_engine.py::test_mark_to_bars_settles_sl_tp_once_and_updates_equity` — test mark to bars settles sl tp once and updates equity
 - `tests/test_paper_engine.py::test_tp_hit_and_conservative_both_hit_and_manual_close` — test tp hit and conservative both hit and manual close
 - `tests/test_paper_engine.py::test_mark_ignores_history_before_order_opened` — test mark ignores history before order opened

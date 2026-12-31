@@ -44,12 +44,18 @@ def _trends(yahoo_symbol: str, df1: pd.DataFrame) -> tuple:
 
 
 def check(yahoo_symbol: str, sym: str, params: dict = None, cfg: dict = None,
-          d1_trend: str = None, h4_trend: str = None, at_ts=None) -> dict:
-    """Проверка снайперского M5 BOS прямо сейчас. Возвращает dict или None."""
+          d1_trend: str = None, h4_trend: str = None, at_ts=None,
+          df5: pd.DataFrame = None) -> dict:
+    """Проверка снайперского M5 BOS прямо сейчас. Возвращает dict или None.
+
+    `df5` is an optional pre-fetched closed-bar frame for offline research;
+    when omitted the live 5m feed is used exactly as before.
+    """
     try:
         cfg = {**DEFAULTS, **(cfg or {})}
-        df5 = fetch_candles(yahoo_symbol, "5m", "1d")
-        if len(df5) < LOOKBACK + 5:
+        if df5 is None:
+            df5 = fetch_candles(yahoo_symbol, "5m", "1d")
+        if df5 is None or len(df5) < LOOKBACK + 5:
             return None
         df5 = df5.tail(LOOKBACK)
         highs, lows, closes = df5["high"].values, df5["low"].values, df5["close"].values

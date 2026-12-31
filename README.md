@@ -97,6 +97,10 @@ Key reports:
   Lightweight Charts (Apache-2.0) status; deep integration deferred to P2.
 
 Measured costs remain `measured=false`; F9/F9b stay NO-GO; no profitability claim.
+M5 BOS sniper offline research is also **NO-GO** (86 trades avg -0.202R, OOS 21 trades
+avg -0.279R, paper replay -0.496R; [`docs/M5_SNIPER_RESEARCH.md`](docs/M5_SNIPER_RESEARCH.md));
+`sentinel_config.json` disables M5 alerts until a new independent test. The paper form now
+shows the required deposit for 0.01 lot when the Risk Engine vetoes a too-small account.
 Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 (operator-supplied; unconfigured keeps empirical session rules); read-only status
 at `/api/market-calendar`.
@@ -125,6 +129,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `research/m15_strategies.py` | Offline M15 intraday research bench: ORB, liquidity sweep + reclaim, BOS+FVG retest, EMA pullback, plus descriptive ATR impulse/range; train/OOS sweep, anchored walk-forward (`--walk-forward`), CLI and read-only `/api/research/m15` |
 | `research/vembit_layer.py` | Optional Vembit-style research layer: 15 independently implemented strategies from Vembit's public list, opt-in via `vembit=1`/checkbox/`--vembit`; no Vembit API, account, or live orders; research-only, no promotion (`docs/VEMBIT_LAYER.md`) |
 | `research/paper_replay.py` | Research-only replay of M15 events through the real paper engine in an isolated temporary state (Risk Engine, margin cap, costs, ledger, optional small-deposit `equity` and 0.01-lot required-deposit helper); never touches user `var/paper_state.json` |
+| `research/m5_bos.py` | Offline M5 BOS research bench around `m5_sniper.check`: closed-bar window, causal D1/H4 labels, next-open/stop-first evaluator, KZ/H4 subsets; NO-GO report `docs/M5_SNIPER_RESEARCH.md` |
 | `research/quant_audit.py` | Pure-Python research audit: percentile bootstrap CI for mean net R, normal-approximation t-stat, Monte Carlo bootstrap drawdown, Benjamini–Hochberg FDR; no dependencies, descriptive only |
 | `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
@@ -207,7 +212,7 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(891 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
+(897 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
 tests. Use the catalog for a fast loop:
 

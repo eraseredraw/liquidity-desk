@@ -44,7 +44,7 @@ Liquidity Desk — локальный однопользовательский *
 | `decision-desk` | Главная страница, скринер, график, расчёт лота/риска, план и WAIT | `data-trust`, `product-shell` | работает; добавлены empty state и предупреждения stale/override гейтов; проверять на живых данных |
 | `alerts-journal` | Telegram-алерты/бот, журнал сигналов, paper-журнал, экспорт | `decision-desk` | код есть; нужна проверка реального контура и понятный onboarding |
 | `paper-loop` | Автономный paper-тик, append-only выборка, грейдинг, метрики, последние виртуальные точки входа в `/paper` | `data-trust`, `decision-desk` | готово; выборка зависит от чистых рыночных данных |
-| `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO; M15 research bench (ORB/sweep/BOS+FVG/EMA pullback + optional Vembit-style layer + isolated paper replay) | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge; M15-кандидаты — research-only |
+| `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO; M15 research bench (ORB/sweep/BOS+FVG/EMA pullback + optional Vembit-style layer + isolated paper replay), M5 BOS research/replay | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge; M15-кандидаты — research-only; M5 sniper — NO-GO для активных алертов (`docs/M5_SNIPER_RESEARCH.md`) |
 | `monetization` | Решение, как продукт приносит деньги: ручная торговля / продажа / сигналы | `edge-validation`, `alerts-journal` | **не выбрано владельцем** |
 
 **Порядок сборки:** `product-shell` → `decision-desk` → `alerts-journal` → `edge-validation`;
@@ -153,7 +153,7 @@ def _finite_number(value) -> bool:
 - `scripts/watchdog_services.sh --dry-run` использует тот же порт/Python/лог.
 - В `docs/` есть единая карта `docs/README.md`; в `README.md` актуальные запуск, статус, тесты и ссылки.
 - `/api/health` отвечает 200; главная `/` открывается; `/api/paper/samples/summary` отвечает.
-- Полный offline-safe прогон не хуже `891 passed` (0 fail), `ruff check` clean,
+- Полный offline-safe прогон не хуже `897 passed` (0 fail), `ruff check` clean,
   render-тесты зелёные; каталог тестов свежий.
 
 ### Milestone 2 — Decision Desk (в работе; empty state и stale/override сделаны)

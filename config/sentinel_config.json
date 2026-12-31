@@ -19,7 +19,8 @@
     "DAX": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"}
   },
   "m5": {
-    "enabled": true,
+    "enabled": false,
+    "reason": "research NO-GO 31.12.2026: 86 trades avg -0.202R, OOS 21 avg -0.279R, paper replay -0.496R; see docs/M5_SNIPER_RESEARCH.md",
     "min_rr": 1.5,
     "max_rr": 6.0,
     "min_tp_dist": 0.0005,

@@ -3048,6 +3048,26 @@ def paper_samples_summary_route():
     return paper_samples.summary(path=PAPER_SAMPLES_PATH)
 
 
+def _paper_min_lot_hint(sym: str, body: object) -> dict | None:
+    """Info-only deposit hint for a 0.01 lot; never changes Risk Engine veto."""
+    if not isinstance(body, dict) or body.get("entry") is None or body.get("stop") is None:
+        return None
+    try:
+        import liquidity_desk.core.sizing as sizing
+        prices = dict(_paper_prices() or {})
+        try:
+            entry = float(body.get("entry"))
+            if math.isfinite(entry) and entry > 0:
+                prices[sym] = entry
+        except (TypeError, ValueError, OverflowError):
+            pass
+        return sizing.min_lot_required_deposit(
+            sym, body.get("entry"), body.get("stop"),
+            risk_pct=body.get("risk_pct", 0.5), prices=prices)
+    except (TypeError, ValueError, KeyError, OverflowError):
+        return None
+
+
 @app.post("/api/paper/validate")
 def paper_validate(body: object = Body(...)):
     """Предпросмотр заявки без открытия: вето Risk Engine и расчёт лота."""
@@ -3066,7 +3086,8 @@ def paper_validate(body: object = Body(...)):
             account=body.get("account"))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    return {**result, "data_quality": quality}
+    hint = _paper_min_lot_hint(sym, body) if result.get("veto") else None
+    return {**result, "data_quality": quality, "min_lot_required_deposit": hint}
 
 
 @app.post("/api/paper/orders")
@@ -3092,7 +3113,8 @@ def paper_open(body: object = Body(...)):
             {**body, "data_quality": quality}, prices, account=body.get("account"))
     except ValueError as exc:
         raise HTTPException(422, str(exc))
-    return {**result, "data_quality": quality}
+    hint = _paper_min_lot_hint(sym, body) if not result.get("ok") else None
+    return {**result, "data_quality": quality, "min_lot_required_deposit": hint}
 
 
 @app.post("/api/paper/orders/{order_id}/cancel")

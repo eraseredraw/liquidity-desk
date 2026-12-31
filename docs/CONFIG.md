@@ -67,7 +67,9 @@ git. Переменные окружения `TWELVEDATA_API_KEY` / `FINNHUB_API
   (`core/trading_gates.py`). Сейчас `enabled=true` только GBPJPY;
   остальные — режим наблюдения с причиной.
 - `m5`: `{enabled, min_rr, max_rr, min_tp_dist, dedup_h}` — подтверждение
-  M5 BOS и RR-фильтр.
+  M5 BOS и RR-фильтр. С 31.12.2026 `enabled=false` по итогам offline-проверки
+  (`docs/M5_SNIPER_RESEARCH.md`): 86 сделок avg -0.202R, OOS -0.279R, paper
+  replay -0.496R; включать только после нового независимого теста.
 
 ## 5. `config/alerts_config.json`
 

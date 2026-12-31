@@ -2607,6 +2607,44 @@
         }
       ]
     },
+    "tests/test_m5_bos.py": {
+      "kind": "python",
+      "description": "Deterministic offline tests for the M5 BOS research bench.",
+      "imports": [
+        "liquidity_desk.research.m5_bos",
+        "liquidity_desk.research.m5_sniper"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_m5_bos.py::test_detect_events_enters_next_open_and_marks_kz_h4",
+          "name": "test_detect_events_enters_next_open_and_marks_kz_h4",
+          "line": 65,
+          "description": "test detect events enters next open and marks kz h4",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m5_bos.py::test_detect_events_prefix_no_lookahead_and_kz_filter",
+          "name": "test_detect_events_prefix_no_lookahead_and_kz_filter",
+          "line": 78,
+          "description": "test detect events prefix no lookahead and kz filter",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m5_bos.py::test_backtest_m5_target_costs_and_read_only",
+          "name": "test_backtest_m5_target_costs_and_read_only",
+          "line": 90,
+          "description": "test backtest m5 target costs and read only",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m5_bos.py::test_dedup_suppresses_same_side_within_window",
+          "name": "test_dedup_suppresses_same_side_within_window",
+          "line": 105,
+          "description": "test dedup suppresses same side within window",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_m5_sniper.py": {
       "kind": "python",
       "description": "Regression tests for the M5 BOS sniper strategy.",
@@ -2644,9 +2682,16 @@
           "markers": []
         },
         {
+          "id": "tests/test_m5_sniper.py::test_check_accepts_injected_df5_without_fetching",
+          "name": "test_check_accepts_injected_df5_without_fetching",
+          "line": 127,
+          "description": "test check accepts injected df5 without fetching",
+          "markers": []
+        },
+        {
           "id": "tests/test_m5_sniper.py::test_registry_check_m5_reuses_analysis_and_passes_h4",
           "name": "test_registry_check_m5_reuses_analysis_and_passes_h4",
-          "line": 127,
+          "line": 142,
           "description": "test registry check m5 reuses analysis and passes h4",
           "markers": []
         }
@@ -3536,142 +3581,149 @@
           "markers": []
         },
         {
+          "id": "tests/test_paper_engine.py::test_paper_validate_returns_min_lot_deposit_hint_on_veto",
+          "name": "test_paper_validate_returns_min_lot_deposit_hint_on_veto",
+          "line": 101,
+          "description": "test paper validate returns min lot deposit hint on veto",
+          "markers": []
+        },
+        {
           "id": "tests/test_paper_engine.py::test_mark_to_bars_settles_sl_tp_once_and_updates_equity",
           "name": "test_mark_to_bars_settles_sl_tp_once_and_updates_equity",
-          "line": 101,
+          "line": 121,
           "description": "test mark to bars settles sl tp once and updates equity",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_tp_hit_and_conservative_both_hit_and_manual_close",
           "name": "test_tp_hit_and_conservative_both_hit_and_manual_close",
-          "line": 123,
+          "line": 143,
           "description": "test tp hit and conservative both hit and manual close",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_mark_ignores_history_before_order_opened",
           "name": "test_mark_ignores_history_before_order_opened",
-          "line": 143,
+          "line": 163,
           "description": "test mark ignores history before order opened",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settlement_cost_is_based_on_initial_risk_not_gross_pnl",
           "name": "test_settlement_cost_is_based_on_initial_risk_not_gross_pnl",
-          "line": 158,
+          "line": 178,
           "description": "test settlement cost is based on initial risk not gross pnl",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_mark_does_not_restate_equity_when_an_open_order_cannot_be_priced",
           "name": "test_mark_does_not_restate_equity_when_an_open_order_cannot_be_priced",
-          "line": 167,
+          "line": 187,
           "description": "test mark does not restate equity when an open order cannot be priced",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_manual_close_requires_exact_quote_conversion_for_usd_pnl",
           "name": "test_manual_close_requires_exact_quote_conversion_for_usd_pnl",
-          "line": 180,
+          "line": 200,
           "description": "test manual close requires exact quote conversion for usd pnl",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_mark_retries_touched_bar_when_exact_quote_conversion_is_missing",
           "name": "test_mark_retries_touched_bar_when_exact_quote_conversion_is_missing",
-          "line": 190,
+          "line": 210,
           "description": "test mark retries touched bar when exact quote conversion is missing",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_sizing_rejects_missing_conversion_instead_of_using_fallback_rates",
           "name": "test_paper_sizing_rejects_missing_conversion_instead_of_using_fallback_rates",
-          "line": 201,
+          "line": 221,
           "description": "test paper sizing rejects missing conversion instead of using fallback rates",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_api_routes_and_paper_isolation",
           "name": "test_api_routes_and_paper_isolation",
-          "line": 214,
+          "line": 234,
           "description": "test api routes and paper isolation",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_open_fails_closed_on_untrusted_market_data",
           "name": "test_paper_open_fails_closed_on_untrusted_market_data",
-          "line": 252,
+          "line": 272,
           "description": "test paper open fails closed on untrusted market data",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_data_quality_accepts_recent_closed_exact_source",
           "name": "test_paper_data_quality_accepts_recent_closed_exact_source",
-          "line": 261,
+          "line": 281,
           "description": "test paper data quality accepts recent closed exact source",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_data_quality_rejects_snapshot_before_bar_close",
           "name": "test_paper_data_quality_rejects_snapshot_before_bar_close",
-          "line": 268,
+          "line": 288,
           "description": "test paper data quality rejects snapshot before bar close",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_data_quality_rejects_fresh_snapshot_with_stale_bar",
           "name": "test_paper_data_quality_rejects_fresh_snapshot_with_stale_bar",
-          "line": 276,
+          "line": 296,
           "description": "test paper data quality rejects fresh snapshot with stale bar",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_mark_and_manual_close_fail_closed_when_data_is_stale",
           "name": "test_paper_mark_and_manual_close_fail_closed_when_data_is_stale",
-          "line": 290,
+          "line": 310,
           "description": "test paper mark and manual close fail closed when data is stale",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_mark_uses_only_completed_bar_when_cache_has_live_bar",
           "name": "test_paper_mark_uses_only_completed_bar_when_cache_has_live_bar",
-          "line": 308,
+          "line": 328,
           "description": "test paper mark uses only completed bar when cache has live bar",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_prices_uses_completed_close_not_live_bar",
           "name": "test_paper_prices_uses_completed_close_not_live_bar",
-          "line": 332,
+          "line": 352,
           "description": "test paper prices uses completed close not live bar",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_paper_page_and_nav_wiring",
           "name": "test_paper_page_and_nav_wiring",
-          "line": 353,
+          "line": 373,
           "description": "test paper page and nav wiring",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_charges_swap_for_multi_day_position",
           "name": "test_settle_charges_swap_for_multi_day_position",
-          "line": 381,
+          "line": 403,
           "description": "test settle charges swap for multi day position",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_same_day_charges_no_swap",
           "name": "test_settle_same_day_charges_no_swap",
-          "line": 390,
+          "line": 412,
           "description": "test settle same day charges no swap",
           "markers": []
         },
         {
           "id": "tests/test_paper_engine.py::test_settle_before_entry_epoch_is_clamped_to_zero",
           "name": "test_settle_before_entry_epoch_is_clamped_to_zero",
-          "line": 399,
+          "line": 421,
           "description": "test settle before entry epoch is clamped to zero",
           "markers": []
         }
@@ -7253,8 +7305,8 @@
     }
   },
   "summary": {
-    "files": 115,
-    "python_tests": 862,
+    "files": 116,
+    "python_tests": 868,
     "node_files": 13
   }
 }

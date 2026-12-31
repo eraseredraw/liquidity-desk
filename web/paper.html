@@ -269,8 +269,12 @@ async function post(url,payload){
 $("validate").onclick=async()=>{
   try{
     const d=await post("/api/paper/validate",body());
+    const ml=d.min_lot_required_deposit;
+    const mlTxt=(ml&&ml.required_deposit_usd!=null)
+      ? ` · для 0.01 лота нужен депозит ~$${v(ml.required_deposit_usd,2)} (риск ${v(ml.risk_money_0_01_usd,2)}$)`
+      : "";
     $("formResult").className="note "+(d.veto?"err":"ok");
-    $("formResult").textContent=d.veto?`ВЕТО: ${d.reason}`:
+    $("formResult").textContent=d.veto?`ВЕТО: ${d.reason}${mlTxt}`:
       `ОК: лот ${d.lots} · риск ${d.risk_pct}% (${d.risk_money} $) · RR ${d.rr} · издержки ${v(d.cost_r,4)} R (measured=${d.costs_measured})`;
   }catch(e){$("formResult").className="note err";$("formResult").textContent=e.message;}
 };
@@ -278,8 +282,12 @@ $("form").onsubmit=async(e)=>{
   e.preventDefault();
   try{
     const d=await post("/api/paper/orders",body());
+    const ml=d.min_lot_required_deposit;
+    const mlTxt=(ml&&ml.required_deposit_usd!=null)
+      ? ` · для 0.01 лота нужен депозит ~$${v(ml.required_deposit_usd,2)} (риск ${v(ml.risk_money_0_01_usd,2)}$)`
+      : "";
     $("formResult").className="note "+(d.ok?"ok":"err");
-    $("formResult").textContent=d.ok?`Ордер ${d.order.id.slice(0,8)} · ${d.order.status||"open"} · ${d.order.type||"market"} · лот ${d.order.lots}`:`ВЕТО: ${d.reason}`;
+    $("formResult").textContent=d.ok?`Ордер ${d.order.id.slice(0,8)} · ${d.order.status||"open"} · ${d.order.type||"market"} · лот ${d.order.lots}`:`ВЕТО: ${d.reason}${mlTxt}`;
     await load();
   }catch(err){$("formResult").className="note err";$("formResult").textContent=err.message;}
 };

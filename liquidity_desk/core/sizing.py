@@ -321,6 +321,79 @@ def size_trade(symbol: str, entry: float, stop: float, equity: float,
     return result
 
 
+def min_lot_required_deposit(symbol: str, entry: float, stop: float, *,
+                             risk_pct: float = 0.5,
+                             prices: dict | None = None) -> dict:
+    """Approximate deposit needed to open the minimum 0.01 lot safely.
+
+    Checks both the per-trade risk budget (risk_pct of equity) and the
+    configured margin cap (leverage/max_margin_pct assumption). Uses the
+    authoritative sizing/margin helpers; never opens an order.
+    """
+    sym = str(symbol or "").upper()
+    try:
+        entry_f, stop_f = float(entry), float(stop)
+        rp = float(risk_pct)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("entry, stop and risk_pct must be numeric") from exc
+    risk = abs(entry_f - stop_f)
+    if not (sym and math.isfinite(entry_f) and math.isfinite(stop_f)
+            and math.isfinite(risk) and risk > 0 and entry_f > 0 and stop_f > 0):
+        raise ValueError("symbol and positive finite entry/stop with non-zero risk required")
+    if not (math.isfinite(rp) and 0 < rp <= 100):
+        raise ValueError("risk_pct must be in (0, 100]")
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    spec = SYMBOL_SPECS.get(sym)
+    if not spec or not isinstance(spec.get("contract"), (int, float)) \
+            or isinstance(spec.get("contract"), bool) or float(spec["contract"]) <= 0:
+        raise ValueError(f"unknown symbol: {sym}")
+    quote = spec.get("quote", "USD")
+    normalized = {str(k).upper(): (v.get("price") if isinstance(v, dict) else v)
+                  for k, v in (prices or {}).items()}
+    conversion = {
+        "USD": (None, lambda: 1.0),
+        "JPY": ("USDJPY", lambda p: 1.0 / p),
+        "CHF": ("USDCHF", lambda p: 1.0 / p),
+        "EUR": ("EURUSD", lambda p: p),
+    }.get(quote)
+    if conversion is None:
+        raise ValueError(f"unsupported quote currency: {quote}")
+    conversion_symbol, convert = conversion
+    if conversion_symbol is None:
+        rate = 1.0
+    else:
+        raw_rate = normalized.get(conversion_symbol)
+        if (isinstance(raw_rate, bool)
+                or not isinstance(raw_rate, (int, float))
+                or not math.isfinite(float(raw_rate)) or float(raw_rate) <= 0):
+            raise ValueError(f"missing {conversion_symbol} conversion rate")
+        rate = float(convert(float(raw_rate)))
+        if not math.isfinite(rate) or rate <= 0:
+            raise ValueError(f"invalid {conversion_symbol} conversion rate")
+    risk_per_lot = risk * float(spec["contract"]) * rate
+    risk_money_001 = 0.01 * risk_per_lot
+    deposit_risk = risk_money_001 / (rp / 100.0)
+    lim = load_limits()
+    lev = float(lim["margin_leverage"])
+    cap_pct = float(lim["max_margin_pct"])
+    margin = margin_required(sym, 0.01, entry_f, prices=prices,
+                             leverage=lev, limits=lim)
+    if not margin.get("ok"):
+        raise ValueError(f"margin calculation failed: {margin.get('reason')}")
+    deposit_margin = float(margin["required_usd"]) / (cap_pct / 100.0)
+    return {
+        "symbol": sym, "min_lot": 0.01, "risk_pct": rp,
+        "risk_per_lot_usd": round(risk_per_lot, 4),
+        "risk_money_0_01_usd": round(risk_money_001, 4),
+        "required_deposit_risk_usd": round(deposit_risk, 2),
+        "required_deposit_margin_usd": round(deposit_margin, 2),
+        "required_deposit_usd": round(max(deposit_risk, deposit_margin), 2),
+        "leverage": lev, "max_margin_pct": cap_pct,
+        "measured": False, "source": "assumption",
+        "note": "Approximate deposit for 0.01 lot; Risk Engine remains authoritative.",
+    }
+
+
 def margin_required(symbol: str, lots: float, price: float,
                     prices: dict | None = None,
                     leverage: float | None = None,

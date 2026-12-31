@@ -6316,6 +6316,13 @@
           "line": 119,
           "description": "JS-вызовы T(\"key\") тоже обязаны иметь пару ru/en; иначе в UI",
           "markers": []
+        },
+        {
+          "id": "tests/test_ui_modes.py::test_research_page_exposes_m15_panel",
+          "name": "test_research_page_exposes_m15_panel",
+          "line": 133,
+          "description": "test research page exposes m15 panel",
+          "markers": []
         }
       ]
     },
@@ -7034,7 +7041,7 @@
   },
   "summary": {
     "files": 112,
-    "python_tests": 835,
+    "python_tests": 836,
     "node_files": 13
   }
 }

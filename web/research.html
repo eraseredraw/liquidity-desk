@@ -35,6 +35,8 @@ button:hover{border-color:var(--dom);color:var(--dom)}
 .card{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:8px;background:var(--surface)}
 .card b{color:var(--dom)}
 ul{margin:4px 0 4px 18px}
+.m15row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:8px 0}
+select{background:var(--surface);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:5px 8px;font:inherit;font-size:12px}
 @media(max-width:700px){header{padding:8px 10px}main{padding:10px 10px 32px}.panel{padding:10px}}
 </style>
 </head>
@@ -55,6 +57,22 @@ ul{margin:4px 0 4px 18px}
       предложения не применяются автоматически и требуют отдельной валидации и review.</div>
     <div class="kpis" id="kpis"></div>
     <div class="note" id="state"></div>
+  </div>
+  <div class="panel">
+    <h2>M15 INTRADAY / ENTRY RESEARCH</h2>
+    <div class="note">Внутридневные точки входа по закрытым M15-барам: ORB, liquidity sweep, BOS+FVG, EMA pullback и описательный импульс/ATR-диапазон. Это research-only: не live-сигнал, не ордер и не гарантия; издержки measured=false.</div>
+    <div class="m15row">
+      <select id="m15sym" aria-label="Символ M15">
+        <option value="EURUSD">EURUSD</option><option value="GBPUSD">GBPUSD</option>
+        <option value="GBPJPY">GBPJPY</option><option value="USDJPY">USDJPY</option>
+        <option value="AUDUSD">AUDUSD</option><option value="EURJPY">EURJPY</option>
+        <option value="USDCHF">USDCHF</option><option value="XAUUSD">XAUUSD</option>
+        <option value="DAX">DAX</option><option value="BTCUSD">BTCUSD</option>
+      </select>
+      <button id="m15load" type="button">показать M15</button>
+      <span id="m15status" class="note"></span>
+    </div>
+    <div id="m15out" class="note"></div>
   </div>
   <div class="panel"><h2>RESEARCH OVERVIEW / EVIDENCE</h2><div id="evidence" class="note"></div></div>
   <div class="panel"><h2>DEGRADATION / GOVERNANCE LIFECYCLE</h2><div id="degradation"></div></div>
@@ -190,6 +208,50 @@ ul{margin:4px 0 4px 18px}
       return t.event + "/" + t.strategy;
     })) + "\n\n" + ((d.reports || [])[0] && (d.reports || [])[0].markdown || "нет отчёта");
   }
+  function renderM15(d) {
+    if (!d) { byId("m15out").innerHTML = '<div class="note">нет данных</div>'; return; }
+    if (d.status === "no_cache") {
+      byId("m15out").innerHTML = '<div class="note">' + esc(d.note || "нет кэша M15") + '</div>';
+      return;
+    }
+    var p = d.projection || {};
+    var out = [];
+    if (p.status === "ok") {
+      var er = p.expected_range || {};
+      out.push('<div class="card"><b>' + esc(d.symbol) + ' · M15</b> ' +
+        '<span class="badge">research</span>' +
+        '<div>Цена: <b>' + esc(p.close) + '</b> · тренд EMA: <b>' + esc(p.trend) +
+        '</b> · импульс: <b>' + esc(p.impulse_atr) + ' ATR</b> (' + esc(p.impulse_pct) + '%)</div>' +
+        '<div class="note">ATR-диапазон на ' + esc(er.horizon_bars) + ' баров: ' +
+        esc(er.low) + ' – ' + esc(er.high) + ' · последние ' + esc(p.lookback_bars) +
+        ' баров: ' + esc((p.recent_range || {}).low) + ' – ' + esc((p.recent_range || {}).high) +
+        '. Это описание волатильности и прошлого импульса, не прогноз вероятности.</div></div>');
+    } else {
+      out.push('<div class="card">' + esc(d.symbol) + ': ' + esc(p.status || d.status) +
+        ' — ' + esc(p.reason || d.note || "") + '</div>');
+    }
+    var res = d.results || {};
+    Object.keys(res).sort().forEach(function (name) {
+      var r = res[name] || {}, s = r.summary || {}, le = r.last_event || {};
+      out.push('<div class="card"><b>' + esc(name) + '</b> <span class="badge">' + esc(r.title || "") +
+        '</span><div>n=' + esc(s.n) + ' · win=' + esc(s.win_rate_pct) + '% · avg_net_r=' +
+        esc(s.avg_net_r) + ' · total_net_r=' + esc(s.total_net_r) + ' · PF=' + esc(s.profit_factor) +
+        ' · DD_R=' + esc(s.max_drawdown_r) + '</div><div class="note">последний сигнал: ' +
+        esc(le.side === 1 ? "buy" : le.side === -1 ? "sell" : "—") +
+        (le.stop != null ? " · стоп " + esc(le.stop) : "") +
+        (le.tp_r != null ? " · цель " + esc(le.tp_r) + "R" : "") +
+        (le.entry_bar != null ? " · вход next open" : "") + '</div></div>');
+    });
+    byId("m15out").innerHTML = out.join("");
+  }
+  function loadM15() {
+    var sym = byId("m15sym").value;
+    byId("m15status").textContent = "загрузка…";
+    fetch("/api/research/m15?symbol=" + encodeURIComponent(sym), { cache: "no-store" })
+      .then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+      .then(function (d) { byId("m15status").textContent = d.status === "ok" ? "" : (d.status || ""); renderM15(d); })
+      .catch(function (e) { byId("m15status").textContent = "ошибка: " + e.message; });
+  }
   function load() {
     fetch("/api/research/overview", { cache: "no-store" }).then(function (r) {
       if (!r.ok) return r.text().then(function (t) { throw new Error(t || ("HTTP " + r.status)); });
@@ -207,6 +269,8 @@ ul{margin:4px 0 4px 18px}
   byId("pause").addEventListener("click", function () { control(true); });
   byId("resume").addEventListener("click", function () { control(false); });
   byId("reload").addEventListener("click", load);
+  byId("m15load").addEventListener("click", loadM15);
+  loadM15();
   load();
 })();
 </script>

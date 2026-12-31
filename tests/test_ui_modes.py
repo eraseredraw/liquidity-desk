@@ -128,3 +128,10 @@ def test_js_literal_translation_keys_exist():
     js = read("i18n.js")
     missing = sorted(k for k in keys if js.count(f'"{k}"') < 2)
     assert not missing, f"нет перевода ru/en для JS-ключей: {missing}"
+
+
+def test_research_page_exposes_m15_panel():
+    html = read("research.html")
+    assert "/api/research/m15" in html
+    assert 'id="m15sym"' in html and 'id="m15out"' in html
+    assert "loadM15" in html and "research-only" in html

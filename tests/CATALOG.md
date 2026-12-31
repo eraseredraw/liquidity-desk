@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 112 files, 835 Python tests, 13 Node test files.
+Summary: 112 files, 836 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -1205,7 +1205,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_journal.py::test_api_get_put_import_roundtrip` — test api get put import roundtrip
 - `tests/test_ui_journal.py::test_ui_has_server_sync_and_import_i18n` — test ui has server sync and import i18n
 
-## `tests/test_ui_modes.py` (12 tests)
+## `tests/test_ui_modes.py` (13 tests)
 
 Два режима интерфейса: «Просто» (по умолчанию) и «Детально».
 
@@ -1221,6 +1221,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_modes.py::test_chart_renders_projection_layer` — Условный слой УСЛ: полый маркер, панель сценариев, dashed линии и легенда.
 - `tests/test_ui_modes.py::test_desk_v2_renders_projection_scenarios` — test desk v2 renders projection scenarios
 - `tests/test_ui_modes.py::test_js_literal_translation_keys_exist` — JS-вызовы T("key") тоже обязаны иметь пару ru/en; иначе в UI
+- `tests/test_ui_modes.py::test_research_page_exposes_m15_panel` — test research page exposes m15 panel
 
 ## `tests/test_ui_shell.py` (14 tests)
 

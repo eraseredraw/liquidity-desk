@@ -301,3 +301,22 @@ def test_market_calendar_route_reports_unconfigured_and_invalid(tmp_path,
         webui.market_calendar_data()
     assert exc.value.status_code == 422
     assert "календарь отклонён" in exc.value.detail
+
+
+def test_shipped_forex_calendar_validates_and_covers_holiday_closures():
+    path = ROOT / "config" / "market_calendar.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    ok, errors = mc.validate_calendar_file(data)
+    assert ok, errors
+    cal = mc.load_calendar(path, force=True)
+    dec24_late = int(datetime(2026, 12, 24, 23, tzinfo=timezone.utc).timestamp())
+    dec25 = int(datetime(2026, 12, 25, 12, tzinfo=timezone.utc).timestamp())
+    dec31_late = int(datetime(2026, 12, 31, 22, tzinfo=timezone.utc).timestamp())
+    jan1 = int(datetime(2027, 1, 1, 12, tzinfo=timezone.utc).timestamp())
+    normal = int(datetime(2026, 12, 23, 12, tzinfo=timezone.utc).timestamp())
+    assert mc.closure_state(dec24_late, "forex", cal)["reason"] == "early_close"
+    assert mc.closure_state(dec25, "forex", cal)["reason"] == "full_closure"
+    assert mc.closure_state(dec31_late, "forex", cal)["reason"] == "early_close"
+    assert mc.closure_state(jan1, "forex", cal)["reason"] == "full_closure"
+    assert mc.closure_state(normal, "forex", cal)["closed"] is False
+

@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 950 Python tests, 11 Node test files.
+Summary: 123 files, 951 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -607,7 +607,7 @@ Regression tests for the M5 BOS sniper strategy.
 - `tests/test_m5_sniper.py::test_check_accepts_injected_df5_without_fetching` — test check accepts injected df5 without fetching
 - `tests/test_m5_sniper.py::test_registry_check_m5_reuses_analysis_and_passes_h4` — test registry check m5 reuses analysis and passes h4
 
-## `tests/test_market_calendar.py` (10 tests)
+## `tests/test_market_calendar.py` (11 tests)
 
 Optional verified market holiday / early-close calendar and integrity wiring.
 
@@ -621,6 +621,7 @@ Optional verified market holiday / early-close calendar and integrity wiring.
 - `tests/test_market_calendar.py::test_invalid_calendar_reported_and_reject_fails_closed` — test invalid calendar reported and reject fails closed
 - `tests/test_market_calendar.py::test_paper_quality_gate_uses_verified_calendar_for_holiday_gap` — test paper quality gate uses verified calendar for holiday gap
 - `tests/test_market_calendar.py::test_market_calendar_route_reports_unconfigured_and_invalid` — test market calendar route reports unconfigured and invalid
+- `tests/test_market_calendar.py::test_shipped_forex_calendar_validates_and_covers_holiday_closures` — test shipped forex calendar validates and covers holiday closures
 
 ## `tests/test_market_quotes_api.py` (1 tests)
 

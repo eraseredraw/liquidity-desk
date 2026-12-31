@@ -3076,6 +3076,13 @@
           "line": 279,
           "description": "test market calendar route reports unconfigured and invalid",
           "markers": []
+        },
+        {
+          "id": "tests/test_market_calendar.py::test_shipped_forex_calendar_validates_and_covers_holiday_closures",
+          "name": "test_shipped_forex_calendar_validates_and_covers_holiday_closures",
+          "line": 306,
+          "description": "test shipped forex calendar validates and covers holiday closures",
+          "markers": []
         }
       ]
     },
@@ -7988,7 +7995,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 950,
+    "python_tests": 951,
     "node_files": 11
   }
 }

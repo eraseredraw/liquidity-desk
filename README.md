@@ -115,7 +115,9 @@ order book) renders immediately and is linked from the home header as `HEAT`. Th
 shows the required deposit for 0.01 lot when the Risk Engine vetoes a too-small account.
 Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 (operator-supplied; unconfigured keeps empirical session rules); read-only status
-at `/api/market-calendar`.
+at `/api/market-calendar`. В репозитории лежит проверенный FX-календарь
+`config/market_calendar.json` (OANDA US holiday trading hours, 2026-12-24/25,
+2026-12-31, 2027-01-01); включите его через `LD_MARKET_CALENDAR=config/market_calendar.json`.
 
 ## Modules
 

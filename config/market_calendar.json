@@ -1,0 +1,21 @@
+{
+  "_meta": {
+    "source": "OANDA US holiday trading hours (https://www.oanda.com/us-en/trading/holiday-trading-hours/), FX schedule; fetched 2026-12-31",
+    "verified": true,
+    "exported_at": "2026-12-31T14:55:00Z"
+  },
+  "asset_classes": {
+    "forex": {
+      "timezone": "America/New_York",
+      "full_closures": [
+        "2026-12-25",
+        "2027-01-01"
+      ],
+      "early_closes": {
+        "2026-12-24": "16:59",
+        "2026-12-31": "16:59"
+      },
+      "late_opens": {}
+    }
+  }
+}

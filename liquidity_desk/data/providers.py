@@ -615,24 +615,33 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
                                       "atr_mult": round(rng / atr, 2)})
             report["jump_flags"] = jumps
 
-    # ── future timestamps (bar open after fetch instant) ───────────────────
+    # ── fetched_at normalization (used by future + staleness checks) ────────
+    fetched_ts = None
+    fetched_error = None
     if fetched_at is None:
-        report["future_skipped_reason"] = "unknown_fetch_time"
+        fetched_error = "unknown_fetch_time"
+    elif isinstance(fetched_at, bool):
+        fetched_error = "invalid_fetch_time"
     else:
         try:
             fetched_ts = float(fetched_at)
         except (TypeError, ValueError, OverflowError):
             fetched_ts = None
         if fetched_ts is None or not math.isfinite(fetched_ts):
-            report["future_skipped_reason"] = "invalid_fetch_time"
-        else:
-            future = [int(r["time"]) for r in rows if r["time"] > fetched_ts]
-            report["future_count"] = len(future)
-            report["future_bars"] = future[:max_gaps]
+            fetched_ts = None
+            fetched_error = "invalid_fetch_time"
+
+    # ── future timestamps (bar open after fetch instant) ───────────────────
+    if fetched_ts is None:
+        report["future_skipped_reason"] = fetched_error or "invalid_fetch_time"
+    else:
+        future = [int(r["time"]) for r in rows if r["time"] > fetched_ts]
+        report["future_count"] = len(future)
+        report["future_bars"] = future[:max_gaps]
 
     # ── staleness ───────────────────────────────────────────────────────────
-    if fetched_at is None:
-        report["stale_reason"] = "unknown_fetch_time"
+    if fetched_ts is None:
+        report["stale_reason"] = fetched_error or "invalid_fetch_time"
         report["stale"] = True
     elif not rows:
         report["stale_reason"] = "no_bars"
@@ -642,14 +651,14 @@ def integrity_check(candles, *, fetched_at, interval_seconds, asset_class,
         report["stale_threshold_s"] = threshold
         last_closed = None
         for r in reversed(rows):
-            if (interval_seconds and r["time"] + interval_seconds <= fetched_at):
+            if (interval_seconds and r["time"] + interval_seconds <= fetched_ts):
                 last_closed = r["time"]
                 break
         if last_closed is None:
             report["stale_reason"] = "no_completed_bars"
             report["stale"] = True
         else:
-            lag = fetched_at - (last_closed + (interval_seconds or 0))
+            lag = fetched_ts - (last_closed + (interval_seconds or 0))
             if lag > threshold:
                 report["stale_reason"] = (
                     f"last completed bar {int(last_closed)} is {int(lag)}s stale "

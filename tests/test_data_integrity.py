@@ -368,6 +368,16 @@ def test_utc_day_boundary_is_not_a_gap():
     assert rep["gap_count"] == 0
 
 
+def test_fetched_at_numeric_string_normalized_and_invalid_does_not_crash():
+    bars = hourly_bars(BASE, 10)
+    ok = check(bars, fetched_at=str(BASE + 10 * H))
+    assert ok["stale"] is False and ok["future_count"] == 0
+    bad = check(bars, fetched_at="not-a-timestamp")
+    assert bad["future_skipped_reason"] == "invalid_fetch_time"
+    assert bad["stale"] is True and bad["stale_reason"] == "invalid_fetch_time"
+    assert check(bars, fetched_at=True)["stale_reason"] == "invalid_fetch_time"
+
+
 def test_deterministic_repeat_and_flag_vs_reject():
     bars = hourly_bars(BASE, 10)
     del bars[4]

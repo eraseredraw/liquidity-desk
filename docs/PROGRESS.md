@@ -15,6 +15,8 @@
 - [x] `/chart` почищен: маркеры агентов убраны с графика (остались в списке событий), зоны и УСЛ — только 2 ближайших уровня без жёлтых подписей на оси.
 - [x] Удалены неиспользуемые промт-документы (`docs/LYRA_PROMPT.md`, `docs/PROMPT_EXTERNAL_MODEL_REVIEW.md`).
 
+Последний коммит: `0fd0ebd` (D1 paper auto-orders + chart cleanup + docs).
+
 ## Текущее состояние (проверено)
 
 - Полный offline-safe прогон: **918 passed, 2 skipped, 4 deselected**.

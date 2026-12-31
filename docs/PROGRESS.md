@@ -14,7 +14,7 @@
 - [x] `/api/d1-signals` и D1-панель показывают виртуальный статус/ордер/исход; в `/paper` переключатель счетов `single_entry` / `lot_acceleration` / `d1_breakout`.
 - [x] `/chart` почищен: маркеры агентов убраны с графика (остались в списке событий), зоны и УСЛ — только 2 ближайших уровня без жёлтых подписей на оси.
 - [x] Удалены неиспользуемые промт-документы (`docs/LYRA_PROMPT.md`, `docs/PROMPT_EXTERNAL_MODEL_REVIEW.md`).
-- [x] **MTF H4/H1/M15**: новый `liquidity_desk/trading/mtf_signals.py` (H4 EMA pullback, H1 Zone Liquidity, M15 ORB/EMA pullback), маркеры на `/chart`, панель на `/`, Telegram с дедупом и бот `/mtf`/`/signals`, API `/api/mtf-signals`, отдельный paper-счёт `intraday` (risk 0.25%, каждый сигнал включая вето — в журнале `signals`).
+- [x] **MTF H4/H1/M15**: новый `liquidity_desk/trading/mtf_signals.py` (H4 EMA pullback, H1 Zone Liquidity, M15 ORB/EMA pullback), маркеры на `/chart`, панель на `/`, Telegram с дедупом и бот `/mtf`/`/signals`, API `/api/mtf-signals`, отдельный paper-счёт `intraday` (risk 0.25%, каждый сигнал включая вето — в журнале `signals`); 10 мест агентов теперь пишут события и по MTF-сигналам.
 
 Последний код-коммит: см. `git log` (MTF H4/H1/M15 scanner + intraday paper account).
 

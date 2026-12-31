@@ -176,3 +176,18 @@ def test_telegram_bot_mtf_command(tmp_path, monkeypatch):
     assert "USDJPY 15M ema_pullback_m15 SHORT" in text
     assert "вирт: open" in text
     assert "/mtf" in telegram_bot.COMMANDS
+
+
+def test_agent_desk_emits_ten_mtf_events_once(tmp_path, monkeypatch):
+    from liquidity_desk.trading import agent_desk
+    events_path = tmp_path / "agent_events.jsonl"
+    monkeypatch.setattr(agent_desk, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setenv("LD_AGENT_EVENTS", str(events_path))
+    result = agent_desk.run_for_signals([_sig()])
+    assert result["events"] == 10 and result["skipped"] == 0
+    rows = [json.loads(line) for line in events_path.read_text(encoding="utf-8").splitlines()]
+    assert all(r.get("timeframe") == "15m" and r.get("model") == "orb_m15" for r in rows)
+    chief = next(r for r in rows if r["seat"] == "CHIEF")
+    assert "MTF 15M orb_m15" in chief["text"] and "не гарантия" in chief["text"]
+    again = agent_desk.run_for_signals([_sig()])
+    assert again["events"] == 0 and again["skipped"] == 1

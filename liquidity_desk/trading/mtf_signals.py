@@ -704,7 +704,8 @@ def notify(signals: list[dict], dry: bool = False, force: bool = False) -> list[
 
 def run_once(symbols: list[str] | None = None, *, dry: bool = False,
              record: bool = True, notify_tg: bool = True, force: bool = False,
-             paper: bool = True, fetcher=None, now: dt.datetime | None = None,
+             paper: bool = True, agents: bool = True, fetcher=None,
+             now: dt.datetime | None = None,
              timeframes: list[str] | tuple[str, ...] | None = None) -> dict:
     if paper:
         signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
@@ -726,8 +727,16 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
         except Exception as exc:
             paper_result = [{"error": f"{type(exc).__name__}: {exc}"}]
     sent = notify(signals, dry=dry, force=force) if notify_tg else []
+    agent_result = None
+    if agents and signals:
+        try:
+            from liquidity_desk.trading import agent_desk
+            agent_result = agent_desk.run_for_signals(signals)
+        except Exception as exc:
+            agent_result = {"error": f"{type(exc).__name__}: {exc}"}
     return {"signals": signals, "markers": markers,
-            "notifications": sent, "paper": paper_result}
+            "notifications": sent, "paper": paper_result,
+            "agents": agent_result}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -754,6 +763,7 @@ def main(argv: list[str] | None = None) -> int:
                       for s in result["signals"]],
             "notifications": result["notifications"],
             "paper": result.get("paper"),
+            "agents": result.get("agents"),
         }, ensure_ascii=False))
         if not args.loop:
             return 0

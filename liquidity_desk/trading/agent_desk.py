@@ -44,6 +44,11 @@ def _now() -> str:
 
 def _signal_id(sig: dict) -> str:
     direction = "long" if sig.get("dir") == "buy" else "short"
+    tf = str(sig.get("timeframe") or "").upper()
+    model = str(sig.get("model") or "").strip()
+    if model or (tf and tf != "1D"):
+        return (f"{sig.get('symbol')}_{tf or 'MTF'}_{model or 'mtf'}_"
+                f"{int(sig.get('bar_time') or 0)}_{direction}")
     return f"{sig.get('symbol')}_{int(sig.get('bar_time') or 0)}_{direction}"
 
 
@@ -99,7 +104,80 @@ def _cost_text(sig: dict) -> str:
         return "н/д (assumption)"
 
 
+def _mtf_events_for(sig: dict) -> list[dict]:
+    sym = str(sig.get("symbol") or "?")
+    tf_raw = str(sig.get("timeframe") or "mtf")
+    tf = tf_raw.upper()
+    model = str(sig.get("model") or "mtf")
+    direction = "long" if sig.get("dir") == "buy" else "short"
+    side = "LONG" if direction == "long" else "SHORT"
+    entry, sl, tp, rr = sig.get("entry"), sig.get("sl"), sig.get("tp"), sig.get("rr")
+    extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
+    sid = _signal_id(sig)
+    bar_date = extra.get("bar_date") or "—"
+    risk_pct_price = None
+    try:
+        risk_pct_price = abs(float(entry) - float(sl)) / float(entry) * 100.0
+    except Exception:
+        pass
+    return [
+        emit("SCOUT", "scan",
+             f"Скаут {tf}: {sym} {side} — {model}, закрытый бар {bar_date}, "
+             f"вход {_num(entry)}",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("SIGNAL", "signal",
+             f"Сигнал {sym} {tf} {model} {side}: вход {_num(entry)}, "
+             f"SL {_num(sl)}, TP {_num(tp)}, RR {rr}",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("SNIPER", "timing",
+             f"Снайпер: только закрытый {tf}-бар, без lookahead; research/paper-сигнал, "
+             f"не минутный скальпинг",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("RISK", "risk",
+             (f"Риск {sym}: стоп {risk_pct_price:.2f}% цены, стоимость round-trip "
+              f"~{_cost_text(sig)}; Risk Engine авторитетен, лимиты не ослаблены")
+             if risk_pct_price is not None else
+             f"Риск {sym}: стоп н/д; Risk Engine авторитетен, лимиты не ослаблены",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("EXIT", "exit_plan",
+             f"Выход {sym}: цель {_num(tp)}, стоп {_num(sl)}, RR {rr}; "
+             f"исполнение только виртуальное/paper",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("WHALE", "liquidity",
+             f"Контекст {sym} {tf}: {model}; объём/ликвидность не подтверждают вход",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("RUG", "data_quality",
+             f"Проверка данных {sym} {tf}: закрытый бар, OHLC провалидирован; "
+             f"источник Yahoo, издержки — assumption",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("VERIFY", "verification",
+             f"Верификация {sym} {tf}: id {sid}, дедуп по бару/модели/стороне; "
+             f"это research/paper, не live; HOLDOUT не тронут",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("JOURNAL", "journal",
+             f"Журнал {sym} {tf}: маркер /chart, сигнал в paper-счёт intraday; "
+             f"Telegram дедуплицируется отдельно",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+        emit("CHIEF", "verdict",
+             f"Вердикт по {sym}: MTF {tf} {model} — research/paper-кандидат; "
+             f"OOS не доказан, издержки assumption; не гарантия доходности",
+             symbol=sym, signal_id=sid, side=direction, timeframe=tf_raw, model=model,
+             strategy="intraday"),
+    ]
+
+
 def _events_for(sig: dict) -> list[dict]:
+    if sig.get("model") or (str(sig.get("timeframe") or "").upper() not in ("", "1D")):
+        return _mtf_events_for(sig)
     sym = str(sig.get("symbol") or "?")
     direction = "long" if sig.get("dir") == "buy" else "short"
     side = "LONG" if direction == "long" else "SHORT"

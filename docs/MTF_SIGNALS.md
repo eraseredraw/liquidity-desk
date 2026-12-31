@@ -31,6 +31,9 @@ D1 остаётся в `liquidity_desk/trading/d1_breakout.py`; этот сло�
   `/paper?account=intraday` в таблице «Сигналы счёта (включая вето)».
 - `/api/mtf-signals` обогащает маркеры живым paper-статусом/ордером/PnL;
   D1-панель и MTF-панель на `/` показывают виртуальный статус.
+- Агенты: `agent_desk.run_for_signals()` принимает и MTF-сигналы — 10 мест
+  пишут события с `timeframe`/`model` в `var/agent_events.jsonl` (дедуп по
+  `symbol_timeframe_model_bar_direction`).
 
 ## Запуск
 

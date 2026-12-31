@@ -94,6 +94,7 @@
       "v2.deep.calibration": "Калибровка",
       "v2.calibration.title": "Калибровка предикторов · закрытые H1-бары",
       "v2.calibration.note": "Brier по трём классам сценария, hit-rate по conviction 1–5, reliability «заявленная вероятность → факт» и событийный драйвер отдельно от base. Живой архив и walk-forward реплей считаются раздельно. Выборки меньше 10 помечены «мало данных» — это копилка, не вывод. Пороги задним числом не меняются.",
+      "v2.calibration.low": "мало данных",
 
       "session.london": "Лондон",
       "session.london_ny": "Лондон × Нью-Йорк",
@@ -559,6 +560,7 @@
       "v2.deep.calibration": "Calibration",
       "v2.calibration.title": "Predictor calibration · closed H1 bars",
       "v2.calibration.note": "Brier across the three scenario classes, hit-rate by conviction 1–5, reliability “stated probability → fact”, and the event driver separately from base. Live archive and walk-forward replay are counted separately. Samples under 10 are marked “low data” — this is a collection pot, not a conclusion. Thresholds are not retuned retroactively.",
+      "v2.calibration.low": "low data",
 
       "session.london": "London",
       "session.london_ny": "London × New York",

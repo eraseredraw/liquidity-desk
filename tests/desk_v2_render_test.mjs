@@ -130,6 +130,7 @@ await new Promise((r) => setTimeout(r, 120));
 const text = (id) => String(get(id).innerHTML || "") + String(get(id).textContent || "");
 const failures = [];
 const chk = (ok, msg) => { if (!ok) failures.push(msg); };
+chk(sandbox.window.LD_I18N.t("v2.calibration.low") === "мало данных", "нет перевода пометки low data");
 chk(/Можно входить|некуда/.test(text("heroBig")), "нет решения в hero");
 chk(/EURUSD/.test(text("planList")) && /XAUUSD/.test(text("planList")), "список плана пуст");
 chk(/лот/.test(text("planList")), "нет размера лота");
@@ -196,6 +197,7 @@ chk(/lot/.test(text("planList")) && /Add to journal/.test(text("planList")), "к
 chk(/snapshot/.test(text("fresh")), "свежесть не переведена");
 chk(/feeds: 2 issues/.test(text("feeds")), "статус фидов не переведён");
 chk(/gates: 2 warnings/.test(text("gates")), "статус гейтов не переведён");
+chk(sandbox.window.LD_I18N.t("v2.calibration.low") === "low data", "пометка low data не переведена");
 chk(/Owner override/.test(text("gatesWarn")), "предупреждение о гейтах не переведено");
 chk(/profit factor/.test(text("stats")) && /closed/.test(text("stats")), "статистика не переведена");
 chk(/exit/.test(text("jlist")), "факт закрытия не переведён");

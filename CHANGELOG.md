@@ -103,6 +103,9 @@
   реальному закрытию 17:30 Europe/Berlin (16:00 UTC зимой / 15:00 летом —
   подтверждено кэшем Yahoo ^GDAXI), а не по приблизительному gap-окну
   06–18 UTC.
+- Yahoo FX пятничный flat-бар на закрытии NY 17:00 (21:00 UTC EDT / 22:00 UTC
+  EST) и Mon–Thu 23:00 учтены в `expected_last_bar_start`; тесты добавлены.
+- PR #1 и PR #2 смержены в `main` (`3d86fce`, `dcf5bcd`); FX-фикс — `6a26213`.
 - Тесты: missing final hour, midnight-straddling request, DAX winter/summer
   session close.
 

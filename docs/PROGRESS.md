@@ -52,6 +52,7 @@
 - [x] Документы: `docs/CLEANUP_REPORT.md`, `CHANGELOG.md`, обновлены README, docs/README, REPOSITORY_STATE_REPORT, POSITION_MANAGEMENT_SPEC.
 
 - [x] **M5 sniper возвращён по решению владельца (31.12.2026)**: восстановлены `advice.py`, `strategy.py`, `strategy_registry.py`, `sentinel.py`; `config/sentinel_config.json` `m5.enabled=true` с пометкой, что research NO-GO остаётся и прибыльность не заявляется; `test_ny_open` снова проверяет маршрутизацию m5.
+- [x] **PR #1 и PR #2 смержены в main** (`3d86fce`, `dcf5bcd`); follow-up финальность H1→D1 в main; FX Yahoo пятничный close-hour бар (21:00 EDT / 22:00 EST) учтён в `expected_last_bar_start` (`6a26213`).
 - [x] **Follow-up после мержа PR #1**: H1→D1 fallback использует `request_started_at` (старт запроса) и требует фактического наличия бара ожидаемого последнего часа сессии; missing final hour / midnight-straddling снимки fail-closed, тесты добавлены.
 - [x] **Ревью PR #1 (round 3) исправлено**: H1→D1 fallback (`_daily_rows_from_h1`) требует `day + 86400 <= fetched_at`, иначе день не допускается; тест с pre-midnight снимком добавлен.
 - [x] **Ревью PR #1 (round 2) исправлено**: exit-свечи 15m/D1 допускаются только закрытые на момент снимка (`bar_time + interval <= fetched_at`, свежесть ≤ `PAPER_MAX_BAR_AGE_S`), stale D1 fail-closed; tick loop обновляет `1d/6mo` и `1h/6mo` по TTL 1ч; backfill архива применяет ту же финальность (59 частичных баров вычищены).

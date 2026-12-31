@@ -661,3 +661,26 @@ def test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive(monk
     assert [b["time"] for b in account_candles["intraday"]["GBPUSD"]] == [slot - 900]
     # No fresh D1/H1-6mo snapshot -> D1 exits fail closed rather than guess.
     assert "GBPUSD" not in account_candles["d1_breakout"]
+
+
+def test_daily_h1_fallback_requires_final_hour_in_snapshot(monkeypatch):
+    day = 1_800_000_000 // 86400 * 86400
+    fixed_now = day + 86400 + 600  # 00:10 UTC next day
+    monkeypatch.setattr(webui.time, "time", lambda: fixed_now)
+    base = {"open": 1.0, "high": 1.01, "low": 0.99, "close": 1.0}
+    rows = [{"time": day + h * 3600, **base} for h in range(23)]
+    partial = {"fetched_at": day + 23 * 3600 + 20 * 60, "candles": rows}
+    caches = {"1h": partial}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval)
+                        if range_ == "6mo" else None)
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    # 23:20 snapshot lacks the 23:00-24:00 H1 bar -> day D not admitted
+    assert "GBPUSD" not in account_candles["d1_breakout"]
+    full = {"fetched_at": day + 86400 + 60,
+            "candles": rows + [{"time": day + 23 * 3600, **base}]}
+    caches["1h"] = full
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]

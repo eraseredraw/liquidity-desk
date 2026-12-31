@@ -3304,11 +3304,13 @@ def _cache_final_rows(cached, interval_s: int, *, now: float) -> list[dict]:
     return [r for r in rows if r["time"] + int(interval_s) <= fetched]
 
 
-def _daily_rows_from_h1(rows: list[dict], today: int) -> list[dict]:
+def _daily_rows_from_h1(rows: list[dict], today: int, fetched_at: float) -> list[dict]:
+    """Aggregate closed H1 rows into daily bars only for days whose final hour
+    (day + 86400) was already in the snapshot (fetched_at)."""
     days: dict[int, dict] = {}
     for r in rows:
         day = int(r["time"] // 86400 * 86400)
-        if day >= today:
+        if day >= today or day + 86400 > fetched_at:
             continue
         cur = days.get(day)
         if cur is None:
@@ -3354,9 +3356,11 @@ def _paper_account_candles(symbols, h1_candles: dict, quality: dict):
         d1_rows = [r for r in _cache_final_rows(
             _candles_peek(sym, "1d", "6mo"), 86400, now=now) if r["time"] < today]
         if not d1_rows:
-            h1_6 = _cache_final_rows(
-                _candles_peek(sym, "1h", "6mo"), 3600, now=now)
-            d1_rows = _daily_rows_from_h1(h1_6, today)
+            cached_h1_6 = _candles_peek(sym, "1h", "6mo")
+            fetched_h1 = _cache_fetched_at(cached_h1_6)
+            if fetched_h1 is not None:
+                h1_6 = _cache_final_rows(cached_h1_6, 3600, now=now)
+                d1_rows = _daily_rows_from_h1(h1_6, today, fetched_h1)
         if d1_rows:
             d1[sym] = d1_rows
     account_candles = {

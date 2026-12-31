@@ -4963,6 +4963,13 @@
           "line": 645,
           "description": "test account exit candles fail closed on stale snapshot and use archive",
           "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_daily_h1_fallback_requires_final_hour_in_snapshot",
+          "name": "test_daily_h1_fallback_requires_final_hour_in_snapshot",
+          "line": 666,
+          "description": "test daily h1 fallback requires final hour in snapshot",
+          "markers": []
         }
       ]
     },
@@ -7946,7 +7953,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 944,
+    "python_tests": 945,
     "node_files": 11
   }
 }

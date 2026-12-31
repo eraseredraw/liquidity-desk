@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 944 Python tests, 11 Node test files.
+Summary: 123 files, 945 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -934,7 +934,7 @@ Phase C (S5): setup-level vs execution-level paper statistics.
 - `tests/test_paper_setup_stats.py::test_setup_winrate_uses_one_unit_per_setup_not_each_execution` — test setup winrate uses one unit per setup not each execution
 - `tests/test_paper_setup_stats.py::test_legacy_orders_without_setup_are_reported_separately_not_hidden` — test legacy orders without setup are reported separately not hidden
 
-## `tests/test_paper_tick.py` (20 tests)
+## `tests/test_paper_tick.py` (21 tests)
 
 Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 
@@ -958,6 +958,7 @@ Autonomous paper execution S4: deterministic tick, cache gate, opt-in auto.
 - `tests/test_paper_tick.py::test_sample_summary_survives_malformed_fields` — test sample summary survives malformed fields
 - `tests/test_paper_tick.py::test_account_exit_candles_admit_only_final_bars_from_fresh_snapshots` — test account exit candles admit only final bars from fresh snapshots
 - `tests/test_paper_tick.py::test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive` — test account exit candles fail closed on stale snapshot and use archive
+- `tests/test_paper_tick.py::test_daily_h1_fallback_requires_final_hour_in_snapshot` — test daily h1 fallback requires final hour in snapshot
 
 ## `tests/test_paper_ui_cancel.py` (4 tests)
 

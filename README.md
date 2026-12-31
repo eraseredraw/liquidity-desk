@@ -8,7 +8,7 @@ a deterministic signal engine, backtests with an honest DEV→OOS→HOLDOUT prot
 sentinel with alerts, a paper ledger, and a browser dashboard.
 
 > **Status: usable for manual analysis and paper research; not a proven money-making system.**
-> There is no broker/live order execution in the current scope. F9/F9b remain NO-GO, measured
+> Broker/live order execution is not enabled by default; it can be connected with owner-supplied credentials while the Risk Engine stays authoritative. F9/F9b remain NO-GO, measured
 > costs are not supplied, and no profitability is guaranteed. Not investment advice.
 > Start with [docs/README.md](docs/README.md) and [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
 
@@ -113,7 +113,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 |---|---|
 | `strategy.py` / `strategy_signal.py` | H4/D1 level pools, liquidity zones, POI, market structure. `signal_from_features()` is the single source of truth about the signal for live, backtest, and grid |
 | `backtest.py` / `grid_backtest.py` | Event-driven backtest on the same signal logic; grid search with DEV→OOS→HOLDOUT |
-| `sentinel.py` | Background watcher: adaptive ATR zones, M5 BOS confirmation, kill-zone and news filters, Telegram alerts |
+| `sentinel.py` | Background watcher: adaptive ATR zones, D1 breakout, M5 BOS confirmation, kill-zone and news filters, Telegram alerts |
 | `agent_loop.py` / `strategy_registry.py` | Sentinel strategy routing: routing → planner → step → evaluator → stop → synthesis |
 | `llm_review.py` | E4/F7 bull/bear/judge review of setup structure in `agent_loop`; `llm_review` / `llm_review_skipped` events in `agent_events.jsonl`; quality checked against `verdict_log` oracle |
 | `advice.py` / `chart.py` | Per-symbol report on demand: signal, score, risk levels, chart rendering |
@@ -123,11 +123,12 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
-| `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks) |
+| `web/desk_v2.html` | Main decision page at `/`: D1 breakout entry points, what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks); modern skin `web/redesign.css` |
+| `trading/d1_breakout.py` | Daily Donchian-20 breakout candidate (2×ATR stop, 4R target, 20-day hold): scanner, chart markers, Telegram alerts (`docs/D1_BREAKOUT_STRATEGY.md`) |
 | `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |
 | `web/dashboard.html` | Legacy deep dashboard kept for reference; its tabs are merged into `/` («Глубже»), and `/classic` redirects to `/` for old bookmarks |
 | `research/m15_strategies.py` | Offline M15 intraday research bench: ORB, liquidity sweep + reclaim, BOS+FVG retest, EMA pullback, plus descriptive ATR impulse/range; train/OOS sweep, anchored walk-forward (`--walk-forward`), CLI and read-only `/api/research/m15` |
-| `research/vembit_layer.py` | Optional Vembit-style research layer: 15 independently implemented strategies from Vembit's public list, opt-in via `vembit=1`/checkbox/`--vembit`; no Vembit API, account, or live orders; research-only, no promotion (`docs/VEMBIT_LAYER.md`) |
+| `research/vembit_layer.py` | Optional Vembit-style research layer: 15 independently implemented strategies from Vembit's public list, opt-in via `vembit=1`/checkbox/`--vembit`; Vembit API/account/live adapter can be added with owner-supplied keys; research-only by default, no promotion (`docs/VEMBIT_LAYER.md`) |
 | `research/paper_replay.py` | Research-only replay of M15 events through the real paper engine in an isolated temporary state (Risk Engine, margin cap, costs, ledger, optional small-deposit `equity` and 0.01-lot required-deposit helper); never touches user `var/paper_state.json` |
 | `research/m5_bos.py` | Offline M5 BOS research bench around `m5_sniper.check`: closed-bar window, causal D1/H4 labels, next-open/stop-first evaluator, KZ/H4 subsets; NO-GO report `docs/M5_SNIPER_RESEARCH.md` |
 | `research/quant_audit.py` | Pure-Python research audit: percentile bootstrap CI for mean net R, normal-approximation t-stat, Monte Carlo bootstrap drawdown, Benjamini–Hochberg FDR; no dependencies, descriptive only |

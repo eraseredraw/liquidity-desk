@@ -6,7 +6,8 @@ listed on Vembit's public "AI trading bots" page (30 ready-made strategies,
 Vembit API, does not use an account or keys, and does not place orders.
 Vembit is a new, unlicensed platform (Deepspot Ai LLC, Wyoming, formed
 October 2026; no financial licence, cross margin, leverage up to 1000x), so
-live integration is intentionally out of scope.
+live integration stays disabled by default and requires owner-supplied keys
+plus explicit activation while the Risk Engine remains authoritative.
 
 Every detector uses closed M15 bars only and hands an event to the shared
 next-open, stop-first evaluator in ``m15_strategies``. Costs remain an

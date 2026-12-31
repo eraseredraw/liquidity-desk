@@ -611,6 +611,12 @@ def components_css():
     return _web_static("components.css", "text/css")
 
 
+@app.get("/redesign.css", include_in_schema=False)
+def redesign_css():
+    """Modern terminal skin loaded after page-local CSS."""
+    return _web_static("redesign.css", "text/css")
+
+
 @app.get("/shell.js", include_in_schema=False)
 def shell_js():
     """F11: меню/подменю, темы, язык, B9 статус-бар (без :root)."""
@@ -2000,6 +2006,31 @@ def _replay_journal_records() -> list[dict]:
         return records
 
 
+@app.get("/api/d1-signals")
+def d1_signals_api():
+    """Latest D1 breakout markers (research candidate; not an executed order)."""
+    path = HERE / "var" / "d1_signals.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        raw = {"signals": []}
+    signals = raw.get("signals") if isinstance(raw, dict) else raw
+    signals = signals if isinstance(signals, list) else []
+    signals = sorted(signals, key=lambda m: (m.get("time") or 0), reverse=True)
+    try:
+        from liquidity_desk.trading import telegram_alert
+        tg_on = telegram_alert.configured()
+    except Exception:
+        tg_on = False
+    return JSONResponse({
+        "signals": signals,
+        "count": len(signals),
+        "updated": raw.get("updated") if isinstance(raw, dict) else None,
+        "telegram_configured": tg_on,
+        "note": "D1 Donchian-20 breakout candidate; not an executed order; costs assumption.",
+    }, headers={"Cache-Control": "no-store"})
+
+
 @app.get("/api/entry-markers")
 def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str = "live"):
     """Preregistered entry arrows from the archive, placed on real H1 bars.
@@ -2028,6 +2059,57 @@ def entry_markers_api(symbol: str | None = None, limit: int = 120, source: str =
         live = verdict_log.entry_markers(symbol=symbol, candle_lookup=lookup, limit=limit)
         for m in live:
             m["source"] = "live"
+        d1_path = HERE / "var" / "d1_signals.json"
+        try:
+            raw = json.loads(d1_path.read_text(encoding="utf-8"))
+            stored = raw.get("signals") if isinstance(raw, dict) else raw
+            stored = stored if isinstance(stored, list) else []
+        except Exception:
+            stored = []
+        for m in stored:
+            if not isinstance(m, dict):
+                continue
+            sym = m.get("symbol")
+            if symbol and sym != symbol:
+                continue
+            if sym not in YAHOO_SYMBOLS:
+                continue
+            try:
+                t = int(m.get("time") or m.get("bar_time") or 0)
+            except (TypeError, ValueError):
+                continue
+            if t <= 0:
+                continue
+            placed_t, placed_px = t, m.get("price")
+            candles = lookup(sym) or []
+            if candles:
+                best = None
+                for c in candles:
+                    ct = c.get("time")
+                    if not isinstance(ct, (int, float)):
+                        continue
+                    if t - 86400 <= ct <= t + 86400 and (best is None or ct > best.get("time", 0)):
+                        best = c
+                if best is not None:
+                    placed_t = int(best["time"])
+                    if isinstance(best.get("close"), (int, float)):
+                        placed_px = float(best["close"])
+            item = dict(m)
+            item.update({
+                "symbol": sym,
+                "time": placed_t,
+                "price": placed_px,
+                "fired": True,
+                "marker_type": "rule",
+                "basis": "d1_breakout",
+                "direction": "long" if m.get("direction") == "long" else "short",
+                "status": m.get("status") or "pending",
+                "source": "live",
+                "record_id": m.get("record_id") or m.get("id") or f"d1_{sym}_{t}",
+            })
+            live.append(item)
+        live.sort(key=lambda m: (m.get("time") or 0, str(m.get("record_id") or "")), reverse=True)
+        live = live[:limit]
         counts["live"] = len(live)
         markers.extend(live)
     if source in ("replay", "all"):

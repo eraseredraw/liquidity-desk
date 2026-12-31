@@ -2,7 +2,7 @@
   "interval_min": 5,
   "zone_pct": 0.5,
   "zone_pct_atr_mult": 0.5,
-  "symbols": ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX"],
+  "symbols": ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX", "BTCUSD", "USDJPY", "AUDUSD", "EURJPY", "USDCHF"],
   "alerts_dir": "var/alerts",
   "observe_all": true,
   "holdout_override": {
@@ -17,6 +17,16 @@
     "EURUSD": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"},
     "GBPJPY": {"enabled": true, "reason": "holdout passed: WR 64.4% / +1.07R, 45 deals"},
     "DAX": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"}
+  },
+  "d1": {
+    "enabled": false,
+    "reason": "D1 alerts are handled by the standalone d1_breakout --loop service; enable only if that loop is stopped to avoid duplicate Telegram messages",
+    "lookback": 20,
+    "atr_period": 14,
+    "stop_atr": 2.0,
+    "target_r": 4.0,
+    "max_hold": 20,
+    "dedup_h": 24
   },
   "m5": {
     "enabled": false,

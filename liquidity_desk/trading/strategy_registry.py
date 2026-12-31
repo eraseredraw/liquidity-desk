@@ -347,6 +347,39 @@ register("fxssi", "FXSSI Sentiment (contrarian)", _check_fxssi,
           "min_rr": 1.8, "max_rr": 6.0})
 
 
+# ── Strategy №5: D1 Donchian breakout (chart entries + Telegram) ──────────
+
+
+def _check_d1(yahoo_symbol: str, sym: str, cfg: dict,
+              _analysis: list = None) -> dict | None:
+    """Daily Donchian-20 breakout with 2×ATR stop, 4R target, 20-day hold."""
+    from liquidity_desk.trading import d1_breakout
+    sig = d1_breakout.check(yahoo_symbol, sym, cfg, _analysis=_analysis)
+    if not sig:
+        return None
+    return {
+        "dir": sig["dir"],
+        "entry": sig["entry"],
+        "sl": sig["sl"],
+        "tp": sig["tp"],
+        "rr": sig["rr"],
+        "strategy": d1_breakout.STRATEGY_ID,
+        "ts": sig["ts"],
+        "symbol": sym,
+        "kz_in": True,
+        "kz_name": "D1",
+        "is_crypto": sig.get("is_crypto", False),
+        "bar_time": sig.get("bar_time"),
+        "extra": sig.get("extra") or {},
+    }
+
+
+register("d1", "D1 Breakout (Donchian 20)", _check_d1, {
+    "lookback": 20, "atr_period": 14, "stop_atr": 2.0,
+    "target_r": 4.0, "max_hold": 20,
+})
+
+
 # ── API ────────────────────────────────────────────────────────────────────
 
 

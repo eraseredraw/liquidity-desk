@@ -206,7 +206,7 @@ def check(cfg: dict) -> dict:
                 kz_tag = (f"[KZ: {sig['kz_name']}]" if sig.get("kz_in")
                           else ("[24/7 крипта]" if sig.get("is_crypto") else ""))
                 dir_tag = "ЛОНГ" if sig["dir"] == "buy" else "ШОР"
-                sid_name = {"ny_open": "NYOPEN", "m5": "M5", "zone": "ZONE"}.get(sid, sid.upper())
+                sid_name = {"ny_open": "NYOPEN", "m5": "M5", "zone": "ZONE", "d1": "D1"}.get(sid, sid.upper())
                 extra = sig.get("extra", {})
                 extra_parts = []
                 if extra.get("range_low"):
@@ -222,7 +222,14 @@ def check(cfg: dict) -> dict:
                 beep("signal")
                 _telegram("signal", sym=sym, direction=sig["dir"], entry=sig["entry"],
                           sl=sig["sl"], tp=sig["tp"], rr=sig["rr"],
-                          strategy=sid, kz_tag=kz_tag.strip())
+                          strategy=sid, kz_tag=kz_tag.strip(),
+                          bar_date=extra.get("bar_date", ""))
+                if sid == "d1":
+                    try:
+                        from liquidity_desk.trading import d1_breakout
+                        d1_breakout.record_signal({**sig, "symbol": sym})
+                    except Exception as exc:
+                        log(f"[ERROR] d1 marker: {type(exc).__name__}: {exc}")
                 log(f"[ALERT] {msg}")
                 result["alerts"].append(msg)
                 s[key] = now_iso

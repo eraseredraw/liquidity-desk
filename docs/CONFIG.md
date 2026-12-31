@@ -22,7 +22,7 @@ git. Переменные окружения `TWELVEDATA_API_KEY` / `FINNHUB_API
 - `finnhub_key` — валиден на free-tier: `/quote`, рекомендации, earnings,
   news; свечи (`forex/candle`) на free-tier 403. Ключ передаётся заголовком
   `X-Finnhub-Token` (не в query).
-- `telegram` — токен бота и chat_id для `telegram_alert.py`.
+- `telegram` — токен бота и chat_id для `telegram_alert.py`; можно вместо файла задать env `TELEGRAM_BOT_TOKEN` и `TELEGRAM_CHAT_ID` (env переопределяет файл). Без них D1-алерты пишутся в `var/alerts/outbox.log` (dry-run).
 - `llm` / `openrouter_key` — роутеры для `llm/verdict.py` и `llm/llm_review.py`.
 
 ## 2. `config/costs.json`
@@ -104,6 +104,7 @@ crypto). Производные: `YAHOO_SYMBOLS`, `SYMBOL_PARAMS`, `SYMBOL_SPECS
 | `LD_UI_USER`, `LD_UI_PASS` | (пусто) | Basic Auth на весь UI/API (для публичного туннеля) |
 | `LD_ALLOWED_ORIGINS` | (пусто) | дополнительный allowlist Origin через запятую (CSRF-guard) |
 | `TWELVEDATA_API_KEY`, `FINNHUB_API_KEY` | из `data_source.json` | переопределение ключей |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | из `data_source.json` | токен/чат для Telegram-алертов; без них dry-run в `var/alerts/outbox.log` |
 
 Runtime-состояние и кэши живут в `var/` (игнорируется git): `var/signals_log.json`,
 `var/verdict_log.json`, `var/journal.json`, `var/agent_events.jsonl`,

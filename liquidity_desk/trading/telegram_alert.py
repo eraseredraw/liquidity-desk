@@ -8,6 +8,7 @@
 """
 
 import json
+import os
 import re
 import threading
 from datetime import datetime, timezone
@@ -20,11 +21,19 @@ OUTBOX = HERE / "var" / "alerts" / "outbox.log"
 
 
 def _config() -> dict:
+    cfg = {}
     try:
         data = json.loads((HERE / "config" / "data_source.json").read_text(encoding="utf-8"))
-        return data.get("telegram", {})
+        cfg = dict(data.get("telegram", {}) or {})
     except Exception:
-        return {}
+        pass
+    env_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    env_chat = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if env_token:
+        cfg["token"] = env_token
+    if env_chat:
+        cfg["chat_id"] = env_chat
+    return cfg
 
 
 def _credentials():
@@ -125,6 +134,10 @@ def send_alert(alert_type: str, **kw) -> bool:
     """Единая точка входа для sentinel.py: раньше сюда звали несуществующую
     функцию, и Telegram-алерты молча проваливались в except."""
     if alert_type == "signal":
+        if kw.get("strategy") == "d1_breakout":
+            return alert_d1_entry(kw.get("sym", "?"), kw.get("direction", ""),
+                                  kw.get("entry"), kw.get("sl"), kw.get("tp"),
+                                  kw.get("rr"), kw.get("bar_date", ""))
         return alert_m5_entry(kw.get("sym", "?"), kw.get("direction", ""),
                               kw.get("entry"), kw.get("sl"), kw.get("tp"),
                               kw.get("rr"), kw.get("kz_tag", ""))
@@ -136,6 +149,19 @@ def send_alert(alert_type: str, **kw) -> bool:
         return alert_signal_change(kw.get("sym", "?"), kw.get("old", "neutral"),
                                    kw.get("new", "neutral"), kw.get("price", 0.0))
     return False
+
+
+def alert_d1_entry(symbol: str, direction: str, entry, sl, tp, rr, bar_date: str = "") -> bool:
+    emoji = "🟢" if direction == "buy" else "🔴"
+    side = "LONG" if direction == "buy" else "SHORT"
+    return send(
+        f"{emoji} <b>D1 BREAKOUT {side} {symbol}</b>\n"
+        f"Бар: {bar_date or 'last closed 1D'}\n"
+        f"Вход: <b>{_num(entry)}</b>\n"
+        f"SL: {_num(sl)} | TP: {_num(tp)}\n"
+        f"RR: <b>{rr}</b> · Donchian 20 · 1D\n"
+        f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
+    )
 
 
 def alert_m5_entry(symbol: str, direction: str, entry, sl, tp, rr, kz_tag: str) -> bool:

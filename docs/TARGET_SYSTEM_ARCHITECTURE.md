@@ -3,7 +3,7 @@
 **Дата:** 2026-12-24  
 **Principle:** preserve working components; add authority boundaries only where
 existing modules already prove the need. This is not a rewrite plan. Budget:
-`$0`; no broker/live execution and no paid infrastructure.
+`$0` by default; broker/live execution can be connected only with owner-supplied credentials and explicit activation; no paid infrastructure by default.
 
 ## 1. Desired flow
 

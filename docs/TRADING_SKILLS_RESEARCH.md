@@ -22,10 +22,9 @@
 
 1. **Лучший кандидат — `quant-foundations` из `aperiodic-io/quant-skills`**
    (backtest-audit, lookahead-audit, overfitting-control, performance-metrics,
-   signal-evaluation, market-data-hygiene). Но автоматически ставить
-   исполняемые сторонние скиллы без просмотра кода не стоит; к тому же они
-   тянут numpy/pandas/scipy/statsmodels, а наш проект работает на чистом
-   Python + pytest (бюджет $0, офлайн-тесты).
+   signal-evaluation, market-data-hygiene). Код просмотрен, скиллы установлены
+   в проектный scope; они тянут numpy/pandas/scipy/statsmodels (statsmodels
+   пока не установлен из-за PEP 668).
 2. **Самый безопасный вариант — `ml4t/skills`** (только Markdown): можно
    положить в проектные инструкции как чек-лист валидации, без исполняемого
    кода и сети.
@@ -47,10 +46,17 @@
    покрыть тестами; bootstrap CI, Monte Carlo drawdown, BH и walk-forward уже
    готовы.
 
-## Решение
+## Решение (обновлено 31.12.2026)
 
-- Сторонние скиллы **не устанавливали** (нет подходящего в Explore, а
-  исполняемые внешние скрипты без отдельного одобрения — лишний риск);
-  ключевые методики реализованы внутри как `research/quant_audit.py`.
-- Используем их как источник методик; при желании владельца можно добавить
-  `quant-foundations` после ревью кода и проверки зависимостей.
+- **Скиллы установлены в проектный scope** `~/.capy/drive/project-home/skills/`:
+  - из `aperiodic-io/quant-skills` (MIT, `quant-foundations`):
+    `backtest-audit`, `lookahead-audit`, `market-data-hygiene`,
+    `overfitting-control`, `performance-metrics`, `signal-evaluation`
+    (SKILL.md + скрипты; numpy/pandas/scipy установлены; `statsmodels`
+    не установлен из-за PEP 668 — скрипты, которым он нужен, не запускались);
+  - из `eraseredraw/awesome-design-skills` (MIT): `clean` и `modern` —
+    использованы для визуального прохода `web/redesign.css`.
+- Ключевые методики также реализованы внутри как `research/quant_audit.py`
+  (bootstrap CI, t-stat, Monte Carlo drawdown, BH) и `walk_forward`.
+- Внешние скиллы — только методички/скрипты для ревью; они не подключены к
+  live-исполнению и не меняют Risk Engine. Секреты и ключи не коммитим.

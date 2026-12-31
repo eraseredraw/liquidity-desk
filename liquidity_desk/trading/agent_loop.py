@@ -106,7 +106,7 @@ def _route(sym: str, yahoo_symbol: str, cfg: dict) -> list:
 # ── Planner: порядок шагов ─────────────────────────────────────────────────
 
 
-PLAN_PRIORITY = {"ny_open": 0, "m5": 1, "zone": 2, "fxssi": 3}
+PLAN_PRIORITY = {"ny_open": 0, "m5": 1, "zone": 2, "fxssi": 3, "d1": 4}
 
 
 def _plan(applicable: list) -> list:

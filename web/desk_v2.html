@@ -155,6 +155,7 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   .tblwrap{border-radius:10px}
 }
 </style>
+<link rel="stylesheet" href="/redesign.css">
 </head>
 <body>
 <a class="ld-skip" href="#main" data-i18n="v2.a11y.skip">К содержимому</a>
@@ -186,6 +187,15 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
     </div>
   </section>
   <section class="banner note" id="gatesWarn" hidden></section>
+
+  <section class="panel d1-panel" id="d1Panel">
+    <div class="d1-head">
+      <h2>D1 BREAKOUT · точки входа</h2>
+      <span class="badge" id="d1Meta">загрузка…</span>
+    </div>
+    <div id="d1List" class="row"></div>
+    <div class="hint">Дневной пробой Donchian-20: стоп 2×ATR, цель 4R, удержание до 20 дней. OOS 2023–2026: +0.091R на сделку (351 сделка, PF 1.18), но издержки — оценка, а не измерение; это кандидат, а не гарантия. Стрелки также видны на <a href="/chart">графике</a>.</div>
+  </section>
 
   <section id="tabPlan" class="row">
     <div class="panel">
@@ -2128,7 +2138,30 @@ B7_BTNS.forEach((b, i) => {
     if (next && next.focus) next.focus();
   };
 });
+async function loadD1() {
+  const box = $("#d1List"); const meta = $("#d1Meta");
+  if (!box) return;
+  try {
+    const r = await fetch("/api/d1-signals", { cache: "no-store" });
+    const d = await r.json();
+    const rows = (d && d.signals) || [];
+    if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF");
+    if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных D1-пробоев. Скан запускается по закрытию дня.</div>'; return; }
+    box.innerHTML = rows.slice(0, 8).map(s => {
+      const side = s.direction === "long" ? "LONG" : "SHORT";
+      const cls = s.direction === "long" ? "long" : "short";
+      return '<div class="card d1-card ' + cls + '"><div class="top"><a class="sym" href="/chart?symbol=' + encodeURIComponent(s.symbol || "") + '">' + esc(s.symbol || "—") + '</a><span class="tag ' + cls + '">' + side + '</span><span class="px">' + esc(String(s.entry ?? "—")) + '</span></div>' +
+        '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div></div>' +
+        '<div class="whyline">' + esc(s.note || "") + '</div></div>';
+    }).join("");
+  } catch (e) {
+    if (meta) meta.textContent = "ошибка загрузки";
+    box.innerHTML = '<div class="empty">Не удалось прочитать D1-сигналы: ' + esc(e.message) + '</div>';
+  }
+}
+
 loadJournalFromServer();
+loadD1();
 
 document.addEventListener("ld:lang", () => {
   if (DATA) render(); else renderJournal();

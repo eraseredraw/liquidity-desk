@@ -85,7 +85,7 @@ def test_no_page_declares_root_and_all_link_shared_css():
         assert 'href="/components.css"' in html, f"{page.relative_to(WEB)} без components.css"
     roots = {p.name: p.read_text(encoding="utf-8").count(":root")
              for p in sorted(WEB.glob("*.css"))}
-    assert roots == {"components.css": 0, "tokens.css": 1}
+    assert roots == {"components.css": 0, "tokens.css": 1, "redesign.css": 0}
 
 
 def test_active_pages_include_shell_stack():

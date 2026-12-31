@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 116 files, 869 Python tests, 13 Node test files.
+Summary: 119 files, 882 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -22,6 +22,13 @@ Deterministic tests for controlled advisory-agent A/B evaluation.
 - `tests/test_agent_ab.py::test_controlled_agent_ab_holm_oos_and_complexity` — test controlled agent ab holm oos and complexity
 - `tests/test_agent_ab.py::test_deterministic_neutral_abstention_and_unmeasured_complexity` — test deterministic neutral abstention and unmeasured complexity
 - `tests/test_agent_ab.py::test_fail_closed_holdout_and_inconsistent_inputs` — test fail closed holdout and inconsistent inputs
+
+## `tests/test_agent_desk.py` (2 tests)
+
+Offline tests for the deterministic 10-seat desk on D1 signals.
+
+- `tests/test_agent_desk.py::test_all_ten_seats_emit_once_per_signal` — test all ten seats emit once per signal
+- `tests/test_agent_desk.py::test_unknown_seat_is_rejected` — test unknown seat is rejected
 
 ## `tests/test_agents_api.py` (4 tests)
 
@@ -217,6 +224,27 @@ Read-only cross-source discrepancy reporting over cached provider snapshots.
 
 - `tests/test_crypto_context.py::test_symbols_are_top_liquid` — test symbols are top liquid
 - `tests/test_crypto_context.py::test_context_never_marks_tradable` — test context never marks tradable
+
+## `tests/test_d1_breakout.py` (9 tests)
+
+Offline tests for the D1 Donchian breakout candidate.
+
+- `tests/test_d1_breakout.py::test_compute_signal_long_uses_prior_channel_and_closed_bars` — test compute signal long uses prior channel and closed bars
+- `tests/test_d1_breakout.py::test_compute_signal_short` — test compute signal short
+- `tests/test_d1_breakout.py::test_compute_signal_none_inside_channel` — test compute signal none inside channel
+- `tests/test_d1_breakout.py::test_forming_daily_bar_is_not_used` — test forming daily bar is not used
+- `tests/test_d1_breakout.py::test_record_signal_is_idempotent_and_marker_shape` — test record signal is idempotent and marker shape
+- `tests/test_d1_breakout.py::test_telegram_env_fallback` — test telegram env fallback
+- `tests/test_d1_breakout.py::test_d1_alert_format` — test d1 alert format
+- `tests/test_d1_breakout.py::test_notify_sends_once_per_signal_id` — test notify sends once per signal id
+- `tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox` — test notify dry run writes outbox
+
+## `tests/test_d1_validation.py` (2 tests)
+
+Offline tests for the D1 validation scorecard.
+
+- `tests/test_d1_validation.py::test_scorecard_passes_all_ten_when_checks_are_positive` — test scorecard passes all ten when checks are positive
+- `tests/test_d1_validation.py::test_scorecard_fails_negative_checks` — test scorecard fails negative checks
 
 ## `tests/test_daily_range.py` (5 tests)
 

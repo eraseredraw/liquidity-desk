@@ -31,6 +31,30 @@
         }
       ]
     },
+    "tests/test_agent_desk.py": {
+      "kind": "python",
+      "description": "Offline tests for the deterministic 10-seat desk on D1 signals.",
+      "imports": [
+        "liquidity_desk.trading",
+        "liquidity_desk.trading.agent_desk"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_agent_desk.py::test_all_ten_seats_emit_once_per_signal",
+          "name": "test_all_ten_seats_emit_once_per_signal",
+          "line": 23,
+          "description": "test all ten seats emit once per signal",
+          "markers": []
+        },
+        {
+          "id": "tests/test_agent_desk.py::test_unknown_seat_is_rejected",
+          "name": "test_unknown_seat_is_rejected",
+          "line": 44,
+          "description": "test unknown seat is rejected",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_agents_api.py": {
       "kind": "python",
       "description": "F14: additive /api/agents + /api/desk/events and B5/B6в/B8 contracts.",
@@ -983,6 +1007,104 @@
           "name": "test_context_never_marks_tradable",
           "line": 16,
           "description": "test context never marks tradable",
+          "markers": []
+        }
+      ]
+    },
+    "tests/test_d1_breakout.py": {
+      "kind": "python",
+      "description": "Offline tests for the D1 Donchian breakout candidate.",
+      "imports": [
+        "liquidity_desk.trading",
+        "liquidity_desk.trading.d1_breakout",
+        "liquidity_desk.trading.telegram_alert"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_d1_breakout.py::test_compute_signal_long_uses_prior_channel_and_closed_bars",
+          "name": "test_compute_signal_long_uses_prior_channel_and_closed_bars",
+          "line": 22,
+          "description": "test compute signal long uses prior channel and closed bars",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_compute_signal_short",
+          "name": "test_compute_signal_short",
+          "line": 35,
+          "description": "test compute signal short",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_compute_signal_none_inside_channel",
+          "name": "test_compute_signal_none_inside_channel",
+          "line": 45,
+          "description": "test compute signal none inside channel",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_forming_daily_bar_is_not_used",
+          "name": "test_forming_daily_bar_is_not_used",
+          "line": 52,
+          "description": "test forming daily bar is not used",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_record_signal_is_idempotent_and_marker_shape",
+          "name": "test_record_signal_is_idempotent_and_marker_shape",
+          "line": 60,
+          "description": "test record signal is idempotent and marker shape",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_telegram_env_fallback",
+          "name": "test_telegram_env_fallback",
+          "line": 78,
+          "description": "test telegram env fallback",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_d1_alert_format",
+          "name": "test_d1_alert_format",
+          "line": 87,
+          "description": "test d1 alert format",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_notify_sends_once_per_signal_id",
+          "name": "test_notify_sends_once_per_signal_id",
+          "line": 100,
+          "description": "test notify sends once per signal id",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox",
+          "name": "test_notify_dry_run_writes_outbox",
+          "line": 120,
+          "description": "test notify dry run writes outbox",
+          "markers": []
+        }
+      ]
+    },
+    "tests/test_d1_validation.py": {
+      "kind": "python",
+      "description": "Offline tests for the D1 validation scorecard.",
+      "imports": [
+        "liquidity_desk.research",
+        "liquidity_desk.research.d1_validation"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_d1_validation.py::test_scorecard_passes_all_ten_when_checks_are_positive",
+          "name": "test_scorecard_passes_all_ten_when_checks_are_positive",
+          "line": 10,
+          "description": "test scorecard passes all ten when checks are positive",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_validation.py::test_scorecard_fails_negative_checks",
+          "name": "test_scorecard_fails_negative_checks",
+          "line": 22,
+          "description": "test scorecard fails negative checks",
           "markers": []
         }
       ]
@@ -7312,8 +7434,8 @@
     }
   },
   "summary": {
-    "files": 116,
-    "python_tests": 869,
+    "files": 119,
+    "python_tests": 882,
     "node_files": 13
   }
 }

@@ -1,0 +1,228 @@
+{
+  "generated": "2026-12-31T05:43:03.627663+00:00",
+  "rules": {
+    "lookback": 20,
+    "atr_period": 14,
+    "stop_atr": 2.0,
+    "target_r": 4.0,
+    "max_hold": 20
+  },
+  "costs": "assumption, measured=false",
+  "full": {
+    "n": 869,
+    "avg": 0.0584,
+    "wr": 0.42,
+    "pf": 1.112
+  },
+  "train": {
+    "n": 518,
+    "avg": 0.0364,
+    "wr": 0.409,
+    "pf": 1.067
+  },
+  "oos": {
+    "n": 351,
+    "avg": 0.0909,
+    "wr": 0.436,
+    "pf": 1.182
+  },
+  "oos_cost_2x": {
+    "n": 351,
+    "avg": 0.0651,
+    "wr": 0.433,
+    "pf": 1.127
+  },
+  "oos_cost_3x": {
+    "n": 351,
+    "avg": 0.0394,
+    "wr": 0.427,
+    "pf": 1.075
+  },
+  "yearly_oos": {
+    "2023": {
+      "n": 94,
+      "avg": 0.1144,
+      "wr": 0.415,
+      "pf": 1.227
+    },
+    "2024": {
+      "n": 89,
+      "avg": 0.0654,
+      "wr": 0.404,
+      "pf": 1.119
+    },
+    "2025": {
+      "n": 81,
+      "avg": -0.0039,
+      "wr": 0.407,
+      "pf": 0.992
+    },
+    "2026": {
+      "n": 87,
+      "avg": 0.1797,
+      "wr": 0.517,
+      "pf": 1.41
+    }
+  },
+  "per_symbol_oos": {
+    "XAUUSD": {
+      "n": 37,
+      "avg": 0.141,
+      "wr": 0.432,
+      "pf": 1.282
+    },
+    "GBPUSD": {
+      "n": 32,
+      "avg": -0.0354,
+      "wr": 0.469,
+      "pf": 0.927
+    },
+    "EURUSD": {
+      "n": 30,
+      "avg": 0.2227,
+      "wr": 0.5,
+      "pf": 1.717
+    },
+    "GBPJPY": {
+      "n": 33,
+      "avg": -0.1807,
+      "wr": 0.364,
+      "pf": 0.68
+    },
+    "DAX": {
+      "n": 43,
+      "avg": 0.0907,
+      "wr": 0.419,
+      "pf": 1.178
+    },
+    "BTCUSD": {
+      "n": 60,
+      "avg": 0.4116,
+      "wr": 0.417,
+      "pf": 1.763
+    },
+    "USDJPY": {
+      "n": 28,
+      "avg": 0.118,
+      "wr": 0.5,
+      "pf": 1.225
+    },
+    "AUDUSD": {
+      "n": 32,
+      "avg": -0.3368,
+      "wr": 0.312,
+      "pf": 0.478
+    },
+    "EURJPY": {
+      "n": 29,
+      "avg": 0.0155,
+      "wr": 0.414,
+      "pf": 1.032
+    },
+    "USDCHF": {
+      "n": 27,
+      "avg": 0.2043,
+      "wr": 0.593,
+      "pf": 1.57
+    }
+  },
+  "paper_replay_oos": {
+    "n": 351,
+    "avg": 0.1046,
+    "wr": 0.413,
+    "pf": 1.207,
+    "avg_cost_r": 0.0066,
+    "vetoed": 0,
+    "per_symbol": {
+      "XAUUSD": {
+        "events": 37,
+        "opened": 37,
+        "vetoed": 0,
+        "closed": 37,
+        "avg_r": 0.2013
+      },
+      "GBPUSD": {
+        "events": 32,
+        "opened": 32,
+        "vetoed": 0,
+        "closed": 32,
+        "avg_r": 0.0116
+      },
+      "EURUSD": {
+        "events": 30,
+        "opened": 30,
+        "vetoed": 0,
+        "closed": 30,
+        "avg_r": 0.22
+      },
+      "GBPJPY": {
+        "events": 33,
+        "opened": 33,
+        "vetoed": 0,
+        "closed": 33,
+        "avg_r": -0.1685
+      },
+      "DAX": {
+        "events": 43,
+        "opened": 43,
+        "vetoed": 0,
+        "closed": 43,
+        "avg_r": 0.1045
+      },
+      "BTCUSD": {
+        "events": 60,
+        "opened": 60,
+        "vetoed": 0,
+        "closed": 60,
+        "avg_r": 0.4424
+      },
+      "USDJPY": {
+        "events": 28,
+        "opened": 28,
+        "vetoed": 0,
+        "closed": 28,
+        "avg_r": 0.1048
+      },
+      "AUDUSD": {
+        "events": 32,
+        "opened": 32,
+        "vetoed": 0,
+        "closed": 32,
+        "avg_r": -0.3271
+      },
+      "EURJPY": {
+        "events": 29,
+        "opened": 29,
+        "vetoed": 0,
+        "closed": 29,
+        "avg_r": 0.0365
+      },
+      "USDCHF": {
+        "events": 27,
+        "opened": 27,
+        "vetoed": 0,
+        "closed": 27,
+        "avg_r": 0.1218
+      }
+    }
+  },
+  "scorecard": {
+    "checks": {
+      "full_avg_positive": true,
+      "train_avg_positive": true,
+      "oos_avg_positive": true,
+      "oos_pf_above_1_1": true,
+      "oos_wr_above_40pct": true,
+      "oos_cost_2x_positive": true,
+      "oos_cost_3x_positive": true,
+      "oos_positive_symbols_ge_7_of_10": true,
+      "oos_positive_years_ge_3_of_4": true,
+      "paper_replay_oos_positive": true
+    },
+    "passed": 10,
+    "total": 10,
+    "positive_symbols": 7,
+    "positive_years": 3,
+    "target": "8/10 positive"
+  }
+}

@@ -537,6 +537,7 @@
       "imports": [
         "liquidity_desk",
         "liquidity_desk.core.breakout_quality",
+        "liquidity_desk.core.heat",
         "liquidity_desk.webui"
       ],
       "tests": [
@@ -992,6 +993,7 @@
       "imports": [
         "liquidity_desk",
         "liquidity_desk.core.daily_range",
+        "liquidity_desk.core.heat",
         "liquidity_desk.webui"
       ],
       "tests": [

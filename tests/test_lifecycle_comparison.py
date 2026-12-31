@@ -109,9 +109,11 @@ def test_full_sample_remains_descriptive_and_invalid_state_fails_loudly():
         lc.compare_paper_accounts({"orders": []})
 
 
-def test_readonly_route_uses_real_paper_state_without_mutation():
+def test_readonly_route_uses_real_paper_state_without_mutation(tmp_path, monkeypatch):
     import liquidity_desk.trading.paper_engine as pe
     import liquidity_desk.webui as webui
+    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
+    pe.save_state(pe._empty())
     before = pe.load_state()
     out = webui.lifecycle_comparison_route()
     after = pe.load_state()

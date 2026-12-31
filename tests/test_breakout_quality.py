@@ -101,6 +101,16 @@ def test_no_lookahead_and_error_paths():
 
 
 def test_api_integration_with_daily_range(monkeypatch):
+    import liquidity_desk.core.heat as heat
+
+    rows = []
+    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
+        rows.extend(_bar(day, hour, 100.0, 101.0, 99.0, 100.0) for hour in range(24))
+    rows.extend(_bar("2026-12-04", hour, 100.0, 102.0, 99.0, 101.0)
+                for hour in range(10))
+    monkeypatch.setattr(heat, "available_symbols", lambda: [{"symbol": "EURUSD"}])
+    monkeypatch.setattr(heat, "_load_rows", lambda symbol: rows if symbol == "EURUSD" else [])
+
     meta = webui.daily_range_data(now=_ts("2026-12-04", 10))
     assert meta["status"] == "ok"
     with pytest.raises(webui.HTTPException):

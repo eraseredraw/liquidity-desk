@@ -121,6 +121,9 @@ def test_now_optional_defaults_to_last_closed_bar():
 
 
 def test_api_read_only_and_symbol_validation(monkeypatch):
+    import liquidity_desk.core.heat as heat
+    monkeypatch.setattr(heat, "available_symbols", lambda: [{"symbol": "EURUSD"}])
+    monkeypatch.setattr(heat, "_load_rows", lambda symbol: [])
     body = webui.daily_range_data(now=_ts("2026-12-04", 10))
     assert body["status"] == "ok"
     assert body["read_only"] is True

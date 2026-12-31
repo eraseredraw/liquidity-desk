@@ -25,6 +25,13 @@ measured JSON с provenance-конвертом из MT5 M1 экспортов + 
 `costs.py`, F9/F9b и paper engine. Без валидного экспорта
 `costs_source=assumption`, F1 остаётся BLOCKED.
 
+Проверка дельты на measured costs: `python -m liquidity_desk.research.measured_costs_delta`
+пересчитывает F9/F9b под `LD_MEASURED_COSTS` и пишет
+`reports/f9_measured_costs_delta.json` (net expectancy measured − assumption по
+клеткам и вердиктам). Без валидного экспорта возвращает `status=BLOCKED`,
+`costs_source=assumption`, ничего не пишет (`--strict` → exit 2); immutable
+`reports/f9*_validation_report.json` не перезаписываются.
+
 `gross_r` и `net_r` возвращаются раздельно; основанием для GO считается
 только net.
 

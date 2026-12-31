@@ -3044,6 +3044,51 @@
         }
       ]
     },
+    "tests/test_measured_costs_delta.py": {
+      "kind": "python",
+      "description": "Tests for F9/F9b measured-vs-assumption cost delta (F1 step 2).",
+      "imports": [
+        "liquidity_desk.core.costs",
+        "liquidity_desk.research.measured_costs_delta"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_measured_costs_delta.py::test_blocked_without_env_writes_nothing",
+          "name": "test_blocked_without_env_writes_nothing",
+          "line": 102,
+          "description": "test blocked without env writes nothing",
+          "markers": []
+        },
+        {
+          "id": "tests/test_measured_costs_delta.py::test_blocked_with_invalid_measured_file",
+          "name": "test_blocked_with_invalid_measured_file",
+          "line": 125,
+          "description": "test blocked with invalid measured file",
+          "markers": []
+        },
+        {
+          "id": "tests/test_measured_costs_delta.py::test_delta_math_with_full_coverage",
+          "name": "test_delta_math_with_full_coverage",
+          "line": 145,
+          "description": "test delta math with full coverage",
+          "markers": []
+        },
+        {
+          "id": "tests/test_measured_costs_delta.py::test_partial_coverage_reports_missing_symbols",
+          "name": "test_partial_coverage_reports_missing_symbols",
+          "line": 203,
+          "description": "test partial coverage reports missing symbols",
+          "markers": []
+        },
+        {
+          "id": "tests/test_measured_costs_delta.py::test_baseline_missing_returns_error",
+          "name": "test_baseline_missing_returns_error",
+          "line": 230,
+          "description": "test baseline missing returns error",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_metrics.py": {
       "kind": "python",
       "description": "Deterministic tests for shared metrics + full paper loop E2E fixture.",
@@ -7696,8 +7741,8 @@
     }
   },
   "summary": {
-    "files": 122,
-    "python_tests": 913,
+    "files": 123,
+    "python_tests": 918,
     "node_files": 13
   }
 }

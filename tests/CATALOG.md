@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 122 files, 913 Python tests, 13 Node test files.
+Summary: 123 files, 918 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -616,6 +616,16 @@ Optional verified market holiday / early-close calendar and integrity wiring.
 Живые цены для Оксида: последний закрытый H1-бар, не архивный снимок.
 
 - `tests/test_market_quotes_api.py::test_quotes_endpoint_returns_live_bar_price` — test quotes endpoint returns live bar price
+
+## `tests/test_measured_costs_delta.py` (5 tests)
+
+Tests for F9/F9b measured-vs-assumption cost delta (F1 step 2).
+
+- `tests/test_measured_costs_delta.py::test_blocked_without_env_writes_nothing` — test blocked without env writes nothing
+- `tests/test_measured_costs_delta.py::test_blocked_with_invalid_measured_file` — test blocked with invalid measured file
+- `tests/test_measured_costs_delta.py::test_delta_math_with_full_coverage` — test delta math with full coverage
+- `tests/test_measured_costs_delta.py::test_partial_coverage_reports_missing_symbols` — test partial coverage reports missing symbols
+- `tests/test_measured_costs_delta.py::test_baseline_missing_returns_error` — test baseline missing returns error
 
 ## `tests/test_metrics.py` (7 tests)
 

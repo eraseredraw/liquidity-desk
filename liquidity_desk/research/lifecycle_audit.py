@@ -246,13 +246,19 @@ def _simulate(rows: list[dict], *, starting_equity: float, base_risk_pct: float,
     trade_ss = metrics.sharpe_sortino([r["closed_r"] for r in rows])
     net_usd = equity - starting_equity
     max_dd_pct = max(max_dd_pct, metrics.max_drawdown(curve) * 100.0)
-    max_dd_usd = max(max_dd_usd, starting_equity * max_dd_pct / 100.0)
+    curve_peak = curve[0]
+    for value in curve:
+        curve_peak = max(curve_peak, value)
+        max_dd_usd = max(max_dd_usd, curve_peak - value)
     cum_r = []
     total_r = 0.0
+    peak_r = dd_r = 0.0
     streak = worst_streak = 0
     for row in rows:
         total_r += row["closed_r"]
         cum_r.append(total_r)
+        peak_r = max(peak_r, total_r)
+        dd_r = max(dd_r, peak_r - total_r)
         if row["closed_r"] <= 0:
             streak += 1
             worst_streak = max(worst_streak, streak)
@@ -286,7 +292,7 @@ def _simulate(rows: list[dict], *, starting_equity: float, base_risk_pct: float,
         "trades_skipped_by_dd_stop": skipped_dd,
         "trade_frequency_per_day": round(executed / span_days, 4) if span_days > 0 else None,
         "return_distribution_r": _percentiles([r["closed_r"] for r in rows]),
-        "max_drawdown_r": round(max(cum_r) - min(cum_r), 4) if cum_r else None,
+        "max_drawdown_r": round(dd_r, 4) if cum_r else None,
         "sufficient_sample": len(rows) >= MIN_SAMPLE,
         "equity_curve": curve,
     }

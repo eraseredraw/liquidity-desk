@@ -107,6 +107,8 @@ def test_insufficient_bars_and_validation(tmp_path):
     assert out["outcome"] == "insufficient_bars" and out["bars_available"] == 1
     with pytest.raises(ValueError, match="strictly chronological"):
         sm.evaluate_bars(signal(), [bar(1, 1.1, 1.09, 1.1), bar(1, 1.1, 1.09, 1.1)])
+    with pytest.raises(ValueError, match="side must be buy or sell"):
+        sm.evaluate_bars(signal(side="wait"), [bar(1798057260, 1.1005, 1.0995, 1.1)])
     with pytest.raises(ValueError, match="unknown shadow signal_id"):
         sm.evaluate_outcome("missing", [], path=path)
     bad = tmp_path / "bad.jsonl"

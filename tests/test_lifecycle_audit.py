@@ -177,6 +177,23 @@ def test_growth_comparison_dd_stop_and_tail_risk_flag():
     assert out2["tail_risk_ratio"] is not None
 
 
+def test_growth_comparison_drawdown_metrics_are_peak_to_trough():
+    seq = [{"closed_r": 2.0}, {"closed_r": -1.0},
+           {"closed_r": -1.0}, {"closed_r": 3.0}]
+    out = la.compare_single_vs_acceleration(
+        seq, starting_equity=1000.0, base_risk_pct=1.0, max_risk_pct=2.0)
+    single = out["single_entry"]
+    curve = single["equity_curve"]
+    peak = curve[0]
+    worst_usd = 0.0
+    for value in curve:
+        peak = max(peak, value)
+        worst_usd = max(worst_usd, peak - value)
+    assert single["max_drawdown_usd"] == round(worst_usd, 2)
+    assert single["max_drawdown_r"] == 2.0
+    assert out["canonical_trade_stats"]["max_drawdown_r"] == 2.0
+
+
 def test_growth_comparison_rejects_holdout_and_inconsistent_context():
     assert la.compare_single_vs_acceleration([])["status"] == "invalid_data"
     ho = [dict(r, split="holdout") for r in _sequence()]

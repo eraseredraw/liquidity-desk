@@ -171,6 +171,8 @@ def evaluate_bars(signal: dict, subsequent_bars: list[dict], *,
     snap = normalize_observation(signal)
     entry, stop, tp = (float(snap[k]) for k in ("entry", "stop", "tp"))
     side = snap["side"]
+    if side not in ("buy", "sell"):
+        raise ValueError("side must be buy or sell for outcome evaluation")
     risk = abs(entry - stop)
     if not (risk > 0 and _finite(risk)):
         raise ValueError("entry/stop distance must be positive finite")

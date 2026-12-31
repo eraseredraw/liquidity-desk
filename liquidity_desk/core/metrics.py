@@ -129,20 +129,26 @@ def summarize_trades(trades: list[dict], *, periods_per_year: float | None = Non
         clean.append(row)
     n = len(clean)
     rs = [r["net_r"] for r in clean]
-    usd = [r["net_usd"] for r in clean if r.get("net_usd") is not None]
+    usd = [v for v in (_num(r.get("net_usd")) for r in clean) if v is not None]
     wins = [v for v in rs if v > 0]
     losses = [v for v in rs if v < 0]
     gross_win, gross_loss = sum(wins), abs(sum(losses))
     cum_r = []
     total = 0.0
+    peak_r = dd_r = 0.0
     for v in rs:
         total += v
         cum_r.append(total)
+        peak_r = max(peak_r, total)
+        dd_r = max(dd_r, peak_r - total)
     cum_usd = []
     total_usd = 0.0
+    peak_usd = dd_usd = 0.0
     for v in usd:
         total_usd += v
         cum_usd.append(total_usd)
+        peak_usd = max(peak_usd, total_usd)
+        dd_usd = max(dd_usd, peak_usd - total_usd)
     streak = max_streak = 0
     for v in rs:
         if v <= 0:
@@ -182,9 +188,9 @@ def summarize_trades(trades: list[dict], *, periods_per_year: float | None = Non
         "total_r": round(sum(rs), 4) if n else None,
         "profit_factor": round(gross_win / gross_loss, 4) if gross_loss > 0 else None,
         "net_usd": round(sum(usd), 2) if usd else None,
-        "max_drawdown_r": round(max(cum_r) - min(cum_r), 4) if cum_r else None,
-        "max_drawdown_pct": max_drawdown(cum_r) if cum_r else None,
-        "max_drawdown_usd": round(max(cum_usd) - min(cum_usd), 2) if cum_usd else None,
+        "max_drawdown_r": round(dd_r, 4) if cum_r else None,
+        "max_drawdown_pct": max_drawdown([0.0] + cum_r) if cum_r else None,
+        "max_drawdown_usd": round(dd_usd, 2) if cum_usd else None,
         "consecutive_losses_max": max_streak,
         "avg_win_r": round(statistics.fmean(wins), 4) if wins else None,
         "avg_loss_r": round(statistics.fmean(losses), 4) if losses else None,
@@ -297,6 +303,14 @@ def from_shadow_observations(observations) -> list[dict]:
         if not isinstance(outcome, dict):
             continue
         snap = rec.get("snapshot") or {}
+        # A barrier hit realizes its barrier R, not the barrier bar's close.
+        net_r = outcome.get("final_close_r")
+        if outcome.get("outcome") == "tp_hit":
+            target_r = _num(outcome.get("target_r"))
+            if target_r is not None:
+                net_r = target_r
+        elif outcome.get("outcome") == "sl_hit":
+            net_r = -1.0
         out.append({
             "signal_id": rec.get("signal_id"),
             "symbol": snap.get("symbol"),
@@ -306,7 +320,7 @@ def from_shadow_observations(observations) -> list[dict]:
             "entry_ts": snap.get("source_timestamp") or snap.get("bar_time"),
             "session": snap.get("session") or session_of(
                 snap.get("source_timestamp") or snap.get("bar_time")),
-            "net_r": outcome.get("final_close_r"),
+            "net_r": net_r,
             "bars_in_market": outcome.get("bars_evaluated"),
             "mfe_r": outcome.get("mfe_r"),
             "mae_r": outcome.get("mae_r"),

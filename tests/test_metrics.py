@@ -78,6 +78,45 @@ def test_equity_metrics_exposure_and_validation():
         m.equity_metrics([100.0, -5.0])
 
 
+def test_summarize_trades_drawdown_is_peak_to_trough_and_usd_is_finite():
+    rows = [
+        {"net_r": 2.0, "net_usd": 20.0},
+        {"net_r": -1.0, "net_usd": -10.0},
+        {"net_r": -1.0, "net_usd": "bad"},
+        {"net_r": 3.0, "net_usd": 30.0},
+    ]
+    s = m.summarize_trades(rows)
+    # cumulative R: 2 -> 1 -> 0 -> 3; worst peak-to-trough is 2R (2 -> 0),
+    # not the full range max-min = 3R.
+    assert s["max_drawdown_r"] == 2.0
+    assert s["max_drawdown_pct"] == 1.0
+    assert s["net_usd"] == 40.0
+    # cumulative USD: 20 -> 10 -> 40; worst drawdown is 10 USD (20 -> 10).
+    assert s["max_drawdown_usd"] == 10.0
+
+
+def test_shadow_metrics_realize_barrier_r_not_barrier_bar_close():
+    sig = {"signal_id": "s-tp", "symbol": "EURUSD", "side": "buy",
+           "strategy": "single_entry", "strategy_version": "v1",
+           "params_fingerprint": "fp", "entry": 1.1, "stop": 1.095,
+           "tp": 1.11, "source_timestamp": 1700000000}
+    tp_outcome = sm.evaluate_bars(
+        sig, [{"time": 1, "high": 1.112, "low": 1.099, "close": 1.105}])
+    assert tp_outcome["outcome"] == "tp_hit" and tp_outcome["target_r"] == 2.0
+    rows = m.from_shadow_observations(
+        [{"signal_id": "s-tp", "snapshot": sig, "outcome": tp_outcome}])
+    assert rows[0]["net_r"] == 2.0
+    assert rows[0]["outcome"] == "tp_hit"
+
+    sl_sig = dict(sig, signal_id="s-sl")
+    sl_outcome = sm.evaluate_bars(
+        sl_sig, [{"time": 1, "high": 1.101, "low": 1.094, "close": 1.099}])
+    assert sl_outcome["outcome"] == "sl_hit"
+    sl_rows = m.from_shadow_observations(
+        [{"signal_id": "s-sl", "snapshot": sl_sig, "outcome": sl_outcome}])
+    assert sl_rows[0]["net_r"] == -1.0
+
+
 def test_session_of_buckets():
     assert m.session_of("2026-12-23T02:00:00+00:00") == "asia"
     assert m.session_of("2026-12-23T08:00:00+00:00") == "europe"

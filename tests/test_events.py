@@ -246,3 +246,44 @@ def test_broken_history_file_is_ignored_not_fatal():
     events.HISTORY_FILE.write_text("{битый json", encoding="utf-8")
     d = events.expectation("EURUSD", [ev("US CPI", "US", NOW + timedelta(hours=1))])
     assert d["n_measured"] == 0 and d["mult_source"] == "default"
+
+
+def test_malformed_history_records_and_baseline_are_ignored():
+    events._save_history({
+        "schema": events.SCHEMA,
+        "records": [
+            "not-a-dict",
+            {"symbol": "EURUSD", "date": "2026-01-01", "mult": float("nan")},
+            {"symbol": "EURUSD", "date": "2026-01-02", "mult": float("inf")},
+            {"symbol": "EURUSD", "date": "2026-01-03", "mult": 1.5},
+            {"symbol": "EURUSD", "date": "2026-01-04", "mult": "bad"},
+        ],
+        "symbols": {"EURUSD": {"atr_d1": float("nan"), "close": 1000.0}},
+    })
+    ho = events.expansion_holdout("EURUSD")
+    assert ho["n"] == 1 and ho["coverage"] is None
+    d = events.expectation("EURUSD", [ev("US CPI", "US", NOW + timedelta(hours=2))])
+    assert d["status"] == "no_measure"
+    assert d["n_measured"] == 1 and d["mult_source"] == "default"
+    assert "expected_range" not in d
+
+
+def test_update_history_recovers_from_malformed_existing_archive():
+    events._save_history({"schema": events.SCHEMA, "records": "broken",
+                          "symbols": ["bad"]})
+    r = events.update_history(
+        [{"bad": True}, ev("US CPI", "US", at(TODAY - timedelta(days=1)))],
+        fetcher=lambda t, i, rg: bars(30))
+    assert r["ran"] and r["added"] > 0
+    h = events._load_history()
+    assert isinstance(h["records"], list) and isinstance(h["symbols"], dict)
+
+
+def test_measure_expansion_skips_non_finite_bar_and_bad_event():
+    d = TODAY - timedelta(days=1)
+    df = bars(30)
+    row = [k for k, ts in enumerate(df.index) if ts.date() == d][0]
+    df.iloc[row, df.columns.get_loc("high")] = float("nan")
+    df.iloc[row, df.columns.get_loc("low")] = float("nan")
+    out = events.measure_expansion("EURUSD", ["bad-event", ev("US CPI", "US", at(d))], df)
+    assert out == []

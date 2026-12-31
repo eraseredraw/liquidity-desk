@@ -17,6 +17,7 @@ multiple-comparisons. Поэтому скобка покрытия HOLDOUT_BRACK
 """
 
 import json
+import math
 import os
 import statistics
 import time
@@ -56,8 +57,15 @@ def _save_history(h: dict) -> None:
         pass
 
 
+def _finite_num(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
 def _event_dt(ev: dict):
     """ISO-дата события -> aware datetime UTC, иначе None."""
+    if not isinstance(ev, dict):
+        return None
     s = str(ev.get("date", "") or "")
     if not s:
         return None
@@ -74,6 +82,8 @@ def _relevant(symbol: str, ev: dict) -> bool:
     """Страна события совпадает с валютой инструмента — тот же правило, что и
     в check_news_veto; у инструмента вне SYMBOL_CURRENCIES (BTCUSD) fallback
     USD, как и в вето."""
+    if not isinstance(ev, dict):
+        return False
     import liquidity_desk.data.econ_calendar as ec
     currencies = ec.SYMBOL_CURRENCIES.get(symbol, ["USD"])
     country = str(ev.get("country", "")).upper()
@@ -117,14 +127,16 @@ def measure_expansion(symbol: str, events: list, d1) -> list:
         if i is None or i < BASELINE_BARS:
             continue  # бара нет (уик-энд) или не хватает истории до базлайна
         base = float(tr.iloc[i - BASELINE_BARS:i].median())
-        if base <= 0:
-            continue  # нулевой базлайн (плоские синтетические данные) — не делим
+        event_tr = float(tr.iloc[i])
+        if not (math.isfinite(base) and base > 0
+                and math.isfinite(event_tr) and event_tr >= 0):
+            continue  # нулевой/битый базлайн или TR бара — не делим и не выдумываем
         out.append({
             "symbol": symbol,
             "title": str(ev.get("title", "")),
             "country": str(ev.get("country", "")).upper(),
             "date": edt.date().isoformat(),
-            "mult": round(float(tr.iloc[i]) / base, 3),
+            "mult": round(event_tr / base, 3),
         })
     return out
 
@@ -154,8 +166,16 @@ def update_history(events: list = None, fetcher=None, now: float = None) -> dict
     import liquidity_desk.trading.strategy as strategy
 
     added, ok_any = 0, False
+    records = h.get("records")
+    if not isinstance(records, list):
+        records = []
+        h["records"] = records
     seen = {(r.get("symbol"), r.get("date"), r.get("title"))
-            for r in h.get("records", [])}
+            for r in records if isinstance(r, dict)}
+    symbols = h.get("symbols")
+    if not isinstance(symbols, dict):
+        symbols = {}
+        h["symbols"] = symbols
     for symbol, ticker in strategy.YAHOO_SYMBOLS.items():
         try:
             d1 = fetcher(ticker, "1d", "2y")
@@ -164,22 +184,25 @@ def update_history(events: list = None, fetcher=None, now: float = None) -> dict
         ok_any = True
         recs = measure_expansion(symbol, events, d1)
         new = [r for r in recs if (r["symbol"], r["date"], r["title"]) not in seen]
-        h.setdefault("records", []).extend(new)
+        records.extend(new)
         seen.update((r["symbol"], r["date"], r["title"]) for r in new)
         added += len(new)
         if len(d1) >= BASELINE_BARS:
             tr = _day_tr(d1)
-            h.setdefault("symbols", {})[symbol] = {
-                "atr_d1": round(float(tr.iloc[-BASELINE_BARS:].median()), 6),
-                "close": round(float(d1["close"].iloc[-1]), 6),
-                "measured_at": now,
-            }
+            atr_d1 = float(tr.iloc[-BASELINE_BARS:].median())
+            close = float(d1["close"].iloc[-1])
+            if math.isfinite(atr_d1) and math.isfinite(close):
+                symbols[symbol] = {
+                    "atr_d1": round(atr_d1, 6),
+                    "close": round(close, 6),
+                    "measured_at": now,
+                }
 
     h["schema"] = SCHEMA
     # полный провал сети: разрешаем повтор через час вместо суточного простоя
     h["last_run"] = now if ok_any else now - (MEASURE_TTL - 3600)
     _save_history(h)
-    return {"ran": True, "added": added, "records": len(h.get("records", []))}
+    return {"ran": True, "added": added, "records": len(records)}
 
 
 def expansion_holdout(symbol: str) -> dict:
@@ -188,18 +211,22 @@ def expansion_holdout(symbol: str) -> dict:
     Трейн — первые 70% хронологии, холдаут — последние 30%. Покрытие — доля
     холдаут-измерений внутри [0.5, 2.0]×медиана трейна. n<4: измерение
     невозможно, и это сообщается как None, а не как удачная цифра."""
-    recs = sorted([r for r in _load_history().get("records", [])
-                   if r.get("symbol") == symbol],
-                  key=lambda r: r.get("date", ""))
+    raw = _load_history().get("records")
+    if not isinstance(raw, list):
+        raw = []
+    recs = sorted([r for r in raw
+                   if isinstance(r, dict) and r.get("symbol") == symbol
+                   and _finite_num(r.get("mult"))],
+                  key=lambda r: str(r.get("date", "")))
     n = len(recs)
     if n < 4:
         return {"n": n, "coverage": None,
                 "note": f"выборка n={n} < 4: холдаут не измерим, вывод по нему не строится"}
     k = n - max(1, int(n * HOLDOUT_FRAC))
     train, hold = recs[:k], recs[k:]
-    med = statistics.median(r["mult"] for r in train)
+    med = statistics.median(float(r["mult"]) for r in train)
     lo, hi = HOLDOUT_BRACKET[0] * med, HOLDOUT_BRACKET[1] * med
-    hits = sum(1 for r in hold if lo <= r["mult"] <= hi)
+    hits = sum(1 for r in hold if lo <= float(r["mult"]) <= hi)
     return {"n": n, "n_train": len(train), "n_holdout": len(hold),
             "train_median": round(med, 2),
             "bracket": [round(lo, 3), round(hi, 3)],
@@ -214,8 +241,15 @@ def expectation(symbol: str, events: list, now: datetime = None) -> dict:
      "n_measured", "event": {title, country, date, mins_until},
      "expected_range": в цене, "expected_pct": %, "holdout": {...}}"""
     now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
     h = _load_history()
-    recs = [r for r in h.get("records", []) if r.get("symbol") == symbol]
+    raw = h.get("records")
+    if not isinstance(raw, list):
+        raw = []
+    recs = [r for r in raw
+            if isinstance(r, dict) and r.get("symbol") == symbol
+            and _finite_num(r.get("mult"))]
 
     up = past = None
     for ev in events or []:
@@ -232,10 +266,17 @@ def expectation(symbol: str, events: list, now: datetime = None) -> dict:
 
     measured = len(recs)
     mult_source = "measured" if measured >= MIN_MEASURED else "default"
-    mult = (statistics.median(r["mult"] for r in recs)
+    mult = (statistics.median(float(r["mult"]) for r in recs)
             if mult_source == "measured" else DEFAULT_MULT)
-    base = (h.get("symbols") or {}).get(symbol) or {}
+    symbols = h.get("symbols")
+    if not isinstance(symbols, dict):
+        symbols = {}
+    base = symbols.get(symbol)
+    if not isinstance(base, dict):
+        base = {}
     atr, close = base.get("atr_d1"), base.get("close")
+    atr = float(atr) if _finite_num(atr) and float(atr) > 0 else None
+    close = float(close) if _finite_num(close) and float(close) > 0 else None
 
     out = {
         "status": "ok" if (up and atr) else ("no_measure" if up else "no_upcoming"),

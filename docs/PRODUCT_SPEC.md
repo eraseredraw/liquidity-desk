@@ -44,7 +44,7 @@ Liquidity Desk — локальный однопользовательский *
 | `decision-desk` | Главная страница, скринер, график, расчёт лота/риска, план и WAIT | `data-trust`, `product-shell` | работает; добавлены empty state и предупреждения stale/override гейтов; проверять на живых данных |
 | `alerts-journal` | Telegram-алерты/бот, журнал сигналов, paper-журнал, экспорт | `decision-desk` | код есть; нужна проверка реального контура и понятный onboarding |
 | `paper-loop` | Автономный paper-тик, append-only выборка, грейдинг, метрики, последние виртуальные точки входа в `/paper` | `data-trust`, `decision-desk` | готово; выборка зависит от чистых рыночных данных |
-| `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge |
+| `edge-validation` | Измеренные издержки, пере-валидация без HOLDOUT, статистика, NO-GO/GO; M15 research bench (ORB/sweep/BOS+FVG/EMA pullback) | `data-trust`, `paper-loop` | **главный блокер:** нет measured costs и независимого edge; M15-кандидаты — research-only |
 | `monetization` | Решение, как продукт приносит деньги: ручная торговля / продажа / сигналы | `edge-validation`, `alerts-journal` | **не выбрано владельцем** |
 
 **Порядок сборки:** `product-shell` → `decision-desk` → `alerts-journal` → `edge-validation`;
@@ -120,9 +120,8 @@ def _finite_number(value) -> bool:
 - pytest: unit/контрактные тесты в `tests/test_*.py`; сеть в тестах запрещена (fixtures/monkeypatch).
 - Node: render-смоук `tests/*.mjs` для HTML/JS-контрактов.
 - Быстрый цикл: `scripts/test_catalog.py run <changed module>` или `run --changed`.
-- Полный offline-safe прогон — перед push и после рискованных правок; известные 2 environment-fail
-  в этом worktree (нет `var/` кэшей свечей; в чистом клоне без `var/paper_state.json` может быть
-  ещё один в lifecycle comparison) не считать регрессией кода.
+- Полный offline-safe прогон — перед push и после рискованных правок; тесты range/breakout и
+  lifecycle сделаны детерминированными без `var/` кэшей, поэтому полный прогон обязан быть без fail.
 - Новый тест обязан попасть в каталог: `python3 scripts/test_catalog.py update` + `check`.
 - Критерий для изменений логики: падающий тест до фикса, зелёный после, без ослабления существующих тестов.
 
@@ -154,7 +153,7 @@ def _finite_number(value) -> bool:
 - `scripts/watchdog_services.sh --dry-run` использует тот же порт/Python/лог.
 - В `docs/` есть единая карта `docs/README.md`; в `README.md` актуальные запуск, статус, тесты и ссылки.
 - `/api/health` отвечает 200; главная `/` открывается; `/api/paper/samples/summary` отвечает.
-- Полный offline-safe прогон не хуже `848 passed` (2 известных env-fail), `ruff check` clean,
+- Полный offline-safe прогон не хуже `864 passed` (0 fail), `ruff check` clean,
   render-тесты зелёные; каталог тестов свежий.
 
 ### Milestone 2 — Decision Desk (в работе; empty state и stale/override сделаны)

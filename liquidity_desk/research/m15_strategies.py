@@ -1,0 +1,658 @@
+"""m15_strategies.py — mechanical M15 entry-point research bench.
+
+Pure, offline, no-lookahead detectors and a deterministic evaluator for
+well-known professional intraday approaches on closed M15 OHLC bars:
+
+  orb_m15              opening-range breakout after a session open
+  liquidity_sweep_m15  ICT/SMC sweep of a prior high/low + close reclaim
+  bos_fvg_retest_m15   break of structure with a fair-value gap retest
+  ema_pullback_m15     trend continuation pullback to the fast EMA
+
+Every detector uses only bars up to the signal bar. Entry is always the open
+of the next bar; if both stop and target are inside one bar, the stop wins
+(conservative OHLC assumption). Nothing here places orders, changes
+`signal_from_features()`, or claims profitability. Costs are an explicit
+assumption (`measured=False`) until a broker export is supplied.
+
+References used for the rule shapes (not proof of edge):
+  - Zarattini & Aziz (2023), "Can Day Trading Really Be Profitable?" SSRN
+    4416622; Zarattini, Barbon & Aziz (2024) 5-minute ORB, SSRN 4729284.
+  - BuildAlpha, "How to Backtest ICT and Smart Money Concepts" (sweep,
+    reclaim, BOS and FVG expressed as testable closed-bar rules).
+  - Backtrex 5-year liquidity-sweep backtest (vendor study, EURUSD/XAUUSD;
+    useful as a hypothesis source, not independent validation).
+
+Usage:
+    python -m liquidity_desk.research.m15_strategies --list
+    python -m liquidity_desk.research.m15_strategies --data bars.json --strategy orb_m15
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import math
+from pathlib import Path
+
+from liquidity_desk.research.flip_lock import _atr, _ema
+
+NOTE = (
+    "Research only: M15 entry-point study, no live orders, no profitability "
+    "claim. Costs are assumption (measured=False) unless a validated broker "
+    "export is supplied."
+)
+DEFAULT_TP_R = 2.0
+
+
+def _clean_rows(rows) -> list[dict]:
+    """Validate and normalize OHLC bars; reject malformed or unordered input."""
+    out: list[dict] = []
+    prev_t = None
+    for idx, row in enumerate(rows or []):
+        if not isinstance(row, dict):
+            raise ValueError(f"bar {idx}: expected an object")
+        try:
+            t = float(row["time"])
+            o = float(row["open"])
+            h = float(row["high"])
+            lo = float(row["low"])
+            c = float(row["close"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"bar {idx}: time/open/high/low/close required") from exc
+        vals = (t, o, h, lo, c)
+        if any(isinstance(v, bool) or not math.isfinite(v) for v in vals):
+            raise ValueError(f"bar {idx}: non-finite OHLC/time")
+        if min(o, h, lo, c) <= 0 or h < max(o, c) or lo > min(o, c):
+            raise ValueError(f"bar {idx}: invalid OHLC geometry")
+        if prev_t is not None and t <= prev_t:
+            raise ValueError(f"bar {idx}: bars must be strictly time-ordered")
+        prev_t = t
+        out.append({"time": t, "open": o, "high": h, "low": lo, "close": c})
+    return out
+
+
+def _parse_hhmm(value) -> int:
+    try:
+        hh, mm = str(value).split(":", 1)
+        h, m = int(hh), int(mm)
+    except (ValueError, AttributeError) as exc:
+        raise ValueError("session_start_utc must be HH:MM") from exc
+    if not (0 <= h < 24 and 0 <= m < 60):
+        raise ValueError("session_start_utc out of range")
+    return h * 3600 + m * 60
+
+
+def orb_m15(rows, *, session_start_utc: str = "07:00", range_bars: int = 1,
+            session_hours: float = 4.0, tp_r: float = DEFAULT_TP_R,
+            buffer_atr: float = 0.0, atr_period: int = 14,
+            one_trade_per_session: bool = True) -> list[dict]:
+    """Opening-range breakout: first M15 bar(s) after the session open.
+
+    The range is the high/low of `range_bars` consecutive M15 bars starting
+    exactly at `session_start_utc`. A later closed bar must close beyond the
+    range (plus optional ATR buffer). Entry is the next bar's open; stop is
+    the opposite side of the range; target is `tp_r` times risk.
+    """
+    bars = _clean_rows(rows)
+    if int(range_bars) < 1:
+        raise ValueError("range_bars must be >= 1")
+    if float(session_hours) <= 0:
+        raise ValueError("session_hours must be > 0")
+    if float(tp_r) <= 0:
+        raise ValueError("tp_r must be > 0")
+    range_bars = int(range_bars)
+    start_sec = _parse_hhmm(session_start_utc)
+    atr = _atr(bars, int(atr_period)) if buffer_atr else [None] * len(bars)
+    events: list[dict] = []
+    n = len(bars)
+    i = 0
+    while i + range_bars < n:
+        if int(round(bars[i]["time"])) % 86400 != start_sec:
+            i += 1
+            continue
+        if any(abs((bars[i + k]["time"] - bars[i + k - 1]["time"]) - 900) > 1e-6
+               for k in range(1, range_bars)):
+            i += range_bars
+            continue
+        session_start = bars[i]["time"]
+        range_high = max(b["high"] for b in bars[i:i + range_bars])
+        range_low = min(b["low"] for b in bars[i:i + range_bars])
+        j = i + range_bars
+        found = False
+        while j < n - 1:
+            if bars[j]["time"] - session_start > float(session_hours) * 3600:
+                break
+            if bars[j]["time"] - bars[j - 1]["time"] > 4 * 900:
+                break
+            buf = float(buffer_atr) * (atr[j] or 0.0)
+            close = bars[j]["close"]
+            side = 1 if close > range_high + buf else -1 if close < range_low - buf else 0
+            if side:
+                stop = range_low if side == 1 else range_high
+                events.append({
+                    "strategy": "orb_m15", "side": side,
+                    "signal_bar": j, "entry_bar": j + 1, "stop": stop,
+                    "tp_r": float(tp_r), "level": range_high if side == 1 else range_low,
+                    "range_high": range_high, "range_low": range_low,
+                    "session_start": session_start,
+                })
+                found = True
+                break
+            j += 1
+        if found and one_trade_per_session:
+            next_session = session_start + 86400
+            while i < n and bars[i]["time"] < next_session:
+                i += 1
+        else:
+            i = j + 1 if found else i + 1
+    return events
+
+
+def liquidity_sweep_m15(rows, *, lookback: int = 20, min_sweep_atr: float = 0.1,
+                        stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
+                        atr_period: int = 14, cooldown_bars: int = 0) -> list[dict]:
+    """Sweep a prior N-bar extreme and reclaim it on the same closed bar.
+
+    Bullish: low breaks below the prior N-bar low by at least
+    `min_sweep_atr * ATR`, then closes back above that low. Bearish is the
+    mirror. Entry is the next bar's open; stop sits beyond the sweep extreme.
+    """
+    bars = _clean_rows(rows)
+    if int(lookback) < 2:
+        raise ValueError("lookback must be >= 2")
+    if float(tp_r) <= 0:
+        raise ValueError("tp_r must be > 0")
+    lookback = int(lookback)
+    atr = _atr(bars, int(atr_period))
+    events: list[dict] = []
+    last_signal = -10 ** 9
+    start = max(lookback, int(atr_period))
+    for i in range(start, len(bars) - 1):
+        a = atr[i]
+        if not a or a <= 0 or i - last_signal <= int(cooldown_bars):
+            continue
+        prior_high = max(b["high"] for b in bars[i - lookback:i])
+        prior_low = min(b["low"] for b in bars[i - lookback:i])
+        bar = bars[i]
+        if bar["low"] < prior_low - float(min_sweep_atr) * a and bar["close"] > prior_low:
+            side, level, extreme = 1, prior_low, bar["low"]
+            stop = extreme - float(stop_buffer_atr) * a
+        elif bar["high"] > prior_high + float(min_sweep_atr) * a and bar["close"] < prior_high:
+            side, level, extreme = -1, prior_high, bar["high"]
+            stop = extreme + float(stop_buffer_atr) * a
+        else:
+            continue
+        events.append({
+            "strategy": "liquidity_sweep_m15", "side": side,
+            "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+            "tp_r": float(tp_r), "level": level, "swept_level": level,
+            "sweep_extreme": extreme, "lookback": lookback,
+        })
+        last_signal = i
+    return events
+
+
+def _pivots_by_confirm(bars: list[dict], k: int) -> dict[int, list[tuple[str, float]]]:
+    """Confirmed strict pivots keyed by the bar that confirms them (pivot+k)."""
+    out: dict[int, list[tuple[str, float]]] = {}
+    for p in range(k, len(bars) - k):
+        hi, lo = bars[p]["high"], bars[p]["low"]
+        if all(hi > bars[q]["high"] for q in range(p - k, p + k + 1) if q != p):
+            out.setdefault(p + k, []).append(("high", hi))
+        if all(lo < bars[q]["low"] for q in range(p - k, p + k + 1) if q != p):
+            out.setdefault(p + k, []).append(("low", lo))
+    return out
+
+
+def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
+                       stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
+                       atr_period: int = 14, retest_window: int = 12) -> list[dict]:
+    """Break of structure + fair-value gap retest.
+
+    A confirmed swing high/low is broken by a closed bar with displacement
+    (`min_break_atr * ATR`) that also leaves a 3-bar FVG. The setup waits for
+    a later bar to trade back into the gap and close inside it; invalidation
+    is a close through the gap or a touch of the protective stop. Entry is
+    the open of the next bar; stop is beyond the swing/gap extreme.
+    """
+    bars = _clean_rows(rows)
+    if int(swing_k) < 1:
+        raise ValueError("swing_k must be >= 1")
+    if float(tp_r) <= 0 or int(retest_window) < 1:
+        raise ValueError("tp_r and retest_window must be positive")
+    swing_k = int(swing_k)
+    atr = _atr(bars, int(atr_period))
+    pivots = _pivots_by_confirm(bars, swing_k)
+    last_high = last_low = None
+    pending = None
+    events: list[dict] = []
+    n = len(bars)
+    for i, bar in enumerate(bars):
+        for kind, price in pivots.get(i, []):
+            if kind == "high":
+                last_high = price
+            else:
+                last_low = price
+        a = atr[i] or 0.0
+        if pending is not None:
+            side = pending["side"]
+            top, bottom = pending["fvg_top"], pending["fvg_bottom"]
+            stop = pending["stop"]
+            expired = i > pending["expires_bar"]
+            if side == 1:
+                invalid = bar["low"] <= stop or bar["close"] < bottom
+                retest = bar["low"] <= top and bar["close"] >= bottom
+            else:
+                invalid = bar["high"] >= stop or bar["close"] > top
+                retest = bar["high"] >= bottom and bar["close"] <= top
+            if invalid:
+                pending = None
+            elif retest and i < n - 1:
+                events.append({
+                    "strategy": "bos_fvg_retest_m15", "side": side,
+                    "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+                    "tp_r": float(tp_r), "fvg_top": top, "fvg_bottom": bottom,
+                    "swing_level": pending["swing_level"],
+                    "level": pending["swing_level"],
+                })
+                pending = None
+                continue
+            elif expired:
+                pending = None
+        if a <= 0 or i < 2 or i >= n - 1:
+            continue
+        prev_close = bars[i - 1]["close"]
+        if (last_high is not None and bar["close"] > last_high + float(min_break_atr) * a
+                and prev_close <= last_high and bar["low"] > bars[i - 2]["high"]):
+            fvg_bottom, fvg_top = bars[i - 2]["high"], bar["low"]
+            if fvg_top > fvg_bottom:
+                swing_low = last_low if last_low is not None else min(
+                    x["low"] for x in bars[max(0, i - swing_k):i + 1])
+                stop = min(swing_low, fvg_bottom) - float(stop_buffer_atr) * a
+                pending = {
+                    "side": 1, "fvg_top": fvg_top, "fvg_bottom": fvg_bottom,
+                    "stop": stop, "swing_level": last_high,
+                    "created_bar": i, "expires_bar": i + int(retest_window),
+                }
+        elif (last_low is not None and bar["close"] < last_low - float(min_break_atr) * a
+                and prev_close >= last_low and bar["high"] < bars[i - 2]["low"]):
+            fvg_top, fvg_bottom = bars[i - 2]["low"], bar["high"]
+            if fvg_top > fvg_bottom:
+                swing_high = last_high if last_high is not None else max(
+                    x["high"] for x in bars[max(0, i - swing_k):i + 1])
+                stop = max(swing_high, fvg_top) + float(stop_buffer_atr) * a
+                pending = {
+                    "side": -1, "fvg_top": fvg_top, "fvg_bottom": fvg_bottom,
+                    "stop": stop, "swing_level": last_low,
+                    "created_bar": i, "expires_bar": i + int(retest_window),
+                }
+    return events
+
+
+def ema_pullback_m15(rows, *, fast: int = 50, slow: int = 200,
+                     atr_period: int = 14, touch_atr: float = 0.25,
+                     stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
+                     cooldown_bars: int = 8) -> list[dict]:
+    """Trend-continuation pullback to the fast EMA with a rejection close.
+
+    Uptrend: fast EMA above slow EMA, bar wicks to within `touch_atr * ATR`
+    of the fast EMA and closes above it on a bullish candle. Bearish mirror.
+    Entry is the next bar's open; stop is beyond the rejection wick.
+    """
+    bars = _clean_rows(rows)
+    fast, slow = int(fast), int(slow)
+    if fast < 1 or slow <= fast:
+        raise ValueError("fast/slow EMA periods invalid (need 0 < fast < slow)")
+    if float(tp_r) <= 0:
+        raise ValueError("tp_r must be > 0")
+    closes = [b["close"] for b in bars]
+    ema_fast = _ema(closes, fast)
+    ema_slow = _ema(closes, slow)
+    atr = _atr(bars, int(atr_period))
+    events: list[dict] = []
+    last_signal = -10 ** 9
+    start = max(slow, int(atr_period)) + 1
+    for i in range(start, len(bars) - 1):
+        f, s, a = ema_fast[i], ema_slow[i], atr[i]
+        if f is None or s is None or not a or a <= 0:
+            continue
+        if i - last_signal <= int(cooldown_bars):
+            continue
+        bar = bars[i]
+        if (f > s and bar["low"] <= f + float(touch_atr) * a
+                and bar["close"] > f and bar["close"] > bar["open"]):
+            side = 1
+            stop = bar["low"] - float(stop_buffer_atr) * a
+        elif (f < s and bar["high"] >= f - float(touch_atr) * a
+                and bar["close"] < f and bar["close"] < bar["open"]):
+            side = -1
+            stop = bar["high"] + float(stop_buffer_atr) * a
+        else:
+            continue
+        events.append({
+            "strategy": "ema_pullback_m15", "side": side,
+            "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+            "tp_r": float(tp_r), "level": f, "ema_fast": f, "ema_slow": s,
+        })
+        last_signal = i
+    return events
+
+
+def evaluate_events(rows, events, *, cost_r: float = 0.0,
+                    max_hold_bars: int = 32) -> list[dict]:
+    """Deterministic next-open evaluation with stop-before-target on ties."""
+    bars = _clean_rows(rows)
+    if int(max_hold_bars) < 1:
+        raise ValueError("max_hold_bars must be >= 1")
+    try:
+        cost = abs(float(cost_r))
+    except (TypeError, ValueError) as exc:
+        raise ValueError("cost_r must be a finite number") from exc
+    if not math.isfinite(cost):
+        raise ValueError("cost_r must be a finite number")
+    trades: list[dict] = []
+    for ev in events or []:
+        if not isinstance(ev, dict):
+            continue
+        side = ev.get("side")
+        if side not in (1, -1):
+            continue
+        try:
+            entry_bar = int(ev["entry_bar"])
+            stop = float(ev["stop"])
+            tp_r = float(ev.get("tp_r", DEFAULT_TP_R))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not (math.isfinite(stop) and math.isfinite(tp_r)) or tp_r <= 0:
+            continue
+        if entry_bar < 0 or entry_bar >= len(bars):
+            continue
+        entry = bars[entry_bar]["open"]
+        risk = (entry - stop) * side
+        if not math.isfinite(risk) or risk <= 0:
+            continue
+        target = entry + side * tp_r * risk
+        end = min(len(bars), entry_bar + int(max_hold_bars))
+        exit_price = None
+        exit_bar = None
+        reason = None
+        mfe = 0.0
+        mae = 0.0
+        for k in range(entry_bar, end):
+            bar = bars[k]
+            fav = (bar["high"] - entry) * side / risk if side == 1 else (entry - bar["low"]) / risk
+            adv = (entry - bar["low"]) / risk if side == 1 else (bar["high"] - entry) / risk
+            mfe = max(mfe, fav)
+            mae = max(mae, adv)
+            stop_hit = bar["low"] <= stop if side == 1 else bar["high"] >= stop
+            target_hit = bar["high"] >= target if side == 1 else bar["low"] <= target
+            if stop_hit:
+                exit_price, exit_bar, reason = stop, k, "stop"
+                break
+            if target_hit:
+                exit_price, exit_bar, reason = target, k, "target"
+                break
+        if exit_price is None:
+            exit_bar = end - 1
+            exit_price = bars[exit_bar]["close"]
+            reason = "time"
+        gross = (exit_price - entry) * side / risk
+        trade = {
+            "strategy": ev.get("strategy") or "unknown", "side": side,
+            "signal_bar": ev.get("signal_bar"), "entry_bar": entry_bar,
+            "entry_time": bars[entry_bar]["time"], "entry": entry,
+            "stop": stop, "target": target, "tp_r": tp_r, "risk": risk,
+            "exit_bar": exit_bar, "exit_time": bars[exit_bar]["time"],
+            "exit": exit_price, "exit_reason": reason,
+            "bars_held": exit_bar - entry_bar + 1,
+            "gross_r": round(gross, 4), "net_r": round(gross - cost, 4),
+            "mfe_r": round(mfe, 4), "mae_r": round(mae, 4),
+            "cost_r": round(cost, 4),
+        }
+        for key in ("level", "range_high", "range_low", "fvg_top", "fvg_bottom",
+                    "swept_level", "swing_level"):
+            if key in ev:
+                trade[key] = ev[key]
+        trades.append(trade)
+    return trades
+
+
+def summarize(trades: list[dict]) -> dict:
+    """Descriptive statistics only; small samples are not statistical proof."""
+    n = len(trades)
+    if not n:
+        return {
+            "n": 0, "wins": 0, "losses": 0, "win_rate_pct": None,
+            "avg_gross_r": None, "avg_net_r": None, "expectancy_r": None,
+            "total_gross_r": 0.0, "total_net_r": 0.0,
+            "profit_factor": None, "max_drawdown_r": 0.0, "by_exit": {},
+            "note": "No trades; descriptive statistics unavailable.",
+        }
+    gross = [float(t.get("gross_r") or 0.0) for t in trades]
+    net = [float(t.get("net_r") or 0.0) for t in trades]
+    wins = sum(1 for x in net if x > 0)
+    losses = sum(1 for x in net if x <= 0)
+    pos = sum(x for x in net if x > 0)
+    neg = -sum(x for x in net if x < 0)
+    cumulative = peak = dd = 0.0
+    for x in net:
+        cumulative += x
+        peak = max(peak, cumulative)
+        dd = max(dd, peak - cumulative)
+    by_exit: dict[str, int] = {}
+    for t in trades:
+        reason = str(t.get("exit_reason") or "unknown")
+        by_exit[reason] = by_exit.get(reason, 0) + 1
+    avg_net = sum(net) / n
+    return {
+        "n": n, "wins": wins, "losses": losses,
+        "win_rate_pct": round(100.0 * wins / n, 2),
+        "avg_gross_r": round(sum(gross) / n, 4),
+        "avg_net_r": round(avg_net, 4), "expectancy_r": round(avg_net, 4),
+        "total_gross_r": round(sum(gross), 4), "total_net_r": round(sum(net), 4),
+        "profit_factor": round(pos / neg, 3) if neg > 0 else None,
+        "max_drawdown_r": round(dd, 4), "by_exit": dict(sorted(by_exit.items())),
+        "note": "Descriptive only; sample may be small and costs may be assumption.",
+    }
+
+
+STRATEGIES: dict[str, dict] = {
+    "orb_m15": {
+        "fn": orb_m15,
+        "title": "Opening Range Breakout (M15 session open)",
+        "defaults": {"session_start_utc": "07:00", "range_bars": 1,
+                     "session_hours": 4.0, "tp_r": DEFAULT_TP_R,
+                     "buffer_atr": 0.0, "atr_period": 14,
+                     "one_trade_per_session": True},
+        "source": "Zarattini & Aziz ORB family; session-open breakout practice",
+    },
+    "liquidity_sweep_m15": {
+        "fn": liquidity_sweep_m15,
+        "title": "Liquidity sweep + reclaim (ICT/SMC)",
+        "defaults": {"lookback": 20, "min_sweep_atr": 0.1,
+                     "stop_buffer_atr": 0.1, "tp_r": DEFAULT_TP_R,
+                     "atr_period": 14, "cooldown_bars": 0},
+        "source": "BuildAlpha testable ICT/SMC sweep rules; Backtrex hypothesis",
+    },
+    "bos_fvg_retest_m15": {
+        "fn": bos_fvg_retest_m15,
+        "title": "Break of structure + FVG retest (ICT/SMC)",
+        "defaults": {"swing_k": 2, "min_break_atr": 0.1,
+                     "stop_buffer_atr": 0.1, "tp_r": DEFAULT_TP_R,
+                     "atr_period": 14, "retest_window": 12},
+        "source": "BuildAlpha testable BOS/FVG rules; ICT/SMC structure model",
+    },
+    "ema_pullback_m15": {
+        "fn": ema_pullback_m15,
+        "title": "EMA trend pullback continuation (M15)",
+        "defaults": {"fast": 50, "slow": 200, "atr_period": 14,
+                     "touch_atr": 0.25, "stop_buffer_atr": 0.1,
+                     "tp_r": DEFAULT_TP_R, "cooldown_bars": 8},
+        "source": "Trend-following pullback family (EMA fast/slow + ATR stop)",
+    },
+}
+
+
+def intraday_projection(rows, *, atr_period: int = 14, fast: int = 50,
+                        slow: int = 200, lookback: int = 20,
+                        horizon_bars: int = 16) -> dict:
+    """Descriptive M15 impulse and ATR-scaled range (not a forecast).
+
+    `impulse_atr` measures the recent close-to-close move in ATR units;
+    `expected_range` scales current ATR by sqrt(horizon_bars) as a simple
+    volatility envelope. It is not a probability, target or order.
+    """
+    bars = _clean_rows(rows)
+    fast, slow = int(fast), int(slow)
+    lookback = int(lookback)
+    horizon_bars = int(horizon_bars)
+    if fast < 1 or slow <= fast or int(atr_period) < 1:
+        raise ValueError("invalid indicator periods")
+    if lookback < 1 or horizon_bars < 1:
+        raise ValueError("lookback and horizon_bars must be positive")
+    need = max(slow, int(atr_period), lookback + 1)
+    if len(bars) < need:
+        return {
+            "status": "insufficient_data", "read_only": True,
+            "production_change_allowed": False,
+            "required_bars": need, "bars": len(bars),
+            "reason": "not enough M15 bars for EMA/ATR/lookback",
+            "note": NOTE,
+        }
+    closes = [b["close"] for b in bars]
+    ema_fast, ema_slow = _ema(closes, fast), _ema(closes, slow)
+    atr = _atr(bars, int(atr_period))
+    a = atr[-1]
+    f, s = ema_fast[-1], ema_slow[-1]
+    if not a or a <= 0 or f is None or s is None:
+        return {
+            "status": "insufficient_data", "read_only": True,
+            "production_change_allowed": False, "required_bars": need,
+            "bars": len(bars), "reason": "ATR or EMA unavailable",
+            "note": NOTE,
+        }
+    last = bars[-1]
+    close = last["close"]
+    ref = closes[-1 - lookback]
+    impulse = close - ref
+    impulse_pct = (impulse / ref * 100.0) if ref else None
+    move = a * math.sqrt(horizon_bars)
+    direction = "up" if f > s else "down" if f < s else "flat"
+    recent = bars[-lookback:]
+    return {
+        "status": "ok", "read_only": True, "production_change_allowed": False,
+        "as_of": last["time"], "close": close, "atr": round(a, 8),
+        "trend": direction, "ema_fast": round(f, 8), "ema_slow": round(s, 8),
+        "lookback_bars": lookback, "impulse": round(impulse, 8),
+        "impulse_atr": round(impulse / a, 4),
+        "impulse_pct": round(impulse_pct, 4) if impulse_pct is not None else None,
+        "expected_range": {
+            "horizon_bars": horizon_bars, "move_atr": round(math.sqrt(horizon_bars), 4),
+            "move": round(move, 8), "high": round(close + move, 8),
+            "low": round(close - move, 8),
+        },
+        "recent_range": {
+            "high": max(b["high"] for b in recent),
+            "low": min(b["low"] for b in recent),
+        },
+        "note": ("Descriptive only: past impulse and ATR-scaled volatility envelope, "
+                 "not a price forecast, probability or order. Costs measured=False."),
+    }
+
+
+def backtest(rows, strategy: str, params: dict | None = None, *,
+             cost_r: float = 0.0, max_hold_bars: int = 32) -> dict:
+    """Run one M15 detector plus deterministic next-open evaluation."""
+    if strategy not in STRATEGIES:
+        raise ValueError(f"unknown strategy: {strategy}")
+    spec = STRATEGIES[strategy]
+    merged = {**spec["defaults"], **(params or {})}
+    bars = _clean_rows(rows)
+    events = spec["fn"](bars, **merged)
+    trades = evaluate_events(bars, events, cost_r=cost_r, max_hold_bars=max_hold_bars)
+    return {
+        "strategy": strategy, "title": spec["title"], "source": spec["source"],
+        "params": merged, "read_only": True, "production_change_allowed": False,
+        "costs": {"cost_r": cost_r, "measured": False, "source": "assumption"},
+        "events": events, "trades": trades, "summary": summarize(trades),
+        "note": NOTE,
+    }
+
+
+def backtest_all(rows, *, cost_r: float = 0.0, max_hold_bars: int = 32) -> dict:
+    """Run every registered M15 strategy on the same bars."""
+    return {name: backtest(rows, name, cost_r=cost_r, max_hold_bars=max_hold_bars)
+            for name in STRATEGIES}
+
+
+def load_bars(path: Path | str) -> list[dict]:
+    """Load M15 bars from JSON (list or {bars/candles}) or CSV."""
+    target = Path(path)
+    text = target.read_text(encoding="utf-8")
+    if target.suffix.lower() == ".json":
+        data = json.loads(text)
+        if isinstance(data, dict):
+            data = data.get("bars") or data.get("candles") or []
+        if not isinstance(data, list):
+            raise ValueError("JSON must contain a list of bars or {bars/candles}")
+        return _clean_rows(data)
+    reader = csv.DictReader(text.splitlines())
+    return _clean_rows(list(reader))
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="M15 entry-point research bench")
+    parser.add_argument("--list", action="store_true", help="list strategies")
+    parser.add_argument("--projection", action="store_true",
+                        help="print descriptive ATR impulse/range instead of strategies")
+    parser.add_argument("--data", help="JSON/CSV file with time,open,high,low,close")
+    parser.add_argument("--strategy", default="all",
+                        choices=["all", *STRATEGIES])
+    parser.add_argument("--cost-r", type=float, default=0.0,
+                        help="assumed cost per trade in R (measured=False)")
+    parser.add_argument("--max-hold-bars", type=int, default=32)
+    parser.add_argument("--json", action="store_true")
+    args = parser.parse_args(argv)
+    if args.list:
+        print(json.dumps({k: {"title": v["title"], "defaults": v["defaults"],
+                              "source": v["source"]} for k, v in STRATEGIES.items()},
+                         ensure_ascii=False, indent=2))
+        return 0
+    if not args.data:
+        parser.error("--data is required unless --list is used")
+    rows = load_bars(args.data)
+    if args.projection:
+        proj = intraday_projection(rows)
+        if args.json:
+            print(json.dumps(proj, ensure_ascii=False, indent=2))
+        else:
+            if proj.get("status") == "ok":
+                er = proj["expected_range"]
+                print(f"projection: close={proj['close']} trend={proj['trend']} "
+                      f"impulse={proj['impulse_atr']} ATR range=[{er['low']}..{er['high']}] "
+                      f"({er['horizon_bars']} bars)")
+            else:
+                print(f"projection: {proj.get('status')} — {proj.get('reason')}")
+            print(proj.get("note") or NOTE)
+        return 0
+    if args.strategy == "all":
+        out = backtest_all(rows, cost_r=args.cost_r, max_hold_bars=args.max_hold_bars)
+    else:
+        out = backtest(rows, args.strategy, cost_r=args.cost_r,
+                       max_hold_bars=args.max_hold_bars)
+    if args.json:
+        print(json.dumps(out, ensure_ascii=False, indent=2))
+    else:
+        items = out.items() if args.strategy == "all" else [(args.strategy, out)]
+        for name, res in items:
+            s = res["summary"]
+            print(f"{name}: trades={s['n']} win={s['win_rate_pct']}% "
+                  f"avg_net_r={s['avg_net_r']} total_net_r={s['total_net_r']} "
+                  f"pf={s['profit_factor']} dd_r={s['max_drawdown_r']}")
+        print(NOTE)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

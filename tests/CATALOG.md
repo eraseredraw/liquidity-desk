@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 111 files, 821 Python tests, 13 Node test files.
+Summary: 112 files, 835 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -500,6 +500,25 @@ Smoke tests for the lock simulators.
 
 - `tests/test_lock_smoke.py::test_lock_grid_smoke` — test lock grid smoke
 - `tests/test_lock_smoke.py::test_flip_lock_smoke` — test flip lock smoke
+
+## `tests/test_m15_strategies.py` (14 tests)
+
+Deterministic offline tests for M15 entry-point research strategies.
+
+- `tests/test_m15_strategies.py::test_orb_buy_breakout_enters_next_open_and_hits_target` — test orb buy breakout enters next open and hits target
+- `tests/test_m15_strategies.py::test_orb_sell_breakout_and_no_signal_without_exact_open_bar` — test orb sell breakout and no signal without exact open bar
+- `tests/test_m15_strategies.py::test_liquidity_sweep_bullish_and_bearish_reclaim` — test liquidity sweep bullish and bearish reclaim
+- `tests/test_m15_strategies.py::test_liquidity_sweep_requires_reclaim_and_meaningful_depth` — test liquidity sweep requires reclaim and meaningful depth
+- `tests/test_m15_strategies.py::test_bos_fvg_retest_enters_after_retest_and_hits_target` — test bos fvg retest enters after retest and hits target
+- `tests/test_m15_strategies.py::test_bos_fvg_requires_gap_and_invalidation_cancels_setup` — test bos fvg requires gap and invalidation cancels setup
+- `tests/test_m15_strategies.py::test_bos_fvg_prefix_is_stable_when_future_bars_are_appended` — test bos fvg prefix is stable when future bars are appended
+- `tests/test_m15_strategies.py::test_ema_pullback_finds_trend_continuation_and_does_not_look_ahead` — test ema pullback finds trend continuation and does not look ahead
+- `tests/test_m15_strategies.py::test_evaluator_stop_wins_tie_and_costs_are_subtracted` — test evaluator stop wins tie and costs are subtracted
+- `tests/test_m15_strategies.py::test_evaluator_time_exit_and_summary_metrics` — test evaluator time exit and summary metrics
+- `tests/test_m15_strategies.py::test_backtest_all_and_validation_errors` — test backtest all and validation errors
+- `tests/test_m15_strategies.py::test_intraday_projection_reports_impulse_and_atr_envelope` — test intraday projection reports impulse and atr envelope
+- `tests/test_m15_strategies.py::test_m15_research_api_metadata_no_cache_and_validation` — test m15 research api metadata no cache and validation
+- `tests/test_m15_strategies.py::test_m15_research_api_runs_on_cached_bars` — test m15 research api runs on cached bars
 
 ## `tests/test_m5_sniper.py` (5 tests)
 

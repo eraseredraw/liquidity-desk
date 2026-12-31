@@ -122,6 +122,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `web/desk_v2.html` | Main decision page at `/`: what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks) |
 | `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |
 | `web/dashboard.html` | Legacy deep dashboard kept for reference; its tabs are merged into `/` («Глубже»), and `/classic` redirects to `/` for old bookmarks |
+| `research/m15_strategies.py` | Offline M15 intraday research bench: ORB, liquidity sweep + reclaim, BOS+FVG retest, EMA pullback, plus descriptive ATR impulse/range; CLI and read-only `/api/research/m15` |
 | `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
 | `web/reviews.html` | Verdict post-mortems across symbols: expected vs fact, why it failed, where the money was |
@@ -195,6 +196,7 @@ One-shot tools:
 
 ```bash
 python -m liquidity_desk.trading.advice --symbol XAUUSD
+python -m liquidity_desk.research.m15_strategies --list
 python -m liquidity_desk.research.backtest
 python -m liquidity_desk.research.grid_backtest
 python -m liquidity_desk.trading.signals_watch
@@ -202,9 +204,7 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(848 passed, 2 skipped, 4 deselected on 2026-12-31; 2 known environment-only failures in this
-worktree because `var/` candle caches are absent — a truly fresh clone without
-`var/paper_state.json` may show one more in lifecycle comparison). The candle transport is replaced with
+(864 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
 tests. Use the catalog for a fast loop:
 

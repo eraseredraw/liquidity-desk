@@ -3468,6 +3468,64 @@ def research_results():
     return {"results": rows, "summary": lab.results_summary(rows)}
 
 
+@app.get("/api/research/m15")
+def research_m15(symbol: str | None = None):
+    """Read-only M15 entry research: impulse/range projection + strategy results.
+
+    Uses only the local 15m cache (no network); a missing cache returns
+    `no_cache` with a hint how to warm it via /api/chart.
+    """
+    import liquidity_desk.core.heat as heat
+    import liquidity_desk.research.m15_strategies as m15
+
+    available = {
+        name: {"title": spec["title"], "defaults": spec["defaults"],
+               "source": spec["source"]}
+        for name, spec in m15.STRATEGIES.items()
+    }
+    out = {
+        "status": "ok", "read_only": True, "production_change_allowed": False,
+        "available": available, "note": m15.NOTE,
+    }
+    if not symbol:
+        out["note"] = "pass symbol=<SYMBOL> to run M15 projection and strategy checks"
+        return out
+    sym = symbol.strip().upper()
+    if not heat.SYMBOL_RE.match(sym):
+        raise HTTPException(422, "invalid symbol")
+    cached = _candles_peek(sym, "15m", "60d")
+    bars = (cached or {}).get("candles") or []
+    if not bars:
+        out.update({
+            "status": "no_cache", "symbol": sym,
+            "note": ("M15 cache missing; open /api/chart?symbol=" + sym
+                     + "&interval=15m&range=60d to warm it, then retry."),
+        })
+        return out
+    try:
+        projection = m15.intraday_projection(bars)
+        runs = m15.backtest_all(bars, cost_r=0.0)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    out.update({
+        "symbol": sym, "bars": len(bars),
+        "fetched_at": cached.get("fetched_at"),
+        "provider": cached.get("provider"),
+        "projection": projection,
+        "results": {
+            name: {
+                "title": res["title"], "source": res["source"],
+                "params": res["params"], "summary": res["summary"],
+                "events_count": len(res["events"]),
+                "last_event": res["events"][-1] if res["events"] else None,
+                "last_trade": res["trades"][-1] if res["trades"] else None,
+            }
+            for name, res in runs.items()
+        },
+    })
+    return out
+
+
 @app.get("/research", response_class=HTMLResponse)
 def research_page():
     """Autonomous Research Lab: read-only overview, proposals, audit."""

@@ -1,0 +1,258 @@
+"""Deterministic offline tests for M15 entry-point research strategies."""
+
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path.insert(0, str(ROOT))
+
+import liquidity_desk.research.m15_strategies as m15  # noqa: E402
+
+BASE = datetime(2026, 12, 1, 7, 0, tzinfo=timezone.utc).timestamp()
+
+
+def bar(idx, o, h, lo, c, start=BASE):
+    return {"time": start + idx * 900, "open": o, "high": h, "low": lo, "close": c}
+
+
+def test_orb_buy_breakout_enters_next_open_and_hits_target():
+    bars = [
+        bar(0, 100, 101, 99, 100),
+        bar(1, 100, 100.5, 99.5, 100.2),
+        bar(2, 100.2, 102.5, 100.2, 102.2),
+        bar(3, 102.2, 103.0, 101.5, 102.8),
+        bar(4, 102.8, 108.7, 102.0, 108.5),
+    ]
+    events = m15.orb_m15(bars, session_start_utc="07:00", tp_r=2.0)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == 1 and ev["signal_bar"] == 2 and ev["entry_bar"] == 3
+    assert ev["stop"] == 99.0 and ev["range_high"] == 101.0
+    trades = m15.evaluate_events(bars, events)
+    assert len(trades) == 1
+    t = trades[0]
+    assert t["entry"] == 102.2 and t["exit_reason"] == "target"
+    assert t["gross_r"] == 2.0 and t["bars_held"] == 2
+
+
+def test_orb_sell_breakout_and_no_signal_without_exact_open_bar():
+    bars = [
+        bar(0, 100, 101, 99, 100),
+        bar(1, 100, 100.5, 99.5, 100),
+        bar(2, 99.8, 99.9, 97.5, 97.8),
+        bar(3, 97.8, 98.2, 97.0, 97.5),
+        bar(4, 97.5, 97.8, 91.0, 91.5),
+    ]
+    events = m15.orb_m15(bars, session_start_utc="07:00", tp_r=2.0)
+    assert len(events) == 1 and events[0]["side"] == -1
+    assert events[0]["stop"] == 101.0
+    t = m15.evaluate_events(bars, events)[0]
+    assert t["exit_reason"] == "target" and t["gross_r"] == 2.0
+
+    shifted = [bar(i + 1, 100, 101, 99, 100) for i in range(4)]
+    assert m15.orb_m15(shifted, session_start_utc="07:00") == []
+
+
+def test_liquidity_sweep_bullish_and_bearish_reclaim():
+    flat = [bar(i, 100, 101, 99, 100) for i in range(20)]
+    bullish = flat + [
+        bar(20, 100, 100.5, 98.5, 99.5),
+        bar(21, 99.5, 100.5, 99.2, 100.2),
+        bar(22, 100.2, 102.2, 100.0, 101.8),
+    ]
+    events = m15.liquidity_sweep_m15(bullish, lookback=20, atr_period=14)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == 1 and ev["signal_bar"] == 20 and ev["entry_bar"] == 21
+    assert ev["stop"] < 98.5 and ev["swept_level"] == 99.0
+    t = m15.evaluate_events(bullish, events)[0]
+    assert t["exit_reason"] == "target" and t["gross_r"] == 2.0
+
+    bearish = flat + [
+        bar(20, 100, 101.5, 99.5, 100.5),
+        bar(21, 100.5, 100.8, 99.5, 99.8),
+        bar(22, 99.8, 100.0, 98.0, 98.2),
+    ]
+    events = m15.liquidity_sweep_m15(bearish, lookback=20, atr_period=14)
+    assert len(events) == 1 and events[0]["side"] == -1
+    assert events[0]["stop"] > 101.5
+
+
+def test_liquidity_sweep_requires_reclaim_and_meaningful_depth():
+    flat = [bar(i, 100, 101, 99, 100) for i in range(20)]
+    no_reclaim = flat + [bar(20, 100, 100.5, 98.5, 98.9), bar(21, 98.9, 99, 98, 98.5)]
+    assert m15.liquidity_sweep_m15(no_reclaim, lookback=20) == []
+    tiny = flat + [bar(20, 100, 100.5, 98.95, 99.5), bar(21, 99.5, 100, 99, 99.8)]
+    assert m15.liquidity_sweep_m15(tiny, lookback=20, min_sweep_atr=0.1) == []
+
+
+def _bos_bars():
+    return [
+        bar(0, 99.5, 100.0, 99.0, 99.5),
+        bar(1, 99.5, 100.2, 99.2, 100.0),
+        bar(2, 100.0, 100.5, 99.8, 100.2),
+        bar(3, 100.2, 100.4, 99.6, 99.8),
+        bar(4, 99.8, 100.0, 99.4, 99.6),
+        bar(5, 99.6, 99.8, 98.5, 99.0),
+        bar(6, 99.0, 99.6, 98.8, 99.2),
+        bar(7, 99.2, 100.0, 99.0, 99.8),
+        bar(8, 99.9, 102.0, 99.9, 101.8),
+        bar(9, 101.5, 101.6, 99.85, 100.2),
+        bar(10, 100.2, 103.0, 100.0, 102.5),
+        bar(11, 102.5, 104.0, 102.0, 103.8),
+    ]
+
+
+def test_bos_fvg_retest_enters_after_retest_and_hits_target():
+    bars = _bos_bars()
+    events = m15.bos_fvg_retest_m15(bars, swing_k=2, atr_period=3,
+                                    min_break_atr=0.1, retest_window=12)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == 1 and ev["signal_bar"] == 9 and ev["entry_bar"] == 10
+    assert ev["fvg_bottom"] == 99.6 and ev["fvg_top"] == 99.9
+    assert ev["stop"] < 98.5 and ev["swing_level"] == 100.5
+    t = m15.evaluate_events(bars, events)[0]
+    assert t["exit_reason"] == "target" and t["gross_r"] == 2.0
+
+
+def test_bos_fvg_requires_gap_and_invalidation_cancels_setup():
+    no_gap = _bos_bars()
+    no_gap[8] = bar(8, 99.5, 102.0, 99.5, 101.8)
+    assert m15.bos_fvg_retest_m15(no_gap, swing_k=2, atr_period=3) == []
+
+    invalid = _bos_bars()
+    invalid[9] = bar(9, 101.5, 101.6, 99.3, 99.4)
+    assert m15.bos_fvg_retest_m15(invalid, swing_k=2, atr_period=3) == []
+
+
+def test_bos_fvg_prefix_is_stable_when_future_bars_are_appended():
+    bars = _bos_bars()
+    events = m15.bos_fvg_retest_m15(bars, swing_k=2, atr_period=3)
+    truncated = m15.bos_fvg_retest_m15(bars[:11], swing_k=2, atr_period=3)
+    assert truncated == events
+
+
+def test_ema_pullback_finds_trend_continuation_and_does_not_look_ahead():
+    bars = []
+    price = 100.0
+    for i in range(12):
+        bars.append(bar(i, price, price + 0.8, price - 0.2, price + 0.5))
+        price += 0.5
+    bars.append(bar(12, 105.0, 106.2, 104.0, 106.0))
+    bars.append(bar(13, 106.0, 107.0, 105.5, 106.8))
+    events = m15.ema_pullback_m15(bars, fast=3, slow=5, atr_period=3,
+                                  touch_atr=0.5, cooldown_bars=0)
+    assert events and all(e["side"] == 1 for e in events)
+    ev = events[0]
+    assert ev["entry_bar"] == ev["signal_bar"] + 1
+    assert ev["stop"] < bars[ev["signal_bar"]]["low"]
+    earlier = m15.ema_pullback_m15(bars[:ev["entry_bar"] + 1], fast=3, slow=5,
+                                   atr_period=3, touch_atr=0.5, cooldown_bars=0)
+    assert earlier[0] == ev
+
+
+def test_evaluator_stop_wins_tie_and_costs_are_subtracted():
+    bars = [bar(0, 100, 101, 99, 100), bar(1, 100, 105, 95, 100)]
+    ev = {"strategy": "test", "side": 1, "signal_bar": 0, "entry_bar": 1,
+          "stop": 98.0, "tp_r": 2.0}
+    t = m15.evaluate_events(bars, [ev], cost_r=0.1)[0]
+    assert t["exit_reason"] == "stop" and t["gross_r"] == -1.0
+    assert t["net_r"] == -1.1 and t["cost_r"] == 0.1
+    assert t["mfe_r"] == 2.5 and t["mae_r"] == 2.5
+
+
+def test_evaluator_time_exit_and_summary_metrics():
+    bars = [
+        bar(0, 100, 100.5, 99.5, 100),
+        bar(1, 100, 100.5, 99.8, 100.2),
+        bar(2, 100.2, 100.8, 100.0, 100.5),
+    ]
+    ev = {"strategy": "test", "side": 1, "signal_bar": 0, "entry_bar": 1,
+          "stop": 98.0, "tp_r": 2.0}
+    trades = m15.evaluate_events(bars, [ev], max_hold_bars=2)
+    assert trades[0]["exit_reason"] == "time" and trades[0]["exit"] == 100.5
+    summary = m15.summarize(trades)
+    assert summary["n"] == 1 and summary["win_rate_pct"] == 100.0
+    assert summary["profit_factor"] is None and summary["max_drawdown_r"] == 0.0
+    empty = m15.summarize([])
+    assert empty["n"] == 0 and empty["win_rate_pct"] is None
+
+
+def test_backtest_all_and_validation_errors():
+    bars = [bar(i, 100, 101, 99, 100) for i in range(30)]
+    out = m15.backtest_all(bars)
+    assert set(out) == set(m15.STRATEGIES)
+    for res in out.values():
+        assert res["read_only"] is True
+        assert res["production_change_allowed"] is False
+        assert res["costs"]["measured"] is False
+        assert res["summary"]["n"] == len(res["trades"])
+    with pytest.raises(ValueError):
+        m15.backtest(bars, "does_not_exist")
+    with pytest.raises(ValueError):
+        m15._clean_rows([bar(0, 100, 101, 99, 100), bar(0, 100, 101, 99, 100)])
+    with pytest.raises(ValueError):
+        m15._clean_rows([{"time": 1, "open": 100, "high": 99, "low": 98, "close": 100}])
+
+
+def test_intraday_projection_reports_impulse_and_atr_envelope():
+    bars = []
+    price = 100.0
+    for i in range(12):
+        bars.append(bar(i, price, price + 0.8, price - 0.2, price + 0.5))
+        price += 0.5
+    out = m15.intraday_projection(bars, atr_period=3, fast=3, slow=5,
+                                  lookback=5, horizon_bars=4)
+    assert out["status"] == "ok" and out["read_only"] is True
+    assert out["production_change_allowed"] is False
+    assert out["trend"] == "up" and out["impulse_atr"] > 0
+    er = out["expected_range"]
+    assert er["horizon_bars"] == 4 and er["move"] > 0
+    assert er["low"] < out["close"] < er["high"]
+    assert out["recent_range"]["low"] <= out["close"] <= out["recent_range"]["high"]
+    short = m15.intraday_projection(bars[:3], atr_period=3, fast=3, slow=5,
+                                    lookback=5)
+    assert short["status"] == "insufficient_data" and short["required_bars"] == 6
+    with pytest.raises(ValueError):
+        m15.intraday_projection(bars, fast=5, slow=3)
+
+
+def test_m15_research_api_metadata_no_cache_and_validation(monkeypatch):
+    import liquidity_desk.webui as webui
+
+    out = webui.research_m15()
+    assert out["status"] == "ok" and out["read_only"] is True
+    assert out["production_change_allowed"] is False
+    assert "orb_m15" in out["available"] and "bos_fvg_retest_m15" in out["available"]
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
+    missing = webui.research_m15(symbol="EURUSD")
+    assert missing["status"] == "no_cache" and "/api/chart" in missing["note"]
+    with pytest.raises(webui.HTTPException):
+        webui.research_m15(symbol="../etc/passwd")
+
+
+def test_m15_research_api_runs_on_cached_bars(monkeypatch):
+    import liquidity_desk.webui as webui
+
+    bars = []
+    price = 100.0
+    for i in range(220):
+        wave = (i % 8) * 0.1
+        bars.append(bar(i, price + wave, price + wave + 0.8,
+                        price + wave - 0.3, price + wave + 0.4))
+        price += 0.01
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: {
+        "candles": bars, "fetched_at": BASE + 220 * 900,
+        "provider": "test",
+    })
+    out = webui.research_m15(symbol="EURUSD")
+    assert out["status"] == "ok" and out["symbol"] == "EURUSD"
+    assert out["bars"] == 220 and out["provider"] == "test"
+    assert out["projection"]["status"] == "ok"
+    assert set(out["results"]) == set(m15.STRATEGIES)
+    for res in out["results"].values():
+        assert res["summary"]["n"] == res["events_count"] or res["summary"]["n"] <= res["events_count"]

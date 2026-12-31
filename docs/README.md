@@ -20,6 +20,7 @@
 - [RISK_ENGINE_REPORT.md](RISK_ENGINE_REPORT.md) — риск-контроли и гейты.
 - [PAPER_TRADING_AND_BACKTEST_REPORT.md](PAPER_TRADING_AND_BACKTEST_REPORT.md) — paper/backtest допущения.
 - [PHASE1_AUDIT.md](PHASE1_AUDIT.md), [PHASE2_STRATEGY_INTELLIGENCE.md](PHASE2_STRATEGY_INTELLIGENCE.md), [PHASE3_AUTONOMOUS_RESEARCH_LAB.md](PHASE3_AUTONOMOUS_RESEARCH_LAB.md) — Phase 1–3.
+- [M15_STRATEGIES.md](M15_STRATEGIES.md) — внутридневные M15-стратегии (ORB, liquidity sweep, BOS+FVG, EMA pullback) и описательный ATR-импульс; research-only.
 - [UI.md](UI.md), [UI_UX_REDESIGN_PLAN.md](UI_UX_REDESIGN_PLAN.md) — UI-контракты и планы.
 - [CONFIG.md](CONFIG.md), [COSTS.md](COSTS.md), [ALERTS.md](ALERTS.md), [MT5_EXPORT_GUIDE.md](MT5_EXPORT_GUIDE.md).
 - [SIGNALS_UPDATE.md](SIGNALS_UPDATE.md), [SESSION_REPORT_F9.md](SESSION_REPORT_F9.md), [SESSION_REPORT_F9b.md](SESSION_REPORT_F9b.md) — валидация; **F9/F9b NO-GO immutable**.

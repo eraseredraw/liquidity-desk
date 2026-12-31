@@ -106,6 +106,11 @@ merge по timestamp, дедуп, сортировка, валидация OHLC,
   счётам реально накапливать закрытые сделки для scoreboard (20 → verdict).
 - `_paper_auto_tick` (`single_entry`) проверяет scoreboard и при `demoted`
   не анализирует и не открывает новые ордера.
+- Финальность exit-свечей (ревью round 2): кэшированные 15m/D1-бары
+  допускаются только если `bar_time + interval <= fetched_at` и снимок моложе
+  `PAPER_MAX_BAR_AGE_S`; stale D1 fail-closed. Tick loop обновляет
+  `1d/6mo` и `1h/6mo` по TTL 1ч. `bar_archive._cache_rows_final` применяет
+  то же правило к backfill (59 частичных баров вычищены из runtime-архива).
 - Исправления по ревью: measured defaults в `costs.py` только внутри
   покрытия; `measured_costs_delta.py` пиннится к тем же свечам и отклоняет
   `SAMPLE_MISMATCH`; `vembit_wave2.py` вычищает boundary-crossing сделки

@@ -616,28 +616,48 @@ def test_sample_summary_survives_malformed_fields(tmp_path):
     assert out["integrity"]["issue_count"] >= 4
 
 
-def test_account_exit_candles_do_not_depend_on_h1_quality(monkeypatch):
-    import pandas as pd
+def test_account_exit_candles_admit_only_final_bars_from_fresh_snapshots(monkeypatch):
     now = int(time.time())
     slot = now // 900 * 900
-    m15 = {"candles": [
+    today = now // 86400 * 86400
+    m15 = {"fetched_at": now, "candles": [
         {"time": slot - 1800, "open": 206.0, "high": 206.4, "low": 205.8, "close": 206.2},
         {"time": slot - 900, "open": 206.2, "high": 206.5, "low": 206.0, "close": 206.3},
         {"time": slot, "open": 206.3, "high": 206.6, "low": 206.1, "close": 206.4},
     ]}
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: m15)
-    idx = pd.to_datetime([now // 86400 * 86400 - 86400,
-                          now // 86400 * 86400], unit="s", utc=True)
-    df = pd.DataFrame({"open": [1.0, 1.0], "high": [1.1, 1.1],
-                       "low": [0.9, 0.9], "close": [1.0, 1.0]}, index=idx)
-    monkeypatch.setattr(webui, "_paper_d1_for_analysis",
-                        lambda sym: (df, "native_d1", {}))
+    d1 = {"fetched_at": now, "candles": [
+        {"time": today - 86400, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0},
+        {"time": today, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0},
+    ]}
+    caches = {"15m": m15, "1d": d1}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval))
     account_candles, timeframes = webui._paper_account_candles(
         ["GBPUSD"], {}, {"GBPUSD": {"ok": False, "reason": "missing candles"}})
     assert timeframes["intraday"] == "15m" and timeframes["d1_breakout"] == "1d"
-    # The live (current) M15 slot is excluded; the two closed bars remain.
     assert [b["time"] for b in account_candles["intraday"]["GBPUSD"]] == [
         slot - 1800, slot - 900]
-    # Today's forming daily bar is excluded; yesterday's closed bar remains.
-    assert len(account_candles["d1_breakout"]["GBPUSD"]) == 1
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [
+        today - 86400]
     assert account_candles["single_entry"] == {}
+
+
+def test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive(monkeypatch):
+    from liquidity_desk.data import bar_archive
+    now = int(time.time())
+    slot = now // 900 * 900
+    stale_at = now - webui.PAPER_MAX_BAR_AGE_S - 60
+    stale = {"fetched_at": stale_at, "candles": [
+        {"time": slot - 1800, "open": 206.0, "high": 206.4, "low": 205.8, "close": 206.2},
+        {"time": slot - 900, "open": 206.2, "high": 206.5, "low": 206.0, "close": 206.3},
+    ]}
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: stale)
+    archived = {"time": slot - 900, "open": 206.2, "high": 206.5,
+                "low": 206.0, "close": 206.3}
+    bar_archive.archive_rows("GBPUSD", "15m", [archived], source="scanner:15m")
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    # Stale cache snapshot is ignored; only the scanner archive row is used.
+    assert [b["time"] for b in account_candles["intraday"]["GBPUSD"]] == [slot - 900]
+    # No fresh D1/H1-6mo snapshot -> D1 exits fail closed rather than guess.
+    assert "GBPUSD" not in account_candles["d1_breakout"]

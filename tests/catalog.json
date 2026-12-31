@@ -589,6 +589,13 @@
           "line": 50,
           "description": "test archive from caches reads all local formats",
           "markers": []
+        },
+        {
+          "id": "tests/test_bar_archive.py::test_archive_from_caches_drops_forming_bars_and_unfetched_snapshots",
+          "name": "test_archive_from_caches_drops_forming_bars_and_unfetched_snapshots",
+          "line": 73,
+          "description": "test archive from caches drops forming bars and unfetched snapshots",
+          "markers": []
         }
       ]
     },
@@ -4944,10 +4951,17 @@
           "markers": []
         },
         {
-          "id": "tests/test_paper_tick.py::test_account_exit_candles_do_not_depend_on_h1_quality",
-          "name": "test_account_exit_candles_do_not_depend_on_h1_quality",
+          "id": "tests/test_paper_tick.py::test_account_exit_candles_admit_only_final_bars_from_fresh_snapshots",
+          "name": "test_account_exit_candles_admit_only_final_bars_from_fresh_snapshots",
           "line": 619,
-          "description": "test account exit candles do not depend on h1 quality",
+          "description": "test account exit candles admit only final bars from fresh snapshots",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_tick.py::test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive",
+          "name": "test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive",
+          "line": 645,
+          "description": "test account exit candles fail closed on stale snapshot and use archive",
           "markers": []
         }
       ]
@@ -7932,7 +7946,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 942,
+    "python_tests": 944,
     "node_files": 11
   }
 }

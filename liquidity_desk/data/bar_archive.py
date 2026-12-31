@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE_DIR = ROOT / "var" / "history"
 TIMEFRAMES = ("5m", "15m", "1h")
+INTERVAL_SECONDS = {"5m": 300, "15m": 900, "1h": 3600}
 
 
 def _iso_now() -> str:
@@ -115,6 +116,30 @@ def _cache_rows(path: Path, key: str) -> list[dict]:
     return _clean(data.get(key) or [])
 
 
+def _cache_rows_final(path: Path, key: str, timeframe: str) -> list[dict]:
+    """Cache rows that were already closed when the snapshot was fetched.
+
+    A cached payload can contain the still-forming last bar; only rows whose
+    bar end (time + interval) is <= fetched_at are admitted. Snapshots without
+    fetched_at are rejected (fail closed) rather than guessing finality.
+    """
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
+        return []
+    try:
+        fetched_at = float(data["fetched_at"])
+    except (KeyError, TypeError, ValueError, OverflowError):
+        return []
+    if not math.isfinite(fetched_at) or fetched_at <= 0:
+        return []
+    step = INTERVAL_SECONDS[timeframe]
+    return [r for r in _clean(data.get(key) or [])
+            if r["time"] + step <= fetched_at]
+
+
 def archive_from_caches(*, root: Path | str | None = None,
                         cache_dir: Path | str | None = None) -> dict:
     """Backfill from existing local caches (candles 15m/1h, f9 5m, lock H1)."""
@@ -123,11 +148,11 @@ def archive_from_caches(*, root: Path | str | None = None,
     results = []
     for path in sorted((caches / "candles").glob("*_15m_60d.json")):
         sym = path.name[: -len("_15m_60d.json")]
-        results.append(archive_rows(sym, "15m", _cache_rows(path, "candles"),
+        results.append(archive_rows(sym, "15m", _cache_rows_final(path, "candles", "15m"),
                                     root=root, source="cache:15m_60d"))
     for path in sorted((caches / "candles").glob("*_1h_*.json")):
         sym = path.name.split("_1h_")[0]
-        results.append(archive_rows(sym, "1h", _cache_rows(path, "candles"),
+        results.append(archive_rows(sym, "1h", _cache_rows_final(path, "candles", "1h"),
                                     root=root, source="cache:1h"))
     for path in sorted((caches / "lock").glob("*_1h_2y.json")):
         sym = path.name[: -len("_1h_2y.json")]

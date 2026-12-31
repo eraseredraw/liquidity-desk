@@ -70,6 +70,20 @@
   соответствующих таймфреймах; при несовпадении таймфрейма time exit не
   применяется; `single_entry` auto tick уважает demoted scoreboard.
 
+### Ревью PR #1 (round 2): финальность exit-свечей и refresh D1
+
+- `webui.py`: `_paper_account_candles` допускает к exit-marking только
+  закрытые бары, у которых `bar_time + interval <= fetched_at` и снимок не
+  старше `PAPER_MAX_BAR_AGE_S`; формирующиеся/устаревшие бары не попадают в
+  `marked_bars`. D1 exit-путь при отсутствии свежего D1/H1-6mo снимка
+  fail-closed; M15 использует свежий кэш + закрытые бары архива сканера.
+- `webui.py` tick loop: D1 `1d/6mo` и fallback `1h/6mo` обновляются по
+  часовому TTL (раньше — только если кэша не было), поэтому D1-выходы и
+  SL/TP не застревают.
+- `data/bar_archive.py`: `_cache_rows_final` применяет то же правило
+  финальности при backfill из кэшей; 59 частичных баров удалены из runtime
+  `var/history`, тесты добавлены.
+
 ### Накопление истории
 
 - `data/bar_archive.py`: append-only архив закрытых M15/H1/5m баров в

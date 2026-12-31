@@ -53,11 +53,12 @@ def test_archive_from_caches_reads_all_local_formats(tmp_path):
     (cache / "lock").mkdir(parents=True)
     (cache / "f9").mkdir(parents=True)
     (cache / "candles" / "EURUSD_15m_60d.json").write_text(
-        json.dumps({"candles": _rows(1_700_000_000, 2)}), encoding="utf-8")
+        json.dumps({"fetched_at": 1_700_000_000 + 3600,
+                    "candles": _rows(1_700_000_000, 2)}), encoding="utf-8")
     (cache / "lock" / "XAUUSD_1h_2y.json").write_text(
         json.dumps({"rows": _rows(1_700_000_000, 2)}), encoding="utf-8")
     (cache / "f9" / "DAX_5m_1mo.json").write_text(
-        json.dumps({"candles": _rows(1_700_000_000, 2)}), encoding="utf-8")
+        json.dumps({"rows": _rows(1_700_000_000, 2)}), encoding="utf-8")
     root = tmp_path / "history"
     res = ba.archive_from_caches(root=root, cache_dir=cache)
     assert res["total_rows"] == 6
@@ -67,3 +68,22 @@ def test_archive_from_caches_reads_all_local_formats(tmp_path):
     st = ba.status(root=root)
     assert {a["file"] for a in st["archives"]} == {
         "EURUSD_15m.json", "XAUUSD_1h.json", "DAX_5m.json"}
+
+
+def test_archive_from_caches_drops_forming_bars_and_unfetched_snapshots(tmp_path):
+    cache = tmp_path / "var" / "cache" / "candles"
+    cache.mkdir(parents=True)
+    t0 = 1_700_000_000
+    # fetched_at falls inside the last 15m bar -> that bar is still forming
+    (cache / "EURUSD_15m_60d.json").write_text(json.dumps({
+        "fetched_at": t0 + 2 * 900 + 300,
+        "candles": _rows(t0, 3),
+    }), encoding="utf-8")
+    # snapshot without fetched_at cannot prove finality -> rejected
+    (cache / "GBPUSD_15m_60d.json").write_text(
+        json.dumps({"candles": _rows(t0, 3)}), encoding="utf-8")
+    root = tmp_path / "history"
+    ba.archive_from_caches(root=root, cache_dir=tmp_path / "var" / "cache")
+    eur = ba.load_archive("EURUSD", "15m", root=root)
+    assert [r["time"] for r in eur["rows"]] == [t0, t0 + 900]
+    assert not (root / "GBPUSD_15m.json").exists()

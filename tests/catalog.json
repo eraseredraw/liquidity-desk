@@ -4809,6 +4809,27 @@
         }
       ]
     },
+    "tests/test_service_scripts.py": {
+      "kind": "python",
+      "description": "Static portability and syntax checks for service scripts.",
+      "imports": [],
+      "tests": [
+        {
+          "id": "tests/test_service_scripts.py::test_service_scripts_are_portable_and_syntax_valid",
+          "name": "test_service_scripts_are_portable_and_syntax_valid",
+          "line": 21,
+          "description": "test service scripts are portable and syntax valid",
+          "markers": []
+        },
+        {
+          "id": "tests/test_service_scripts.py::test_common_helper_resolves_repo_root_and_python",
+          "name": "test_common_helper_resolves_repo_root_and_python",
+          "line": 36,
+          "description": "test common helper resolves repo root and python",
+          "markers": []
+        }
+      ]
+    },
     "tests/test_setups.py": {
       "kind": "python",
       "description": "Tests for setups.py (F3, E1): reversal M5 BOS + breakout H1, tiers + Wilson.",
@@ -6874,8 +6895,8 @@
     }
   },
   "summary": {
-    "files": 110,
-    "python_tests": 815,
+    "files": 111,
+    "python_tests": 817,
     "node_files": 13
   }
 }

@@ -4,7 +4,8 @@
 #
 #   bash scripts/watchdog_services.sh          # проверить и поднять
 #   bash scripts/watchdog_services.sh --dry-run # только сообщить о павших
-cd /root/work/liquidity-desk || exit 1
+source "$(dirname "$0")/_common.sh"
+require_tmux
 
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
@@ -24,7 +25,7 @@ for sess in ld ld-sentinel ld-alerts ld-bot; do
   echo "watchdog: $sess DOWN"
   failed=$((failed + 1))
   if [ "$DRY_RUN" = "0" ]; then
-    bash "scripts/${RESTART[$sess]}" || echo "watchdog: $sess не поднялась"
+    bash "$ROOT/scripts/${RESTART[$sess]}" || echo "watchdog: $sess не поднялась"
   fi
 done
 
@@ -32,8 +33,8 @@ if [ "$failed" = "0" ]; then
   echo "watchdog: все 4 сессии живы"
 fi
 
-HEALTH=$(curl -s -m 5 http://127.0.0.1:8000/api/health)
-PAPER_TICK=$(printf '%s' "$HEALTH" | /root/venvs/ld/bin/python -c "
+HEALTH=$(curl -s -m 5 "http://127.0.0.1:$PORT/api/health" 2>/dev/null || true)
+PAPER_TICK=$(printf '%s' "$HEALTH" | "$PYTHON" -c "
 import json, sys, time
 try:
     d = json.load(sys.stdin)
@@ -66,7 +67,7 @@ case "$PAPER_TICK" in
   DEAD:*)
     echo "watchdog: paper-tick $PAPER_TICK"
     if [ "$DRY_RUN" = "0" ]; then
-      bash "scripts/restart_webui.sh" || echo "watchdog: ld не поднялась"
+      bash "$ROOT/scripts/restart_webui.sh" || echo "watchdog: ld не поднялась"
     fi
     ;;
   unavailable) echo "watchdog: /api/health недоступен (paper-tick не проверен)" ;;

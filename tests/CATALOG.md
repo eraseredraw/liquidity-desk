@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 110 files, 815 Python tests, 13 Node test files.
+Summary: 111 files, 817 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -943,6 +943,13 @@ Deterministic tests for explicit bull/bear/neutral scenario diagnostics.
 - `tests/test_scenario_diagnostics.py::test_missing_levels_and_regime_integration` — test missing levels and regime integration
 - `tests/test_scenario_diagnostics.py::test_deterministic_and_readonly_api` — test deterministic and readonly api
 - `tests/test_scenario_diagnostics.py::test_empty_context_returns_no_scenarios` — test empty context returns no scenarios
+
+## `tests/test_service_scripts.py` (2 tests)
+
+Static portability and syntax checks for service scripts.
+
+- `tests/test_service_scripts.py::test_service_scripts_are_portable_and_syntax_valid` — test service scripts are portable and syntax valid
+- `tests/test_service_scripts.py::test_common_helper_resolves_repo_root_and_python` — test common helper resolves repo root and python
 
 ## `tests/test_setups.py` (17 tests)
 

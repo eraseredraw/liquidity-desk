@@ -3,13 +3,14 @@
 [![CI](https://github.com/eraseredraw/liquidity-desk/actions/workflows/ci.yml/badge.svg)](https://github.com/eraseredraw/liquidity-desk/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A personal analysis system for manual trading: liquidity levels and zones, a signal engine,
-backtests with an honest DEV→OOS→HOLDOUT protocol, a background sentinel with alerts, and a
-local dashboard.
+A local manual-trading decision desk and paper-research system: liquidity levels and zones,
+a deterministic signal engine, backtests with an honest DEV→OOS→HOLDOUT protocol, a background
+sentinel with alerts, a paper ledger, and a browser dashboard.
 
-> **Status: research tool.** There is no order execution in the current scope —
-> the system analyzes, warns, and supports paper research only.
-> No profitability guarantees. Not investment advice.
+> **Status: usable for manual analysis and paper research; not a proven money-making system.**
+> There is no broker/live order execution in the current scope. F9/F9b remain NO-GO, measured
+> costs are not supplied, and no profitability is guaranteed. Not investment advice.
+> Start with [docs/README.md](docs/README.md) and [docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md).
 
 ## How to read the numbers
 
@@ -69,10 +70,14 @@ machine-readable run: `reports/f9b_validation_report.json`.
 Current 12-section validation summary (F9 H70 rejected, F9b fallback rejected,
 combined MT, assumption costs, F1 BLOCKED): [`docs/SIGNALS_UPDATE.md`](docs/SIGNALS_UPDATE.md).
 
-## Current status (2026-12-26)
+## Current status (2026-12-31)
 
 Phase 1–3 (paper core, strategy intelligence, autonomous research lab) are complete
-and verified; Master System Audit (Phase A–D) and the Master Execution Task are done.
+and verified; Master System Audit (Phase A–D), Master Execution Task, market-data integrity,
+paper margin reservation and the autonomous paper tick are done. The product shell is being
+made portable; the single biggest money blocker is still **no measured costs + no independently
+validated edge** (F9/F9b NO-GO). See [docs/README.md](docs/README.md) for the canonical map and
+[docs/PRODUCT_SPEC.md](docs/PRODUCT_SPEC.md) for the capability map and open money-path questions.
 Overnight Master Development (Phases A→N): see
 [`docs/OVERNIGHT_MASTER_REPORT.md`](docs/OVERNIGHT_MASTER_REPORT.md).
 Key reports:
@@ -96,6 +101,8 @@ Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 at `/api/market-calendar`.
 
 ## Modules
+
+Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 
 | Module | Purpose |
 |---|---|
@@ -167,12 +174,20 @@ Runtime state, caches and logs live under ignored `var/`.
 ## Quick start
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp config/data_source.json.example config/data_source.json   # fill in keys
-python -m liquidity_desk.webui         # http://localhost:8000
+python3 -m pip install -r requirements.txt
+cp config/data_source.json.example config/data_source.json   # optional: free keys
+python3 -m liquidity_desk.webui        # http://127.0.0.1:8000/
+
+# background/tmux alternative (portable from any repo path):
+bash scripts/restart_webui.sh
+curl -s http://127.0.0.1:8000/api/health
 ```
+
+The app works without API keys using the free/keyless provider chain. `/` is the decision
+desk, `/screen` the screener, `/chart` one instrument, `/paper` paper ledger,
+`/strategy` and `/research` diagnostics, `/diagnostics` data/system panels.
 
 One-shot tools:
 
@@ -184,9 +199,17 @@ python -m liquidity_desk.trading.signals_watch
 python -m liquidity_desk.core.journal stats
 ```
 
-Tests are offline in both senses: `python -m pytest -q` (822 passed as of 2026-12-29;
-the candle transport is replaced with fixtures via `_FETCH_OVERRIDE`, no network), and
-CI also runs pytest on 3.11/3.12 plus the dashboard render tests on Node.
+Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
+(841 passed, 2 skipped, 4 deselected on 2026-12-31; 3 known environment-only failures in a
+fresh worktree without `var/` caches/paper state). The candle transport is replaced with
+fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
+tests. Use the catalog for a fast loop:
+
+```bash
+python3 scripts/test_catalog.py run liquidity_desk/core/metrics.py
+python3 scripts/test_catalog.py run --changed
+python3 scripts/test_catalog.py check
+```
 
 Dashboard check without a browser (Chromium does not start in this environment, the renderer
 dies with GPU exit_code=5):

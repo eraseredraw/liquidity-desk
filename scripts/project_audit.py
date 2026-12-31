@@ -27,11 +27,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-OUT = Path("/tmp/opencode")
+OUT = Path(os.environ.get("LD_AUDIT_OUT", "/tmp/opencode"))
+OUT.mkdir(parents=True, exist_ok=True)
 JSONL = OUT / "project_audit.jsonl"
 REPORT = OUT / "project_audit_report.md"
-PY = Path("/root/venvs/ld/bin/python")
-BASE = "http://127.0.0.1:8000"
+_python_env = os.environ.get("LD_PYTHON")
+_default_py = Path("/root/venvs/ld/bin/python")
+PY = Path(_python_env) if _python_env else (_default_py if _default_py.is_file() else Path(sys.executable))
+BASE = os.environ.get("LD_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 
 def now_iso() -> str:

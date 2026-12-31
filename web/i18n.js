@@ -114,6 +114,8 @@
       "v2.hero.noDir": "Направления нет ни по одному инструменту. Ждать — это тоже решение.",
       "v2.hero.noForecast": "Нет сохранённого снимка прогноза",
       "v2.hero.noForecastWhy": "Нажмите «Обновить снимок» — он соберёт первый снимок (может занять ~минуту); <a href=\"/chart?symbol=EURUSD\">график</a> доступен сразу. Режим manual/paper: не для live-торговли.",
+      "v2.hero.signals": "Есть точки входа: {list}",
+      "v2.hero.signalsWhy": "D1 Breakout и M15 ORB — research/paper-кандидаты с положительным OOS; издержки — assumption. Виртуальные ордера и вето — в терминале, это не live-ордер.",
 
       "v2.card.entry": "вход {entry} · отмена {stop} · цель {target}",
       "v2.card.condEntry": "условный план (не сигнал): вход {entry} · стоп {stop} · цель {target}",
@@ -596,6 +598,8 @@
       "v2.hero.noDir": "No instrument has a direction. Waiting is also a decision.",
       "v2.hero.noForecast": "No saved forecast snapshot yet",
       "v2.hero.noForecastWhy": "Click “Refresh snapshot” to build the first snapshot (may take ~a minute); the <a href=\"/chart?symbol=EURUSD\">chart</a> is available immediately. Manual/paper mode: not for live trading.",
+      "v2.hero.signals": "Entry points: {list}",
+      "v2.hero.signalsWhy": "D1 Breakout and M15 ORB are research/paper candidates with positive OOS; costs are an assumption. Virtual orders and vetoes live in the terminal, not live orders.",
 
       "v2.card.entry": "entry {entry} · cancel {stop} · target {target}",
       "v2.card.condEntry": "conditional plan (not a signal): entry {entry} · stop {stop} · target {target}",

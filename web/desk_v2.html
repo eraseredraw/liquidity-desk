@@ -794,6 +794,55 @@ async function loadFeeds() {
   } catch (e) { /* статус фидов не должен ломать страницу */ }
 }
 
+let D1_SIGNALS = [], MTF_SIGNALS = [];
+
+function heroSignalLabels() {
+  const out = [];
+  (D1_SIGNALS || []).forEach(s => {
+    if (s && s.symbol) out.push(s.symbol + " · D1 " + (s.direction === "long" ? "LONG" : "SHORT"));
+  });
+  (MTF_SIGNALS || []).forEach(s => {
+    if (!s || !s.symbol || (s.model && s.model !== "orb_m15")) return;
+    out.push(s.symbol + " · M15 ORB " + (s.direction === "long" ? "LONG" : "SHORT"));
+  });
+  return out;
+}
+
+function paintHero() {
+  const hero = $("#hero"), big = $("#heroBig"), why = $("#heroWhy");
+  if (!hero || !big || !why) return;
+  const sigs = heroSignalLabels();
+  const heroActions = $("#heroActions");
+  if (sigs.length) {
+    const shown = sigs.slice(0, 4);
+    const list = sigs.length > shown.length ? shown.join(", ") + " +" + (sigs.length - shown.length) : shown.join(", ");
+    hero.className = "panel hero good";
+    big.textContent = T("v2.hero.signals", { list: list });
+    why.textContent = T("v2.hero.signalsWhy");
+    if (heroActions) heroActions.hidden = true;
+    return;
+  }
+  if (!DATA) return;
+  const syms = Object.keys(DATA.symbols || {});
+  const noForecast = DATA.status === "no_forecast" && !syms.length;
+  const act = syms.filter(s => actionable(DATA.symbols[s]));
+  const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
+  if (heroActions) heroActions.hidden = !noForecast;
+  if (noForecast) {
+    hero.className = "panel hero no";
+    big.textContent = T("v2.hero.noForecast");
+    why.innerHTML = T("v2.hero.noForecastWhy");
+    return;
+  }
+  hero.className = "panel hero " + (act.length ? "good" : "no");
+  big.textContent = act.length ? T("v2.hero.can", { list: act.join(", ") }) : T("v2.hero.none");
+  why.textContent = act.length
+    ? T("v2.hero.canWhy", { equity: num(EQUITY, 0), risk: num(RISK, 2) })
+    : waiting.length
+      ? T("v2.hero.waitWhy", { n: waiting.length })
+      : T("v2.hero.noDir");
+}
+
 function render() {
   if (!DATA) return;
   paintFeeds();
@@ -805,25 +854,9 @@ function render() {
   $("#sess").textContent = sessionNow();
   const at = String(DATA.snapshot_at || "").replace("T", " ").slice(0, 16);
   const noForecast = DATA.status === "no_forecast" && !syms.length;
-  const act = syms.filter(s => actionable(DATA.symbols[s]));
-  const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
-  const heroActions = $("#heroActions");
-  if (heroActions) heroActions.hidden = !noForecast;
-  if (noForecast) {
-    $("#status").textContent = T("v2.status.noForecast");
-    $("#hero").className = "panel hero no";
-    $("#heroBig").textContent = T("v2.hero.noForecast");
-    $("#heroWhy").innerHTML = T("v2.hero.noForecastWhy");
-  } else {
-    $("#status").textContent = T("v2.status.snapshot", { at: at, n: syms.length });
-    $("#hero").className = "panel hero " + (act.length ? "good" : "no");
-    $("#heroBig").textContent = act.length ? T("v2.hero.can", { list: act.join(", ") }) : T("v2.hero.none");
-    $("#heroWhy").textContent = act.length
-      ? T("v2.hero.canWhy", { equity: num(EQUITY, 0), risk: num(RISK, 2) })
-      : waiting.length
-        ? T("v2.hero.waitWhy", { n: waiting.length })
-        : T("v2.hero.noDir");
-  }
+  $("#status").textContent = noForecast ? T("v2.status.noForecast")
+    : T("v2.status.snapshot", { at: at, n: syms.length });
+  paintHero();
 
   const order = syms.slice().sort((a, b) => (actionable(DATA.symbols[b]) ? 1 : 0) - (actionable(DATA.symbols[a]) ? 1 : 0));
   $("#planList").innerHTML = order.map(s => cardHtml(s, DATA.symbols[s])).join("");
@@ -2180,6 +2213,8 @@ async function loadD1() {
     const r = await fetch("/api/d1-signals", { cache: "no-store" });
     const d = await r.json();
     const rows = (d && d.signals) || [];
+    D1_SIGNALS = rows;
+    paintHero();
     const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
     if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
     if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных D1-пробоев. Скан запускается по закрытию дня.</div>'; return; }
@@ -2212,6 +2247,8 @@ async function loadMtf() {
     const r = await fetch("/api/mtf-signals", { cache: "no-store" });
     const d = await r.json();
     const rows = (d && d.signals) || [];
+    MTF_SIGNALS = rows;
+    paintHero();
     const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
     if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
     if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных MTF-сигналов M15 ORB.</div>'; return; }

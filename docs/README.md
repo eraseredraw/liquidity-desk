@@ -27,6 +27,7 @@
 - [D1_BREAKOUT_STRATEGY.md](D1_BREAKOUT_STRATEGY.md) — дневной Donchian-20 breakout: статистика train/OOS, ограничения, график и Telegram-алерты.
 - [MTF_SIGNALS.md](MTF_SIGNALS.md) — M15 ORB research/paper-сигналы, счёт `intraday`, ограничения.
 - [MTF_VALIDATION.md](MTF_VALIDATION.md) — честная OOS-проверка H4/H1/M15 моделей и гейтинг live-сканера.
+- [LEGACY_PAGES.md](LEGACY_PAGES.md) — активные маршруты и помеченные legacy-страницы.
 - [DESIGN_PASS.md](DESIGN_PASS.md) — современный визуальный слой, установленные design-скиллы и проверка UI.
 - [TRADING_SKILLS_RESEARCH.md](TRADING_SKILLS_RESEARCH.md) — обзор публичных трейдерских Agent Skills; quant-foundations и design-скиллы установлены в проектный scope.
 - [UI.md](UI.md), [UI_UX_REDESIGN_PLAN.md](UI_UX_REDESIGN_PLAN.md) — UI-контракты и планы.

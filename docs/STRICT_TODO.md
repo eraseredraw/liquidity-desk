@@ -138,7 +138,13 @@
   показывает активные D1-сигналы и валидированную M15 ORB вместо
   противоречивого «Сейчас входить некуда»; research-only модели в hero не
   попадают; ru/en ключи добавлены; проверено Playwright.
-- [ ] **Удалить/пометить legacy** после проверки маршрутов и тестов.
+- [x] **Удалить/пометить legacy**: проверено по `webui.py` — HTML отдаётся
+  только через `_page(...)`, статических mount'ов нет; `web/index.html`,
+  `web/desk.html`, `web/dashboard.html`, `web/tradingview.html`,
+  `web/legacy/dashboard.html` не маршрутизируются и помечены комментарием
+  `LEGACY: not routed`; список активных маршрутов — в
+  `docs/LEGACY_PAGES.md`. Удалять их пока нельзя без переписывания старых
+  render-тестов.
 - [ ] **Обновить docs/README, TASKS, CHECKPOINT** по каждому этапу.
 
 ## Definition of Done для текущего этапа

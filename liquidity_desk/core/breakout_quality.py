@@ -14,6 +14,8 @@ duplicating them. No lookahead: bars with ``time + 3600 > now`` are excluded.
 
 from __future__ import annotations
 
+import math
+
 from liquidity_desk.core.daily_range import _atr, _validate_bars
 
 DEFAULT_LOOKBACK_BARS = 48
@@ -71,7 +73,8 @@ def analyze_breakout_quality(
     """Classify the most recent breakout/sweep attempt at ``level``."""
     if direction not in ("up", "down"):
         raise ValueError("direction must be up or down")
-    if not isinstance(level, (int, float)) or level <= 0:
+    if (isinstance(level, bool) or not isinstance(level, (int, float))
+            or not math.isfinite(float(level)) or level <= 0):
         raise ValueError("level must be a positive finite number")
     if lookback_bars < 6 or atr_period < 2 or stale_after_h <= 0:
         raise ValueError("invalid parameters")
@@ -132,8 +135,6 @@ def analyze_breakout_quality(
                 b["high"] if direction == "up" else b["low"]) >= sweep_wick_atr:
             wick_idx = i
 
-    prior_bars = window[:confirmed_idx] if confirmed_idx is not None else (
-        window[:wick_idx] if wick_idx is not None else window)
     prior_tests, prior_touch_bars = _touches_before(
         clean, level, index=offset + (confirmed_idx if confirmed_idx is not None else
                                       (wick_idx if wick_idx is not None else len(window))),

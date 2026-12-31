@@ -108,6 +108,18 @@ def test_volatility_regime_and_previous_week():
     assert res["previous_day"]["high"] == pytest.approx(120.0)
 
 
+def test_now_optional_defaults_to_last_closed_bar():
+    days = [("2026-12-01", 100.0, 110.0), ("2026-12-02", 102.0, 112.0),
+            ("2026-12-03", 101.0, 111.0)]
+    bars = _history(days)
+    res = dr.analyze_daily_range(bars, symbol="TEST", adr_period=3)
+    assert res["status"] == "VALID"
+    assert res["as_of"] == bars[-1]["time"] + 3600
+    assert res["data_age_hours"] is None
+    assert res["previous_day"]["date"] == "2026-12-03"
+    assert res["adr"]["mean_range"] == pytest.approx(10.0)
+
+
 def test_api_read_only_and_symbol_validation(monkeypatch):
     body = webui.daily_range_data(now=_ts("2026-12-04", 10))
     assert body["status"] == "ok"

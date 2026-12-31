@@ -47,7 +47,10 @@ LIMITATIONS = (
 def _finite(value) -> float | None:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         return None
-    val = float(value)
+    try:
+        val = float(value)
+    except (OverflowError, TypeError, ValueError):
+        return None
     return val if math.isfinite(val) else None
 
 
@@ -201,7 +204,7 @@ def analyze_daily_range(bars, *, symbol: str | None = None, now: float | None = 
             "sessions": None,
         }
 
-    as_of = max(clean[-1]["time"] + HOUR_S, now) if now is None else float(now)
+    as_of = clean[-1]["time"] + HOUR_S if now is None else float(now)
     groups: dict[int, list[dict]] = {}
     for b in clean:
         groups.setdefault(_day_index(b["time"]), []).append(b)

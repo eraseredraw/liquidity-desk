@@ -92,6 +92,9 @@ def test_no_lookahead_and_error_paths():
         bq.analyze_breakout_quality(bars, level=102.0, direction="sideways")
     with pytest.raises(ValueError):
         bq.analyze_breakout_quality(bars, level=-1.0, direction="up")
+    for bad_level in (float("inf"), float("nan"), True):
+        with pytest.raises(ValueError):
+            bq.analyze_breakout_quality(bars, level=bad_level, direction="up")
     empty = bq.analyze_breakout_quality([], level=102.0, direction="up")
     assert empty["status"] == "UNAVAILABLE"
     assert empty["classification"] == "insufficient_data"

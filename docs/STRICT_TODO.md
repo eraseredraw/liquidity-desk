@@ -67,7 +67,7 @@
     подписей на оси цен; D1-стрелка и вход/стоп/цель не перекрываются
     стопкой. `tests/b2_b3_render_test.mjs` обновлён под новый контракт.
 - [x] **Коммит и пуш текущего результата** (D1 paper auto-orders + chart cleanup + docs):
-  `0fd0ebd` в `origin/main`; CI проверяется.
+  `0fd0ebd` и `3bce738` в `origin/main`; CI success (run `52914816581`).
 
 ## P1 — рабочая система и деньги
 

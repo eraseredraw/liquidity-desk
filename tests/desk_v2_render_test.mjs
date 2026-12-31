@@ -183,6 +183,14 @@ chk(/heads-up/.test(text("alertList")), "лента уведомлений не 
 sandbox.window.LD_I18N.setLang("ru");
 chk(/Можно входить|некуда/.test(text("heroBig")), "обратное переключение на русский не сработало");
 
+// fresh clone / no forecast: root page must explain how to build the first snapshot
+routes["/api/assistant-forecast/latest"] = { symbols: {}, status: "no_forecast" };
+await sandbox.load();
+chk(/Нет сохранённого снимка/.test(text("heroBig")), "пустой снимок не объяснён на главной");
+chk(/classic/.test(text("heroWhy")) && /chart/.test(text("heroWhy")), "нет ссылок на сбор первого снимка");
+chk(/снимок ещё не создан/.test(text("status")), "статус пустого снимка не показан");
+chk(!/undefined|NaN/.test(text("heroWhy") + text("status")), "undefined/NaN в пустом состоянии");
+
 if (failures.length) {
   console.error("FAIL:");
   for (const f of failures) console.error(" -", f);

@@ -700,17 +700,24 @@ function render() {
   $("#fresh").className = "badge " + f.cls;
   $("#sess").textContent = sessionNow();
   const at = String(DATA.snapshot_at || "").replace("T", " ").slice(0, 16);
-  $("#status").textContent = T("v2.status.snapshot", { at: at, n: syms.length });
-
+  const noForecast = DATA.status === "no_forecast" && !syms.length;
   const act = syms.filter(s => actionable(DATA.symbols[s]));
   const waiting = syms.filter(s => !actionable(DATA.symbols[s]) && trendOf(DATA.symbols[s]) !== 0);
-  $("#hero").className = "panel hero " + (act.length ? "good" : "no");
-  $("#heroBig").textContent = act.length ? T("v2.hero.can", { list: act.join(", ") }) : T("v2.hero.none");
-  $("#heroWhy").textContent = act.length
-    ? T("v2.hero.canWhy", { equity: num(EQUITY, 0), risk: num(RISK, 2) })
-    : waiting.length
-      ? T("v2.hero.waitWhy", { n: waiting.length })
-      : T("v2.hero.noDir");
+  if (noForecast) {
+    $("#status").textContent = T("v2.status.noForecast");
+    $("#hero").className = "panel hero no";
+    $("#heroBig").textContent = T("v2.hero.noForecast");
+    $("#heroWhy").innerHTML = T("v2.hero.noForecastWhy");
+  } else {
+    $("#status").textContent = T("v2.status.snapshot", { at: at, n: syms.length });
+    $("#hero").className = "panel hero " + (act.length ? "good" : "no");
+    $("#heroBig").textContent = act.length ? T("v2.hero.can", { list: act.join(", ") }) : T("v2.hero.none");
+    $("#heroWhy").textContent = act.length
+      ? T("v2.hero.canWhy", { equity: num(EQUITY, 0), risk: num(RISK, 2) })
+      : waiting.length
+        ? T("v2.hero.waitWhy", { n: waiting.length })
+        : T("v2.hero.noDir");
+  }
 
   const order = syms.slice().sort((a, b) => (actionable(DATA.symbols[b]) ? 1 : 0) - (actionable(DATA.symbols[a]) ? 1 : 0));
   $("#planList").innerHTML = order.map(s => cardHtml(s, DATA.symbols[s])).join("");

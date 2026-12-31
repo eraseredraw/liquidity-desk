@@ -356,6 +356,95 @@ def record_signal(sig: dict) -> dict:
     return marker
 
 
+GRADE_MAX_BARS = 32
+
+
+def _grade_bars(timeframe: str, sym: str, fetcher, now: dt.datetime) -> list[dict]:
+    from liquidity_desk.core.symbols import YAHOO_SYMBOLS
+
+    yahoo = YAHOO_SYMBOLS.get(sym, sym)
+    if timeframe == "4h":
+        h1 = _drop_forming(_fetch_df(fetcher, yahoo, "1h", "6mo"), 3600, now)
+        return _rows_from_df(_drop_forming(_resample_h4(h1), 14400, now))
+    if timeframe == "1h":
+        df = _drop_forming(_fetch_df(fetcher, yahoo, "1h", "2mo"), 3600, now)
+        return _rows_from_df(df)
+    df = _drop_forming(_fetch_df(fetcher, yahoo, "15m", "60d"), 900, now)
+    return _rows_from_df(df)
+
+
+def grade_signals(bars_by_symbol: dict | None = None,
+                  now: dt.datetime | None = None,
+                  fetcher=None) -> dict:
+    """Grade pending MTF markers against subsequent closed bars (gross R)."""
+    from liquidity_desk.trading.strategy import fetch_candles_yahoo
+
+    markers = _load_markers()
+    summary = {"graded": 0, "pending": 0, "hits": 0, "misses": 0, "time": 0}
+    if not markers:
+        return summary
+    now = _now(now)
+    fetcher = fetcher or fetch_candles_yahoo
+    bars_by_symbol = bars_by_symbol or {}
+    changed = False
+    for m in markers:
+        if not isinstance(m, dict) or m.get("status") not in (None, "pending"):
+            continue
+        sym = str(m.get("symbol") or "")
+        tf = str(m.get("timeframe") or "15m").lower()
+        rows = bars_by_symbol.get((sym, tf)) or _grade_bars(tf, sym, fetcher, now)
+        try:
+            bar_time = int(m.get("bar_time") or m.get("time") or 0)
+            entry = float(m.get("entry"))
+            sl = float(m.get("sl"))
+            tp = float(m.get("tp"))
+        except Exception:
+            summary["pending"] += 1
+            continue
+        future = [b for b in rows if int(b.get("time") or 0) > bar_time]
+        if not future or not (math.isfinite(entry) and math.isfinite(sl) and math.isfinite(tp)):
+            summary["pending"] += 1
+            continue
+        side = 1 if m.get("direction") == "long" else -1
+        risk = abs(entry - sl)
+        if risk <= 0:
+            summary["pending"] += 1
+            continue
+        outcome = None
+        for b in future[:GRADE_MAX_BARS]:
+            hit_stop = b["low"] <= sl if side == 1 else b["high"] >= sl
+            hit_tp = b["high"] >= tp if side == 1 else b["low"] <= tp
+            if hit_stop:
+                outcome = ("miss", -1.0, "stop")
+                break
+            if hit_tp:
+                rr = m.get("rr")
+                r_value = float(rr) if _num(rr) and float(rr) > 0 else abs(tp - entry) / risk
+                outcome = ("hit", round(r_value, 4), "target")
+                break
+        if outcome is None and len(future) >= GRADE_MAX_BARS:
+            close = float(future[GRADE_MAX_BARS - 1]["close"])
+            outcome = ("time", round((close - entry) * side / risk, 4), "time")
+        if outcome is None:
+            summary["pending"] += 1
+            continue
+        status, r_value, reason = outcome
+        m["status"] = status
+        m["outcome_r"] = r_value
+        m["outcome_reason"] = reason
+        m["graded_at"] = now.isoformat()
+        summary["graded"] += 1
+        summary["hits" if status == "hit" else "misses" if status == "miss" else "time"] += 1
+        changed = True
+    if changed:
+        SIGNALS_PATH.write_text(
+            json.dumps({"updated": _iso_now(), "signals": markers},
+                       ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    return summary
+
+
 def _load_paper_state() -> dict:
     try:
         data = json.loads(PAPER_STATE.read_text(encoding="utf-8"))
@@ -599,8 +688,8 @@ def notify(signals: list[dict], dry: bool = False, force: bool = False) -> list[
 
 def run_once(symbols: list[str] | None = None, *, dry: bool = False,
              record: bool = True, notify_tg: bool = True, force: bool = False,
-             paper: bool = True, agents: bool = True, fetcher=None,
-             now: dt.datetime | None = None,
+             paper: bool = True, agents: bool = True, grade: bool = False,
+             fetcher=None, now: dt.datetime | None = None,
              timeframes: list[str] | tuple[str, ...] | None = None) -> dict:
     if paper:
         signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
@@ -629,9 +718,15 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
             agent_result = agent_desk.run_for_signals(signals)
         except Exception as exc:
             agent_result = {"error": f"{type(exc).__name__}: {exc}"}
+    grade_result = None
+    if grade and record:
+        try:
+            grade_result = grade_signals(now=now, fetcher=fetcher)
+        except Exception as exc:
+            grade_result = {"error": f"{type(exc).__name__}: {exc}"}
     return {"signals": signals, "markers": markers,
             "notifications": sent, "paper": paper_result,
-            "agents": agent_result}
+            "agents": agent_result, "grade": grade_result}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -642,16 +737,20 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--timeframes", default="")
     ap.add_argument("--no-telegram", action="store_true")
     ap.add_argument("--no-paper", action="store_true")
+    ap.add_argument("--grade", action="store_true", help="grade pending markers and exit")
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--loop", action="store_true")
     ap.add_argument("--interval", type=int, default=900)
     args = ap.parse_args(argv)
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] or None
     tfs = [t.strip().lower() for t in args.timeframes.split(",") if t.strip()] or None
+    if args.grade:
+        print(json.dumps(grade_signals(), ensure_ascii=False))
+        return 0
     while True:
         result = run_once(symbols=symbols, timeframes=tfs, dry=args.dry,
                           notify_tg=not args.no_telegram, force=args.force,
-                          paper=not args.no_paper)
+                          paper=not args.no_paper, grade=True)
         print(json.dumps({
             "signals": len(result["signals"]),
             "items": [f"{s['symbol']}:{s['timeframe']}:{s['model']}:{s['dir']}"
@@ -659,6 +758,7 @@ def main(argv: list[str] | None = None) -> int:
             "notifications": result["notifications"],
             "paper": result.get("paper"),
             "agents": result.get("agents"),
+            "grade": result.get("grade"),
         }, ensure_ascii=False))
         if not args.loop:
             return 0

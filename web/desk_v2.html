@@ -2206,6 +2206,12 @@ B7_BTNS.forEach((b, i) => {
     if (next && next.focus) next.focus();
   };
 });
+function signalOutcomeTxt(s) {
+  if (!s || !["hit", "miss", "time"].includes(s.status) || s.outcome_r == null) return "";
+  const r = Number(s.outcome_r);
+  return " · исход: " + s.status + " " + (r >= 0 ? "+" : "") + r.toFixed(2) + "R";
+}
+
 async function loadD1() {
   const box = $("#d1List"); const meta = $("#d1Meta");
   if (!box) return;
@@ -2231,7 +2237,7 @@ async function loadD1() {
             : "вирт: —";
       return '<div class="card d1-card ' + cls + '"><div class="top"><a class="sym" href="/chart?symbol=' + encodeURIComponent(s.symbol || "") + '">' + esc(s.symbol || "—") + '</a><span class="tag ' + cls + '">' + side + '</span><span class="px">' + esc(String(s.entry ?? "—")) + '</span></div>' +
         '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div><div class="kv"><div class="m">0.01 лот</div><b>' + (s.min_deposit_0_01_usd != null ? "~$" + esc(String(s.min_deposit_0_01_usd)) : "—") + '</b></div></div>' +
-        '<div class="whyline">' + esc(paperTxt) + '</div>' +
+        '<div class="whyline">' + esc(paperTxt + signalOutcomeTxt(s)) + '</div>' +
         '<div class="whyline">' + esc(s.note || "") + '</div></div>';
     }).join("");
   } catch (e) {
@@ -2267,7 +2273,7 @@ async function loadMtf() {
             : "вирт: —";
       return '<div class="card d1-card ' + cls + '"><div class="top"><a class="sym" href="/chart?symbol=' + encodeURIComponent(s.symbol || "") + '">' + esc(s.symbol || "—") + '</a><span class="tag ' + cls + '">' + side + '</span><span class="px">' + esc(tf + " · " + model) + '</span></div>' +
         '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div></div>' +
-        '<div class="whyline">' + esc(paperTxt) + '</div>' +
+        '<div class="whyline">' + esc(paperTxt + signalOutcomeTxt(s)) + '</div>' +
         '<div class="whyline">' + esc(s.note || "") + '</div></div>';
     }).join("");
   } catch (e) {

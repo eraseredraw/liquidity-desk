@@ -3115,6 +3115,13 @@
           "line": 173,
           "description": "test agent desk emits ten mtf events once",
           "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_grade_signals_hit_miss_and_time",
+          "name": "test_grade_signals_hit_miss_and_time",
+          "line": 193,
+          "description": "test grade signals hit miss and time",
+          "markers": []
         }
       ]
     },
@@ -7615,7 +7622,7 @@
   },
   "summary": {
     "files": 121,
-    "python_tests": 903,
+    "python_tests": 904,
     "node_files": 13
   }
 }

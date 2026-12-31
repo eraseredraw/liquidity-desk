@@ -183,3 +183,43 @@ def test_agent_desk_emits_ten_mtf_events_once(tmp_path, monkeypatch):
     assert "MTF 15M orb_m15" in chief["text"] and "не гарантия" in chief["text"]
     again = agent_desk.run_for_signals([_sig()])
     assert again["events"] == 0 and again["skipped"] == 1
+
+
+def _grade_rows(start=1767225600, n=40, step=900, high=100.5, low=99.5, close=100.0):
+    return [{"time": start + i * step, "open": 100.0, "high": high,
+             "low": low, "close": close} for i in range(n)]
+
+
+def test_grade_signals_hit_miss_and_time(tmp_path, monkeypatch):
+    monkeypatch.setattr(mtf_signals, "SIGNALS_PATH", tmp_path / "mtf_signals.json")
+    start = 1767225600
+    markers = [
+        {"id": "h", "symbol": "EURUSD", "timeframe": "15m", "direction": "long",
+         "status": "pending", "bar_time": start, "entry": 100.0, "sl": 95.0,
+         "tp": 110.0, "rr": 2.0},
+        {"id": "m", "symbol": "USDJPY", "timeframe": "15m", "direction": "short",
+         "status": "pending", "bar_time": start, "entry": 100.0, "sl": 105.0,
+         "tp": 90.0, "rr": 2.0},
+        {"id": "t", "symbol": "GBPUSD", "timeframe": "15m", "direction": "long",
+         "status": "pending", "bar_time": start, "entry": 100.0, "sl": 95.0,
+         "tp": 110.0, "rr": 2.0},
+        {"id": "done", "symbol": "EURUSD", "timeframe": "15m", "direction": "long",
+         "status": "hit", "bar_time": start, "entry": 100.0, "sl": 95.0,
+         "tp": 110.0, "rr": 2.0, "outcome_r": 2.0},
+    ]
+    mtf_signals.SIGNALS_PATH.write_text(json.dumps({"signals": markers}))
+    bars = {
+        ("EURUSD", "15m"): _grade_rows(high=111.0),
+        ("USDJPY", "15m"): _grade_rows(high=106.0),
+        ("GBPUSD", "15m"): _grade_rows(n=40, high=100.4, low=99.6, close=102.0),
+    }
+    now = dt.datetime(2026, 1, 3, tzinfo=dt.timezone.utc)
+    out = mtf_signals.grade_signals(bars_by_symbol=bars, now=now)
+    assert out == {"graded": 3, "pending": 0, "hits": 1, "misses": 1, "time": 1}
+    saved = {m["id"]: m for m in json.loads(mtf_signals.SIGNALS_PATH.read_text())["signals"]}
+    assert saved["h"]["status"] == "hit" and saved["h"]["outcome_r"] == 2.0
+    assert saved["h"]["outcome_reason"] == "target" and saved["h"]["graded_at"]
+    assert saved["m"]["status"] == "miss" and saved["m"]["outcome_r"] == -1.0
+    assert saved["m"]["outcome_reason"] == "stop"
+    assert saved["t"]["status"] == "time" and saved["t"]["outcome_r"] == 0.4
+    assert saved["done"]["status"] == "hit"

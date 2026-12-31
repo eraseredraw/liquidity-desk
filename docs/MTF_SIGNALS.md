@@ -37,6 +37,12 @@ research-only в `research/m15_strategies.py` и перепроверяются
   `/paper?account=intraday` в таблице «Сигналы счёта (включая вето)».
 - `/api/mtf-signals` обогащает маркеры живым paper-статусом/ордером/PnL;
   D1-панель и MTF-панель на `/` показывают виртуальный статус.
+- **Оценка исходов MTF-маркеров**: `mtf_signals.grade_signals()` (и CLI
+  `--grade`, и автоматически каждый цикл `--loop`) грейдит pending-маркеры
+  по будущим закрытым барам (stop-first, до 32 баров, hit = rr, miss = −1R,
+  time = R по закрытию). Статус/исход видны в `/api/mtf-signals` и на
+  карточках MTF на `/`. Первый live-исход: USDJPY M15 EMA pullback —
+  `miss −1.00R` (подтверждает отрицательный OOS этой модели).
 - Агенты: `agent_desk.run_for_signals()` принимает и MTF-сигналы — 10 мест
   пишут события с `timeframe`/`model` в `var/agent_events.jsonl` (дедуп по
   `symbol_timeframe_model_bar_direction`).

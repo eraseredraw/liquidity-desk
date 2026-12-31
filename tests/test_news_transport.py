@@ -390,3 +390,19 @@ def test_dc_date_is_recognized():
          "<dc:date>2026-11-24T10:00:00+00:00</dc:date></item></rdf:RDF>").encode()
     items, status = ts._parse_feed(x, "RDF")
     assert status == "ok" and len(items) == 1
+
+
+def test_calendar_cache_malformed_fields_and_non_dict_events(monkeypatch):
+    econ_calendar.CACHE_FILE.write_text(json.dumps({
+        "fetched_at": "bad", "status": "ok",
+        "events": [{"title": "CPI", "country": "US", "impact": "high"}, "junk"],
+    }), encoding="utf-8")
+    st = econ_calendar.cache_status()
+    assert st["status"] == "ok" and st["events"] == 1
+    assert st["age_s"] is not None
+    _mk_calendar(monkeypatch, json.dumps([
+        {"title": "NFP", "country": "US", "date": "2026-11-25T13:30:00", "impact": "High"},
+        "junk",
+    ]).encode())
+    d = econ_calendar.fetch_calendar_detail()
+    assert d["status"] == "ok" and [e["title"] for e in d["events"]] == ["NFP"]

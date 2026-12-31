@@ -5,6 +5,7 @@
 """
 
 import json
+import math
 import os
 import time
 from datetime import datetime, timedelta, timezone
@@ -58,6 +59,24 @@ def _load_calendar_cache():
     return data
 
 
+def _cache_ts(cached: dict) -> float:
+    raw = cached.get("fetched_at", 0) if isinstance(cached, dict) else 0
+    if isinstance(raw, bool):
+        return 0.0
+    try:
+        ts = float(raw or 0)
+    except (TypeError, ValueError, OverflowError):
+        return 0.0
+    return ts if math.isfinite(ts) else 0.0
+
+
+def _cached_events(cached: dict) -> list:
+    events = cached.get("events") if isinstance(cached, dict) else None
+    if not isinstance(events, list):
+        return []
+    return [e for e in events if isinstance(e, dict)]
+
+
 def cache_status() -> dict:
     """Статус дискового кэша календаря без сетевого запроса.
 
@@ -67,12 +86,12 @@ def cache_status() -> dict:
     cached = _load_calendar_cache()
     if not cached:
         return {"status": "missing", "stale": True, "age_s": None, "events": 0}
-    age = max(0.0, time.time() - float(cached.get("fetched_at", 0) or 0))
+    age = max(0.0, time.time() - _cache_ts(cached))
     return {
         "status": str(cached.get("status") or "ok"),
         "stale": age >= CACHE_TTL,
         "age_s": round(age, 1),
-        "events": len(cached.get("events") or []),
+        "events": len(_cached_events(cached)),
     }
 
 
@@ -85,11 +104,11 @@ def fetch_calendar_detail() -> dict:
     протухший, но честно полученный кэш отдаётся с пометкой stale — для вето
     недельной давности это лучше, чем уверенность в пустом календаре."""
     cached = _load_calendar_cache()
-    age = (time.time() - cached.get("fetched_at", 0)) if cached else None
+    age = (time.time() - _cache_ts(cached)) if cached else None
     # status без поля = кэш прежней версии: честно полученный, отдаём как ok
     ok = bool(cached) and cached.get("status", "ok") == "ok"
     if ok and age is not None and age < CACHE_TTL:
-        return {"events": cached.get("events", []), "status": "ok", "stale": False,
+        return {"events": _cached_events(cached), "status": "ok", "stale": False,
                 "error": None, "age_sec": age}
 
     try:
@@ -101,6 +120,8 @@ def fetch_calendar_detail() -> dict:
             raise ValueError(f"календарь вернул {type(raw).__name__}, а не список")
         events = []
         for e in raw:
+            if not isinstance(e, dict):
+                continue
             if str(e.get("impact", "")).lower() == "high":
                 events.append({
                     "title": e.get("title", ""),
@@ -113,7 +134,7 @@ def fetch_calendar_detail() -> dict:
     except Exception as e:  # fail-open с видимым статусом: вето не имеет права падать
         err = str(e)[:120]
         if ok:
-            return {"events": cached.get("events", []), "status": "ok", "stale": True,
+            return {"events": _cached_events(cached), "status": "ok", "stale": True,
                     "error": err, "age_sec": age}
         return {"events": [], "status": "error", "stale": False, "error": err, "age_sec": None}
 
@@ -131,7 +152,9 @@ def check_news_veto(symbol: str, window_minutes: int = 30) -> dict:
     events = fetch_calendar()
 
     for event in events:
-        title = event.get("title", "")
+        if not isinstance(event, dict):
+            continue
+        title = str(event.get("title", ""))
         country = str(event.get("country", "")).upper()
         relevant = any(
             RELEVANT_COUNTRIES.get(c, "") == country or c in country

@@ -2,21 +2,59 @@
   "interval_min": 5,
   "zone_pct": 0.5,
   "zone_pct_atr_mult": 0.5,
-  "symbols": ["XAUUSD", "GBPUSD", "EURUSD", "GBPJPY", "DAX", "BTCUSD", "USDJPY", "AUDUSD", "EURJPY", "USDCHF"],
+  "symbols": [
+    "XAUUSD",
+    "GBPUSD",
+    "EURUSD",
+    "GBPJPY",
+    "DAX",
+    "BTCUSD",
+    "USDJPY",
+    "AUDUSD",
+    "EURJPY",
+    "USDCHF"
+  ],
   "alerts_dir": "var/alerts",
   "observe_all": true,
   "holdout_override": {
-    "XAUUSD": {"enabled": true, "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"},
-    "GBPUSD": {"enabled": true, "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"},
-    "EURUSD": {"enabled": true, "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"},
-    "DAX": {"enabled": true, "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"}
+    "XAUUSD": {
+      "enabled": true,
+      "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"
+    },
+    "GBPUSD": {
+      "enabled": true,
+      "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"
+    },
+    "EURUSD": {
+      "enabled": true,
+      "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"
+    },
+    "DAX": {
+      "enabled": true,
+      "reason": "решение владельца 22.12.2026: разблокировать входы несмотря на holdout failed (grid overfit)"
+    }
   },
   "symbol_gates": {
-    "XAUUSD": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"},
-    "GBPUSD": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"},
-    "EURUSD": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"},
-    "GBPJPY": {"enabled": true, "reason": "holdout passed: WR 64.4% / +1.07R, 45 deals"},
-    "DAX": {"enabled": true, "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"}
+    "XAUUSD": {
+      "enabled": true,
+      "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"
+    },
+    "GBPUSD": {
+      "enabled": true,
+      "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"
+    },
+    "EURUSD": {
+      "enabled": true,
+      "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"
+    },
+    "GBPJPY": {
+      "enabled": true,
+      "reason": "holdout passed: WR 64.4% / +1.07R, 45 deals"
+    },
+    "DAX": {
+      "enabled": true,
+      "reason": "разблокировано по решению владельца 22.12.2026; holdout failed (grid overfit) в backtest_grid.json не подделывался"
+    }
   },
   "d1": {
     "enabled": false,
@@ -29,8 +67,8 @@
     "dedup_h": 24
   },
   "m5": {
-    "enabled": false,
-    "reason": "research NO-GO 31.12.2026: 86 trades avg -0.202R, OOS 21 avg -0.279R, paper replay -0.496R; see docs/M5_SNIPER_RESEARCH.md",
+    "enabled": true,
+    "reason": "owner request 31.12.2026: M5 sniper returned to active paths; research NO-GO remains, watch/paper only, no profitability claim",
     "min_rr": 1.5,
     "max_rr": 6.0,
     "min_tp_dist": 0.0005,

@@ -37,6 +37,7 @@ DEFAULT_DEFAULTS = {
     "spread_pct": 0.00010,
     "commission_pct": 0.00005,
     "swap_pct_per_day": 0.00002,
+    "slippage_pct": 0.0,
 }
 DEFAULT_SYMBOLS = {
     "EURUSD": {"spread_pct": 0.00007, "commission_pct": 0.00005, "swap_pct_per_day": 0.00002},
@@ -119,8 +120,13 @@ def load_costs(force: bool = False) -> dict:
     m_symbols = measured.get("symbols") or {}
     covered = set(m_symbols)
     missing = sorted(set(DEFAULT_SYMBOLS) - covered)
-    merged["defaults"] = {**merged["defaults"], **m_defaults}
-    merged["symbols"] = {**merged["symbols"], **m_symbols}
+    # Measured defaults apply ONLY inside measured coverage: uncovered symbols
+    # must keep their assumption values (including assumption slippage), never
+    # inherit a measured slippage/commission they were not measured for.
+    merged["defaults"] = dict(merged["defaults"])
+    for sym in covered:
+        merged["symbols"][sym] = {**merged["symbols"].get(sym, {}),
+                                  **m_defaults, **m_symbols[sym]}
     merged["_meta"] = {
         "source": str(m_meta.get("source") or "measured"),
         "measured": not missing,
@@ -134,6 +140,10 @@ def load_costs(force: bool = False) -> dict:
                  "покрытия остаются на консервативных оценках с "
                  "measured=false."),
     }
+    if m_meta.get("provenance") is not None:
+        merged["_meta"]["provenance"] = m_meta.get("provenance")
+    if m_meta.get("schema_version") is not None:
+        merged["_meta"]["schema_version"] = m_meta.get("schema_version")
     merged["_measured_symbols"] = sorted(covered)
     return merged
 
@@ -154,6 +164,11 @@ def symbol_costs(symbol: str) -> dict:
     base["source"] = (meta.get("source", "assumption") if is_measured
                       else "assumption")
     base["measured"] = bool(is_measured)
+    if is_measured:
+        prov = ((meta.get("provenance") or {}).get("symbols") or {}).get(
+            symbol.upper())
+        if prov:
+            base["provenance"] = prov
     return base
 
 
@@ -167,13 +182,15 @@ def cost_r(symbol: str, entry_price: float, stop_price: float,
         raise ValueError("entry_price и stop_price не могут совпадать")
     c = symbol_costs(symbol)
     days = max(0.0, float(days or 0.0))
+    slippage_pct = float(c.get("slippage_pct", 0.0) or 0.0)
     total_pct = (c["spread_pct"] + c["commission_pct"]
-                 + c["swap_pct_per_day"] * days)
+                 + c["swap_pct_per_day"] * days + slippage_pct)
     cost_price = abs(float(entry_price)) * total_pct
     return {
         "spread_pct": c["spread_pct"],
         "commission_pct": c["commission_pct"],
         "swap_pct": c["swap_pct_per_day"] * days,
+        "slippage_pct": slippage_pct,
         "total_pct": total_pct,
         "cost_price": cost_price,
         "cost_r": cost_price / risk,
@@ -232,6 +249,7 @@ def cost_scenarios() -> dict:
             "spread_pct": c["spread_pct"],
             "commission_pct": c["commission_pct"],
             "swap_pct_per_day": c["swap_pct_per_day"],
+            "slippage_pct": float(c.get("slippage_pct", 0.0) or 0.0),
             "measured": bool(c["measured"]),
             "source": c["source"],
             "base_measured": bool(c["measured"]),
@@ -263,6 +281,7 @@ def cost_scenarios() -> dict:
                     "spread_pct": c["spread_pct"],
                     "commission_pct": c["commission_pct"],
                     "swap_pct_per_day": c["swap_pct_per_day"],
+                    "slippage_pct": c["slippage_pct"],
                 }
                 measured = c["measured"]
                 source = c["source"]
@@ -271,6 +290,7 @@ def cost_scenarios() -> dict:
                     "spread_pct": round(c["spread_pct"] * mult, 12),
                     "commission_pct": round(c["commission_pct"] * mult, 12),
                     "swap_pct_per_day": round(c["swap_pct_per_day"] * mult, 12),
+                    "slippage_pct": round(c["slippage_pct"] * mult, 12),
                 }
                 measured = False
                 source = "assumption_scenario"

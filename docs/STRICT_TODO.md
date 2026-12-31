@@ -158,3 +158,19 @@
 - [x] В ответе владельцу: что работает, какие сигналы ушли в TG, что осталось.
 - [x] Scorecard D1: **10/10 положительных проверок** (`reports/d1_validation.json`),
   с честной оговоркой DSR 0.120 (N=64) — не доказательство edge.
+
+
+## Чистка и F1 measured costs (31.12.2026, ветка cleanup/f1-measured-costs)
+
+- [x] F1: конвертер MT5 экспорта с provenance + `slippage_pct`; `measured=true` только при валидном экспорте; без экспорта — BLOCKED/assumption.
+- [x] F1 delta: пересчёт F9/F9b на measured costs с дельтой vs assumption; BLOCKED без env, immutable отчёты не тронуты.
+- [x] Удалён мёртвый `paper_trading.py` и его тест; обновлены README/доки.
+- [x] M5 sniper убран из активных путей/алертов, research-бенч сохранён.
+- [x] `backtest_grid.json` помечен stale sidecar; `/api/gates` показывает `snapshot_generated`, возраст и stale.
+- [x] `POSITION_MANAGEMENT_SPEC.md` помечен design-only (не в активном backlog).
+- [x] Heatmap `/heat` работает и виден из главной; forward paper scoreboard останавливает demoted-модели.
+- [x] Vembit: вторая волна ресёрча — `research/vembit_wave2.py`, `reports/vembit_wave2.json` (перегенерирован после boundary purge), 0 strict survivors (M15 2640 trial'ов, H1 810), промоушена нет; watchlist только v_ichimoku_cloud_breakout H1+trend (research-only, M15 watchlist пуст). См. `docs/VEMBIT_LAYER.md` §8.
+
+- [x] Legacy-страницы удалены (index/desk/dashboard/tradingview/legacy + 2 render-теста), ссылки/аудит/доки обновлены.
+- [x] M5 sniper возвращён в активные пути по решению владельца; research NO-GO остаётся, paper/watch без заявления прибыльности.
+- [x] `/paper` по умолчанию открывает активный счёт `d1_breakout`, а не пустой `single_entry`.

@@ -2,6 +2,18 @@
 
 Дата ревизии: 2026-12-31. Здесь только навигация; исторические отчёты не переписаны и не удалены.
 
+## Single source of truth
+
+Текущий статус, принятые решения и ближайшие шаги живут только в:
+[README проекта](../README.md), [PRODUCT_SPEC.md](PRODUCT_SPEC.md),
+[PROGRESS.md](PROGRESS.md), [TASKS.md](TASKS.md),
+[STRICT_TODO.md](STRICT_TODO.md), [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md),
+[CLEANUP_REPORT.md](CLEANUP_REPORT.md) и [CHANGELOG](../CHANGELOG.md).
+Остальные документы — технические контракты или исторические отчёты; если
+они расходятся с перечисленными выше, верны перечисленные выше.
+[POSITION_MANAGEMENT_SPEC.md](POSITION_MANAGEMENT_SPEC.md) — design-only, не в
+активном backlog.
+
 ## Начать здесь
 
 1. [README проекта](../README.md) — что это, быстрый запуск, честный статус.
@@ -10,7 +22,9 @@
 4. [TASKS.md](TASKS.md) — журнал выполненных работ и текущий фокус.
 5. [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md) — действующий приоритет исследований.
 6. [ROADMAP.md](ROADMAP.md) — направление развития (частично историческое; сверяться с PRODUCT_SPEC/TASKS).
-7. `python3 scripts/doctor.py` — read-only проверка: что работает, что блокирует real-money live.
+7. [CLEANUP_REPORT.md](CLEANUP_REPORT.md) — итог чистки 31.12.2026: F1 measured costs, удалённое/помеченное, проверки.
+8. [CHANGELOG.md](../CHANGELOG.md) — краткая история изменений по датам.
+9. `python3 scripts/doctor.py` — read-only проверка: что работает, что блокирует real-money live.
 
 ## Актуальные технические документы
 
@@ -22,7 +36,7 @@
 - [PAPER_TRADING_AND_BACKTEST_REPORT.md](PAPER_TRADING_AND_BACKTEST_REPORT.md) — paper/backtest допущения.
 - [PHASE1_AUDIT.md](PHASE1_AUDIT.md), [PHASE2_STRATEGY_INTELLIGENCE.md](PHASE2_STRATEGY_INTELLIGENCE.md), [PHASE3_AUTONOMOUS_RESEARCH_LAB.md](PHASE3_AUTONOMOUS_RESEARCH_LAB.md) — Phase 1–3.
 - [M15_STRATEGIES.md](M15_STRATEGIES.md) — внутридневные M15-стратегии (ORB, liquidity sweep, BOS+FVG, EMA pullback) и описательный ATR-импульс; research-only.
-- [VEMBIT_LAYER.md](VEMBIT_LAYER.md) — разбор Vembit, отдельный research-слой 15 стратегий, статистика train/OOS, bootstrap-аудит (все CI включают 0), walk-forward из 3 фолдов, проверка на виртуальной paper-системе и 0.01-лот/депозиты; NO-GO для промоушена.
+- [VEMBIT_LAYER.md](VEMBIT_LAYER.md) — разбор Vembit, отдельный research-слой 15 стратегий, статистика train/OOS, bootstrap-аудит (все CI включают 0), walk-forward из 3 фолдов, проверка на виртуальной paper-системе и 0.01-лот/депозиты; вторая волна ресёрча (H1 2y + M15 60d, 0 strict survivors, watchlist v_ichimoku_cloud_breakout) — NO-GO для промоушена.
 - [M5_SNIPER_RESEARCH.md](M5_SNIPER_RESEARCH.md) — offline-проверка M5 BOS sniper на 10 символах, bootstrap-аудит, paper replay OOS и NO-GO для активных алертов.
 - [D1_BREAKOUT_STRATEGY.md](D1_BREAKOUT_STRATEGY.md) — дневной Donchian-20 breakout: статистика train/OOS, ограничения, график и Telegram-алерты.
 - [MTF_SIGNALS.md](MTF_SIGNALS.md) — M15 ORB research/paper-сигналы, счёт `intraday`, ограничения.
@@ -32,6 +46,7 @@
 - [TRADING_SKILLS_RESEARCH.md](TRADING_SKILLS_RESEARCH.md) — обзор публичных трейдерских Agent Skills; quant-foundations и design-скиллы установлены в проектный scope.
 - [UI.md](UI.md), [UI_UX_REDESIGN_PLAN.md](UI_UX_REDESIGN_PLAN.md) — UI-контракты и планы.
 - [CONFIG.md](CONFIG.md), [COSTS.md](COSTS.md), [ALERTS.md](ALERTS.md), [MT5_EXPORT_GUIDE.md](MT5_EXPORT_GUIDE.md).
+- [POSITION_MANAGEMENT_SPEC.md](POSITION_MANAGEMENT_SPEC.md) — design-only спецификация (partial TP/trailing), не в активном backlog.
 - [SIGNALS_UPDATE.md](SIGNALS_UPDATE.md), [SESSION_REPORT_F9.md](SESSION_REPORT_F9.md), [SESSION_REPORT_F9b.md](SESSION_REPORT_F9b.md) — валидация; **F9/F9b NO-GO immutable**.
 
 ## Реестры и аудиты

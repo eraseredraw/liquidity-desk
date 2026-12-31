@@ -39,7 +39,7 @@ Nine independently verified phase commits plus two follow-up Phase J/M commits:
 All new capabilities are additive, opt-in where they touch runtime state, and disabled by default. No production strategy, risk limit, gate, or S3 reservation behavior changed.
 
 ## 5. Partially completed phases
-- **Phase I (Autonomous Paper Trading research loop):** verified wired only for `single_entry` via `webui._paper_auto_tick` + opt-in `paper_engine.process_signal` (`LD_PAPER_AUTO=1`). `paper_trading.py` remains unwired; `lot_acceleration` has no autonomous loop; no AI agent creates or approves orders. No code added this session.
+- **Phase I (Autonomous Paper Trading research loop):** verified wired only for `single_entry` via `webui._paper_auto_tick` + opt-in `paper_engine.process_signal` (`LD_PAPER_AUTO=1`). `paper_trading.py` (removed 31.12.2026) was unwired; `lot_acceleration` has no autonomous loop; no AI agent creates or approves orders. No code added this session.
 - **Phase J (Position management and execution simulation):** verified existing lifecycle (market/limit/stop entry, fixed SL/TP, conservative H1 settlement, swap accrual, pending expiry/cancel). Added order-level MFE/MAE from real post-entry closed-bar OHLC (never fabricated), shared positive-magnitude convention, and read-only exit-efficiency diagnostics. Formal design spec `docs/POSITION_MANAGEMENT_SPEC.md` defines partial TP, break-even, trailing stop with conservative same-bar tie-break and acceptance tests; **no execution simulation or risk-reservation change activated**.
 - **Phase N (Documentation and UI integration):** this report, `.opencode/CHECKPOINT.md`, `docs/TASKS.md`, minimal README correction. Read-only API endpoints added in earlier phases; no decorative UI redesign.
 

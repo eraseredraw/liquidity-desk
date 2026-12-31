@@ -24,16 +24,8 @@ def test_mode_script_is_shared():
 
 
 def test_pages_include_mode_toggle():
-    for name in ("desk.html", "chart.html"):
+    for name in ("chart.html", "desk_v2.html", "screen.html"):
         assert '/mode.js' in read(name), f"{name} не подключает переключатель режима"
-
-
-def test_desk_simple_mode_markup():
-    html = read("desk.html")
-    assert 'id="intro"' in html and 'class="panel simple-only" id="intro"' in html
-    assert 'class="detail-only"' in html
-    assert "trendWord" in html and "trendColor" in html
-    assert 'table class="detail-only"' in html
 
 
 def test_chart_simple_mode_markup():
@@ -69,7 +61,7 @@ def test_language_switch_is_shared():
     assert "localStorage" in js and "ld_lang" in js
     assert '"ru"' in js and '"en"' in js
     assert "data-i18n" in js
-    for name in ("desk.html", "chart.html", "desk_v2.html", "screen.html"):
+    for name in ("chart.html", "desk_v2.html", "screen.html"):
         assert '/i18n.js' in read(name), f"{name} не подключает переключатель языка"
 
 
@@ -87,7 +79,7 @@ def test_all_markup_keys_translated():
     регрессия: на английском останется русская строка или сырой ключ."""
     import re
     keys = set()
-    for name in ("desk.html", "chart.html", "desk_v2.html", "screen.html"):
+    for name in ("chart.html", "desk_v2.html", "screen.html"):
         html = read(name)
         keys.update(re.findall(r'data-i18n(?:-html|-placeholder|-title|-aria)?="([^"]+)"', html))
     js = read("i18n.js")
@@ -121,7 +113,7 @@ def test_js_literal_translation_keys_exist():
     покажется сырой ключ (например, пометка «мало данных»)."""
     import re
     keys = set()
-    for name in ("desk_v2.html", "chart.html", "screen.html", "dashboard.html", "desk.html"):
+    for name in ("desk_v2.html", "chart.html", "screen.html"):
         html = read(name)
         keys.update(k for k in re.findall(r'\bT\("([a-zA-Z0-9_.-]+)"', html)
                     if not k.endswith("."))

@@ -106,4 +106,27 @@ def test_mt5_export_gate_and_cli_exit_code(
     assert main([]) == 0
     assert "F1 READY" in capsys.readouterr().out
 
-    assert len(run_checks(tmp_path)) == 5
+    assert len(run_checks(tmp_path)) == 6
+
+
+def test_measured_env_gate_requires_valid_file_and_provenance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from scripts.check_f1_ready import check_measured_env
+
+    monkeypatch.delenv("LD_MEASURED_COSTS", raising=False)
+    assert not check_measured_env().ok
+
+    path = tmp_path / "measured.json"
+    path.write_text(json.dumps(COSTS_MEASURED), encoding="utf-8")
+    monkeypatch.setenv("LD_MEASURED_COSTS", str(path))
+    # Valid schema but no provenance envelope -> still blocked.
+    assert not check_measured_env().ok
+
+    data = json.loads(json.dumps(COSTS_MEASURED))
+    data["_meta"]["provenance"] = {
+        "spread": {}, "commission": {}, "swap": {}, "slippage": {},
+        "symbols": {"GBPJPY": {}},
+    }
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert check_measured_env().ok

@@ -59,7 +59,7 @@ webui.py (FastAPI) + web/* (HTML/JS)
 | Signal engine | `strategy.py`, `strategy_signal.py`, `signals_log.py`, `strategy_intelligence.py` | **WORKING** | один детерминированный вход, tiers, honest WR verdict; нет единого полноценного lifecycle-объекта |
 | Strategy intelligence | `strategy_intelligence.py`, `strategy_research.py` | **WORKING** | build_signal, diagnostics, compare, 10-режимов, degradation, exposure, governance, tests |
 | Risk / sizing | `risk_guard.py`, `sizing.py`, `trading_gates.py`, tests | **WORKING / PARTIALLY WORKING** | детерминированные вето и Kelly/anti-martingale; нет margin/liquidation/funding/venue rules и multi-user config |
-| Paper Engine v2 | `paper_engine.py`, `paper_trading.py`, tests | **WORKING / DUPLICATED** | честный paper lifecycle, два независимых счёта, opt-in auto; `paper_trading.py` остаётся unwired candidate |
+| Paper Engine v2 | `paper_engine.py`, tests | **WORKING** | честный paper lifecycle, два независимых счёта, opt-in auto; архивный дубль `paper_trading.py` удалён 31.12.2026 |
 | Backtest core | `setups.py`, `setups_backtest.py`, `research/backtest.py`, `grid_backtest.py` | **WORKING** | закрытые бары, next-open fill, SL-before-TP, walk-forward/bootstrap; издержки assumption |
 | Validation F9/F9b | `validation_f9.py`, `validation_f9b.py`, reports | **WORKING / NO-GO** | 0 GO cells, H70 rejected, lookahead/survivorship passed; никакая валидация не даёт права заявить прибыльность |
 | Research Lab Phase 3 | `research/research_lab.py`, `research_orchestrator.py`, CLI/UI/tests | **WORKING** | reproducible run_id, splits, Holm, control/experimental, append-only registry, opt-in cycle |

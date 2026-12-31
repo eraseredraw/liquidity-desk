@@ -95,6 +95,7 @@ def test_gate_status_carries_source_override_and_snapshot(fresh_config,
     eur = status["EURUSD"]
     assert gbp["source"] == "symbol_gates" and eur["source"] == "symbol_gates"
     assert gbp["enabled"] is True and eur["enabled"] is False
+    assert gbp["snapshot_generated"] == "2026-08-18T15:21:07.744485+00:00"
     assert gbp["snapshot_age_days"] > trading_gates.SNAPSHOT_STALE_DAYS
     assert gbp["snapshot_stale"] is True and eur["snapshot_stale"] is True
     assert gbp["owner_override"] is False

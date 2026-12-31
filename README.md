@@ -97,9 +97,21 @@ Key reports:
   Lightweight Charts (Apache-2.0) status; deep integration deferred to P2.
 
 Measured costs remain `measured=false`; F9/F9b stay NO-GO; no profitability claim.
-M5 BOS sniper offline research is also **NO-GO** (86 trades avg -0.202R, OOS 21 trades
+The opt-in F1 path is ready: `build_measured_costs.py` converts a broker MT5 M1 export +
+broker spec into a provenance-carrying measured JSON, and `measured_costs_delta.py`
+recomputes F9/F9b on it with a measured-vs-assumption delta. Without an export the path
+stays **BLOCKED** (`costs_source=assumption`). Cleanup and current state:
+[`docs/CLEANUP_REPORT.md`](docs/CLEANUP_REPORT.md), [`CHANGELOG.md`](CHANGELOG.md).
+M5 BOS sniper offline research is **NO-GO** (86 trades avg -0.202R, OOS 21 trades
 avg -0.279R, paper replay -0.496R; [`docs/M5_SNIPER_RESEARCH.md`](docs/M5_SNIPER_RESEARCH.md));
-`sentinel_config.json` disables M5 alerts until a new independent test. The paper form now
+by owner decision (31.12.2026) it is returned to active paths (`advice`, registry,
+sentinel config) as a watch/paper signal with the NO-GO caveat kept explicit — no
+profitability is claimed.
+The virtual paper ledger drives the forward scoreboard: `GET /api/paper/scoreboard` and
+the panel on `/paper` show `collecting` (<20 closed), `active` (`avg closed_r > 0`) or
+`demoted` (`avg <= 0`); `d1_breakout`/`intraday` stop emitting new entries for a
+demoted model. Heatmap: `/heat` + `GET /api/heat` (empirical H1 touch density, not an
+order book) renders immediately and is linked from the home header as `HEAT`. The paper form now
 shows the required deposit for 0.01 lot when the Risk Engine vetoes a too-small account.
 Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 (operator-supplied; unconfigured keeps empirical session rules); read-only status
@@ -113,7 +125,7 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 |---|---|
 | `strategy.py` / `strategy_signal.py` | H4/D1 level pools, liquidity zones, POI, market structure. `signal_from_features()` is the single source of truth about the signal for live, backtest, and grid |
 | `backtest.py` / `grid_backtest.py` | Event-driven backtest on the same signal logic; grid search with DEV→OOS→HOLDOUT |
-| `sentinel.py` | Background watcher: adaptive ATR zones, D1 breakout, M5 BOS confirmation, kill-zone and news filters, Telegram alerts |
+| `sentinel.py` | Background watcher: adaptive ATR zones, NY open, M5 sniper (owner-returned; research NO-GO caveat), kill-zone and news filters, Telegram alerts |
 | `agent_loop.py` / `strategy_registry.py` | Sentinel strategy routing: routing → planner → step → evaluator → stop → synthesis |
 | `llm_review.py` | E4/F7 bull/bear/judge review of setup structure in `agent_loop`; `llm_review` / `llm_review_skipped` events in `agent_events.jsonl`; quality checked against `verdict_log` oracle |
 | `advice.py` / `chart.py` | Per-symbol report on demand: signal, score, risk levels, chart rendering |
@@ -122,17 +134,17 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `chain.py` | E5b/E5c zero-risk hedge chain candidate generator: `chain_candidate` events, positive-lock SL, chain limits (`chain_max_depth`, `growth_cap`, `chain_margin_reserve`); `docs/SESSION_REPORT_F8.md` |
 | `telegram_bot.py` / `telegram_alert.py` | Long-polling bot (`/market`, `/advice`, `/status`) and push alerts |
 | `alerts.py` | Two-stage notifications: heads-up before the H1 close, then the exact entry or a cancellation (`docs/ALERTS.md`) |
+| `data/bar_archive.py` | Append-only local archive of closed M15/H1/5m bars in `var/history` (gitignored); MTF loop merges fresh cached bars each pass so M15 ORB can be re-validated on longer history; CLI `--from-cache`/`--status` |
+| `paper_scoreboard.py` | Forward paper scoreboard: closed virtual trades (`avg closed_r`) decide whether a model keeps emitting entry points (demote at ≥20 closed and avg ≤ 0) |
 | `webui.py` | FastAPI server: pages, chart cache, quotes, verdict archive, journal and forecast APIs |
 | `web/desk_v2.html` | Main decision page at `/`: D1 breakout entry points, what to enter now, lot from equity and risk, journal with closed-trade stats, gate warnings, snapshot refresh, and the «Глубже» tabs (validation/advice/verdicts/calibration/breaks); modern skin `web/redesign.css` |
 | `trading/d1_breakout.py` | Daily Donchian-20 breakout candidate (2×ATR stop, 4R target, 20-day hold): scanner, chart markers, Telegram alerts (`docs/D1_BREAKOUT_STRATEGY.md`) |
 | `web/screen.html` | Market screener at `/screen`: presets, class filter, sorting, ATR and relative strength |
-| `web/dashboard.html` | Legacy deep dashboard kept for reference; its tabs are merged into `/` («Глубже»), and `/classic` redirects to `/` for old bookmarks |
 | `research/m15_strategies.py` | Offline M15 intraday research bench: ORB, liquidity sweep + reclaim, BOS+FVG retest, EMA pullback, plus descriptive ATR impulse/range; train/OOS sweep, anchored walk-forward (`--walk-forward`), CLI and read-only `/api/research/m15` |
 | `research/vembit_layer.py` | Optional Vembit-style research layer: 15 independently implemented strategies from Vembit's public list, opt-in via `vembit=1`/checkbox/`--vembit`; Vembit API/account/live adapter can be added with owner-supplied keys; research-only by default, no promotion (`docs/VEMBIT_LAYER.md`) |
 | `research/paper_replay.py` | Research-only replay of M15 events through the real paper engine in an isolated temporary state (Risk Engine, margin cap, costs, ledger, optional small-deposit `equity` and 0.01-lot required-deposit helper); never touches user `var/paper_state.json` |
 | `research/m5_bos.py` | Offline M5 BOS research bench around `m5_sniper.check`: closed-bar window, causal D1/H4 labels, next-open/stop-first evaluator, KZ/H4 subsets; NO-GO report `docs/M5_SNIPER_RESEARCH.md` |
 | `research/quant_audit.py` | Pure-Python research audit: percentile bootstrap CI for mean net R, normal-approximation t-stat, Monte Carlo bootstrap drawdown, Benjamini–Hochberg FDR; no dependencies, descriptive only |
-| `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
 | `web/reviews.html` | Verdict post-mortems across symbols: expected vs fact, why it failed, where the money was |
 | `thesis.py` | "Where to look" aggregator across all instruments at once: direction from MTF agreement, levels, kill-zone, sentiment, news, data quality |
@@ -271,7 +283,7 @@ Yahoo and TwelveData date bars differently, and `GC=F` is a futures contract aga
 
 ```
  *.py                      logic: strategy, backtest, sentinel, advice, oracle, journal, webui
- web/desk_v2.html          main decision desk (deep tabs inside); web/dashboard.html is legacy reference
+ web/desk_v2.html          main decision desk (deep tabs inside)
  *.json (config)           risk_guard, sentinel_config, atr_baseline
  *.json (artifacts)        backtest_stats, backtest_grid, oracle — generated snapshots
  scripts/windows/run_*.bat Windows wrappers
@@ -296,7 +308,7 @@ and honest OOS validation. This supersedes the older backlog ordering below.
 - Complete and compare SINGLE ENTRY and LOT ACCELERATION paper lifecycles; `paper_engine.py`
   records observed post-entry MFE/MAE on closed orders and accepts manual orders plus
   opt-in `process_signal()` (`LD_PAPER_AUTO=1`, `single_entry` only), while
-  `paper_trading.py` is not wired as an automatic simulator; E5b/E5c remains candidate-only
+  the unwired duplicate `paper_trading.py` was removed (31.12.2026), so `paper_engine.py` is the single paper engine; E5b/E5c remains candidate-only
   and `docs/POSITION_MANAGEMENT_SPEC.md` is design-only (no partial TP / trailing stop activated)
 - Validate net results with realistic costs and chronological DEV/OOS/HOLDOUT; F9/F9b remain NO-GO,
   transaction costs remain `measured=false` until a validated operator export is supplied

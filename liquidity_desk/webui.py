@@ -133,23 +133,28 @@ async def lifespan(app):
                                 return
                     if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
                         return
-                if paper_engine.auto_paper_enabled():
-                    # Auto-signal analysis needs the higher timeframe cache too;
-                    # D1 bars are daily, so only fetch when missing.
-                    for sym in YAHOO_SYMBOLS:
-                        if stop.is_set():
-                            return
-                        if _candles_peek(sym, "1d", "6mo") is None:
-                            # Yahoo FX D1 is often rejected by OHLC validation;
-                            # keep a validated H1 6mo fallback for D1 resampling.
-                            _candle_refresh_async(sym, "1h", "6mo")
-                            if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
-                                return
-                            _candle_refresh_async(sym, "1d", "6mo")
-                            if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
-                                return
-                    if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
+                # Exit marking and auto-analysis both need daily bars (D1) and
+                # the validated H1 6mo fallback. Refresh them on a 1h TTL, not
+                # only when missing, otherwise D1 exits never advance.
+                for sym in YAHOO_SYMBOLS:
+                    if stop.is_set():
                         return
+                    d1_cached = _candles_peek(sym, "1d", "6mo")
+                    d1_age = _paper_cache_age_s(d1_cached)
+                    if d1_cached is None or d1_age is None or d1_age > PAPER_D1_REFRESH_TTL_S:
+                        _candle_refresh_async(sym, "1d", "6mo")
+                        if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                            return
+                    h1_6 = _candles_peek(sym, "1h", "6mo")
+                    h1_6_age = _paper_cache_age_s(h1_6)
+                    if h1_6 is None or h1_6_age is None or h1_6_age > PAPER_D1_REFRESH_TTL_S:
+                        # Yahoo FX D1 is often rejected by OHLC validation;
+                        # keep a validated H1 6mo fallback for D1 resampling.
+                        _candle_refresh_async(sym, "1h", "6mo")
+                        if stop.wait(PAPER_TICK_REFRESH_STAGGER_S):
+                            return
+                if stop.wait(PAPER_TICK_REFRESH_WAIT_S):
+                    return
                 try:
                     _paper_tick_once()
                 except Exception as exc:  # noqa: BLE001 — цикл не должен умирать
@@ -2903,6 +2908,25 @@ def _paper_prices() -> dict:
 
 
 PAPER_MAX_BAR_AGE_S = int(os.environ.get("LD_PAPER_MAX_H1_AGE_S", "10800"))
+PAPER_D1_REFRESH_TTL_S = 3600
+
+
+def _cache_fetched_at(cached) -> float | None:
+    if not isinstance(cached, dict):
+        return None
+    try:
+        fetched = float(cached.get("fetched_at"))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return fetched if math.isfinite(fetched) else None
+
+
+def _paper_cache_age_s(cached) -> float | None:
+    fetched = _cache_fetched_at(cached)
+    if fetched is None:
+        return None
+    age = time.time() - fetched
+    return age if age >= 0 else None
 
 
 def _paper_data_quality(symbol: str, cached: dict | None, *, now: float | None = None,
@@ -3004,6 +3028,13 @@ def paper_page():
     return _page("paper.html")
 
 
+@app.get("/api/paper/scoreboard")
+def paper_scoreboard_route():
+    """Forward paper scoreboard: closed virtual trades decide model continuation."""
+    import liquidity_desk.core.paper_scoreboard as paper_scoreboard
+    return paper_scoreboard.scoreboard()
+
+
 @app.get("/api/paper")
 def paper_snapshot(account: str | None = None):
     """Счёт, ордера, события терминала (account: single_entry | lot_acceleration | d1_breakout)."""
@@ -3027,7 +3058,12 @@ def paper_mark():
         if cached and quality[sym]["ok"]:
             candles[sym] = [bar for bar in cached.get("candles") or []
                             if float(bar["time"]) <= quality[sym]["bar_time"]]
-    res = paper_engine.mark_to_bars(candles, prices, account="all")
+    account_candles, account_timeframes = _paper_account_candles(
+        YAHOO_SYMBOLS, candles, quality)
+    res = paper_engine.mark_to_bars(
+        candles, prices, account="all",
+        account_candles=account_candles,
+        account_timeframes=account_timeframes)
     return {**res, "data_quality": quality, "snapshot": paper_engine.snapshot()}
 
 
@@ -3185,6 +3221,12 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
     if not paper_engine.auto_paper_enabled():
         return {"enabled": False, "account": None, "attempted": 0,
                 "results": [], "skipped": []}
+    from liquidity_desk.core import paper_scoreboard
+    allowed, card = paper_scoreboard.model_allowed("single_entry")
+    if not allowed:
+        return {"enabled": True, "account": "single_entry", "attempted": 0,
+                "results": [], "skipped": [], "model_status": card,
+                "blocked": "demoted: forward paper avg closed_r <= 0"}
     import liquidity_desk.trading.strategy_intelligence as si
     results = []
     skipped = []
@@ -3229,6 +3271,113 @@ def _paper_auto_tick(quality: dict, prices: dict) -> dict:
             "attempted": len(results), "results": results, "skipped": skipped}
 
 
+def _closed_ohlc_rows(rows: list) -> list[dict]:
+    out = []
+    for bar in rows or []:
+        if not isinstance(bar, dict):
+            continue
+        try:
+            t = int(bar["time"])
+            o, h, l, c = (float(bar["open"]), float(bar["high"]),
+                          float(bar["low"]), float(bar["close"]))
+        except (KeyError, TypeError, ValueError):
+            continue
+        if t <= 0 or not all(v > 0 and v == v and abs(v) != float("inf")
+                             for v in (o, h, l, c)):
+            continue
+        if h < l or h < max(o, c) or l > min(o, c):
+            continue
+        out.append({"time": t, "open": o, "high": h, "low": l, "close": c})
+    return out
+
+
+def _cache_final_rows(cached, interval_s: int, *, now: float) -> list[dict]:
+    """Closed rows from a cache snapshot only if bar end <= fetched_at and
+    the snapshot itself is within PAPER_MAX_BAR_AGE_S (fail closed)."""
+    fetched = _cache_fetched_at(cached)
+    if fetched is None:
+        return []
+    age = now - fetched
+    if age < 0 or age > PAPER_MAX_BAR_AGE_S:
+        return []
+    rows = _closed_ohlc_rows((cached or {}).get("candles") or [])
+    return [r for r in rows if r["time"] + int(interval_s) <= fetched]
+
+
+def _daily_rows_from_h1(rows: list[dict], today: int, fetched_at: float) -> list[dict]:
+    """Aggregate closed H1 rows into daily bars only for days whose final hour
+    (day + 86400) was already in the snapshot (fetched_at)."""
+    days: dict[int, dict] = {}
+    for r in rows:
+        day = int(r["time"] // 86400 * 86400)
+        if day >= today or day + 86400 > fetched_at:
+            continue
+        cur = days.get(day)
+        if cur is None:
+            days[day] = {"time": day, "open": r["open"], "high": r["high"],
+                         "low": r["low"], "close": r["close"]}
+        else:
+            cur["high"] = max(cur["high"], r["high"])
+            cur["low"] = min(cur["low"], r["low"])
+            cur["close"] = r["close"]
+    return [days[k] for k in sorted(days)]
+
+
+def _paper_account_candles(symbols, h1_candles: dict, quality: dict):
+    """Closed bars per account timeframe for faithful SL/TP and time exits.
+
+    d1_breakout is marked on closed daily bars (max hold 20 trading days),
+    intraday on closed M15 bars (32 bars = 8h), the legacy accounts keep H1.
+    Cached rows are admitted only when their bar end is <= snapshot fetched_at
+    and the snapshot is fresh; otherwise D1 fails closed and M15 relies on the
+    closed bars archived by the scanner loop. No timeframe guessing.
+    """
+    now = time.time()
+    slot = int(now // 900 * 900)
+    today = int(now // 86400 * 86400)
+    d1: dict[str, list] = {}
+    m15: dict[str, list] = {}
+    for sym in symbols:
+        rows_by_time: dict[int, dict] = {}
+        cached15 = _candles_peek(sym, "15m", "60d")
+        for r in _cache_final_rows(cached15, 900, now=now):
+            if r["time"] < slot:
+                rows_by_time[r["time"]] = r
+        try:
+            from liquidity_desk.data import bar_archive
+            archived = bar_archive.load_archive(sym, "15m").get("rows") or []
+            for r in _closed_ohlc_rows(archived):
+                if r["time"] < slot and r["time"] + 900 <= now:
+                    rows_by_time[r["time"]] = r
+        except Exception:  # noqa: BLE001 — archive is additive, cache still works
+            pass
+        if rows_by_time:
+            m15[sym] = [rows_by_time[t] for t in sorted(rows_by_time)]
+        d1_rows = [r for r in _cache_final_rows(
+            _candles_peek(sym, "1d", "6mo"), 86400, now=now) if r["time"] < today]
+        if not d1_rows:
+            cached_h1_6 = _candles_peek(sym, "1h", "6mo")
+            fetched_h1 = _cache_fetched_at(cached_h1_6)
+            if fetched_h1 is not None:
+                h1_6 = _cache_final_rows(cached_h1_6, 3600, now=now)
+                d1_rows = _daily_rows_from_h1(h1_6, today, fetched_h1)
+        if d1_rows:
+            d1[sym] = d1_rows
+    account_candles = {
+        "d1_breakout": d1,
+        "intraday": m15,
+        "single_entry": h1_candles,
+        "lot_acceleration": h1_candles,
+    }
+    account_timeframes = {
+        "d1_breakout": "1d",
+        "intraday": "15m",
+        "single_entry": "1h",
+        "lot_acceleration": "1h",
+    }
+    return account_candles, account_timeframes
+
+
 def _paper_tick_once() -> dict:
     """One deterministic paper tick: cached bars → quality gate → auto → mark."""
     import liquidity_desk.trading.paper_engine as paper_engine
@@ -3245,7 +3394,12 @@ def _paper_tick_once() -> dict:
                                     if float(bar["time"]) <= q["bar_time"]]
             prices = _paper_prices()
             auto = _paper_auto_tick(quality, prices)
-            res = paper_engine.mark_to_bars(candles, prices, account="all")
+            account_candles, account_timeframes = _paper_account_candles(
+                YAHOO_SYMBOLS, candles, quality)
+            res = paper_engine.mark_to_bars(
+                candles, prices, account="all",
+                account_candles=account_candles,
+                account_timeframes=account_timeframes)
             try:
                 cross_source = _cross_source_report()
             except Exception as exc:  # noqa: BLE001 — diagnostic cannot kill a tick

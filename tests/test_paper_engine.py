@@ -421,3 +421,81 @@ def test_settle_same_day_charges_no_swap():
 def test_settle_before_entry_epoch_is_clamped_to_zero():
     settled = _settle_direct(-5)
     assert settled["holding_days"] == 0.0
+
+
+def test_time_exit_closes_intraday_order_after_max_hold_bars():
+    req = order_req(strategy="intraday", risk_pct=0.25, max_hold_bars=2,
+                    signal={"bar_time": int(time.time()) - 900})
+    res = pe.place_order(req, PRICES, account="intraday")
+    assert res["ok"] is True
+    order = res["order"]
+    cutoff = int(datetime.fromisoformat(order["opened_at"]).timestamp())
+    signal_t = cutoff - 900
+    state = pe.load_state()
+    acct = pe._account(state, "intraday")
+    acct["orders"][0]["max_hold_from"] = signal_t
+    acct["orders"][0]["signal"]["bar_time"] = signal_t
+    pe.save_state(state)
+    base = {"open": 206.2, "high": 206.5, "low": 206.0}
+    bar_entry = {**base, "time": cutoff, "close": 206.4}
+    bar_next = {**base, "time": cutoff + 900, "close": 207.0}
+    first = pe.mark_to_bars(
+        {"GBPJPY": [bar_entry]}, PRICES, account="all",
+        account_candles={"intraday": {"GBPJPY": [bar_entry]}},
+        account_timeframes={"intraday": "15m"})
+    assert first["accounts"]["intraday"]["touched"] == 0
+    assert pe.snapshot("intraday")["stats"]["open"] == 1
+    second = pe.mark_to_bars(
+        {"GBPJPY": [bar_entry, bar_next]}, PRICES, account="all",
+        account_candles={"intraday": {"GBPJPY": [bar_entry, bar_next]}},
+        account_timeframes={"intraday": "15m"})
+    assert second["accounts"]["intraday"]["touched"] == 1
+    snap = pe.snapshot("intraday")
+    closed = snap["orders"][0]
+    assert closed["status"] == "closed" and closed["close_reason"] == "time"
+    assert closed["exit"] == pytest.approx(207.0)
+    assert closed["closed_r"] > 0
+
+
+def test_time_exit_is_disabled_when_candle_timeframe_does_not_match():
+    req = order_req(strategy="intraday", risk_pct=0.25, max_hold_bars=2,
+                    signal={"bar_time": int(time.time()) - 900})
+    order = pe.place_order(req, PRICES, account="intraday")["order"]
+    cutoff = int(datetime.fromisoformat(order["opened_at"]).timestamp())
+    signal_t = cutoff - 900
+    state = pe.load_state()
+    acct = pe._account(state, "intraday")
+    acct["orders"][0]["max_hold_from"] = signal_t
+    acct["orders"][0]["signal"]["bar_time"] = signal_t
+    pe.save_state(state)
+    bars = [{"time": cutoff + i * 3600, "open": 206.2, "high": 206.5,
+             "low": 206.0, "close": 206.4} for i in range(3)]
+    res = pe.mark_to_bars(
+        {"GBPJPY": bars}, PRICES, account="all",
+        account_candles={"intraday": {"GBPJPY": bars}},
+        account_timeframes={"intraday": "1h"})
+    assert res["accounts"]["intraday"]["touched"] == 0
+    assert pe.snapshot("intraday")["stats"]["open"] == 1
+
+
+def test_d1_time_exit_uses_daily_bars_and_20_day_default():
+    req = order_req(strategy="d1_breakout", risk_pct=0.5,
+                    signal={"bar_time": int(time.time()) - 86400})
+    order = pe.place_order(req, PRICES, account="d1_breakout")["order"]
+    cutoff = int(datetime.fromisoformat(order["opened_at"]).timestamp())
+    signal_t = cutoff - 86400
+    state = pe.load_state()
+    acct = pe._account(state, "d1_breakout")
+    acct["orders"][0]["max_hold_from"] = signal_t
+    acct["orders"][0]["signal"]["bar_time"] = signal_t
+    pe.save_state(state)
+    bars = [{"time": signal_t + 86400 * i, "open": 206.2, "high": 206.5,
+             "low": 206.0, "close": 206.4} for i in range(1, 21)]
+    res = pe.mark_to_bars(
+        {"GBPJPY": bars}, PRICES, account="all",
+        account_candles={"d1_breakout": {"GBPJPY": bars}},
+        account_timeframes={"d1_breakout": "1d"})
+    assert res["accounts"]["d1_breakout"]["touched"] == 1
+    closed = pe.snapshot("d1_breakout")["orders"][0]
+    assert closed["status"] == "closed" and closed["close_reason"] == "time"
+    assert closed["exit"] == pytest.approx(206.4)

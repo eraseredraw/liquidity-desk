@@ -30,6 +30,8 @@ def _isolate(tmp_path, monkeypatch):
                          "sample_error": None})
     monkeypatch.setattr(webui, "PAPER_SAMPLES_PATH",
                         tmp_path / "paper_samples.jsonl")
+    from liquidity_desk.data import bar_archive
+    monkeypatch.setattr(bar_archive, "ARCHIVE_DIR", tmp_path / "history")
 
 
 def _cache(symbol="GBPJPY", *, price=206.2, now=None, live=False):
@@ -72,8 +74,8 @@ def test_tick_uses_only_quality_ok_closed_bars_and_cache_only(monkeypatch):
         _cache("GBPJPY", live=True) if sym == "GBPJPY" else None))
     captured = {}
 
-    def fake_mark(candles, prices, account=None):
-        captured.update(candles=candles, prices=prices, account=account)
+    def fake_mark(candles, prices, account=None, **kwargs):
+        captured.update(candles=candles, prices=prices, account=account, **kwargs)
         return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
                 "equity": 100000.0, "open": 0, "equity_updated": True}
 
@@ -90,6 +92,9 @@ def test_tick_uses_only_quality_ok_closed_bars_and_cache_only(monkeypatch):
     assert result["auto_lifecycle"]["enabled"] is False
     assert captured["account"] == "all"
     assert set(captured["candles"]) == {"GBPJPY"}
+    assert set(captured["account_candles"]) == set(pe.ACCOUNTS)
+    assert captured["account_timeframes"]["d1_breakout"] == "1d"
+    assert captured["account_timeframes"]["intraday"] == "15m"
     quality = result["data_quality"]["GBPJPY"]
     assert quality["ok"] is True
     # The live last bar must never reach mark_to_bars.
@@ -111,7 +116,7 @@ def test_tick_integrity_gate_excludes_bad_symbol_but_reports_it(monkeypatch):
                         lambda sym, *a, **kw: caches.get(sym))
     captured = {}
 
-    def fake_mark(candles, prices, account=None):
+    def fake_mark(candles, prices, account=None, **kwargs):
         captured.update(candles=candles, account=account)
         return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
                 "equity": 100000.0, "open": 0, "equity_updated": True}
@@ -187,6 +192,31 @@ def test_tick_auto_path_respects_engine_veto_for_unconfirmed_signal(monkeypatch)
     assert "WAIT/NO TRADE" in auto["skipped"][0]["reason"]
     assert pe.snapshot()["stats"]["open"] == 0
     assert pe.snapshot()["stats"]["signals"]["total"] == 0
+
+
+def test_tick_auto_path_stops_emitting_when_single_entry_demoted(monkeypatch):
+    import json
+    closed = [{"id": f"o{i}", "symbol": "GBPJPY", "status": "closed",
+               "closed_r": -0.2, "costs_measured": False} for i in range(20)]
+    state = {"version": pe.STATE_VERSION, "accounts": {}, "orders": closed,
+             "signals": [], "events": []}
+    pe.STATE.write_text(json.dumps(state), encoding="utf-8")
+    monkeypatch.setattr(webui, "YAHOO_SYMBOLS", {"GBPJPY": "GBPJPY=X"})
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: _cache("GBPJPY"))
+    monkeypatch.setattr(webui, "_paper_prices", lambda: _prices())
+    monkeypatch.setenv(pe.PAPER_AUTO_ENV, "1")
+
+    def must_not_analyze(*a, **kw):
+        raise AssertionError("demoted single_entry must not analyze or open")
+
+    monkeypatch.setattr(webui, "_paper_tick_analysis", must_not_analyze)
+    result = webui.paper_tick()
+    auto = result["auto_lifecycle"]
+    assert auto["enabled"] is True and auto["account"] == "single_entry"
+    assert auto["attempted"] == 0
+    assert auto["model_status"]["status"] == "demoted"
+    assert "demoted" in auto["blocked"]
+    assert pe.snapshot()["stats"]["open"] == 0
 
 
 def test_paper_tick_analysis_reads_cache_only_and_overrides_entry_after_analysis(monkeypatch):
@@ -304,7 +334,7 @@ def test_tick_bad_data_blocks_auto_lifecycle_without_false_signal(monkeypatch):
     monkeypatch.setattr(webui, "_paper_tick_analysis", must_not_analyze)
     captured = {}
 
-    def fake_mark(candles, prices, account=None):
+    def fake_mark(candles, prices, account=None, **kwargs):
         captured["candles"] = candles
         return {"ok": True, "touched": 0, "filled": 0, "expired": 0,
                 "equity": 100000.0, "open": 0, "equity_updated": True}
@@ -584,3 +614,73 @@ def test_sample_summary_survives_malformed_fields(tmp_path):
     assert out["net_pnl_usd"] == 0.0
     assert out["integrity"]["ok"] is False
     assert out["integrity"]["issue_count"] >= 4
+
+
+def test_account_exit_candles_admit_only_final_bars_from_fresh_snapshots(monkeypatch):
+    now = int(time.time())
+    slot = now // 900 * 900
+    today = now // 86400 * 86400
+    m15 = {"fetched_at": now, "candles": [
+        {"time": slot - 1800, "open": 206.0, "high": 206.4, "low": 205.8, "close": 206.2},
+        {"time": slot - 900, "open": 206.2, "high": 206.5, "low": 206.0, "close": 206.3},
+        {"time": slot, "open": 206.3, "high": 206.6, "low": 206.1, "close": 206.4},
+    ]}
+    d1 = {"fetched_at": now, "candles": [
+        {"time": today - 86400, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0},
+        {"time": today, "open": 1.0, "high": 1.1, "low": 0.9, "close": 1.0},
+    ]}
+    caches = {"15m": m15, "1d": d1}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval))
+    account_candles, timeframes = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False, "reason": "missing candles"}})
+    assert timeframes["intraday"] == "15m" and timeframes["d1_breakout"] == "1d"
+    assert [b["time"] for b in account_candles["intraday"]["GBPUSD"]] == [
+        slot - 1800, slot - 900]
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [
+        today - 86400]
+    assert account_candles["single_entry"] == {}
+
+
+def test_account_exit_candles_fail_closed_on_stale_snapshot_and_use_archive(monkeypatch):
+    from liquidity_desk.data import bar_archive
+    now = int(time.time())
+    slot = now // 900 * 900
+    stale_at = now - webui.PAPER_MAX_BAR_AGE_S - 60
+    stale = {"fetched_at": stale_at, "candles": [
+        {"time": slot - 1800, "open": 206.0, "high": 206.4, "low": 205.8, "close": 206.2},
+        {"time": slot - 900, "open": 206.2, "high": 206.5, "low": 206.0, "close": 206.3},
+    ]}
+    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: stale)
+    archived = {"time": slot - 900, "open": 206.2, "high": 206.5,
+                "low": 206.0, "close": 206.3}
+    bar_archive.archive_rows("GBPUSD", "15m", [archived], source="scanner:15m")
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    # Stale cache snapshot is ignored; only the scanner archive row is used.
+    assert [b["time"] for b in account_candles["intraday"]["GBPUSD"]] == [slot - 900]
+    # No fresh D1/H1-6mo snapshot -> D1 exits fail closed rather than guess.
+    assert "GBPUSD" not in account_candles["d1_breakout"]
+
+
+def test_daily_h1_fallback_requires_final_hour_in_snapshot(monkeypatch):
+    day = 1_800_000_000 // 86400 * 86400
+    fixed_now = day + 86400 + 600  # 00:10 UTC next day
+    monkeypatch.setattr(webui.time, "time", lambda: fixed_now)
+    base = {"open": 1.0, "high": 1.01, "low": 0.99, "close": 1.0}
+    rows = [{"time": day + h * 3600, **base} for h in range(23)]
+    partial = {"fetched_at": day + 23 * 3600 + 20 * 60, "candles": rows}
+    caches = {"1h": partial}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval)
+                        if range_ == "6mo" else None)
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    # 23:20 snapshot lacks the 23:00-24:00 H1 bar -> day D not admitted
+    assert "GBPUSD" not in account_candles["d1_breakout"]
+    full = {"fetched_at": day + 86400 + 60,
+            "candles": rows + [{"time": day + 23 * 3600, **base}]}
+    caches["1h"] = full
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]

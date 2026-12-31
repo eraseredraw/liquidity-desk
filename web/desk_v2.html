@@ -177,6 +177,7 @@ details.fold[open] > summary{margin-bottom:10px}
   <span class="badge" id="sess">сессия</span>
   <button class="act" id="btnRefreshSnap" style="margin-left:auto;padding:4px 9px;font-size:11px" data-i18n="v2.refresh.button">Обновить снимок</button>
   <a href="/screen" class="sub" data-i18n="nav.screen">СКРИНЕР</a>
+  <a href="/heat" class="sub" data-i18n="shell.nav.heat">HEAT</a>
 </header>
 
 <nav>
@@ -794,14 +795,35 @@ async function loadFeeds() {
   } catch (e) { /* статус фидов не должен ломать страницу */ }
 }
 
-let D1_SIGNALS = [], MTF_SIGNALS = [];
+let D1_SIGNALS = [], MTF_SIGNALS = [], SCOREBOARD = null;
+
+async function ensureScoreboard() {
+  if (SCOREBOARD) return SCOREBOARD;
+  try {
+    const r = await fetch("/api/paper/scoreboard", { cache: "no-store" });
+    if (r.ok) SCOREBOARD = await r.json();
+  } catch (e) { /* scoreboard не должен ломать страницу */ }
+  return SCOREBOARD;
+}
+
+function modelDemoted(account) {
+  const a = SCOREBOARD && SCOREBOARD.accounts && SCOREBOARD.accounts[account];
+  return !!(a && a.status === "demoted");
+}
+
+function modelFwdLabel(account) {
+  const a = SCOREBOARD && SCOREBOARD.accounts && SCOREBOARD.accounts[account];
+  if (!a) return "";
+  const st = a.status === "active" ? "active" : a.status === "demoted" ? "demoted — новые входы остановлены" : "collecting";
+  return " · вирт-модель: " + st + " (" + (a.closed == null ? 0 : a.closed) + "/" + (a.min_closed == null ? 20 : a.min_closed) + " закр.)";
+}
 
 function heroSignalLabels() {
   const out = [];
-  (D1_SIGNALS || []).forEach(s => {
+  if (!modelDemoted("d1_breakout")) (D1_SIGNALS || []).forEach(s => {
     if (s && s.symbol) out.push(s.symbol + " · D1 " + (s.direction === "long" ? "LONG" : "SHORT"));
   });
-  (MTF_SIGNALS || []).forEach(s => {
+  if (!modelDemoted("intraday")) (MTF_SIGNALS || []).forEach(s => {
     if (!s || !s.symbol || (s.model && s.model !== "orb_m15")) return;
     out.push(s.symbol + " · M15 ORB " + (s.direction === "long" ? "LONG" : "SHORT"));
   });
@@ -2216,12 +2238,13 @@ async function loadD1() {
   const box = $("#d1List"); const meta = $("#d1Meta");
   if (!box) return;
   try {
+    await ensureScoreboard();
     const r = await fetch("/api/d1-signals", { cache: "no-store" });
     const d = await r.json();
     const rows = (d && d.signals) || [];
     D1_SIGNALS = rows;
     paintHero();
-    const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
+    const paperMeta = (d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "") + modelFwdLabel("d1_breakout");
     if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
     if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных D1-пробоев. Скан запускается по закрытию дня.</div>'; return; }
     box.innerHTML = rows.slice(0, 8).map(s => {
@@ -2250,12 +2273,13 @@ async function loadMtf() {
   const box = $("#mtfList"); const meta = $("#mtfMeta");
   if (!box) return;
   try {
+    await ensureScoreboard();
     const r = await fetch("/api/mtf-signals", { cache: "no-store" });
     const d = await r.json();
     const rows = (d && d.signals) || [];
     MTF_SIGNALS = rows;
     paintHero();
-    const paperMeta = d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "";
+    const paperMeta = (d.paper ? " · вирт: " + (d.paper.open || 0) + " откр / " + (d.paper.closed || 0) + " закр" : "") + modelFwdLabel("intraday");
     if (meta) meta.textContent = (rows.length ? (rows.length + " сигнал(ов) · " + String(d.updated || "").replace("T", " ").slice(0, 16)) : "пока нет сигналов") + " · TG: " + (d.telegram_configured ? "ON" : "OFF") + paperMeta;
     if (!rows.length) { box.innerHTML = '<div class="empty">Нет активных MTF-сигналов M15 ORB.</div>'; return; }
     box.innerHTML = rows.slice(0, 8).map(s => {

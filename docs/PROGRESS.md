@@ -39,3 +39,23 @@
 ## Правило на будущее
 
 После каждого изменения: обновить этот файл/`STRICT_TODO.md`, прогнать только затронутые тесты + `ruff` + затронутые Node-тесты, затем коммит/пуш. Полный suite — только когда меняется общий код.
+
+
+## Сделано (31.12.2026, ветка cleanup/f1-measured-costs)
+
+- [x] **F1 measured costs (opt-in)**: `build_measured_costs.py` (MT5 M1 экспорт + broker spec → measured JSON с provenance, p95 spread, span ≥180d, fail-loud), `slippage_pct` + provenance в `costs.py`/`validate_costs.py`, 6-я проверка `check_f1_ready.py`. Без экспорта F1 остаётся **BLOCKED**, `measured=false`.
+- [x] **Delta F9/F9b на measured costs**: `research/measured_costs_delta.py` — BLOCKED без `LD_MEASURED_COSTS`, ничего не пишет; immutable `reports/f9*_validation_report.json` не перезаписываются.
+- [x] **Чистка**: удалён `paper_trading.py` + тест (дубль `paper_engine.py`); M5 sniper убран из `sentinel.DEFAULT_CONFIG`, `strategy_registry`, `advice.py`/`strategy.py`, оставлен research-бенчем; `backtest_grid.json` помечен stale sidecar без перегенерации, `/api/gates` отдаёт `snapshot_generated`; `POSITION_MANAGEMENT_SPEC.md` — design-only.
+- [x] **Heatmap починен**: восстановлен runtime-кэш `var/cache/lock/*_1h_2y.json`; `/heat` не блокируется `/api/zones-map`, читает `?symbol=&window=`, ссылка `HEAT` на главной; Playwright desktop/mobile OK.
+- [x] **Forward paper scoreboard**: `core/paper_scoreboard.py`, `/api/paper/scoreboard`, панель на `/paper`; `collecting` (<20 closed), `active` (avg>0), `demoted` (avg≤0); `d1_breakout`/`intraday` не эмитят новые входы у demoted-модели.
+- [x] **Vembit вторая волна**: `research/vembit_wave2.py` + `reports/vembit_wave2.json` + тесты; отчёт перегенерирован после boundary purge (31.12): M15 60d 2640 trial'ов, 282 train-positive, 0 strict, watchlist пуст; H1 2y 810 trial'ов, 90 train-positive, 0 strict, watchlist только `v_ichimoku_cloud_breakout` H1+trend (+0.0306/+0.0147/+0.0417R, PF 1.027, p=0.783, q=0.904). Промоушена нет; слой research-only.
+- [x] Документы: `docs/CLEANUP_REPORT.md`, `CHANGELOG.md`, обновлены README, docs/README, REPOSITORY_STATE_REPORT, POSITION_MANAGEMENT_SPEC.
+
+- [x] **M5 sniper возвращён по решению владельца (31.12.2026)**: восстановлены `advice.py`, `strategy.py`, `strategy_registry.py`, `sentinel.py`; `config/sentinel_config.json` `m5.enabled=true` с пометкой, что research NO-GO остаётся и прибыльность не заявляется; `test_ny_open` снова проверяет маршрутизацию m5.
+- [x] **Ревью PR #1 (round 3) исправлено**: H1→D1 fallback (`_daily_rows_from_h1`) требует `day + 86400 <= fetched_at`, иначе день не допускается; тест с pre-midnight снимком добавлен.
+- [x] **Ревью PR #1 (round 2) исправлено**: exit-свечи 15m/D1 допускаются только закрытые на момент снимка (`bar_time + interval <= fetched_at`, свежесть ≤ `PAPER_MAX_BAR_AGE_S`), stale D1 fail-closed; tick loop обновляет `1d/6mo` и `1h/6mo` по TTL 1ч; backfill архива применяет ту же финальность (59 частичных баров вычищены).
+- [x] **Первый закрытый forward-paper трейд (31.12 09:47 UTC)**: после включения per-account timeframes и max-hold выходов `intraday` GBPUSD закрыт по TP с `closed_r=+1.6384`; scoreboard: `intraday` 1 closed / 1 open, `d1_breakout` 2 open, остальные `collecting`. Автотик webui (`LD_PAPER_TICK_S=3600`, `LD_PAPER_AUTO=1`) теперь реально закрывает сделки и пополняет scoreboard.
+- [x] **Ревью PR #1 (round 1) исправлено**: delta пиннится к тем же свечам и отклоняет SAMPLE_MISMATCH; measured slippage не протекает на непокрытые символы; Vembit split purge границ + проброс ошибок costs (отчёт перегенерирован); сканер M15 сам пишет бары в архив; max-hold time exits в paper engine (D1 20 дней, M15 32 бара) на правильных таймфреймах; single_entry auto tick уважает demoted.
+- [x] **Архив истории баров**: `data/bar_archive.py` + хук в `mtf_signals --loop`, `var/history` (279 182 бара из кэшей 15m/H1/5m), тесты `tests/test_bar_archive.py`; M15 ORB можно перепроверять на растущей истории.
+- [x] **DST-проверка M15 ORB (31.12)**: сессии 06/07/08/09 UTC на M15 60d — 07:00 UTC лучшая (OOS +0.134R, n=160), 08:00 UTC OOS −0.058R; оставляем 07:00 UTC, DST-перепривязка не улучшает.
+- [x] **Удалены legacy-страницы и их render-тесты**: `web/index.html`, `web/desk.html`, `web/dashboard.html`, `web/tradingview.html`, `web/legacy/dashboard.html`, `tests/render_test.mjs`, `tests/desk_render_test.mjs`; обновлены `tests/test_ui_modes.py`, `scripts/project_audit.py`, `docs/LEGACY_PAGES.md`, README, `docs/UI.md`. `/paper` по умолчанию открывает активный счёт `d1_breakout` (раньше — пустой `single_entry`).

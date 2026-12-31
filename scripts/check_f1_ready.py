@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -100,6 +101,31 @@ def check_costs_valid(path: Path = COSTS) -> Check:
     return Check("costs schema valid", False, detail)
 
 
+def check_measured_env() -> Check:
+    """LD_MEASURED_COSTS points to a valid measured file with provenance."""
+    env_path = os.environ.get("LD_MEASURED_COSTS", "").strip()
+    if not env_path:
+        return Check("measured costs env", False,
+                     "LD_MEASURED_COSTS not set (assumption path)")
+    path = Path(env_path).expanduser()
+    ok, errors = validate_costs(path)
+    if not ok:
+        detail = "; ".join(errors[:3])
+        if len(errors) > 3:
+            detail += f" (+{len(errors) - 3} more)"
+        return Check("measured costs env", False, detail)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return Check("measured costs env", False, f"unreadable: {exc}")
+    meta = data.get("_meta") or {}
+    prov = meta.get("provenance")
+    if not isinstance(prov, dict) or not isinstance(prov.get("symbols"), dict):
+        return Check("measured costs env", False, "provenance envelope missing")
+    return Check("measured costs env", True,
+                 f"{path} source={meta.get('source')} symbols={len(data.get('symbols') or {})}")
+
+
 def check_mt5_exports(directory: Path = MT5_DIR) -> Check:
     """Exports exist, parse, carry SPREAD and cover at least six months."""
     if not directory.is_dir():
@@ -145,6 +171,7 @@ def run_checks(root: Path = ROOT) -> list[Check]:
         check_provider_keys(root / "config" / "data_source.json"),
         check_costs_measured(root / "config" / "costs.json"),
         check_costs_valid(root / "config" / "costs.json"),
+        check_measured_env(),
         check_mt5_exports(root / "data" / "mt5"),
     ]
 

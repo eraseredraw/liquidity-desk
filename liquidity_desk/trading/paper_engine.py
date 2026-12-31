@@ -63,6 +63,8 @@ STRATEGY_VERSIONS = {
     "d1_breakout": "d1-breakout-v1",
     "intraday": "intraday-mtf-v1",
 }
+MAX_HOLD_BARS = {"d1_breakout": 20, "intraday": 32}
+MAX_HOLD_TIMEFRAMES = {"d1_breakout": "1d", "intraday": "15m"}
 PAPER_AUTO_ENV = "LD_PAPER_AUTO"
 SIGNAL_TTL_S = 3600
 TERMINAL_SIGNAL_STATUSES = ("opened", "expired", "missed", "rejected")
@@ -517,12 +519,27 @@ def validate_order(state: dict, req: dict, prices: dict | None = None, *,
 
     setup_id = str(req.get("setup_id") or "").strip() or None
 
+    max_hold_raw = req.get("max_hold_bars")
+    max_hold_bars = MAX_HOLD_BARS.get(strategy)
+    if max_hold_raw is not None:
+        if (isinstance(max_hold_raw, bool)
+                or not isinstance(max_hold_raw, (int, float))
+                or not math.isfinite(float(max_hold_raw))
+                or int(max_hold_raw) != max_hold_raw
+                or int(max_hold_raw) < 1):
+            return veto("max_hold_bars должен быть целым >= 1")
+        max_hold_bars = int(max_hold_raw)
+    max_hold_timeframe = (MAX_HOLD_TIMEFRAMES.get(strategy)
+                          if max_hold_bars is not None else None)
+
     return {
         "veto": False, "reason": "",
         "account": name, "strategy": strategy, "strategy_version": strategy_version,
         "symbol": sym, "side": side, "type": order_type,
         "expires_at": expires_ts,
         "setup_id": setup_id,
+        "max_hold_bars": max_hold_bars,
+        "max_hold_timeframe": max_hold_timeframe,
         "entry": entry, "stop": stop, "tp": tp, "rr": rr, "lots": lots,
         "risk_pct": guard["risk_pct"], "risk_money": guard.get("risk_money"),
         "margin": margin_detail,
@@ -559,6 +576,9 @@ def _open_in_state(state: dict, req: dict, prices: dict | None,
         "setup_id": plan.get("setup_id"),
         "execution_seq": None,
         "expires_at": plan.get("expires_at"),
+        "max_hold_bars": plan.get("max_hold_bars"),
+        "max_hold_timeframe": plan.get("max_hold_timeframe"),
+        "max_hold_from": _epoch((plan.get("signal") or {}).get("bar_time")),
         "symbol": plan["symbol"], "side": plan["side"],
         "entry": plan["entry"], "requested_entry": plan["entry"],
         "stop": plan["stop"], "tp": plan["tp"],
@@ -1036,7 +1056,7 @@ def _process_pending(acct: dict, candles_by_symbol: dict) -> tuple[int, int]:
 
 
 def _mark_account(state: dict, name: str, candles_by_symbol: dict,
-                  prices: dict) -> dict:
+                  prices: dict, *, timeframe: str | None = None) -> dict:
     acct = _account(state, name)
     filled, expired = _process_pending(acct, candles_by_symbol)
     touched = 0
@@ -1051,6 +1071,24 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
         cutoff = opened_at
         if fill_bar is not None and (cutoff is None or fill_bar > cutoff):
             cutoff = fill_bar
+        max_hold_bars = order.get("max_hold_bars")
+        if max_hold_bars is None:
+            max_hold_bars = MAX_HOLD_BARS.get(str(order.get("strategy") or ""))
+        try:
+            max_hold_bars = int(max_hold_bars) if max_hold_bars is not None else None
+        except (TypeError, ValueError):
+            max_hold_bars = None
+        if max_hold_bars is not None and max_hold_bars < 1:
+            max_hold_bars = None
+        order_tf = (order.get("max_hold_timeframe")
+                    or MAX_HOLD_TIMEFRAMES.get(str(order.get("strategy") or "")))
+        if max_hold_bars is not None and order_tf is not None and timeframe != order_tf:
+            max_hold_bars = None
+        hold_from = fill_bar if fill_bar is not None else _epoch(order.get("max_hold_from"))
+        if hold_from is None and fill_bar is None:
+            hold_from = _epoch((order.get("signal") or {}).get("bar_time"))
+        if hold_from is None:
+            hold_from = cutoff
         for bar in candles:
             t = bar.get("time")
             bar_epoch = _epoch(t)
@@ -1089,6 +1127,29 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
                         ambiguous_exit=bool(hit_sl and hit_tp))
                 touched += 1
                 break
+            if max_hold_bars is not None:
+                held = 0
+                for b in candles:
+                    bt = _epoch(b.get("time"))
+                    if (bt is not None and hold_from is not None
+                            and bt > hold_from and bt <= bar_epoch):
+                        held += 1
+                if held >= max_hold_bars:
+                    close_price = bar.get("close")
+                    if not (_num(close_price) and float(close_price) > 0):
+                        break
+                    close_price = float(close_price)
+                    if (_pnl_usd(order["symbol"], order["side"], order["entry"],
+                                 close_price, order["lots"], prices) is None
+                            or _pnl_usd(order["symbol"], order["side"], order["entry"],
+                                        order["stop"], order["lots"], prices) is None):
+                        seen.pop(bar_epoch, None)
+                        break
+                    _save_marked(order, seen)
+                    _settle(state, acct, order, close_price, "time", prices,
+                            exit_epoch=bar_epoch)
+                    touched += 1
+                    break
         _save_marked(order, seen)
     open_orders = [o for o in acct["orders"] if o.get("status") == "open"]
     unrealized = [
@@ -1106,7 +1167,9 @@ def _mark_account(state: dict, name: str, candles_by_symbol: dict,
 
 
 def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
-                 account: str | None = None) -> dict:
+                 account: str | None = None,
+                 account_candles: dict | None = None,
+                 account_timeframes: dict | None = None) -> dict:
     """Проверить открытые ордера и pending-заявки по ЗАКРЫТЫМ H1-барам.
 
     Pending limit/stop (S2) fill по закрытому бару с penetration buffer и
@@ -1120,8 +1183,14 @@ def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
     if str(account or "").strip().lower() == "all":
         with LOCK:
             state = load_state()
-            results = {name: _mark_account(state, name, candles_by_symbol, prices)
-                       for name in ACCOUNTS}
+            results = {}
+            for name in ACCOUNTS:
+                sym_candles = candles_by_symbol
+                if isinstance(account_candles, dict) and name in account_candles:
+                    sym_candles = account_candles.get(name) or {}
+                tf = (account_timeframes or {}).get(name)
+                results[name] = _mark_account(state, name, sym_candles, prices,
+                                              timeframe=tf)
             save_state(state)
             default = results[DEFAULT_ACCOUNT]
             return {"ok": True,
@@ -1135,7 +1204,8 @@ def mark_to_bars(candles_by_symbol: dict, prices: dict | None = None, *,
     name = _account_name(account)
     with LOCK:
         state = load_state()
-        result = _mark_account(state, name, candles_by_symbol, prices)
+        result = _mark_account(state, name, candles_by_symbol, prices,
+                               timeframe=(account_timeframes or {}).get(name))
         save_state(state)
         return result
 

@@ -907,6 +907,14 @@ def metadata() -> dict:
             "costs (assumption) run ~0.07-0.19R, above the flat 0.05R research "
             "assumption; no strategy is promoted. See docs/VEMBIT_LAYER.md."
         ),
+        "wave2": {
+            "report": "reports/vembit_wave2.json",
+            "promotion": "research_only_no_promotion",
+            "note": ("Second-wave grid/filter search (H1 2y + M15 60d): 0 strict "
+                     "survivors after BH multiple-testing; watchlist is "
+                     "v_ichimoku_cloud_breakout (weak, research-only). See "
+                     "docs/VEMBIT_LAYER.md section 8."),
+        },
         "available": {
             name: {"title": spec["title"], "defaults": spec["defaults"],
                    "source": spec["source"]}

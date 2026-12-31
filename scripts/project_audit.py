@@ -90,10 +90,14 @@ def check_tests() -> dict:
 
 
 def check_render() -> dict:
-    code, out = run(["node", "tests/render_test.mjs"], timeout=180)
-    ok = code == 0 and "OK: все проверки пройдены" in out
-    return result("ok" if ok else "fail",
-                  "render_test: assertions OK" if ok else f"render_test rc={code}: {out[-300:]}")
+    failed = []
+    for path in sorted((ROOT / "tests").glob("*.mjs")):
+        code, out = run(["node", str(path)], timeout=180)
+        if code != 0:
+            failed.append(f"{path.name} rc={code}: {out[-200:]}")
+    if failed:
+        return result("fail", "; ".join(failed)[:500])
+    return result("ok", "all Node render tests OK")
 
 
 def check_compile() -> dict:
@@ -239,21 +243,19 @@ def check_instruments() -> dict:
 
 def check_palette() -> dict:
     problems = []
-    for page in ("index.html", "dashboard.html", "desk.html"):
-        text = (ROOT / "web" / page).read_text(encoding="utf-8")
-        for var in ("--chart-bg", "--chart-text", "--chart-grid", "--chart-border"):
-            if var not in text:
-                problems.append(f"{page}: no {var}")
-        if "#0e161a" not in text or "#3ddc84" not in text or "#ff3b30" not in text:
-            problems.append(f"{page}: canonical palette literals missing")
-    dash = (ROOT / "web" / "dashboard.html").read_text(encoding="utf-8")
-    if 'getComputedStyle(document.documentElement)' not in dash or 'applyChartTheme' not in dash:
-        problems.append("dashboard: live chart palette re-read not wired")
-    if '"oxide"' not in dash:
-        problems.append("dashboard: oxide palette missing")
+    chart = (ROOT / "web" / "chart.html").read_text(encoding="utf-8")
+    for var in ("--chart-bg", "--chart-text", "--chart-grid", "--chart-border"):
+        if var not in chart:
+            problems.append(f"chart.html: no {var}")
+    if "#0e161a" not in chart or "#3ddc84" not in chart or "#ff3b30" not in chart:
+        problems.append("chart.html: canonical palette literals missing")
+    tokens = (ROOT / "web" / "tokens.css").read_text(encoding="utf-8")
+    for var in ("--chart-bg", "--chart-text", "--chart-grid", "--chart-border"):
+        if var not in tokens:
+            problems.append(f"tokens.css: no {var}")
     if problems:
         return result("fail", "; ".join(problems))
-    return result("ok", "3 pages share canonical CSS chart palette")
+    return result("ok", "chart.html + tokens.css share canonical chart palette")
 
 
 def check_git() -> dict:

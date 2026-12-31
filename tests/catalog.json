@@ -4072,29 +4072,43 @@
         {
           "id": "tests/test_paper_replay.py::test_replay_events_uses_paper_engine_and_restores_state",
           "name": "test_replay_events_uses_paper_engine_and_restores_state",
-          "line": 21,
+          "line": 23,
           "description": "test replay events uses paper engine and restores state",
           "markers": []
         },
         {
           "id": "tests/test_paper_replay.py::test_replay_events_records_margin_cap_veto_without_opening",
           "name": "test_replay_events_records_margin_cap_veto_without_opening",
-          "line": 46,
+          "line": 48,
           "description": "test replay events records margin cap veto without opening",
           "markers": []
         },
         {
           "id": "tests/test_paper_replay.py::test_replay_strategy_adds_params_and_evaluator_with_vembit_registry",
           "name": "test_replay_strategy_adds_params_and_evaluator_with_vembit_registry",
-          "line": 63,
+          "line": 65,
           "description": "test replay strategy adds params and evaluator with vembit registry",
           "markers": []
         },
         {
           "id": "tests/test_paper_replay.py::test_replay_time_exit_uses_bar_clock_not_wall_clock",
           "name": "test_replay_time_exit_uses_bar_clock_not_wall_clock",
-          "line": 80,
+          "line": 82,
           "description": "test replay time exit uses bar clock not wall clock",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_replay.py::test_min_lot_required_deposit_reports_risk_and_margin_floor",
+          "name": "test_min_lot_required_deposit_reports_risk_and_margin_floor",
+          "line": 98,
+          "description": "test min lot required deposit reports risk and margin floor",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_replay.py::test_replay_events_small_equity_uses_min_lot_floor_honestly",
+          "name": "test_replay_events_small_equity_uses_min_lot_floor_honestly",
+          "line": 115,
+          "description": "test replay events small equity uses min lot floor honestly",
           "markers": []
         }
       ]
@@ -4685,6 +4699,36 @@
           "name": "test_addon_cap_is_two",
           "line": 95,
           "description": "Дальше двух блоков пирамида превращается в сетку: потолок жёсткий.",
+          "markers": []
+        }
+      ]
+    },
+    "tests/test_quant_audit.py": {
+      "kind": "python",
+      "description": "Deterministic tests for the pure-Python quant audit helper.",
+      "imports": [
+        "liquidity_desk.research.quant_audit"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_quant_audit.py::test_bootstrap_ci_is_deterministic_and_positive_for_clear_winner",
+          "name": "test_bootstrap_ci_is_deterministic_and_positive_for_clear_winner",
+          "line": 15,
+          "description": "test bootstrap ci is deterministic and positive for clear winner",
+          "markers": []
+        },
+        {
+          "id": "tests/test_quant_audit.py::test_audit_handles_empty_invalid_and_constant_values",
+          "name": "test_audit_handles_empty_invalid_and_constant_values",
+          "line": 24,
+          "description": "test audit handles empty invalid and constant values",
+          "markers": []
+        },
+        {
+          "id": "tests/test_quant_audit.py::test_monte_carlo_drawdown_bounds_and_observed",
+          "name": "test_monte_carlo_drawdown_bounds_and_observed",
+          "line": 40,
+          "description": "test monte carlo drawdown bounds and observed",
           "markers": []
         }
       ]
@@ -7181,8 +7225,8 @@
     }
   },
   "summary": {
-    "files": 114,
-    "python_tests": 853,
+    "files": 115,
+    "python_tests": 858,
     "node_files": 13
   }
 }

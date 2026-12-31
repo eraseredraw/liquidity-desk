@@ -153,7 +153,7 @@ def _finite_number(value) -> bool:
 - `scripts/watchdog_services.sh --dry-run` использует тот же порт/Python/лог.
 - В `docs/` есть единая карта `docs/README.md`; в `README.md` актуальные запуск, статус, тесты и ссылки.
 - `/api/health` отвечает 200; главная `/` открывается; `/api/paper/samples/summary` отвечает.
-- Полный offline-safe прогон не хуже `882 passed` (0 fail), `ruff check` clean,
+- Полный offline-safe прогон не хуже `887 passed` (0 fail), `ruff check` clean,
   render-тесты зелёные; каталог тестов свежий.
 
 ### Milestone 2 — Decision Desk (в работе; empty state и stale/override сделаны)

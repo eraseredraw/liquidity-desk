@@ -33,15 +33,20 @@
    префиксные тесты, next-open/stop-first, явные издержки `measured=false`,
    train/OOS выбор только на train, отдельный paper replay через настоящий
    Risk Engine, фиксация margin cap/издержек, запрет промоушена без
-   независимой проверки. Это закрывает большую часть `quant-foundations`.
+   независимой проверки, а также внутренний
+   `research/quant_audit.py` (bootstrap CI среднего net R, t-статистика,
+   Monte Carlo drawdown; чистый Python, тесты). Bootstrap-аудит уже применён
+   к лидерам Vembit OOS — все 95% CI включают 0. Это закрывает большую часть
+   `quant-foundations`.
 4. **Что стоит добавить следующим шагом (без сторонних зависимостей):**
-   bootstrap CI / deflated Sharpe для лидеров, walk-forward по нескольким
-   окнам, Monte Carlo drawdown и BH/Bonferroni поправка на multiple testing.
-   Это можно сделать чистым Python в `research/` и покрыть тестами.
+   walk-forward по нескольким окнам, deflated Sharpe и BH/Bonferroni поправка
+   на multiple testing. Это можно сделать чистым Python в `research/` и
+   покрыть тестами; bootstrap CI и Monte Carlo drawdown уже готовы.
 
 ## Решение
 
 - Сторонние скиллы **не устанавливали** (нет подходящего в Explore, а
-  исполняемые внешние скрипты без отдельного одобрения — лишний риск).
+  исполняемые внешние скрипты без отдельного одобрения — лишний риск);
+  ключевые методики реализованы внутри как `research/quant_audit.py`.
 - Используем их как источник методик; при желании владельца можно добавить
   `quant-foundations` после ревью кода и проверки зависимостей.

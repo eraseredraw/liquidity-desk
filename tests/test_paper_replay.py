@@ -4,6 +4,8 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
@@ -91,3 +93,40 @@ def test_replay_time_exit_uses_bar_clock_not_wall_clock():
     assert out["closed"] == 1 and out["close_reasons"] == {"manual": 1}
     assert out["holding_days"] and out["holding_days"][0] < 0.1
     assert out["costs_measured_any"] is False
+
+
+def test_min_lot_required_deposit_reports_risk_and_margin_floor():
+    out = pr.min_lot_required_deposit("EURUSD", 1.1000, 1.0990, risk_pct=0.5)
+    assert out["min_lot"] == 0.01 and out["risk_pct"] == 0.5
+    assert out["risk_money_0_01_usd"] == 1.0
+    assert out["required_deposit_risk_usd"] == 200.0
+    assert out["required_deposit_usd"] >= out["required_deposit_risk_usd"]
+    assert out["measured"] is False and out["source"] == "assumption"
+    with pytest.raises(ValueError):
+        pr.min_lot_required_deposit("EURUSD", 1.1, 1.1)
+    with pytest.raises(ValueError):
+        pr.min_lot_required_deposit("NOPE", 1.1, 1.0)
+    with pytest.raises(ValueError):
+        pr.min_lot_required_deposit("EURUSD", float("nan"), 1.0)
+    with pytest.raises(ValueError):
+        pr.min_lot_required_deposit("EURUSD", 1.1, 1.0, risk_pct=float("nan"))
+
+
+def test_replay_events_small_equity_uses_min_lot_floor_honestly(tmp_path):
+    bars = [
+        bar(0, 1.1000, 1.1010, 1.0995, 1.1005),
+        bar(1, 1.1005, 1.1020, 1.1000, 1.1015),
+        bar(2, 1.1015, 1.1230, 1.1010, 1.1200),
+    ]
+    events = [{"strategy": "small", "side": 1, "signal_bar": 0, "entry_bar": 1,
+               "stop": 1.0900, "tp_r": 2.0}]
+    out = pr.replay_events("EURUSD", bars, events, strategy_name="small",
+                           prices={"EURUSD": 1.1005}, equity=50.0,
+                           state_path=tmp_path / "small.json")
+    assert out["equity"] == 50.0
+    assert out["opened"] == 0 and out["vetoed"] == 1 and out["closed"] == 0
+    assert "минимальный лот 0.01" in next(iter(out["veto_reasons"]))
+    ok = pr.replay_events("EURUSD", bars, events, strategy_name="small",
+                          prices={"EURUSD": 1.1005}, equity=100000.0,
+                          state_path=tmp_path / "big.json")
+    assert ok["opened"] == 1 and ok["closed"] == 1

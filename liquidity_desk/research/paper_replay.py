@@ -16,6 +16,7 @@ before any strategy is promoted.
 
 from __future__ import annotations
 
+import math
 import tempfile
 import time
 from datetime import datetime, timezone
@@ -59,11 +60,75 @@ def _valid_events(bars, events, max_hold_bars):
     return valid
 
 
+def min_lot_required_deposit(symbol: str, entry: float, stop: float, *,
+                             risk_pct: float = 0.5, prices: dict | None = None) -> dict:
+    """Approximate deposit needed to open the minimum 0.01 lot safely.
+
+    Checks both the per-trade risk budget (risk_pct of equity) and the
+    configured margin cap (leverage/max_margin_pct assumption). Uses the
+    authoritative sizing/risk helpers; never opens an order.
+    """
+    import liquidity_desk.core.risk_guard as risk_guard
+    import liquidity_desk.core.sizing as sizing
+    import liquidity_desk.trading.paper_engine as pe
+
+    sym = str(symbol or "").upper()
+    try:
+        entry_f, stop_f = float(entry), float(stop)
+        rp = float(risk_pct)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("entry, stop and risk_pct must be numeric") from exc
+    risk = abs(entry_f - stop_f)
+    if not (sym and math.isfinite(entry_f) and math.isfinite(stop_f)
+            and math.isfinite(risk) and risk > 0 and entry_f > 0 and stop_f > 0):
+        raise ValueError("symbol and positive finite entry/stop with non-zero risk required")
+    if not (math.isfinite(rp) and 0 < rp <= 100):
+        raise ValueError("risk_pct must be in (0, 100]")
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    spec = SYMBOL_SPECS.get(sym)
+    if not spec:
+        raise ValueError(f"unknown symbol: {sym}")
+    prices = prices or {}
+    rate = pe.quote_to_usd(sym, prices)
+    if rate <= 0:
+        raise ValueError("missing FX conversion rate for quote currency")
+    risk_per_lot = risk * float(spec["contract"]) * rate
+    risk_money_001 = 0.01 * risk_per_lot
+    deposit_risk = risk_money_001 / (rp / 100.0)
+    rules = risk_guard.load_rules()
+    settings = risk_guard.margin_settings(rules)
+    if not settings.get("valid"):
+        raise ValueError("margin config invalid (leverage/max_margin_pct)")
+    lev = float(settings["leverage"])
+    cap_pct = float(settings["max_margin_pct"])
+    margin = sizing.margin_required(sym, 0.01, entry_f, prices=prices, leverage=lev)
+    if not margin.get("ok"):
+        raise ValueError(f"margin calculation failed: {margin.get('reason')}")
+    deposit_margin = float(margin["required_usd"]) / (cap_pct / 100.0)
+    return {
+        "symbol": sym, "min_lot": 0.01, "risk_pct": rp,
+        "risk_per_lot_usd": round(risk_per_lot, 4),
+        "risk_money_0_01_usd": round(risk_money_001, 4),
+        "required_deposit_risk_usd": round(deposit_risk, 2),
+        "required_deposit_margin_usd": round(deposit_margin, 2),
+        "required_deposit_usd": round(max(deposit_risk, deposit_margin), 2),
+        "leverage": lev, "max_margin_pct": cap_pct,
+        "measured": False, "source": "assumption",
+        "note": "Approximate deposit for 0.01 lot; Risk Engine remains authoritative.",
+    }
+
+
 def replay_events(symbol: str, bars, events, *, strategy_name: str = "research",
                   risk_pct: float = 0.5, max_trades: int = 40,
                   max_hold_bars: int = 32, prices: dict | None = None,
-                  state_path: Path | str | None = None) -> dict:
-    """Replay events through paper_engine in an isolated state; return stats."""
+                  state_path: Path | str | None = None,
+                  equity: float | None = None) -> dict:
+    """Replay events through paper_engine in an isolated state; return stats.
+
+    `equity` optionally seeds a fresh isolated account with that cash/equity
+    (to test small deposits and the 0.01 min-lot floor); it never touches
+    the user's paper state.
+    """
     import liquidity_desk.trading.paper_engine as pe
 
     clean = _clean_rows(bars)
@@ -74,6 +139,15 @@ def replay_events(symbol: str, bars, events, *, strategy_name: str = "research",
         raise ValueError("symbol required")
     if int(max_trades) < 1 or int(max_hold_bars) < 1:
         raise ValueError("max_trades and max_hold_bars must be >= 1")
+    if equity is not None:
+        try:
+            eq = float(equity)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("equity must be a positive finite number") from exc
+        if not (eq > 0 and eq == eq and eq != float("inf")):
+            raise ValueError("equity must be a positive finite number")
+    else:
+        eq = None
     valid = _valid_events(clean, events, int(max_hold_bars))
     if len(valid) > int(max_trades):
         last = len(valid) - 1
@@ -103,6 +177,7 @@ def replay_events(symbol: str, bars, events, *, strategy_name: str = "research",
         "symbol": sym, "strategy": strategy_name, "read_only": True,
         "production_change_allowed": False, "paper_state_isolated": True,
         "attempted": len(sample), "available_events": len(events or []),
+        "equity": eq,
         "valid_events": len(valid), "opened": 0, "vetoed": 0,
         "veto_reasons": {}, "closed": 0, "close_reasons": {},
         "closed_r": [], "gross_r": [], "pnl_usd": [], "cost_r": [],
@@ -119,6 +194,12 @@ def replay_events(symbol: str, bars, events, *, strategy_name: str = "research",
                 tmp = tempfile.TemporaryDirectory(prefix="ld-paper-replay-")
                 pe.STATE = Path(tmp.name) / "paper_state.json"
             pe._now = fake_now
+            if eq is not None:
+                fresh = pe._empty()
+                acct = pe._account(fresh)
+                acct["equity"] = eq
+                acct["cash"] = eq
+                pe.save_state(fresh)
             for ev, eb, side, entry, stop, tp_r, risk in sample:
                 tp = entry + side * tp_r * risk
                 if side == 1 and not (stop < entry < tp):

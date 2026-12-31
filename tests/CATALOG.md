@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 114 files, 853 Python tests, 13 Node test files.
+Summary: 115 files, 858 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -788,7 +788,7 @@ Autonomous execution S1: order model, lifecycle, cancellation, expiry.
 - `tests/test_paper_orders_lifecycle.py::test_pending_survives_bars_before_expiry` — test pending survives bars before expiry
 - `tests/test_paper_orders_lifecycle.py::test_expired_pending_frees_risk_slot` — test expired pending frees risk slot
 
-## `tests/test_paper_replay.py` (4 tests)
+## `tests/test_paper_replay.py` (6 tests)
 
 Deterministic tests for isolated paper-engine replay of M15 research events.
 
@@ -796,6 +796,8 @@ Deterministic tests for isolated paper-engine replay of M15 research events.
 - `tests/test_paper_replay.py::test_replay_events_records_margin_cap_veto_without_opening` — test replay events records margin cap veto without opening
 - `tests/test_paper_replay.py::test_replay_strategy_adds_params_and_evaluator_with_vembit_registry` — test replay strategy adds params and evaluator with vembit registry
 - `tests/test_paper_replay.py::test_replay_time_exit_uses_bar_clock_not_wall_clock` — test replay time exit uses bar clock not wall clock
+- `tests/test_paper_replay.py::test_min_lot_required_deposit_reports_risk_and_margin_floor` — test min lot required deposit reports risk and margin floor
+- `tests/test_paper_replay.py::test_replay_events_small_equity_uses_min_lot_floor_honestly` — test replay events small equity uses min lot floor honestly
 
 ## `tests/test_paper_setup_stats.py` (4 tests)
 
@@ -915,6 +917,14 @@ Market-data schema and candle-quality checks at the provider boundary.
 - `tests/test_pyramid.py::test_missing_levels_return_empty_not_zero` — None остаётся None: ноль в уровне входа означает «цена 0», а не «нет данных».
 - `tests/test_pyramid.py::test_rules_are_preregistered_and_visible` — test rules are preregistered and visible
 - `tests/test_pyramid.py::test_addon_cap_is_two` — Дальше двух блоков пирамида превращается в сетку: потолок жёсткий.
+
+## `tests/test_quant_audit.py` (3 tests)
+
+Deterministic tests for the pure-Python quant audit helper.
+
+- `tests/test_quant_audit.py::test_bootstrap_ci_is_deterministic_and_positive_for_clear_winner` — test bootstrap ci is deterministic and positive for clear winner
+- `tests/test_quant_audit.py::test_audit_handles_empty_invalid_and_constant_values` — test audit handles empty invalid and constant values
+- `tests/test_quant_audit.py::test_monte_carlo_drawdown_bounds_and_observed` — test monte carlo drawdown bounds and observed
 
 ## `tests/test_replay.py` (8 tests)
 

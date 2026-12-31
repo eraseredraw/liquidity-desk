@@ -124,7 +124,8 @@ Paths in the table are inside `liquidity_desk/` unless noted (`web/`, `docs/`).
 | `web/dashboard.html` | Legacy deep dashboard kept for reference; its tabs are merged into `/` («Глубже»), and `/classic` redirects to `/` for old bookmarks |
 | `research/m15_strategies.py` | Offline M15 intraday research bench: ORB, liquidity sweep + reclaim, BOS+FVG retest, EMA pullback, plus descriptive ATR impulse/range; CLI and read-only `/api/research/m15` |
 | `research/vembit_layer.py` | Optional Vembit-style research layer: 15 independently implemented strategies from Vembit's public list, opt-in via `vembit=1`/checkbox/`--vembit`; no Vembit API, account, or live orders; research-only, no promotion (`docs/VEMBIT_LAYER.md`) |
-| `research/paper_replay.py` | Research-only replay of M15 events through the real paper engine in an isolated temporary state (Risk Engine, margin cap, costs, ledger); never touches user `var/paper_state.json` |
+| `research/paper_replay.py` | Research-only replay of M15 events through the real paper engine in an isolated temporary state (Risk Engine, margin cap, costs, ledger, optional small-deposit `equity` and 0.01-lot required-deposit helper); never touches user `var/paper_state.json` |
+| `research/quant_audit.py` | Pure-Python research audit: percentile bootstrap CI for mean net R, normal-approximation t-stat, Monte Carlo bootstrap drawdown; no dependencies, descriptive only |
 | `web/desk.html` | Legacy oxide desk kept for comparison; `/desk` redirects to `/` |
 | `web/chart.html` | One instrument, full size: every level labelled, thesis, outcome, alternatives |
 | `web/reviews.html` | Verdict post-mortems across symbols: expected vs fact, why it failed, where the money was |
@@ -206,7 +207,7 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(882 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
+(887 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
 tests. Use the catalog for a fast loop:
 

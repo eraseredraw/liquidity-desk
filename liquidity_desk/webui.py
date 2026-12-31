@@ -323,6 +323,7 @@ def _candle_write_disk(path: Path, payload: dict) -> None:
 
 def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
     """Сначала дешёвый прямой Yahoo: полный каскад с Kraken стоит +16 с."""
+    request_started_at = time.time()
     try:
         df = providers.fetch(YAHOO_SYMBOLS[symbol], interval, range_, prefer="yahoo")
     except Exception:
@@ -336,6 +337,7 @@ def _candle_fetch(symbol: str, interval: str, range_: str) -> dict:
     fidelity = attrs.get("instrument_fidelity")
     payload = {
         "symbol": symbol, "interval": interval, "range": range_,
+        "request_started_at": request_started_at,
         "fetched_at": time.time(),
         "provider": provider,
         "source_symbol": source_symbol,
@@ -3291,27 +3293,55 @@ def _closed_ohlc_rows(rows: list) -> list[dict]:
     return out
 
 
-def _cache_final_rows(cached, interval_s: int, *, now: float) -> list[dict]:
-    """Closed rows from a cache snapshot only if bar end <= fetched_at and
-    the snapshot itself is within PAPER_MAX_BAR_AGE_S (fail closed)."""
+def _cache_snapshot_time(cached) -> float | None:
+    """Moment the snapshot's data can be trusted to contain: the request start
+    (not the response time, which may straddle a bar boundary) when present."""
     fetched = _cache_fetched_at(cached)
     if fetched is None:
+        return None
+    started = None
+    if isinstance(cached, dict):
+        try:
+            started = float(cached.get("request_started_at"))
+        except (TypeError, ValueError, OverflowError):
+            started = None
+    if started is not None and math.isfinite(started) and 0 < started <= fetched:
+        return started
+    return fetched
+
+
+def _cache_final_rows(cached, interval_s: int, *, now: float) -> list[dict]:
+    """Closed rows from a cache snapshot only if bar end <= snapshot time and
+    the snapshot itself is within PAPER_MAX_BAR_AGE_S (fail closed)."""
+    fetched = _cache_fetched_at(cached)
+    snapshot_time = _cache_snapshot_time(cached)
+    if fetched is None or snapshot_time is None:
         return []
     age = now - fetched
     if age < 0 or age > PAPER_MAX_BAR_AGE_S:
         return []
     rows = _closed_ohlc_rows((cached or {}).get("candles") or [])
-    return [r for r in rows if r["time"] + int(interval_s) <= fetched]
+    return [r for r in rows if r["time"] + int(interval_s) <= snapshot_time]
 
 
-def _daily_rows_from_h1(rows: list[dict], today: int, fetched_at: float) -> list[dict]:
-    """Aggregate closed H1 rows into daily bars only for days whose final hour
-    (day + 86400) was already in the snapshot (fetched_at)."""
+def _daily_rows_from_h1(rows: list[dict], today: int, snapshot_time: float,
+                        asset_class: str = "unknown",
+                        calendar: str | None = None) -> list[dict]:
+    """Aggregate closed H1 rows into daily bars only for complete sessions.
+
+    A day D is admitted only when its whole UTC day ended by snapshot_time and
+    the bar for the session's expected final open hour is actually present in
+    the snapshot (calendar-aware; holidays fail closed instead of sealing a
+    partial day)."""
+    from liquidity_desk.data import providers
+
     days: dict[int, dict] = {}
+    times_by_day: dict[int, set[int]] = {}
     for r in rows:
         day = int(r["time"] // 86400 * 86400)
-        if day >= today or day + 86400 > fetched_at:
+        if day >= today or day + 86400 > snapshot_time:
             continue
+        times_by_day.setdefault(day, set()).add(r["time"])
         cur = days.get(day)
         if cur is None:
             days[day] = {"time": day, "open": r["open"], "high": r["high"],
@@ -3320,7 +3350,17 @@ def _daily_rows_from_h1(rows: list[dict], today: int, fetched_at: float) -> list
             cur["high"] = max(cur["high"], r["high"])
             cur["low"] = min(cur["low"], r["low"])
             cur["close"] = r["close"]
-    return [days[k] for k in sorted(days)]
+    out = []
+    for day in sorted(days):
+        expected = None
+        for hour in range(23, -1, -1):
+            if not providers._slot_closed(day + hour * 3600, asset_class, calendar):
+                expected = day + hour * 3600
+                break
+        if expected is None or expected not in times_by_day.get(day, set()):
+            continue
+        out.append(days[day])
+    return out
 
 
 def _paper_account_candles(symbols, h1_candles: dict, quality: dict):
@@ -3357,10 +3397,19 @@ def _paper_account_candles(symbols, h1_candles: dict, quality: dict):
             _candles_peek(sym, "1d", "6mo"), 86400, now=now) if r["time"] < today]
         if not d1_rows:
             cached_h1_6 = _candles_peek(sym, "1h", "6mo")
-            fetched_h1 = _cache_fetched_at(cached_h1_6)
-            if fetched_h1 is not None:
+            snapshot_time = _cache_snapshot_time(cached_h1_6)
+            if snapshot_time is not None:
                 h1_6 = _cache_final_rows(cached_h1_6, 3600, now=now)
-                d1_rows = _daily_rows_from_h1(h1_6, today, fetched_h1)
+                try:
+                    from liquidity_desk.data import providers
+                    asset_class = ((cached_h1_6 or {}).get("asset_class")
+                                   or providers.asset_class(sym))
+                    calendar = providers.session_calendar(
+                        (cached_h1_6 or {}).get("provider"), asset_class)
+                except Exception:  # noqa: BLE001 — fall back to fail-closed default
+                    asset_class, calendar = "unknown", None
+                d1_rows = _daily_rows_from_h1(h1_6, today, snapshot_time,
+                                              asset_class, calendar)
         if d1_rows:
             d1[sym] = d1_rows
     account_candles = {

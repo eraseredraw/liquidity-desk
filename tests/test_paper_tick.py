@@ -684,3 +684,49 @@ def test_daily_h1_fallback_requires_final_hour_in_snapshot(monkeypatch):
     account_candles, _ = webui._paper_account_candles(
         ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
     assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]
+
+
+def test_daily_h1_fallback_requires_expected_final_hour_bar(monkeypatch):
+    # Monday 2027-01-18 UTC: forex session's expected final hour is 23:00
+    day = 1_800_000_000 // 86400 * 86400 + 3 * 86400
+    fixed_now = day + 86400 + 600
+    monkeypatch.setattr(webui.time, "time", lambda: fixed_now)
+    base = {"open": 1.0, "high": 1.01, "low": 0.99, "close": 1.0}
+    rows = [{"time": day + h * 3600, **base} for h in range(23)]
+    caches = {"1h": {"fetched_at": day + 86400 + 60, "candles": rows}}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval)
+                        if range_ == "6mo" else None)
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    # Provider lag: 23:00 bar is missing even though fetched_at > midnight.
+    assert "GBPUSD" not in account_candles["d1_breakout"]
+    caches["1h"] = {"fetched_at": day + 86400 + 60,
+                    "candles": rows + [{"time": day + 23 * 3600, **base}]}
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]
+
+
+def test_daily_h1_fallback_uses_request_start_not_response_time(monkeypatch):
+    day = 1_800_000_000 // 86400 * 86400 + 3 * 86400
+    fixed_now = day + 86400 + 60
+    monkeypatch.setattr(webui.time, "time", lambda: fixed_now)
+    base = {"open": 1.0, "high": 1.01, "low": 0.99, "close": 1.0}
+    rows = [{"time": day + h * 3600, **base} for h in range(24)]
+    # Request started 23:59:50 and returned 00:00:20; the 23:00 bar was still
+    # forming at request time even though its end <= response fetched_at.
+    caches = {"1h": {"request_started_at": day + 23 * 3600 + 3590,
+                     "fetched_at": day + 86400 + 20,
+                     "candles": rows}}
+    monkeypatch.setattr(webui, "_candles_peek",
+                        lambda sym, interval, range_: caches.get(interval)
+                        if range_ == "6mo" else None)
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    assert "GBPUSD" not in account_candles["d1_breakout"]
+    caches["1h"] = {**caches["1h"], "request_started_at": day + 86400 + 1,
+                    "fetched_at": day + 86400 + 30}
+    account_candles, _ = webui._paper_account_candles(
+        ["GBPUSD"], {}, {"GBPUSD": {"ok": False}})
+    assert [b["time"] for b in account_candles["d1_breakout"]["GBPUSD"]] == [day]

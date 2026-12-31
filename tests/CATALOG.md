@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 120 files, 896 Python tests, 13 Node test files.
+Summary: 120 files, 897 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -616,7 +616,7 @@ Deterministic tests for shared metrics + full paper loop E2E fixture.
 - `tests/test_metrics.py::test_session_of_buckets` — test session of buckets
 - `tests/test_metrics.py::test_end_to_end_fixture_market_to_signal_risk_paper_metrics` — Deterministic: features -> canonical signal -> risk -> paper -> close -> metrics.
 
-## `tests/test_mtf_signals.py` (7 tests)
+## `tests/test_mtf_signals.py` (8 tests)
 
 Offline tests for the H4/H1/M15 paper/research signal scanner.
 
@@ -627,6 +627,7 @@ Offline tests for the H4/H1/M15 paper/research signal scanner.
 - `tests/test_mtf_signals.py::test_notify_dedupes_and_formats_mtf` — test notify dedupes and formats mtf
 - `tests/test_mtf_signals.py::test_h1_zone_signal_uses_engine_result` — test h1 zone signal uses engine result
 - `tests/test_mtf_signals.py::test_mtf_signals_api_enriches_paper_order` — test mtf signals api enriches paper order
+- `tests/test_mtf_signals.py::test_telegram_bot_mtf_command` — test telegram bot mtf command
 
 ## `tests/test_news_bias.py` (18 tests)
 

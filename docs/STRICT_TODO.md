@@ -75,8 +75,8 @@
     `/paper?account=intraday` и переключатель счетов.
   - Проверка: `tests/test_mtf_signals.py` (7); targeted 77 passed; ruff clean;
     13 Node OK; каталог 896 Python-тестов; живой сигнал USDJPY M15 открыт.
-- [~] **Коммит и пуш текущего результата** (D1 paper + MTF + chart cleanup + docs)
-  и зелёный CI.
+- [x] **Коммит и пуш текущего результата** (D1 paper + MTF + chart cleanup + docs):
+  `3f81592` в `origin/main`; CI success (run `52916377992`).
 
 ## P1 — рабочая система и деньги
 

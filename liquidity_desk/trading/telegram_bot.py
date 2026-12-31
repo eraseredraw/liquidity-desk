@@ -39,7 +39,8 @@ COMMANDS = (
     "/btc - статус битка\n"
     "/stats - тиражи сигналов: WR, Wilson CI, что мешает\n"
     "/d1 - последние сигналы D1 Breakout (вход/SL/TP/RR)\n"
-    "/signals - последние сигналы D1 + сводка журнала\n"
+    "/mtf - последние сигналы H4/H1/M15 (research/paper)\n"
+    "/signals - последние D1 + MTF + сводка журнала\n"
     "/status - система: активные инструменты, процессы\n"
     "/help - это сообщение"
 )
@@ -149,17 +150,51 @@ def cmd_d1() -> str:
     return "\n".join(lines)
 
 
+def cmd_mtf() -> str:
+    """Latest H4/H1/M15 research/paper signals from var/mtf_signals.json."""
+    path = HERE / "var" / "mtf_signals.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        rows = raw.get("signals") if isinstance(raw, dict) else raw
+        rows = rows if isinstance(rows, list) else []
+    except Exception:
+        rows = []
+    if not rows:
+        return "MTF H4/H1/M15: сигналов пока нет."
+    lines = ["<b>MTF H4/H1/M15 · последние сигналы</b>", ""]
+    for s in rows[:10]:
+        side = "LONG" if s.get("direction") == "long" else "SHORT"
+        tf = html.escape(str(s.get("timeframe") or "MTF").upper())
+        model = html.escape(str(s.get("model") or "mtf"))
+        paper = s.get("paper_status")
+        paper_txt = ""
+        if paper:
+            paper_txt = " · вирт: " + html.escape(str(paper))
+            if s.get("paper_reason"):
+                paper_txt += " (" + html.escape(str(s.get("paper_reason"))) + ")"
+        lines.append(
+            f"<b>{html.escape(str(s.get('symbol') or '?'))} {tf} {model} {side}</b> · "
+            f"вход {html.escape(str(s.get('entry')))} · SL {html.escape(str(s.get('sl')))} · "
+            f"TP {html.escape(str(s.get('tp')))} · RR {html.escape(str(s.get('rr')))}{paper_txt}"
+        )
+    lines.append("")
+    lines.append("<i>Research/paper-кандидат, не live-сделка; издержки — assumption.</i>")
+    return "\n".join(lines)
+
+
 def cmd_signals() -> str:
-    """D1 signals plus the signal-journal summary."""
+    """D1 + MTF signals plus the signal-journal summary."""
     d1 = cmd_d1()
+    mtf = cmd_mtf()
     try:
         import liquidity_desk.core.signals_log as signals_log
         journal = signals_log.report_text() or ""
     except Exception:
         journal = ""
+    out = d1 + "\n\n" + mtf
     if journal:
-        return d1 + "\n\n<b>Журнал сигналов</b>\n" + html.escape(journal)
-    return d1
+        out += "\n\n<b>Журнал сигналов</b>\n" + html.escape(journal)
+    return out
 
 
 def handle(chat_id: int, text: str) -> None:
@@ -177,6 +212,8 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, cmd_stats())
     elif cmd == "/d1":
         send(chat_id, cmd_d1())
+    elif cmd == "/mtf":
+        send(chat_id, cmd_mtf())
     elif cmd == "/signals":
         send(chat_id, cmd_signals())
     elif cmd == "/advice":

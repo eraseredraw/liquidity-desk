@@ -42,7 +42,7 @@ python3 -m liquidity_desk.trading.mtf_signals --once --no-paper --no-telegram
 ```
 
 API: `GET /api/mtf-signals`, `GET /api/entry-markers` (MTF-маркеры также
-попадают на `/chart`).
+попадают на `/chart`). Telegram-бот: `/mtf` и `/signals` (D1 + MTF).
 
 ## Ограничения
 

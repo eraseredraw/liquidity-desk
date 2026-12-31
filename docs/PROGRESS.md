@@ -14,14 +14,14 @@
 - [x] `/api/d1-signals` и D1-панель показывают виртуальный статус/ордер/исход; в `/paper` переключатель счетов `single_entry` / `lot_acceleration` / `d1_breakout`.
 - [x] `/chart` почищен: маркеры агентов убраны с графика (остались в списке событий), зоны и УСЛ — только 2 ближайших уровня без жёлтых подписей на оси.
 - [x] Удалены неиспользуемые промт-документы (`docs/LYRA_PROMPT.md`, `docs/PROMPT_EXTERNAL_MODEL_REVIEW.md`).
-- [x] **MTF H4/H1/M15**: новый `liquidity_desk/trading/mtf_signals.py` (H4 EMA pullback, H1 Zone Liquidity, M15 ORB/EMA pullback), маркеры на `/chart`, панель на `/`, Telegram с дедупом, API `/api/mtf-signals`, отдельный paper-счёт `intraday` (risk 0.25%, каждый сигнал включая вето — в журнале `signals`).
+- [x] **MTF H4/H1/M15**: новый `liquidity_desk/trading/mtf_signals.py` (H4 EMA pullback, H1 Zone Liquidity, M15 ORB/EMA pullback), маркеры на `/chart`, панель на `/`, Telegram с дедупом и бот `/mtf`/`/signals`, API `/api/mtf-signals`, отдельный paper-счёт `intraday` (risk 0.25%, каждый сигнал включая вето — в журнале `signals`).
 
 Последний код-коммит: см. `git log` (MTF H4/H1/M15 scanner + intraday paper account).
 
 ## Текущее состояние (проверено)
 
 - После D1-этапа полный offline-safe прогон: **918 passed, 2 skipped, 4 deselected**; CI run `52914816581` — success.
-- После MTF-этапа targeted-прогон: **77 passed** (`test_mtf_signals`, `test_d1_breakout`, `test_paper_lifecycle`, `test_paper_engine`, `test_ui_shell`); ruff clean; 13 Node render-тестов OK; каталог — 896 Python-тестов. Полный suite проверит CI.
+- После MTF-этапа targeted-прогон: **77 passed**; затем +8 `test_mtf_signals`; ruff clean; 13 Node render-тестов OK; каталог — 897 Python-тестов. CI по коммиту `3f81592` — success (run `52916377992`).
 - `ruff check .` — clean; 13 Node render-тестов — OK; каталог тестов — 896 Python-тестов.
 - Живые сервисы: webui `http://127.0.0.1:8000/`, D1 loop `--interval 300`, Telegram-бот polling, MTF loop (запускается после пуша).
 - Текущие D1-сигналы в `d1_breakout`: XAUUSD sell 0.02 лот (open), EURUSD sell 0.37 лот (open), DAX buy — `rejected` Risk Engine `max_concurrent 2 >= 2` (повтор после кулдауна).

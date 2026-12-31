@@ -3057,6 +3057,7 @@
         "liquidity_desk.trading.strategy",
         "liquidity_desk.trading.strategy_registry",
         "liquidity_desk.trading.telegram_alert",
+        "liquidity_desk.trading.telegram_bot",
         "liquidity_desk.webui"
       ],
       "tests": [
@@ -3107,6 +3108,13 @@
           "name": "test_mtf_signals_api_enriches_paper_order",
           "line": 142,
           "description": "test mtf signals api enriches paper order",
+          "markers": []
+        },
+        {
+          "id": "tests/test_mtf_signals.py::test_telegram_bot_mtf_command",
+          "name": "test_telegram_bot_mtf_command",
+          "line": 161,
+          "description": "test telegram bot mtf command",
           "markers": []
         }
       ]
@@ -7553,7 +7561,7 @@
   },
   "summary": {
     "files": 120,
-    "python_tests": 896,
+    "python_tests": 897,
     "node_files": 13
   }
 }

@@ -156,3 +156,23 @@ def test_mtf_signals_api_enriches_paper_order(tmp_path, monkeypatch):
     assert data["signals"][0]["paper_account"] == "intraday"
     assert data["paper"]["account"] == "intraday"
     assert data["paper"]["open"] == 1
+
+
+def test_telegram_bot_mtf_command(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    from liquidity_desk.trading import telegram_bot
+    importlib.reload(telegram_bot)
+    monkeypatch.setattr(telegram_bot, "HERE", tmp_path)
+    var = tmp_path / "var"
+    var.mkdir()
+    (var / "mtf_signals.json").write_text(json.dumps({"signals": [{
+        "symbol": "USDJPY", "timeframe": "15m", "model": "ema_pullback_m15",
+        "direction": "short", "entry": 162.3, "sl": 162.4, "tp": 162.1,
+        "rr": 2.0, "paper_status": "open",
+    }]}), encoding="utf-8")
+    text = telegram_bot.cmd_mtf()
+    assert "USDJPY 15M ema_pullback_m15 SHORT" in text
+    assert "вирт: open" in text
+    assert "/mtf" in telegram_bot.COMMANDS

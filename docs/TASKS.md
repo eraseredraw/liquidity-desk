@@ -1464,3 +1464,19 @@ web/legacy/dashboard.html без изменения API. dashboard.html в ре�
     и нет `var/paper_state.json` для read-only route). `ruff check .` clean;
     Node render-тесты OK. Сигнальные формулы, Risk Engine, S3, paper state,
     F9/F9b NO-GO и HOLDOUT не изменялись.
+  - Продолжение ночного аудита (без изменения торговой логики):
+    `80ce9b0` калибровка игнорирует non-finite/битые вероятности и исходы
+    (раньше NaN ронял `_reliability_rows`); `3903b49` `signals_log.stats/grade`
+    устойчивы к non-dict строкам, non-finite R и битым `ctx`; `d7de8b8`
+    `data/events.py` игнорирует битые записи истории, non-finite TR и
+    восстанавливает повреждённый архив; `781be4a` календарь игнорирует битый
+    `fetched_at`/non-dict события в кэше; `b25bf48` `filter_contribution._delta_bootstrap`
+    индексирует квантили по фактическому числу bootstrap-выборок (раньше IndexError
+    на разреженных непересекающихся плечах).
+  - `1ee67ca`: добавлен `scripts/test_catalog.py` + сгенерированные
+    `tests/CATALOG.md`/`tests/catalog.json` (815 Python-тестов + 13 node-файлов,
+    краткое описание к каждому; `select/run --changed <path>` выбирает только
+    связанные тесты по импортам; `check` проверяет свежесть каталога). Полный
+    offline-safe прогон после всех правок: **841 passed, 2 skipped, 4 deselected**
+    (3 известных environment-зависимых fail: кэш daily-range и отсутствие
+    `var/paper_state.json`), 99.6 c; `ruff check` clean.

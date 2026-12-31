@@ -90,7 +90,13 @@ const byId = id => document.getElementById(id);
 const esc = s => String(s == null ? "—" : s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const v = (x, d = 3) => typeof x === "number" && isFinite(x) ? x.toFixed(d) : "—";
 const pct = (x, p) => typeof x === "number" && isFinite(x) && p ? ((x / p - 1) * 100).toFixed(2) + "%" : "—";
-let DATA = null, SYMS = [], ZONES = {};
+let DATA = null, SYMS = [], ZONES = {}, ZONES_LOADING = false, ZONES_READY = false;
+const Q = {
+  get: k => {
+    const m = new RegExp("[?&]" + k + "=([^&]*)").exec((typeof location !== "undefined" && location.search) || "");
+    return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+  }
+};
 
 function kpi(m, val) { return `<div class="kpi"><div class="m">${esc(m)}</div><b>${esc(val)}</b></div>`; }
 
@@ -146,30 +152,46 @@ function fillSymbols() {
   if (SYMS.some(s => s.symbol === prev)) sel.value = prev;
 }
 
+async function loadZones() {
+  if (ZONES_LOADING || ZONES_READY) return;
+  ZONES_LOADING = true;
+  try {
+    const z = await fetch("/api/zones-map", { cache: "no-store" }).then(r => r.json());
+    ZONES = z.symbols || z.rows || {};
+    ZONES_READY = true;
+    if (DATA && DATA.heat && DATA.heat.status === "ok") render();
+  } catch (_) {
+    ZONES = {};
+  } finally {
+    ZONES_LOADING = false;
+  }
+}
+
 async function load() {
   try {
-    const sym = byId("symbol").value;
     const win = byId("window").value;
-    const url = `/api/heat?window=${encodeURIComponent(win)}` + (sym ? `&symbol=${encodeURIComponent(sym)}` : "");
-    const d = await fetch(url, { cache: "no-store" }).then(r => r.json());
+    const want = Q.get("symbol") || byId("symbol").value || "";
+    const url = `/api/heat?window=${encodeURIComponent(win)}` + (want ? `&symbol=${encodeURIComponent(want)}` : "");
+    let d = await fetch(url, { cache: "no-store" }).then(r => r.json());
     SYMS = d.symbols || [];
     fillSymbols();
-    DATA = d;
-    if (!DATA.heat && SYMS.length) {
-      byId("symbol").value = SYMS[0].symbol;
-      DATA = await fetch(`/api/heat?window=${encodeURIComponent(win)}&symbol=${encodeURIComponent(SYMS[0].symbol)}`,
+    if (!d.heat && SYMS.length) {
+      const sym = SYMS[0].symbol;
+      byId("symbol").value = sym;
+      d = await fetch(`/api/heat?window=${encodeURIComponent(win)}&symbol=${encodeURIComponent(sym)}`,
         { cache: "no-store" }).then(r => r.json());
+    } else if (want && SYMS.some(s => s.symbol === want)) {
+      byId("symbol").value = want;
     }
-    if (!ZONES[byId("symbol").value]) {
-      try {
-        const z = await fetch("/api/zones-map", { cache: "no-store" }).then(r => r.json());
-        ZONES = z.symbols || z.rows || {};
-      } catch (_) { ZONES = {}; }
-    }
+    DATA = d;
     render();
+    loadZones();
   } catch (e) {
     byId("meta").textContent = "ошибка: " + e.message;
   }
+}
+if (Q.get("window") && byId("window").querySelector(`option[value="${Q.get("window")}"]`)) {
+  byId("window").value = Q.get("window");
 }
 byId("reload").onclick = load;
 byId("symbol").onchange = load;

@@ -7,7 +7,6 @@
 1. [README проекта](../README.md) — что это, быстрый запуск, честный статус.
 2. [PRODUCT_SPEC.md](PRODUCT_SPEC.md) — цель продукта, capability map, критерии готовности и вопросы владельцу.
 3. [PROGRESS.md](PROGRESS.md) — короткий журнал: что сделано, чем проверено, что дальше.
-4. [HANDOFF.md](HANDOFF.md) — полная выжимка требований и состояния для нового чата.
 4. [TASKS.md](TASKS.md) — журнал выполненных работ и текущий фокус.
 5. [PRIORITY_TRADING_INTELLIGENCE.md](PRIORITY_TRADING_INTELLIGENCE.md) — действующий приоритет исследований.
 6. [ROADMAP.md](ROADMAP.md) — направление развития (частично историческое; сверяться с PRODUCT_SPEC/TASKS).

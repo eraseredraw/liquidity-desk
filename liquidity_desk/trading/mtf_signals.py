@@ -697,6 +697,16 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
     else:
         signals, prices = scan(symbols=symbols, fetcher=fetcher, now=now,
                                timeframes=timeframes), {}
+    demoted = None
+    if paper and not dry and signals:
+        try:
+            from liquidity_desk.core import paper_scoreboard
+            allowed, card = paper_scoreboard.model_allowed("intraday")
+            if not allowed:
+                demoted = card
+                signals = []
+        except Exception:
+            pass
     markers = [record_signal(s) for s in signals] if record else []
     paper_result = None
     if paper and not dry and signals:
@@ -726,7 +736,7 @@ def run_once(symbols: list[str] | None = None, *, dry: bool = False,
             grade_result = {"error": f"{type(exc).__name__}: {exc}"}
     return {"signals": signals, "markers": markers,
             "notifications": sent, "paper": paper_result,
-            "agents": agent_result, "grade": grade_result}
+            "agents": agent_result, "grade": grade_result, "demoted": demoted}
 
 
 def main(argv: list[str] | None = None) -> int:

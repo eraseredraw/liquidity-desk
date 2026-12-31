@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 122 files, 913 Python tests, 13 Node test files.
+Summary: 123 files, 921 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -895,6 +895,19 @@ Deterministic tests for isolated paper-engine replay of M15 research events.
 - `tests/test_paper_replay.py::test_replay_time_exit_uses_bar_clock_not_wall_clock` — test replay time exit uses bar clock not wall clock
 - `tests/test_paper_replay.py::test_min_lot_required_deposit_reports_risk_and_margin_floor` — test min lot required deposit reports risk and margin floor
 - `tests/test_paper_replay.py::test_replay_events_small_equity_uses_min_lot_floor_honestly` — test replay events small equity uses min lot floor honestly
+
+## `tests/test_paper_scoreboard.py` (8 tests)
+
+Forward paper scoreboard: closed virtual trades decide model continuation.
+
+- `tests/test_paper_scoreboard.py::test_collecting_before_min_closed` — test collecting before min closed
+- `tests/test_paper_scoreboard.py::test_demoted_after_20_negative_closed` — test demoted after 20 negative closed
+- `tests/test_paper_scoreboard.py::test_active_after_20_positive_closed` — test active after 20 positive closed
+- `tests/test_paper_scoreboard.py::test_scoreboard_lists_all_accounts_without_mutating_state` — test scoreboard lists all accounts without mutating state
+- `tests/test_paper_scoreboard.py::test_scoreboard_ignores_closed_without_numeric_r` — test scoreboard ignores closed without numeric r
+- `tests/test_paper_scoreboard.py::test_d1_run_once_blocks_signals_when_model_demoted` — test d1 run once blocks signals when model demoted
+- `tests/test_paper_scoreboard.py::test_mtf_run_once_blocks_signals_when_model_demoted` — test mtf run once blocks signals when model demoted
+- `tests/test_paper_scoreboard.py::test_scoreboard_api_route` — test scoreboard api route
 
 ## `tests/test_paper_setup_stats.py` (4 tests)
 

@@ -3004,6 +3004,13 @@ def paper_page():
     return _page("paper.html")
 
 
+@app.get("/api/paper/scoreboard")
+def paper_scoreboard_route():
+    """Forward paper scoreboard: closed virtual trades decide model continuation."""
+    import liquidity_desk.core.paper_scoreboard as paper_scoreboard
+    return paper_scoreboard.scoreboard()
+
+
 @app.get("/api/paper")
 def paper_snapshot(account: str | None = None):
     """Счёт, ордера, события терминала (account: single_entry | lot_acceleration | d1_breakout)."""

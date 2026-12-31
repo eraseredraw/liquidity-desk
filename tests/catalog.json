@@ -3920,56 +3920,56 @@
         {
           "id": "tests/test_p0_market_risk.py::test_env_unset_keeps_assumption_contract",
           "name": "test_env_unset_keeps_assumption_contract",
-          "line": 160,
+          "line": 161,
           "description": "test env unset keeps assumption contract",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_measured_costs_override_and_mark_symbols",
           "name": "test_measured_costs_override_and_mark_symbols",
-          "line": 166,
+          "line": 167,
           "description": "test measured costs override and mark symbols",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_full_measured_coverage_marks_meta_measured",
           "name": "test_full_measured_coverage_marks_meta_measured",
-          "line": 188,
+          "line": 189,
           "description": "test full measured coverage marks meta measured",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_invalid_measured_costs_fail_loudly",
           "name": "test_invalid_measured_costs_fail_loudly",
-          "line": 211,
+          "line": 212,
           "description": "test invalid measured costs fail loudly",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_fetch_attaches_full_provenance",
           "name": "test_fetch_attaches_full_provenance",
-          "line": 248,
+          "line": 249,
           "description": "test fetch attaches full provenance",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_envelope_marks_incomplete_last_bar",
           "name": "test_envelope_marks_incomplete_last_bar",
-          "line": 273,
+          "line": 274,
           "description": "test envelope marks incomplete last bar",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_envelope_fails_closed_on_unknown_fields",
           "name": "test_envelope_fails_closed_on_unknown_fields",
-          "line": 287,
+          "line": 288,
           "description": "test envelope fails closed on unknown fields",
           "markers": []
         },
         {
           "id": "tests/test_p0_market_risk.py::test_asset_class_from_universe",
           "name": "test_asset_class_from_universe",
-          "line": 296,
+          "line": 297,
           "description": "test asset class from universe",
           "markers": []
         }
@@ -4602,6 +4602,76 @@
           "name": "test_replay_events_small_equity_uses_min_lot_floor_honestly",
           "line": 115,
           "description": "test replay events small equity uses min lot floor honestly",
+          "markers": []
+        }
+      ]
+    },
+    "tests/test_paper_scoreboard.py": {
+      "kind": "python",
+      "description": "Forward paper scoreboard: closed virtual trades decide model continuation.",
+      "imports": [
+        "liquidity_desk.core.paper_scoreboard",
+        "liquidity_desk.trading",
+        "liquidity_desk.trading.d1_breakout",
+        "liquidity_desk.trading.mtf_signals",
+        "liquidity_desk.trading.paper_engine",
+        "liquidity_desk.webui"
+      ],
+      "tests": [
+        {
+          "id": "tests/test_paper_scoreboard.py::test_collecting_before_min_closed",
+          "name": "test_collecting_before_min_closed",
+          "line": 35,
+          "description": "test collecting before min closed",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_demoted_after_20_negative_closed",
+          "name": "test_demoted_after_20_negative_closed",
+          "line": 46,
+          "description": "test demoted after 20 negative closed",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_active_after_20_positive_closed",
+          "name": "test_active_after_20_positive_closed",
+          "line": 62,
+          "description": "test active after 20 positive closed",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_scoreboard_lists_all_accounts_without_mutating_state",
+          "name": "test_scoreboard_lists_all_accounts_without_mutating_state",
+          "line": 72,
+          "description": "test scoreboard lists all accounts without mutating state",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_scoreboard_ignores_closed_without_numeric_r",
+          "name": "test_scoreboard_ignores_closed_without_numeric_r",
+          "line": 87,
+          "description": "test scoreboard ignores closed without numeric r",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_d1_run_once_blocks_signals_when_model_demoted",
+          "name": "test_d1_run_once_blocks_signals_when_model_demoted",
+          "line": 94,
+          "description": "test d1 run once blocks signals when model demoted",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_mtf_run_once_blocks_signals_when_model_demoted",
+          "name": "test_mtf_run_once_blocks_signals_when_model_demoted",
+          "line": 113,
+          "description": "test mtf run once blocks signals when model demoted",
+          "markers": []
+        },
+        {
+          "id": "tests/test_paper_scoreboard.py::test_scoreboard_api_route",
+          "name": "test_scoreboard_api_route",
+          "line": 132,
+          "description": "test scoreboard api route",
           "markers": []
         }
       ]
@@ -7695,8 +7765,8 @@
     }
   },
   "summary": {
-    "files": 122,
-    "python_tests": 913,
+    "files": 123,
+    "python_tests": 921,
     "node_files": 13
   }
 }

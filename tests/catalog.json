@@ -2637,9 +2637,16 @@
           "markers": []
         },
         {
+          "id": "tests/test_m5_bos.py::test_h4_trend_uses_only_completed_4h_bars",
+          "name": "test_h4_trend_uses_only_completed_4h_bars",
+          "line": 105,
+          "description": "test h4 trend uses only completed 4h bars",
+          "markers": []
+        },
+        {
           "id": "tests/test_m5_bos.py::test_dedup_suppresses_same_side_within_window",
           "name": "test_dedup_suppresses_same_side_within_window",
-          "line": 105,
+          "line": 117,
           "description": "test dedup suppresses same side within window",
           "markers": []
         }
@@ -7306,7 +7313,7 @@
   },
   "summary": {
     "files": 116,
-    "python_tests": 868,
+    "python_tests": 869,
     "node_files": 13
   }
 }

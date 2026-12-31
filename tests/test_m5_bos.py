@@ -102,6 +102,18 @@ def test_backtest_m5_target_costs_and_read_only(monkeypatch):
         m5b.backtest_m5(df.iloc[:10], _daily(), symbol="EURUSD")
 
 
+def test_h4_trend_uses_only_completed_4h_bars():
+    h4 = _h4()
+    future_idx = pd.Timestamp("2026-01-01 00:00", tz="UTC")
+    extra = pd.DataFrame({"open": [1.0], "high": [1.0], "low": [1.0],
+                          "close": [1.0]}, index=pd.DatetimeIndex([future_idx]))
+    h4 = pd.concat([h4, extra])
+    times = [future_idx, future_idx + pd.Timedelta(hours=4)]
+    trends = m5b._h4_trends(_frame(), times, h4_df=h4)
+    assert trends[0] == "bullish"
+    assert trends[1] == "bearish"
+
+
 def test_dedup_suppresses_same_side_within_window(monkeypatch):
     df = _bullish_setup(monkeypatch)
     df.loc[df.index[49], "close"] = 100.1

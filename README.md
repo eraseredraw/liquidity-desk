@@ -212,7 +212,7 @@ python -m liquidity_desk.core.journal stats
 ```
 
 Tests are offline-safe: `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
-(897 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
+(898 passed, 2 skipped, 4 deselected on 2026-12-31; 0 failures — range/breakout and lifecycle tests are deterministic without local `var/` caches). The candle transport is replaced with
 fixtures via `_FETCH_OVERRIDE`, no network. CI also runs pytest on 3.11/3.12 plus Node render
 tests. Use the catalog for a fast loop:
 

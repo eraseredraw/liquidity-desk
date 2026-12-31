@@ -39,7 +39,6 @@ def _trends(yahoo_symbol: str, df1: pd.DataFrame) -> tuple:
     last = float(df1["close"].iloc[-1])
     ema50d = float(ema(df1["close"], 50).iloc[-1])
     d1 = "buy" if last > ema50d else "sell"
-    h4 = ema(df1["close"], 50).iloc[-1]
     return d1, None
 
 

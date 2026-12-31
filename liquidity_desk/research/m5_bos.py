@@ -112,7 +112,7 @@ def _h4_trends(df5: pd.DataFrame, bar_times, h4_df: pd.DataFrame | None = None) 
     if h4_df is not None:
         src = h4_df
     else:
-        src = df5.resample("4h", label="right", closed="right").agg(
+        src = df5.resample("4h", label="left", closed="left").agg(
             {"open": "first", "high": "max", "low": "min", "close": "last"}
         ).dropna()
     if src is None or len(src) < 50:
@@ -123,7 +123,8 @@ def _h4_trends(df5: pd.DataFrame, bar_times, h4_df: pd.DataFrame | None = None) 
     labels_at = list(src.index)
     out = []
     for ts in bar_times:
-        idx = bisect.bisect_right(labels_at, ts) - 1
+        cutoff = ts - pd.Timedelta(hours=4)
+        idx = bisect.bisect_right(labels_at, cutoff) - 1
         out.append(labels[idx] if idx >= 0 else None)
     return out
 

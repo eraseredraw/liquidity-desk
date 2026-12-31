@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 116 files, 868 Python tests, 13 Node test files.
+Summary: 116 files, 869 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -527,13 +527,14 @@ Deterministic offline tests for M15 entry-point research strategies.
 - `tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv` — test cli sweep exports test trades csv
 - `tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache` — test m15 research api warm fetches missing cache
 
-## `tests/test_m5_bos.py` (4 tests)
+## `tests/test_m5_bos.py` (5 tests)
 
 Deterministic offline tests for the M5 BOS research bench.
 
 - `tests/test_m5_bos.py::test_detect_events_enters_next_open_and_marks_kz_h4` — test detect events enters next open and marks kz h4
 - `tests/test_m5_bos.py::test_detect_events_prefix_no_lookahead_and_kz_filter` — test detect events prefix no lookahead and kz filter
 - `tests/test_m5_bos.py::test_backtest_m5_target_costs_and_read_only` — test backtest m5 target costs and read only
+- `tests/test_m5_bos.py::test_h4_trend_uses_only_completed_4h_bars` — test h4 trend uses only completed 4h bars
 - `tests/test_m5_bos.py::test_dedup_suppresses_same_side_within_window` — test dedup suppresses same side within window
 
 ## `tests/test_m5_sniper.py` (6 tests)

@@ -2151,7 +2151,7 @@ async function loadD1() {
       const side = s.direction === "long" ? "LONG" : "SHORT";
       const cls = s.direction === "long" ? "long" : "short";
       return '<div class="card d1-card ' + cls + '"><div class="top"><a class="sym" href="/chart?symbol=' + encodeURIComponent(s.symbol || "") + '">' + esc(s.symbol || "—") + '</a><span class="tag ' + cls + '">' + side + '</span><span class="px">' + esc(String(s.entry ?? "—")) + '</span></div>' +
-        '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div></div>' +
+        '<div class="grid"><div class="kv"><div class="m">вход</div><b>' + esc(String(s.entry ?? "—")) + '</b></div><div class="kv"><div class="m">стоп</div><b class="dn">' + esc(String(s.sl ?? "—")) + '</b></div><div class="kv"><div class="m">цель</div><b class="up">' + esc(String(s.tp ?? "—")) + '</b></div><div class="kv"><div class="m">RR</div><b>' + esc(String(s.rr ?? "—")) + '</b></div><div class="kv"><div class="m">0.01 лот</div><b>' + (s.min_deposit_0_01_usd != null ? "~$" + esc(String(s.min_deposit_0_01_usd)) : "—") + '</b></div></div>' +
         '<div class="whyline">' + esc(s.note || "") + '</div></div>';
     }).join("");
   } catch (e) {

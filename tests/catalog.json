@@ -1017,7 +1017,8 @@
       "imports": [
         "liquidity_desk.trading",
         "liquidity_desk.trading.d1_breakout",
-        "liquidity_desk.trading.telegram_alert"
+        "liquidity_desk.trading.telegram_alert",
+        "liquidity_desk.trading.telegram_bot"
       ],
       "tests": [
         {
@@ -1077,9 +1078,23 @@
           "markers": []
         },
         {
+          "id": "tests/test_d1_breakout.py::test_telegram_bot_d1_command",
+          "name": "test_telegram_bot_d1_command",
+          "line": 120,
+          "description": "test telegram bot d1 command",
+          "markers": []
+        },
+        {
+          "id": "tests/test_d1_breakout.py::test_grade_signals_marks_hit_and_miss",
+          "name": "test_grade_signals_marks_hit_and_miss",
+          "line": 139,
+          "description": "test grade signals marks hit and miss",
+          "markers": []
+        },
+        {
           "id": "tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox",
           "name": "test_notify_dry_run_writes_outbox",
-          "line": 120,
+          "line": 163,
           "description": "test notify dry run writes outbox",
           "markers": []
         }
@@ -7435,7 +7450,7 @@
   },
   "summary": {
     "files": 119,
-    "python_tests": 882,
+    "python_tests": 884,
     "node_files": 13
   }
 }

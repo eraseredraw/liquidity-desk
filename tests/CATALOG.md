@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 119 files, 882 Python tests, 13 Node test files.
+Summary: 119 files, 884 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -225,7 +225,7 @@ Read-only cross-source discrepancy reporting over cached provider snapshots.
 - `tests/test_crypto_context.py::test_symbols_are_top_liquid` — test symbols are top liquid
 - `tests/test_crypto_context.py::test_context_never_marks_tradable` — test context never marks tradable
 
-## `tests/test_d1_breakout.py` (9 tests)
+## `tests/test_d1_breakout.py` (11 tests)
 
 Offline tests for the D1 Donchian breakout candidate.
 
@@ -237,6 +237,8 @@ Offline tests for the D1 Donchian breakout candidate.
 - `tests/test_d1_breakout.py::test_telegram_env_fallback` — test telegram env fallback
 - `tests/test_d1_breakout.py::test_d1_alert_format` — test d1 alert format
 - `tests/test_d1_breakout.py::test_notify_sends_once_per_signal_id` — test notify sends once per signal id
+- `tests/test_d1_breakout.py::test_telegram_bot_d1_command` — test telegram bot d1 command
+- `tests/test_d1_breakout.py::test_grade_signals_marks_hit_and_miss` — test grade signals marks hit and miss
 - `tests/test_d1_breakout.py::test_notify_dry_run_writes_outbox` — test notify dry run writes outbox
 
 ## `tests/test_d1_validation.py` (2 tests)

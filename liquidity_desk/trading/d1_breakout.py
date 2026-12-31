@@ -176,15 +176,35 @@ def scan(symbols: list[str] | None = None, fetcher=None,
     fetcher = fetcher or fetch_candles_yahoo
     symbols = symbols or list(YAHOO_SYMBOLS)
     out = []
+    prices: dict[str, float] = {}
     for sym in symbols:
         yahoo = YAHOO_SYMBOLS.get(sym, sym)
         try:
             df = fetcher(yahoo, "1d", "10y")
+            if df is not None and len(df):
+                try:
+                    prices[sym] = float(df["close"].iloc[-1])
+                except Exception:
+                    pass
             sig = compute_signal(df, sym, now=now)
         except Exception:
             sig = None
         if sig:
             out.append(sig)
+    try:
+        from liquidity_desk.core.sizing import min_lot_required_deposit
+        for sig in out:
+            try:
+                req = min_lot_required_deposit(
+                    sig["symbol"], sig["entry"], sig["sl"],
+                    risk_pct=0.5, prices=prices,
+                )
+                sig.setdefault("extra", {})["min_deposit_0_01_usd"] = req["required_deposit_usd"]
+                sig["extra"]["risk_0_01_usd"] = req["risk_money_0_01_usd"]
+            except Exception:
+                pass
+    except Exception:
+        pass
     return out
 
 
@@ -223,6 +243,8 @@ def record_signal(sig: dict) -> dict:
         "sl": sig.get("sl"),
         "tp": sig.get("tp"),
         "rr": sig.get("rr"),
+        "min_deposit_0_01_usd": (sig.get("extra") or {}).get("min_deposit_0_01_usd"),
+        "risk_0_01_usd": (sig.get("extra") or {}).get("risk_0_01_usd"),
         "bar_time": bar_time,
         "forecast_at": sig.get("ts"),
         "note": (
@@ -232,16 +254,104 @@ def record_signal(sig: dict) -> dict:
         ),
     }
     markers = _load_markers()
-    if not any(m.get("id") == marker_id for m in markers):
+    existing = next((m for m in markers if m.get("id") == marker_id), None)
+    if existing is not None:
+        keep_status = existing.get("status")
+        existing.update(marker)
+        if keep_status and keep_status != "pending":
+            existing["status"] = keep_status
+        marker = existing
+    else:
         markers.append(marker)
         markers = markers[-500:]
+    SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)
+    SIGNALS_PATH.write_text(
+        json.dumps({"updated": dt.datetime.now(dt.timezone.utc).isoformat(),
+                    "signals": markers}, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return marker
+
+
+def grade_signals(bars_by_symbol: dict | None = None,
+                  now: dt.datetime | None = None) -> dict:
+    """Grade pending D1 markers against subsequent daily bars (gross R)."""
+    markers = _load_markers()
+    if not markers:
+        return {"graded": 0, "pending": 0, "hits": 0, "misses": 0, "time": 0}
+    now = now or dt.datetime.now(dt.timezone.utc)
+    bars_by_symbol = bars_by_symbol or {}
+    summary = {"graded": 0, "pending": 0, "hits": 0, "misses": 0, "time": 0}
+    changed = False
+    for m in markers:
+        if not isinstance(m, dict) or m.get("status") not in (None, "pending"):
+            continue
+        sym = str(m.get("symbol") or "")
+        df = bars_by_symbol.get(sym)
+        if df is None:
+            try:
+                from liquidity_desk.core.symbols import YAHOO_SYMBOLS
+                from liquidity_desk.trading.strategy import fetch_candles_yahoo
+                df = fetch_candles_yahoo(YAHOO_SYMBOLS.get(sym, sym), "1d", "10y")
+            except Exception:
+                df = None
+        if df is None or len(df) == 0:
+            summary["pending"] += 1
+            continue
+        bars = closed_daily(df, now=now)
+        try:
+            bar_time = pd.Timestamp(int(m.get("bar_time") or m.get("time") or 0), unit="s", tz="UTC")
+            entry = float(m.get("entry"))
+            sl = float(m.get("sl"))
+            tp = float(m.get("tp"))
+        except Exception:
+            summary["pending"] += 1
+            continue
+        side = 1 if m.get("direction") == "long" else -1
+        future = bars[bars.index > bar_time]
+        if future.empty:
+            summary["pending"] += 1
+            continue
+        outcome = None
+        for _, row in future.iloc[:DEFAULTS["max_hold"]].iterrows():
+            high, low = float(row["high"]), float(row["low"])
+            if side == 1:
+                if low <= sl:
+                    outcome = ("miss", -1.0, "stop")
+                    break
+                if high >= tp:
+                    outcome = ("hit", float(DEFAULTS["target_r"]), "target")
+                    break
+            else:
+                if high >= sl:
+                    outcome = ("miss", -1.0, "stop")
+                    break
+                if low <= tp:
+                    outcome = ("hit", float(DEFAULTS["target_r"]), "target")
+                    break
+        if outcome is None and len(future) >= DEFAULTS["max_hold"]:
+            close = float(future.iloc[DEFAULTS["max_hold"] - 1]["close"])
+            risk = abs(entry - sl)
+            outcome = ("time", round((close - entry) * side / risk, 4), "time") if risk > 0 else None
+        if outcome is None:
+            summary["pending"] += 1
+            continue
+        status, r_value, reason = outcome
+        m["status"] = status
+        m["outcome_r"] = r_value
+        m["outcome_reason"] = reason
+        m["graded_at"] = now.astimezone(dt.timezone.utc).isoformat()
+        summary["graded"] += 1
+        summary["hits" if status == "hit" else "misses" if status == "miss" else "time"] += 1
+        changed = True
+    if changed:
         SIGNALS_PATH.parent.mkdir(parents=True, exist_ok=True)
         SIGNALS_PATH.write_text(
             json.dumps({"updated": dt.datetime.now(dt.timezone.utc).isoformat(),
                         "signals": markers}, ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-    return marker
+    return summary
 
 
 def format_message(sig: dict) -> str:
@@ -252,7 +362,9 @@ def format_message(sig: dict) -> str:
         f"Вход: <b>{sig.get('entry')}</b>\n"
         f"SL: {sig.get('sl')} | TP: {sig.get('tp')}\n"
         f"RR: {sig.get('rr')} · Donchian {sig.get('extra', {}).get('lookback', 20)} · 1D\n"
-        f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
+        + (f"0.01 лот: риск ~$" + str((sig.get("extra") or {}).get("risk_0_01_usd")) + " · нужен депозит ~$" + str((sig.get("extra") or {}).get("min_deposit_0_01_usd")) + "\n"
+           if (sig.get("extra") or {}).get("min_deposit_0_01_usd") is not None else "")
+        + f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
     )
 
 
@@ -327,10 +439,14 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--symbols", default="", help="comma-separated symbols (default: all)")
     ap.add_argument("--no-telegram", action="store_true", help="do not send/outbox alerts")
     ap.add_argument("--force", action="store_true", help="re-send already notified signals")
+    ap.add_argument("--grade", action="store_true", help="grade pending markers and exit")
     ap.add_argument("--loop", action="store_true", help="scan every --interval seconds")
     ap.add_argument("--interval", type=int, default=300, help="loop interval seconds")
     args = ap.parse_args(argv)
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] or None
+    if args.grade:
+        print(json.dumps(grade_signals(), ensure_ascii=False))
+        return 0
     while True:
         result = run_once(symbols=symbols, dry=args.dry,
                           notify_tg=not args.no_telegram, force=args.force)

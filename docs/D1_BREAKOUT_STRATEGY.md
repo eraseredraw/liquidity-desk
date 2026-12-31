@@ -79,6 +79,14 @@ prices для JPY/EUR):
 OOS включает 0, издержки — assumption, 2025 около нуля, а paper replay —
 исторический, не forward.
 
+### Deflated Sharpe (скилл overfitting-control)
+
+На OOS-сделках (n=351, per-trade Sharpe 0.0663, skew 1.238, excess kurt 0.937)
+скрипт `overfitting-control/scripts/dsr.py` при N=64 испробованных
+конфигурациях даёт **DSR 0.120** (SR0 0.1266): результат не проходит 95% и
+согласуется с удачей при множественных попытках. Это важный скептический
+контроль: scorecard 10/10 — описательный, а не доказательство edge.
+
 ## Честные ограничения
 
 - Bootstrap 95% CI OOS: `[-0.049, +0.229]`, p≈0.215 — статистической

@@ -117,6 +117,49 @@ def test_notify_sends_once_per_signal_id(tmp_path, monkeypatch):
     assert len(sent) == 2
 
 
+def test_telegram_bot_d1_command(tmp_path, monkeypatch):
+    import importlib
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "1")
+    from liquidity_desk.trading import telegram_bot
+    importlib.reload(telegram_bot)
+    monkeypatch.setattr(telegram_bot, "HERE", tmp_path)
+    var = tmp_path / "var"
+    var.mkdir()
+    (var / "d1_signals.json").write_text(json.dumps({"signals": [{
+        "symbol": "DAX", "direction": "long", "entry": 100.0,
+        "sl": 95.0, "tp": 120.0, "rr": 4.0,
+    }]}), encoding="utf-8")
+    text = telegram_bot.cmd_d1()
+    assert "DAX LONG" in text
+    assert "не исполненная сделка" in text
+    assert "/d1" in telegram_bot.COMMANDS
+
+
+def test_grade_signals_marks_hit_and_miss(tmp_path, monkeypatch):
+    path = tmp_path / "d1_signals.json"
+    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", path)
+    idx = pd.date_range("2026-01-01", periods=5, freq="D", tz="UTC")
+    bars = pd.DataFrame({
+        "open": [100.0] * 5, "high": [105.0, 121.0, 100.0, 100.0, 100.0],
+        "low": [99.0, 98.0, 90.0, 100.0, 100.0], "close": [101.0, 120.0, 95.0, 100.0, 100.0],
+    }, index=idx)
+    markers = [
+        {"id": "DAX_1_long", "symbol": "DAX", "direction": "long", "entry": 100.0,
+         "sl": 95.0, "tp": 120.0, "bar_time": int(idx[0].timestamp()), "status": "pending"},
+        {"id": "XAU_2_short", "symbol": "XAUUSD", "direction": "short", "entry": 100.0,
+         "sl": 105.0, "tp": 80.0, "bar_time": int(idx[0].timestamp()), "status": "pending"},
+    ]
+    path.write_text(json.dumps({"signals": markers}), encoding="utf-8")
+    now = dt.datetime(2026, 1, 6, 12, tzinfo=dt.timezone.utc)
+    summary = d1_breakout.grade_signals({"DAX": bars, "XAUUSD": bars}, now=now)
+    assert summary["hits"] == 1 and summary["misses"] == 1
+    stored = {m["id"]: m for m in json.loads(path.read_text(encoding="utf-8"))["signals"]}
+    assert stored["DAX_1_long"]["status"] == "hit"
+    assert stored["DAX_1_long"]["outcome_r"] == 4.0
+    assert stored["XAU_2_short"]["status"] == "miss"
+
+
 def test_notify_dry_run_writes_outbox(tmp_path, monkeypatch):
     outbox = tmp_path / "outbox.log"
     monkeypatch.setattr(telegram_alert, "OUTBOX", outbox)

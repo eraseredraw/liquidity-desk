@@ -57,18 +57,25 @@
   risk 0.5%): 351 закрыто, 0 вето, avg **+0.1046R**, WR 41.3%, PF 1.207,
   paper-издержки 0.0066R. Scorecard **10/10** (см. `reports/d1_validation.json`,
   `docs/D1_BREAKOUT_STRATEGY.md`).
-- [ ] **Оценка исходов D1-сигналов**: грейдить сигналы по будущим барам
-  (SL/TP/time), показывать WR/avg R в панели D1; не подгонять задним числом.
+- [x] **Оценка исходов D1-сигналов**: `d1_breakout.grade_signals()` +
+  CLI `--grade` грейдит pending-маркеры по будущим D1-барам (hit/miss/time,
+  outcome_r, stop-first); `tests/test_d1_breakout.py`; статус виден в
+  `/api/d1-signals` и на графике.
 - [ ] **Больше точек входа без потери качества**: проверить H4/другие
   стратегии на train/OOS; H4 Donchian уже проверен — отрицательный OOS,
   не добавлять. M15/Vembit оставить research-only до положительного paper OOS.
-- [ ] **Telegram-бот**: команды `/d1`, `/signals`, `/status`; ссылка на
-  график; защита от спама/дублей; тест канала.
-- [ ] **0.01 лот и разгон**: проверить `min_lot_required_deposit` и
-  `lot_acceleration` на D1-стопах; не ослаблять Risk Engine.
-- [~] **Применить quant-скиллы к D1**: scorecard/paper replay уже
-  воспроизводимы; осталось прогнать DSR/PBO/backtest-audit скриптами
-  quant-skills на сделках D1 и зафиксировать выводы.
+- [x] **Telegram-бот**: `/d1`, `/signals`, `/status`; env-fallback
+  `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID` (без `data_source.json`);
+  long-polling бот запущен; `tests/test_d1_breakout.py` проверяет `cmd_d1`;
+  дедуп алертов в `d1_breakout` по signal id.
+- [x] **0.01 лот и разгон**: `min_lot_required_deposit` добавлен в
+  D1-сигналы, панель `/` и Telegram (риск/депозит для 0.01 лота при 0.5%
+  риска); пример: DAX ~$1 336, EURUSD ~$2 647, XAUUSD ~$36 690 — Risk Engine
+  не ослаблен, малый депозит честно получает вето.
+- [x] **Применить quant-скиллы к D1**: scorecard/paper replay воспроизводимы;
+  DSR прогнан скриптом `overfitting-control/scripts/dsr.py` (N=64, n=351):
+  DSR 0.120, не проходит 95% — честная поправка на multiple testing
+  зафиксирована в `docs/D1_BREAKOUT_STRATEGY.md`.
 - [ ] **Vembit**: слой остаётся в `/research`; D1 golden cross проверен —
   OOS отрицательный; не подключать как источник сигналов без paper OOS.
 

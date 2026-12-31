@@ -8,6 +8,7 @@ Alerts still go via telegram_alert.py (sentinel).
 
 import html
 import json
+import os
 import subprocess
 import sys
 import time
@@ -16,14 +17,18 @@ from pathlib import Path
 import requests
 
 HERE = Path(__file__).resolve().parents[2]
-CFG = json.loads((HERE / "config" / "data_source.json").read_text(encoding="utf-8"))
+CFG = {}
+try:
+    CFG = json.loads((HERE / "config" / "data_source.json").read_text(encoding="utf-8"))
+except Exception:
+    CFG = {}
 TG = CFG.get("telegram") or {}
-TOKEN = TG.get("token") or ""
-CHAT_ID = TG.get("chat_id")
+TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() or TG.get("token") or ""
+CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip() or TG.get("chat_id")
 API = f"https://api.telegram.org/bot{TOKEN}"
 
 if not TOKEN:
-    print("No telegram.token in data_source.json. Create bot via @BotFather, add token + chat_id.")
+    print("No telegram token: set TELEGRAM_BOT_TOKEN or config/data_source.json. Create bot via @BotFather.")
     sys.exit(1)
 
 AUTHORIZED = {int(CHAT_ID)} if CHAT_ID is not None else None
@@ -33,6 +38,8 @@ COMMANDS = (
     "/advice SYM - совет по символу (см. /status: все инструменты снимка)\n"
     "/btc - статус битка\n"
     "/stats - тиражи сигналов: WR, Wilson CI, что мешает\n"
+    "/d1 - последние сигналы D1 Breakout (вход/SL/TP/RR)\n"
+    "/signals - последние сигналы D1 + сводка журнала\n"
     "/status - система: активные инструменты, процессы\n"
     "/help - это сообщение"
 )
@@ -118,6 +125,43 @@ def cmd_stats() -> str:
     return html.escape(signals_log.report_text() or "нет данных")
 
 
+def cmd_d1() -> str:
+    """Latest D1 Breakout signals from var/d1_signals.json (not orders)."""
+    path = HERE / "var" / "d1_signals.json"
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        rows = raw.get("signals") if isinstance(raw, dict) else raw
+        rows = rows if isinstance(rows, list) else []
+    except Exception:
+        rows = []
+    if not rows:
+        return "D1 Breakout: сигналов пока нет."
+    lines = ["<b>D1 Breakout · последние сигналы</b>", ""]
+    for s in rows[:8]:
+        side = "LONG" if s.get("direction") == "long" else "SHORT"
+        lines.append(
+            f"<b>{html.escape(str(s.get('symbol') or '?'))} {side}</b> · "
+            f"вход {html.escape(str(s.get('entry')))} · SL {html.escape(str(s.get('sl')))} · "
+            f"TP {html.escape(str(s.get('tp')))} · RR {html.escape(str(s.get('rr')))}"
+        )
+    lines.append("")
+    lines.append("<i>Research/paper-кандидат, не исполненная сделка; издержки — assumption.</i>")
+    return "\n".join(lines)
+
+
+def cmd_signals() -> str:
+    """D1 signals plus the signal-journal summary."""
+    d1 = cmd_d1()
+    try:
+        import liquidity_desk.core.signals_log as signals_log
+        journal = signals_log.report_text() or ""
+    except Exception:
+        journal = ""
+    if journal:
+        return d1 + "\n\n<b>Журнал сигналов</b>\n" + html.escape(journal)
+    return d1
+
+
 def handle(chat_id: int, text: str) -> None:
     parts = text.strip().split()
     cmd = parts[0].lower()
@@ -131,6 +175,10 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, run_advice("BTCUSD"))
     elif cmd == "/stats":
         send(chat_id, cmd_stats())
+    elif cmd == "/d1":
+        send(chat_id, cmd_d1())
+    elif cmd == "/signals":
+        send(chat_id, cmd_signals())
     elif cmd == "/advice":
         sym = (parts[1] if len(parts) > 1 else "").upper()
         from liquidity_desk.trading.strategy import YAHOO_SYMBOLS

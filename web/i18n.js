@@ -143,6 +143,11 @@
 
       "v2.status.snapshot": "снимок {at} UTC · {n} инструментов",
       "v2.status.noForecast": "снимок ещё не создан",
+      "v2.refresh.button": "Обновить снимок",
+      "v2.refresh.running": "Считаю…",
+      "v2.refresh.runningHint": "считаю свежий снимок (~40 с)…",
+      "v2.refresh.done": "Снимок обновлён",
+      "v2.refresh.fail": "Снимок не обновлён: {msg}",
       "v2.error": "ошибка: {msg}",
 
       "v2.tab.screen": "СКРИНЕР",
@@ -602,6 +607,11 @@
 
       "v2.status.snapshot": "snapshot {at} UTC · {n} instruments",
       "v2.status.noForecast": "no snapshot yet",
+      "v2.refresh.button": "Refresh snapshot",
+      "v2.refresh.running": "Refreshing…",
+      "v2.refresh.runningHint": "building a fresh snapshot (~40 s)…",
+      "v2.refresh.done": "Snapshot refreshed",
+      "v2.refresh.fail": "Snapshot refresh failed: {msg}",
       "v2.error": "error: {msg}",
 
       "v2.tab.screen": "SCREENER",

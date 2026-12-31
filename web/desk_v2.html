@@ -164,7 +164,8 @@ pre.advice{white-space:pre-wrap;color:var(--mut);font:12px/1.55 ui-monospace,Con
   <span class="badge" id="feeds">фиды</span>
   <span class="badge" id="gates">гейты</span>
   <span class="badge" id="sess">сессия</span>
-  <a href="/screen" class="sub" style="margin-left:auto" data-i18n="nav.screen">СКРИНЕР</a>
+  <button class="act" id="btnRefreshSnap" style="margin-left:auto;padding:4px 9px;font-size:11px" data-i18n="v2.refresh.button">Обновить снимок</button>
+  <a href="/screen" class="sub" data-i18n="nav.screen">СКРИНЕР</a>
 </header>
 
 <nav>
@@ -1116,6 +1117,30 @@ async function loadAlerts() {
   } catch (e) {}
 }
 
+async function refreshSnapshot() {
+  const btn = $("#btnRefreshSnap");
+  if (!btn || btn.disabled) return;
+  btn.disabled = true;
+  btn.textContent = T("v2.refresh.running");
+  const st = $("#status");
+  if (st) st.textContent = T("v2.refresh.runningHint");
+  try {
+    const r = await fetch("/api/thesis?refresh=1", { cache: "no-store", headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error("API " + r.status);
+    await r.json();
+    await load();
+    if (window.LD_SHELL && typeof window.LD_SHELL.toast === "function")
+      window.LD_SHELL.toast(T("v2.refresh.done"), "ok");
+  } catch (e) {
+    if (window.LD_SHELL && typeof window.LD_SHELL.toast === "function")
+      window.LD_SHELL.toast(T("v2.refresh.fail", { msg: e.message }), "err");
+    if (st) st.textContent = T("v2.refresh.fail", { msg: e.message });
+  } finally {
+    btn.disabled = false;
+    btn.textContent = T("v2.refresh.button");
+  }
+}
+
 async function load() {
   const r = await fetch("/api/assistant-forecast/latest", { cache: "no-store" });
   if (!r.ok) throw new Error("API " + r.status);
@@ -1261,6 +1286,7 @@ async function loadDeskEvents(notify) {
 }
 
 $("#eventsRefresh").onclick = () => { loadAgents(); loadDeskEvents(true); };
+$("#btnRefreshSnap").onclick = () => { refreshSnapshot(); };
 
 /* ── F15: B6а лестница зон + B6б лента сигналов + B7 портфель/хэши ── */
 const B7_TABS = ["positions", "risk-limits", "trade-history", "capital-flow"];

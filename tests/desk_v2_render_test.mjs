@@ -88,6 +88,7 @@ const routes = {
         reasons: [], historical: { verified_edge: false } },
     },
   },
+  "/api/thesis": { ok: true },
   "/api/gates": {
     EURUSD: { enabled: false, reason: "holdout failed", snapshot_stale: true, owner_override: false },
     GBPJPY: { enabled: true, reason: "holdout passed", snapshot_stale: true, owner_override: true },
@@ -154,6 +155,10 @@ chk(/EURUSD, GBPJPY/.test(text("gatesWarn")) && /owner override/.test(text("gate
     "предупреждение о stale/override не показано");
 chk(get("gatesWarn").hidden === false, "блок предупреждения скрыт при stale/override");
 chk(calls.some(c => c.url === "/api/gates"), "страница не спросила /api/gates");
+await sandbox.refreshSnapshot();
+chk(calls.some(c => c.url === "/api/thesis?refresh=1"), "кнопка обновления не запросила свежий снимок");
+chk(get("btnRefreshSnap").disabled === false, "кнопка обновления осталась disabled");
+chk(/снимок/.test(text("status")), "статус снимка не обновился после refresh");
 chk(!/undefined|NaN/.test(text("planList") + text("heroWhy") + text("fresh")), "в разметке undefined/NaN");
 chk(/EURUSD/.test(text("indList")) && /60\/100/.test(text("indList")),
     "индикатор входа не отрисован на дашборде");

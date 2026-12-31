@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 115 files, 858 Python tests, 13 Node test files.
+Summary: 115 files, 862 Python tests, 13 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -501,7 +501,7 @@ Smoke tests for the lock simulators.
 - `tests/test_lock_smoke.py::test_lock_grid_smoke` — test lock grid smoke
 - `tests/test_lock_smoke.py::test_flip_lock_smoke` — test flip lock smoke
 
-## `tests/test_m15_strategies.py` (18 tests)
+## `tests/test_m15_strategies.py` (21 tests)
 
 Deterministic offline tests for M15 entry-point research strategies.
 
@@ -521,6 +521,9 @@ Deterministic offline tests for M15 entry-point research strategies.
 - `tests/test_m15_strategies.py::test_m15_research_api_runs_on_cached_bars` — test m15 research api runs on cached bars
 - `tests/test_m15_strategies.py::test_sweep_selects_on_train_and_reports_oos_trades` — test sweep selects on train and reports oos trades
 - `tests/test_m15_strategies.py::test_sweep_no_eligible_params_and_validation` — test sweep no eligible params and validation
+- `tests/test_m15_strategies.py::test_walk_forward_selects_on_expanding_train_and_reports_folds` — test walk forward selects on expanding train and reports folds
+- `tests/test_m15_strategies.py::test_walk_forward_validation_and_no_eligible_params` — test walk forward validation and no eligible params
+- `tests/test_m15_strategies.py::test_cli_walk_forward_json_and_csv` — test cli walk forward json and csv
 - `tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv` — test cli sweep exports test trades csv
 - `tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache` — test m15 research api warm fetches missing cache
 
@@ -918,12 +921,13 @@ Market-data schema and candle-quality checks at the provider boundary.
 - `tests/test_pyramid.py::test_rules_are_preregistered_and_visible` — test rules are preregistered and visible
 - `tests/test_pyramid.py::test_addon_cap_is_two` — Дальше двух блоков пирамида превращается в сетку: потолок жёсткий.
 
-## `tests/test_quant_audit.py` (3 tests)
+## `tests/test_quant_audit.py` (4 tests)
 
 Deterministic tests for the pure-Python quant audit helper.
 
 - `tests/test_quant_audit.py::test_bootstrap_ci_is_deterministic_and_positive_for_clear_winner` — test bootstrap ci is deterministic and positive for clear winner
 - `tests/test_quant_audit.py::test_audit_handles_empty_invalid_and_constant_values` — test audit handles empty invalid and constant values
+- `tests/test_quant_audit.py::test_benjamini_hochberg_preserves_order_and_controls_fdr` — test benjamini hochberg preserves order and controls fdr
 - `tests/test_quant_audit.py::test_monte_carlo_drawdown_bounds_and_observed` — test monte carlo drawdown bounds and observed
 
 ## `tests/test_replay.py` (8 tests)

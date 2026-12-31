@@ -106,6 +106,45 @@ def monte_carlo_drawdown(values, *, iterations: int = 1000, seed: int = 42) -> d
     }
 
 
+def benjamini_hochberg(p_values, *, alpha: float = 0.05) -> dict:
+    """Benjamini-Hochberg FDR adjustment for a list of p-values.
+
+    Preserves input order; returns adjusted p-values and reject flags.
+    This corrects only the supplied family — callers must state which
+    hypotheses belong to it.
+    """
+    try:
+        ps = [float(p) for p in (p_values or [])]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("p-values must be numeric") from exc
+    if any(not math.isfinite(p) or not (0.0 <= p <= 1.0) for p in ps):
+        raise ValueError("p-values must be finite and between 0 and 1")
+    if not (math.isfinite(float(alpha)) and 0.0 < float(alpha) < 1.0):
+        raise ValueError("alpha must be between 0 and 1")
+    m = len(ps)
+    if m == 0:
+        return {"m": 0, "alpha": float(alpha), "results": [],
+                "any_significant": False, "note": NOTE}
+    order = sorted(range(m), key=lambda i: (ps[i], i))
+    adjusted = [0.0] * m
+    running = 1.0
+    for rank in range(m, 0, -1):
+        idx = order[rank - 1]
+        running = min(running, ps[idx] * m / rank)
+        adjusted[idx] = min(1.0, running)
+    results = [
+        {"index": i, "p": round(ps[i], 6),
+         "p_adjusted": round(adjusted[i], 6),
+         "reject": adjusted[i] <= float(alpha)}
+        for i in range(m)
+    ]
+    return {
+        "m": m, "alpha": float(alpha), "results": results,
+        "any_significant": any(r["reject"] for r in results),
+        "note": "BH FDR adjustment applies only to the supplied p-value family; " + NOTE,
+    }
+
+
 def audit(values, *, iterations: int = 1000, seed: int = 42) -> dict:
     """Combine mean, bootstrap CI, t-stat and Monte Carlo drawdown."""
     xs = _clean(values)

@@ -2571,16 +2571,37 @@
           "markers": []
         },
         {
+          "id": "tests/test_m15_strategies.py::test_walk_forward_selects_on_expanding_train_and_reports_folds",
+          "name": "test_walk_forward_selects_on_expanding_train_and_reports_folds",
+          "line": 303,
+          "description": "test walk forward selects on expanding train and reports folds",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_walk_forward_validation_and_no_eligible_params",
+          "name": "test_walk_forward_validation_and_no_eligible_params",
+          "line": 328,
+          "description": "test walk forward validation and no eligible params",
+          "markers": []
+        },
+        {
+          "id": "tests/test_m15_strategies.py::test_cli_walk_forward_json_and_csv",
+          "name": "test_cli_walk_forward_json_and_csv",
+          "line": 348,
+          "description": "test cli walk forward json and csv",
+          "markers": []
+        },
+        {
           "id": "tests/test_m15_strategies.py::test_cli_sweep_exports_test_trades_csv",
           "name": "test_cli_sweep_exports_test_trades_csv",
-          "line": 303,
+          "line": 365,
           "description": "test cli sweep exports test trades csv",
           "markers": []
         },
         {
           "id": "tests/test_m15_strategies.py::test_m15_research_api_warm_fetches_missing_cache",
           "name": "test_m15_research_api_warm_fetches_missing_cache",
-          "line": 316,
+          "line": 378,
           "description": "test m15 research api warm fetches missing cache",
           "markers": []
         }
@@ -4725,9 +4746,16 @@
           "markers": []
         },
         {
+          "id": "tests/test_quant_audit.py::test_benjamini_hochberg_preserves_order_and_controls_fdr",
+          "name": "test_benjamini_hochberg_preserves_order_and_controls_fdr",
+          "line": 40,
+          "description": "test benjamini hochberg preserves order and controls fdr",
+          "markers": []
+        },
+        {
           "id": "tests/test_quant_audit.py::test_monte_carlo_drawdown_bounds_and_observed",
           "name": "test_monte_carlo_drawdown_bounds_and_observed",
-          "line": 40,
+          "line": 57,
           "description": "test monte carlo drawdown bounds and observed",
           "markers": []
         }
@@ -7226,7 +7254,7 @@
   },
   "summary": {
     "files": 115,
-    "python_tests": 858,
+    "python_tests": 862,
     "node_files": 13
   }
 }

@@ -300,6 +300,68 @@ def test_sweep_no_eligible_params_and_validation():
         m15.sweep(flat[:10], "orb_m15")
 
 
+def test_walk_forward_selects_on_expanding_train_and_reports_folds():
+    bars = _orb_days()
+    out = m15.walk_forward(bars, "orb_m15", {"tp_r": [1.5, 2.0]}, folds=2,
+                           initial_train_frac=0.4, cost_r=0.05, min_trades=1)
+    assert out["read_only"] is True and out["production_change_allowed"] is False
+    assert out["folds"] == 2 and out["initial_train_bars"] == 40
+    assert len(out["fold_results"]) == 2
+    assert out["fold_results"][0]["train_end_bar"] == 40
+    assert out["fold_results"][0]["test_end_bar"] == 70
+    assert out["fold_results"][1]["train_end_bar"] == 70
+    assert out["fold_results"][1]["test_end_bar"] == 100
+    total = 0
+    for fold in out["fold_results"]:
+        assert fold["selected"] is not None
+        assert fold["selected"]["params"]["tp_r"] in (1.5, 2.0)
+        assert fold["selected"]["train"]["n"] >= 1
+        assert all(fold["train_end_bar"] <= t["entry_bar"] < fold["test_end_bar"]
+                   for t in fold["test_trades"])
+        assert all(t["cost_r"] == 0.05 for t in fold["test_trades"])
+        total += len(fold["test_trades"])
+    assert out["summary"]["n"] == total
+    assert out["selected_folds"] == 2 and out["costs"]["measured"] is False
+    assert "HOLDOUT" in out["note"]
+
+
+def test_walk_forward_validation_and_no_eligible_params():
+    flat = [bar(i, 100, 100.1, 99.9, 100) for i in range(100)]
+    out = m15.walk_forward(flat, "orb_m15", {"tp_r": [2.0]}, folds=2,
+                           initial_train_frac=0.4, min_trades=20)
+    assert out["summary"]["n"] == 0 and out["selected_folds"] == 0
+    assert out["positive_folds"] == 0
+    assert all(f["selected"] is None and "min_trades" in f["reason"]
+               for f in out["fold_results"])
+    with pytest.raises(ValueError):
+        m15.walk_forward(flat, "nope")
+    with pytest.raises(ValueError):
+        m15.walk_forward(flat, "orb_m15", folds=1)
+    with pytest.raises(ValueError):
+        m15.walk_forward(flat, "orb_m15", folds=11)
+    with pytest.raises(ValueError):
+        m15.walk_forward(flat, "orb_m15", initial_train_frac=0.05)
+    with pytest.raises(ValueError):
+        m15.walk_forward(flat[:20], "orb_m15")
+
+
+def test_cli_walk_forward_json_and_csv(tmp_path):
+    import json
+
+    data = tmp_path / "bars.json"
+    data.write_text(json.dumps(_orb_days()), encoding="utf-8")
+    out_csv = tmp_path / "wf.csv"
+    rc = m15.main(["--data", str(data), "--strategy", "orb_m15",
+                   "--walk-forward", "--folds", "2", "--min-trades", "1",
+                   "--out-trades", str(out_csv)])
+    assert rc == 0 and out_csv.exists()
+    text = out_csv.read_text(encoding="utf-8")
+    assert "net_r" in text and "exit_reason" in text and "orb_m15" in text
+    with pytest.raises(SystemExit):
+        m15.main(["--data", str(data), "--strategy", "orb_m15",
+                  "--sweep", "--walk-forward"])
+
+
 def test_cli_sweep_exports_test_trades_csv(tmp_path):
     import json
 

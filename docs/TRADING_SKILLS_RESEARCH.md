@@ -35,13 +35,17 @@
    Risk Engine, фиксация margin cap/издержек, запрет промоушена без
    независимой проверки, а также внутренний
    `research/quant_audit.py` (bootstrap CI среднего net R, t-статистика,
-   Monte Carlo drawdown; чистый Python, тесты). Bootstrap-аудит уже применён
-   к лидерам Vembit OOS — все 95% CI включают 0. Это закрывает большую часть
-   `quant-foundations`.
+   Monte Carlo drawdown, Benjamini–Hochberg FDR; чистый Python, тесты) и
+   anchored walk-forward в `research/m15_strategies.py` (3 фолда, выбор
+   параметров только на прошлом). Bootstrap-аудит уже применён к лидерам
+   Vembit OOS — все 95% CI включают 0, BH q > 0.7. Это закрывает большую
+   часть `quant-foundations`.
 4. **Что стоит добавить следующим шагом (без сторонних зависимостей):**
-   walk-forward по нескольким окнам, deflated Sharpe и BH/Bonferroni поправка
-   на multiple testing. Это можно сделать чистым Python в `research/` и
-   покрыть тестами; bootstrap CI и Monte Carlo drawdown уже готовы.
+   deflated Sharpe и поправка на multiple testing для всей семьи стратегий
+   (сейчас BH применяется к выбранному семейству из 5 p-values), больше
+   независимых данных/окон. Это можно сделать чистым Python в `research/` и
+   покрыть тестами; bootstrap CI, Monte Carlo drawdown, BH и walk-forward уже
+   готовы.
 
 ## Решение
 

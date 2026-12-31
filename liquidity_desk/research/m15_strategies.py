@@ -690,6 +690,125 @@ def sweep(rows, strategy: str, grid: dict | None = None, *,
     }
 
 
+def walk_forward(rows, strategy: str, grid: dict | None = None, *,
+                 folds: int = 3, initial_train_frac: float = 0.4,
+                 cost_r: float = 0.0, max_hold_bars: int = 32,
+                 min_trades: int = 20, metric: str = "avg_net_r",
+                 registry: dict | None = None) -> dict:
+    """Anchored walk-forward: select params on past bars, test the next fold.
+
+    Fold 0 trains on the first `initial_train_frac` of bars and tests the next
+    block; each later fold expands the train window through all earlier bars.
+    Parameters are selected only on the train prefix; test events must signal
+    and enter inside the fold. This is still descriptive research (costs are
+    assumptions, multiple testing is not corrected, HOLDOUT is untouched).
+    """
+    reg = registry if registry is not None else STRATEGIES
+    if strategy not in reg:
+        raise ValueError(f"unknown strategy: {strategy}")
+    try:
+        folds = int(folds)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("folds must be an integer between 2 and 10") from exc
+    if folds < 2 or folds > 10:
+        raise ValueError("folds must be an integer between 2 and 10")
+    if not 0.1 <= float(initial_train_frac) <= 0.8:
+        raise ValueError("initial_train_frac must be between 0.1 and 0.8")
+    if metric not in ("avg_net_r", "total_net_r", "profit_factor"):
+        raise ValueError("metric must be avg_net_r, total_net_r or profit_factor")
+    bars = _clean_rows(rows)
+    n = len(bars)
+    initial = int(n * float(initial_train_frac))
+    remaining = n - initial
+    if initial < 10 or remaining < folds * 10:
+        raise ValueError("not enough bars for walk-forward folds")
+    spec = reg[strategy]
+    use_grid = grid if grid is not None else SWEEP_GRIDS.get(strategy, {})
+    if not use_grid:
+        use_grid = {}
+    keys = sorted(use_grid)
+    combos = list(itertools.product(*(use_grid[k] for k in keys))) if keys else [()]
+
+    def score(item):
+        value = item["train"].get(metric)
+        return value if isinstance(value, (int, float)) else float("-inf")
+
+    fold_results = []
+    all_test_trades = []
+    for fold in range(folds):
+        train_end = initial + int(remaining * fold / folds)
+        test_end = initial + int(remaining * (fold + 1) / folds)
+        train_bars = bars[:train_end]
+        candidates = []
+        for combo in combos:
+            params = {**spec["defaults"], **dict(zip(keys, combo))}
+            try:
+                train_events = spec["fn"](train_bars, **params)
+                train_trades = evaluate_events(train_bars, train_events,
+                                               cost_r=cost_r,
+                                               max_hold_bars=max_hold_bars)
+            except ValueError:
+                continue
+            candidates.append({
+                "params": {k: params[k] for k in keys} if keys else {},
+                "train": summarize(train_trades),
+            })
+        eligible = [c for c in candidates if c["train"]["n"] >= int(min_trades)]
+        selected = None
+        test_trades = []
+        if eligible:
+            eligible.sort(key=score, reverse=True)
+            selected = eligible[0]
+            full_params = {**spec["defaults"], **selected["params"]}
+            all_events = spec["fn"](bars, **full_params)
+            test_events = [
+                e for e in all_events
+                if isinstance(e, dict)
+                and int(e.get("signal_bar", -1)) >= train_end
+                and train_end <= int(e.get("entry_bar", -1)) < test_end
+            ]
+            test_trades = evaluate_events(bars, test_events, cost_r=cost_r,
+                                          max_hold_bars=max_hold_bars)
+            all_test_trades.extend(test_trades)
+        fold_results.append({
+            "fold": fold,
+            "train_end_bar": train_end,
+            "test_start_bar": train_end,
+            "test_end_bar": test_end,
+            "train_bars": train_end,
+            "test_bars": test_end - train_end,
+            "selected": ({
+                "params": selected["params"],
+                "train": selected["train"],
+                "test": summarize(test_trades),
+            } if selected else None),
+            "reason": (None if selected else
+                       f"no parameter set reached min_trades={int(min_trades)}"),
+            "test_trades": test_trades,
+        })
+    positive_folds = sum(
+        1 for f in fold_results
+        if f["selected"] and (f["selected"]["test"]["n"] or 0) > 0
+        and (f["selected"]["test"]["avg_net_r"] or 0) > 0
+    )
+    return {
+        "strategy": strategy, "read_only": True,
+        "production_change_allowed": False,
+        "folds": folds, "initial_train_frac": float(initial_train_frac),
+        "initial_train_bars": initial, "bars": n,
+        "cost_r": cost_r, "costs": {"measured": False, "source": "assumption"},
+        "grid": use_grid, "metric": metric, "min_trades": int(min_trades),
+        "fold_results": fold_results,
+        "summary": summarize(all_test_trades),
+        "positive_folds": positive_folds,
+        "selected_folds": sum(1 for f in fold_results if f["selected"]),
+        "note": ("Anchored walk-forward research: parameters selected on the "
+                 "expanding train prefix only, test events signal and enter in "
+                 "the next fold; HOLDOUT untouched; costs assumption; multiple "
+                 "testing not corrected; descriptive, not profitability proof."),
+    }
+
+
 def backtest_all(rows, *, cost_r: float = 0.0, max_hold_bars: int = 32,
                  registry: dict | None = None) -> dict:
     """Run every registered M15 strategy on the same bars."""
@@ -728,6 +847,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-hold-bars", type=int, default=32)
     parser.add_argument("--sweep", action="store_true",
                         help="train/OOS parameter sweep for --strategy")
+    parser.add_argument("--walk-forward", action="store_true",
+                        help="anchored walk-forward validation for --strategy")
+    parser.add_argument("--folds", type=int, default=3)
+    parser.add_argument("--initial-train-frac", type=float, default=0.4)
     parser.add_argument("--train-frac", type=float, default=0.7)
     parser.add_argument("--min-trades", type=int, default=20)
     parser.add_argument("--metric", default="avg_net_r",
@@ -764,6 +887,55 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(f"projection: {proj.get('status')} — {proj.get('reason')}")
             print(proj.get("note") or NOTE)
+        return 0
+    if args.sweep and args.walk_forward:
+        parser.error("--sweep and --walk-forward are mutually exclusive")
+    if args.walk_forward:
+        if args.strategy == "all":
+            out = {name: walk_forward(rows, name, grids.get(name, {}),
+                                      folds=args.folds,
+                                      initial_train_frac=args.initial_train_frac,
+                                      cost_r=args.cost_r,
+                                      max_hold_bars=args.max_hold_bars,
+                                      min_trades=args.min_trades,
+                                      metric=args.metric, registry=strategies)
+                   for name in strategies}
+        else:
+            out = walk_forward(rows, args.strategy, grids.get(args.strategy, {}),
+                               folds=args.folds,
+                               initial_train_frac=args.initial_train_frac,
+                               cost_r=args.cost_r,
+                               max_hold_bars=args.max_hold_bars,
+                               min_trades=args.min_trades, metric=args.metric,
+                               registry=strategies)
+        if args.out_trades:
+            if args.strategy == "all":
+                trades = []
+                for res in out.values():
+                    for fold in res.get("fold_results") or []:
+                        trades.extend(fold.get("test_trades") or [])
+            else:
+                trades = []
+                for fold in out.get("fold_results") or []:
+                    trades.extend(fold.get("test_trades") or [])
+            fields = ["strategy", "side", "entry_time", "entry", "stop", "target",
+                      "exit_time", "exit", "exit_reason", "gross_r", "net_r",
+                      "mfe_r", "mae_r", "bars_held"]
+            with Path(args.out_trades).open("w", encoding="utf-8", newline="") as fh:
+                writer = csv.DictWriter(fh, fieldnames=fields, extrasaction="ignore")
+                writer.writeheader()
+                writer.writerows(trades)
+        if args.json:
+            print(json.dumps(out, ensure_ascii=False, indent=2))
+        else:
+            items = out.items() if args.strategy == "all" else [(args.strategy, out)]
+            for name, res in items:
+                s = res["summary"]
+                print(f"{name}: walk-forward folds={res['folds']} "
+                      f"selected={res['selected_folds']}/{res['folds']} "
+                      f"positive_folds={res['positive_folds']}/{res['folds']} | "
+                      f"OOS n={s['n']} avg={s['avg_net_r']} pf={s['profit_factor']}")
+            print(NOTE if args.strategy == "all" else (out.get("note") or NOTE))
         return 0
     if args.sweep:
         if args.strategy == "all":

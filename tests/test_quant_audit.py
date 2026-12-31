@@ -37,6 +37,23 @@ def test_audit_handles_empty_invalid_and_constant_values():
         qa.bootstrap_ci([1.0], confidence=1.5)
 
 
+def test_benjamini_hochberg_preserves_order_and_controls_fdr():
+    out = qa.benjamini_hochberg([0.01, 0.04, 0.03, 0.002], alpha=0.05)
+    assert out["m"] == 4 and out["any_significant"] is True
+    assert [r["index"] for r in out["results"]] == [0, 1, 2, 3]
+    assert all(r["reject"] for r in out["results"])
+    assert out["results"][0]["p_adjusted"] == pytest.approx(0.02)
+    assert out["results"][3]["p_adjusted"] == pytest.approx(0.008)
+    none = qa.benjamini_hochberg([0.132, 0.503, 0.448, 0.996, 0.910])
+    assert none["any_significant"] is False
+    assert none["results"][0]["p_adjusted"] == pytest.approx(0.66)
+    assert qa.benjamini_hochberg([])["m"] == 0
+    with pytest.raises(ValueError):
+        qa.benjamini_hochberg([0.5, 1.2])
+    with pytest.raises(ValueError):
+        qa.benjamini_hochberg([0.5], alpha=0)
+
+
 def test_monte_carlo_drawdown_bounds_and_observed():
     vals = [1.0, -1.0, 1.0, -1.0]
     out = qa.monte_carlo_drawdown(vals, iterations=300, seed=3)

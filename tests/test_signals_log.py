@@ -251,3 +251,45 @@ def test_pyramid_axis_counts_allowed_and_forbidden():
     assert ctx["pyramid_none"]["n_closed"] == 1
     assert ctx["pyramid_none"]["winrate"] == 0.0
     assert "пирамида разрешена" in sl.report_text()
+
+
+def test_stats_ignores_malformed_rows_and_non_finite_values(tmp_path, monkeypatch):
+    monkeypatch.setattr(sl, "LOG_FILE", tmp_path / "signals_log.json")
+    sl.save([
+        "not-a-dict",
+        {"status": "win", "tier": "A", "symbol": "EURUSD",
+         "r": float("nan"), "rr": float("inf"), "ctx": None},
+        {"status": "win", "tier": "A", "symbol": "EURUSD", "r": 1.5, "rr": 2.0,
+         "ctx": {"tline_break": "buy", "volume_z_d1": float("nan"),
+                 "addons_allowed": None}},
+        {"status": "loss", "tier": "A", "r": "bad", "ctx": ["bad"]},
+    ])
+    st = sl.stats()
+    assert st["A"]["n_closed"] == 3
+    assert st["A"]["expectancy_r"] == 1.5
+    assert st["A"]["rr_median"] == 2.0
+    assert st["A"]["maxdd_r"] == 0.0
+    assert st["_by_symbol"]["EURUSD"]["expectancy_r"] == 1.5
+    assert st["_by_symbol"]["?"]["expectancy_r"] is None
+    assert st["_context"]["tline_break"]["n_closed"] == 1
+    assert st["_context"]["volume_high"]["n_closed"] == 0
+    assert st["_context"]["pyramid_allowed"]["n_closed"] == 0
+    assert st["_context"]["pyramid_none"]["n_closed"] == 0
+
+
+def test_grade_marks_malformed_geometry_invalid_without_fetch(tmp_path, monkeypatch):
+    monkeypatch.setattr(sl, "LOG_FILE", tmp_path / "signals_log.json")
+    monkeypatch.setattr(sl, "_FETCH_OVERRIDE",
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError("no fetch")))
+    sl.save([
+        {"id": "badnum", "symbol": "EURUSD", "status": "open", "side": "long",
+         "entry": "x", "sl": 1, "tp": 2, "tier": "A",
+         "ts": "2026-01-01T00:00:00+00:00"},
+        {"id": "badside", "symbol": "EURUSD", "status": "open", "side": "none",
+         "entry": 100, "sl": 99, "tp": 102, "tier": "A",
+         "ts": "2026-01-01T00:00:00+00:00"},
+    ])
+    out = sl.grade()
+    assert out["graded_now"] == 0
+    assert len(out["errors"]) == 2
+    assert all(r["status"] == "invalid" for r in sl.load())

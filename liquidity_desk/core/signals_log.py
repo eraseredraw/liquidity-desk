@@ -91,6 +91,11 @@ def save(rows: list) -> None:
         ensure_ascii=False, indent=1))
 
 
+def _finite_number(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
 def _slug(t: dict) -> str:
     """Стабильный id сигнала: символ + дата бара + сторона. Повторный прогон в
     тот же день не плодит дублей (раньше dedup-метки терялись молча)."""
@@ -397,7 +402,7 @@ def _first_touch(highs, lows, entry, sl, tp, side, hold):
 def grade(force: bool = False) -> dict:
     """Разобрать открытые записи по дневным барам после даты сигнала."""
     rows = load()
-    opens = [r for r in rows if r.get("status") == "open"]
+    opens = [r for r in rows if isinstance(r, dict) and r.get("status") == "open"]
     if not opens:
         return {"total": len(rows), "open": 0, "graded_now": 0, "still_open": 0,
                 "errors": []}
@@ -424,9 +429,10 @@ def grade(force: bool = False) -> dict:
         if not y:
             errors.append(f"{sym}: нет маппинга в YAHOO_SYMBOLS")
             continue
+        rid = r.get("id") or f"{sym}:{r.get('ts', '?')}"
         entry = r.get("entry")
         sl, tp = r.get("sl"), r.get("tp")
-        if not (entry and sl and tp):
+        if not all(_finite_number(v) and v > 0 for v in (entry, sl, tp)):
             # тираж C без движкового входа зоны в нескольких ATR геометрии не
             # имеет по построению; помечаем как не измеримое, а не как битое,
             # иначе журнал выглядит сломанным там, где он честно пуст
@@ -434,16 +440,20 @@ def grade(force: bool = False) -> dict:
                 r["status"] = "not_measurable"
                 r["note"] = "тираж C: зона далеко, точки входа нет"
                 continue
-            errors.append(f"{r['id']}: неполная геометрия (entry/sl/tp)")
+            errors.append(f"{rid}: неполная геометрия (entry/sl/tp)")
             r["status"] = "invalid"
+            continue
+        if r.get("side") not in ("long", "short"):
+            r["status"] = "invalid"
+            errors.append(f"{rid}: неизвестная сторона {r.get('side')!r}")
             continue
         if r.get("side") == "long" and not (sl < entry < tp):
             r["status"] = "invalid"
-            errors.append(f"{r['id']}: невозможная геометрия long (sl<entry<tp)")
+            errors.append(f"{rid}: невозможная геометрия long (sl<entry<tp)")
             continue
         if r.get("side") == "short" and not (tp < entry < sl):
             r["status"] = "invalid"
-            errors.append(f"{r['id']}: невозможная геометрия short")
+            errors.append(f"{rid}: невозможная геометрия short")
             continue
 
         try:
@@ -458,7 +468,7 @@ def grade(force: bool = False) -> dict:
         try:
             day = datetime.fromisoformat(ts_sig.replace("Z", "+00:00")).date()
         except Exception:
-            errors.append(f"{r['id']}: неразбираемая дата {ts_sig!r}")
+            errors.append(f"{rid}: неразбираемая дата {ts_sig!r}")
             continue
         after = df[df.index.date > day]
         if len(after) == 0:
@@ -519,7 +529,8 @@ def edge_verdict(wins: int, n: int, ci_low: float | None = None,
 
 
 def stats() -> dict:
-    rows = load()
+    raw_rows = load()
+    rows = [r for r in raw_rows if isinstance(r, dict)]
     closed = [r for r in rows if r.get("status") in ("win", "loss")]
     out = {}
     for tier in sorted(TIERS):
@@ -527,13 +538,13 @@ def stats() -> dict:
         wins = sum(1 for r in t if r["status"] == "win")
         n = len(t)
         lo, hi = wilson(wins, n)
-        rs = [r.get("r") for r in t if isinstance(r.get("r"), (int, float))]
+        rs = [r.get("r") for r in t if _finite_number(r.get("r"))]
         eq = sum(rs) / len(rs) if rs else None
         # максимальная просадка по накопленному R в порядке записи
         equity = peak = dd = 0.0
         for r in sorted(t, key=lambda x: x.get("ts", "")):
-            if isinstance(r.get("r"), (int, float)):
-                equity += r["r"]
+            if _finite_number(r.get("r")):
+                equity += float(r["r"])
                 peak = max(peak, equity)
                 dd = max(dd, peak - equity)
         out[tier] = {
@@ -554,7 +565,7 @@ def stats() -> dict:
             # — это следствие узкого sl_buf против ширины зоны, и его видно
             # только по накопленной выборке, а не по одному прогону.
             "rr_median": (lambda xs: round(sorted(xs)[len(xs) // 2], 2) if xs else None)(
-                [r["rr"] for r in t if isinstance(r.get("rr"), (int, float))]),
+                [r["rr"] for r in t if _finite_number(r.get("rr"))]),
             "expectancy_r": round(eq, 3) if eq is not None else None,
             "maxdd_r": round(dd, 2),
             "edge": edge_verdict(wins, n,
@@ -564,11 +575,12 @@ def stats() -> dict:
         }
     per_sym = {}
     for r in closed:
-        per_sym.setdefault(r["symbol"], []).append(r)
+        per_sym.setdefault(str(r.get("symbol") or "?"), []).append(r)
     out["_by_symbol"] = {
         s: {"n": len(v), "wins": sum(1 for x in v if x["status"] == "win"),
             "winrate": round(sum(1 for x in v if x["status"] == "win") / len(v) * 100, 1),
-            "expectancy_r": round(sum(x.get("r", 0) for x in v) / len(v), 3)}
+            "expectancy_r": (lambda vals: round(sum(vals) / len(vals), 3) if vals else None)(
+                [float(x["r"]) for x in v if _finite_number(x.get("r"))])}
         for s, v in per_sym.items()
     }
 
@@ -580,7 +592,7 @@ def stats() -> dict:
         wins = sum(1 for r in sub if r["status"] == "win")
         n = len(sub)
         lo, hi = wilson(wins, n)
-        rs = [r.get("r") for r in sub if isinstance(r.get("r"), (int, float))]
+        rs = [r.get("r") for r in sub if _finite_number(r.get("r"))]
         return {"n_closed": n, "wins": wins,
                 "winrate": round(wins / n * 100, 1) if n else None,
                 "ci_low": round(lo * 100, 1) if n else None,
@@ -608,7 +620,7 @@ def stats() -> dict:
         key = "event_before_mins" if phase == "before" else "event_after_mins"
         legacy = c.get("event_mins")
         value = c.get(key, legacy)
-        if not isinstance(value, (int, float)):
+        if not _finite_number(value):
             return None
         if phase == "before" and value > 0:
             return value
@@ -634,21 +646,19 @@ def stats() -> dict:
         "no_event": _bucket([r for r in closed
                              if _calendar_known(r) and not _within_event_window(r)]),
         "event_calendar_unknown": _bucket([r for r in closed if not _calendar_known(r)]),
-        "tline_break": _bucket([r for r in closed if r.get("ctx", {}).get("tline_break")]),
+        "tline_break": _bucket([r for r in closed if _ctx(r).get("tline_break")]),
         "volume_high": _bucket([r for r in closed
-                                if isinstance(r.get("ctx", {}).get("volume_z_d1"), (int, float))
-                                and r["ctx"]["volume_z_d1"] >= CONTEXT_VOLUME_HIGH]),
+                                if _finite_number(_ctx(r).get("volume_z_d1"))
+                                and _ctx(r)["volume_z_d1"] >= CONTEXT_VOLUME_HIGH]),
         # ось пирамиды: позволяла ли геометрия добавить блоки в момент записи.
         # Отдельно считается «не посчиталось» — иначе неизвестное попадёт в
         # одну из двух групп и срез начнёт врать
         "pyramid_allowed": _bucket([r for r in closed
-                                    if isinstance((r.get("ctx") or {}).get("addons_allowed"),
-                                                  (int, float))
-                                    and r["ctx"]["addons_allowed"] >= 1]),
+                                    if _finite_number(_ctx(r).get("addons_allowed"))
+                                    and _ctx(r)["addons_allowed"] >= 1]),
         "pyramid_none": _bucket([r for r in closed
-                                 if isinstance((r.get("ctx") or {}).get("addons_allowed"),
-                                               (int, float))
-                                 and r["ctx"]["addons_allowed"] == 0]),
+                                 if _finite_number(_ctx(r).get("addons_allowed"))
+                                 and _ctx(r)["addons_allowed"] == 0]),
         "note": (f"оси фиксируются в момент записи; решение по срезу — не раньше "
                  f"n>={CONTEXT_MIN_N} закрытых в ячейке (шаг 4 ROADMAP: Wilson CI, "
                  "multiple comparisons)"),
@@ -660,7 +670,7 @@ def stats() -> dict:
         wins = sum(1 for r in sub if r["status"] == "win")
         n = len(sub)
         lo, hi = wilson(wins, n)
-        rs = [r.get("r") for r in sub if isinstance(r.get("r"), (int, float))]
+        rs = [r.get("r") for r in sub if _finite_number(r.get("r"))]
         return {"n_closed": n, "wins": wins, "losses": n - wins,
                 "winrate": round(wins / n * 100, 1) if n else None,
                 "ci_low": round(lo * 100, 1) if n else None,

@@ -27,6 +27,7 @@ from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import diary as diary_mod
 from liquidity_desk.desk import forward as forward_mod
 from liquidity_desk.desk import honesty as honesty_mod
+from liquidity_desk.desk import hypotheses_api as hypotheses_api_mod
 from liquidity_desk.desk import journal as journal_mod
 from liquidity_desk.desk import lab as lab_mod
 from liquidity_desk.desk import ramp as ramp_mod
@@ -310,6 +311,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Liquidity Desk", lifespan=lifespan)
 app.include_router(lab_mod.router)
+app.include_router(hypotheses_api_mod.router)
 
 
 @app.middleware("http")

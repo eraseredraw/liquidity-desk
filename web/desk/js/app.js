@@ -46,9 +46,13 @@
     return fetch(url, init).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
         if (!res.ok) {
-          var err = new Error((data && data.error && data.error.message) || ("HTTP " + res.status));
+          var errMsg = null;
+          if (data && data.error) {
+            errMsg = typeof data.error === "string" ? data.error : (data.error.message || data.error.code);
+          }
+          var err = new Error(errMsg || ("HTTP " + res.status));
           err.status = res.status;
-          err.code = data && data.error ? data.error.code : null;
+          err.code = data && data.error ? (data.error.code || data.code || null) : (data && data.code) || null;
           throw err;
         }
         return data;
@@ -98,6 +102,13 @@
           var sym = state.lastSymbol || "BTCUSD";
           n.setAttribute("href", "#/instrument/" + encodeURIComponent(sym));
         }
+      }
+      var extras = document.querySelectorAll("[data-nav-extra]");
+      for (var ei = 0; ei < extras.length; ei++) {
+        var en = extras[ei];
+        var eActive = en.getAttribute("data-nav-extra") === route;
+        if (eActive) { en.setAttribute("aria-current", "page"); en.classList.add("on"); }
+        else { en.removeAttribute("aria-current"); en.classList.remove("on"); }
       }
       var dot = document.getElementById("sentinelDot");
       var stext = document.getElementById("sentinelText");
@@ -588,6 +599,120 @@
   }
 
 
+  /* ---------- Гипотезы (#/hypotheses) ---------- */
+  function parseAppRoute(hash) {
+    var h = String(hash || "").replace(/^#/, "");
+    var m = /^\/+hypotheses(?:\/([^/?#]+))?\/?$/.exec(h);
+    if (m) {
+      var id = "";
+      if (m[1]) {
+        try { id = decodeURIComponent(m[1]); } catch (e) { id = m[1]; }
+      }
+      return { name: "hypotheses", params: { id: id } };
+    }
+    return LD.parseRoute(hash);
+  }
+
+  function loadHypotheses(initialId) {
+    var seq = ++state.seq;
+    var prev = state.screens.hypotheses || {};
+    var wantId = initialId != null ? String(initialId) : String(prev.selectedId || "");
+    var vs = state.screens.hypotheses = {
+      loading: true,
+      hypotheses: Array.isArray(prev.hypotheses) ? prev.hypotheses : [],
+      counts: prev.counts || {},
+      multiple_testing: prev.multiple_testing || null,
+      updated_at_utc: prev.updated_at_utc || null,
+      note: prev.note || null,
+      error: null,
+      filters: prev.filters || LD.views.hypotheses.defaultFilters(),
+      sort: prev.sort || { key: "default", dir: "asc" },
+      selectedId: wantId,
+      detail: wantId && prev.selectedId === wantId ? (prev.detail || null) : null,
+      detailLoading: false, detailError: null, detailReq: 0,
+      promotingId: null, promoteError: null, promoteOk: null
+    };
+    renderView();
+    return api("/hypotheses").then(function (resp) {
+      if (seq !== state.seq || state.route.name !== "hypotheses") return;
+      resp = resp && typeof resp === "object" ? resp : {};
+      vs.loading = false;
+      vs.error = null;
+      vs.hypotheses = Array.isArray(resp.hypotheses) ? resp.hypotheses : [];
+      vs.counts = resp.counts && typeof resp.counts === "object" ? resp.counts : {};
+      vs.multiple_testing = resp.multiple_testing && typeof resp.multiple_testing === "object" ? resp.multiple_testing : null;
+      vs.updated_at_utc = resp.updated_at_utc || null;
+      vs.note = resp.note || null;
+      renderView();
+      if (vs.selectedId) loadHypothesisDetail(vs.selectedId);
+    }, function (e) {
+      if (seq !== state.seq || state.route.name !== "hypotheses") return;
+      vs.loading = false;
+      vs.error = normalizeErr(e);
+      renderView();
+    });
+  }
+
+  function loadHypothesisDetail(id) {
+    var vs = state.screens.hypotheses;
+    if (!vs || !id) return Promise.resolve();
+    vs.selectedId = String(id);
+    vs.detailLoading = true;
+    vs.detailError = null;
+    vs.promoteError = null;
+    vs.promoteOk = null;
+    var req = (vs.detailReq = (vs.detailReq || 0) + 1);
+    renderView();
+    return api("/hypotheses/" + encodeURIComponent(id)).then(function (resp) {
+      if (state.route.name !== "hypotheses" || state.screens.hypotheses !== vs || vs.detailReq !== req) return;
+      vs.detailLoading = false;
+      vs.detail = resp && typeof resp === "object" ? resp : null;
+      vs.detailError = null;
+      renderView();
+    }, function (e) {
+      if (state.route.name !== "hypotheses" || state.screens.hypotheses !== vs || vs.detailReq !== req) return;
+      vs.detailLoading = false;
+      vs.detailError = normalizeErr(e);
+      renderView();
+    });
+  }
+
+  function promoteHypothesis(id) {
+    var vs = state.screens.hypotheses;
+    if (!vs || !id || vs.promotingId) return Promise.resolve();
+    id = String(id);
+    vs.promotingId = id;
+    vs.promoteError = null;
+    vs.promoteOk = null;
+    renderView();
+    return api("/hypotheses/" + encodeURIComponent(id) + "/promote", { method: "POST" }).then(function (resp) {
+      if (state.route.name !== "hypotheses" || state.screens.hypotheses !== vs) return;
+      vs.promotingId = null;
+      vs.promoteOk = { id: id, forward: resp && resp.forward ? resp.forward : null };
+      if (Array.isArray(vs.hypotheses)) {
+        for (var i = 0; i < vs.hypotheses.length; i++) {
+          var h = vs.hypotheses[i];
+          if (h && h.id === id) { h.promoted_to_forward = true; h.status = "promoted"; }
+        }
+      }
+      if (vs.detail && vs.detail.id === id) {
+        vs.detail.promoted_to_forward = true;
+        vs.detail.status = "promoted";
+        var fwd = resp && resp.forward && typeof resp.forward === "object" ? resp.forward : {};
+        vs.detail.forward_paper = Object.assign({ promoted: true, n_open: 0, n_closed: 0, avg_r_net: null }, fwd, { promoted: true });
+      }
+      toast("Гипотеза продвинута в форвард (paper)", "ok");
+      renderView();
+    }, function (e) {
+      if (state.route.name !== "hypotheses" || state.screens.hypotheses !== vs) return;
+      vs.promotingId = null;
+      var err = normalizeErr(e);
+      err.id = id;
+      vs.promoteError = err;
+      renderView();
+    });
+  }
+
   /* ---------- Тренажёр (#/trainer) ---------- */
   function stopPlayTimer() {
     if (state.playTimer) {
@@ -1064,13 +1189,14 @@
     if (r.name === "journal") return loadJournal();
     if (r.name === "trainer") return loadTrainer();
     if (r.name === "check") return loadCheck();
+    if (r.name === "hypotheses") return loadHypotheses(r.params && r.params.id ? r.params.id : "");
     if (r.name === "risk") return loadRisk();
     if (r.name === "settings") return loadSettings();
   }
 
   function onRouteChange() {
     var hash = (root.location && root.location.hash) || "";
-    var route = LD.parseRoute(hash);
+    var route = parseAppRoute(hash);
     if (state.route.name === "settings" && state.screens.settings && state.screens.settings.dirty && route.name !== "settings") {
       var ok = true;
       try { if (typeof root.confirm === "function") ok = root.confirm("Изменения в настройках не сохранены. Уйти без сохранения?"); } catch (e) {}
@@ -1209,6 +1335,36 @@
           state.scrollAnchor = "forward";
           try { root.location.hash = "#/check"; } catch (e) {}
         }
+        break;
+      case "hyp-select":
+        if (vs && state.route.name === "hypotheses") loadHypothesisDetail(target.getAttribute("data-id"));
+        break;
+      case "hyp-detail-retry":
+        if (vs && vs.selectedId) loadHypothesisDetail(vs.selectedId);
+        break;
+      case "hyp-promote":
+        if (vs && state.route.name === "hypotheses") promoteHypothesis(target.getAttribute("data-id") || vs.selectedId);
+        break;
+      case "hyp-sort": {
+        if (!vs) break;
+        var skey = target.getAttribute("data-sort") || "default";
+        var scur = vs.sort || { key: "default", dir: "asc" };
+        if (scur.key === skey) vs.sort = { key: skey, dir: scur.dir === "asc" ? "desc" : "asc" };
+        else vs.sort = { key: skey, dir: skey === "avg_r_net" ? "desc" : "asc" };
+        renderView();
+        break;
+      }
+      case "hyp-filter": {
+        if (!vs) break;
+        var kind = target.getAttribute("data-filter-kind");
+        var val = target.getAttribute("data-filter-value");
+        if (!vs.filters) vs.filters = LD.views.hypotheses.defaultFilters();
+        if (kind === "status" || kind === "horizon" || kind === "tf") vs.filters[kind] = val || "all";
+        renderView();
+        break;
+      }
+      case "hyp-reset-filters":
+        if (vs) { vs.filters = LD.views.hypotheses.defaultFilters(); renderView(); }
         break;
       case "trainer-set-tf": {
         if (!vs) break;
@@ -1708,6 +1864,10 @@
     exportCsv: exportCsv,
     mountChart: mountChart,
     loadTrainer: loadTrainer,
+    loadHypotheses: loadHypotheses,
+    loadHypothesisDetail: loadHypothesisDetail,
+    promoteHypothesis: promoteHypothesis,
+    parseAppRoute: parseAppRoute,
     loadJournalMore: loadJournalMore,
     loadDiary: loadDiary,
     saveDiaryEntry: saveDiaryEntry,

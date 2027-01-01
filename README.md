@@ -40,6 +40,7 @@ python -m liquidity_desk.desk_app
 | `LD_DESK_ALERTS` | `1` | `0` — выключить Telegram-алерты форварда |
 | `LD_DESK_FORWARD` | `1` | `0` — выключить фоновый форвард внутри `desk_app` |
 | `LD_DESK_FORWARD_INTERVAL_SEC` | `300` | период фонового форварда, сек |
+| `LD_DESK_EXPERIMENTS` | `var/desk_experiments.jsonl` | путь журнала paper-экспериментов |
 
 Заполнить историю прогнозов из свечей (m15-стратегии + D1 breakout, с грейдингом по
 фактическим барам):
@@ -50,6 +51,29 @@ python -m liquidity_desk.desk.backfill --offline   # только из лока�
 ```
 
 Разовый sync/грейдинг без запуска сервера: `python -m liquidity_desk.desk_app --sync`.
+
+## Форвардные paper-эксперименты (A/B)
+
+Отдельный слой проверки двух кандидатов из исследования входов (HOME-26):
+`exp_orb_wide_maker` (правило `orb_m15`, стоп ×3) и `exp_eqh_wide_maker`
+(`equal_highs_lows_sweep`, стоп ×3) — вход лимитом (maker) на open следующего бара,
+цель лимитом (maker), стоп маркетом (taker), издержки `maker_both_v1`
+(0.5×commission + 0.5×spread + swap + slippage; для BTCUSD measured, для FX/XAU/DAX
+assumption с `measured=false`). Пишутся в отдельный append-only журнал
+`var/desk_experiments.jsonl` (lock `var/desk_experiments.lock`) и НЕ входят в
+`/api/desk/signals`, `/api/desk/accuracy`, rulebook, Telegram-алерты и дайджест.
+Сканирование вызывается из тика форварда (те же закрытые бары, next-open, единый
+грейдер stop-first, дедуп по id, late-логика, уважение `LD_DESK_NETWORK`/offline).
+
+```bash
+python -m liquidity_desk.desk.experiments --report
+python -m liquidity_desk.desk.experiments --tick --offline   # только из кэша
+```
+
+Отчёт (`GET /api/desk/lab/experiments` в «Лаборатории») показывает по каждому
+варианту `n`, `open`, `closed`, `hit`, `avg_r_net`, `total_r`, издержки и сравнение
+с базовым правилом в форвард-журнале; при `n<30` — пометка «эксперимент, выборка
+мала». Эксперименты — paper A/B, не сигналы к торговле.
 
 ## Эксплуатация (автозапуск, watchdog, бэкап, бэкфилл)
 
@@ -101,6 +125,7 @@ ruff check .
 Всё состояние и кэш — в `var/` (не коммитится, кроме `.gitkeep`):
 
 - `var/desk_predictions.jsonl` — append-only журнал прогнозов;
+- `var/desk_experiments.jsonl` — отдельный append-only журнал paper-экспериментов (A/B);
 - `var/desk_settings.json` — настройки деска;
 - `var/desk_cache/` — кэш свечей и производных расчётов;
 - `var/paper_state.json`, `var/d1_signals.json`, `var/mtf_signals.json` — источники для

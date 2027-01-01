@@ -19,6 +19,7 @@ from typing import Any
 
 from liquidity_desk.desk import accuracy as accuracy_mod
 from liquidity_desk.desk import context as context_mod
+from liquidity_desk.desk import experiments as experiments_mod
 from liquidity_desk.desk import grader, honesty, journal, notify as notify_mod
 from liquidity_desk.desk import settings as settings_mod
 from liquidity_desk.desk import sync as sync_mod
@@ -476,6 +477,8 @@ def tick(now: Any = None, *, allow_network: bool = True,
         scanned = 0
         created = 0
         graded = 0
+        experiments_res: dict = {"scanned": 0, "created": 0, "graded": 0,
+                                 "open": 0, "skipped_reasons": {}, "errors": []}
         noop = not first_or_changed
         if not noop:
             for sym in syms:
@@ -500,6 +503,12 @@ def tick(now: Any = None, *, allow_network: bool = True,
             except Exception as exc:
                 errors.append(f"grade {type(exc).__name__}: {exc}")
             state["last_grade_utc"] = iso_utc(now_dt)
+            try:
+                experiments_res = experiments_mod.tick(
+                    now_dt, allow_network=allow_network, symbols=syms,
+                    run_id=run_id, refresh=False, grade_allow_network=False)
+            except Exception as exc:
+                errors.append(f"experiments {type(exc).__name__}: {exc}")
             state["last_closed_bars"] = snap
             state["sources_sig"] = sources_sig
             state["next_bar_check_utc"] = None
@@ -562,7 +571,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
         result = {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
                   "created": created, "graded": graded,
                   "report_date": report_date, "errors": errors,
-                  "alerts": alerts_res}
+                  "alerts": alerts_res, "experiments": experiments_res}
         if noop:
             result["skipped"] = "no_new_bar"
         return result

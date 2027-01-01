@@ -159,6 +159,25 @@ chk(LD.freshnessInfo(null).level === "unknown", "no health → unknown");
 chk(LD.isStaleNow({ instruments: [{ stale: true }] }, freshHealth) === true, "stale instrument marks screen stale");
 chk(LD.isStaleNow({ instruments: [{ stale: false }] }, freshHealth) === false, "fresh instruments not stale");
 
+// ---------- source badges / Russian verdict labels / training ----------
+chk(LD.sourceLabel("backtest") === "бэктест" && LD.sourceLabel("forward") === "форвард" && LD.sourceLabel("live") === "живой" && LD.sourceLabel("paper") === "бумажный", "sourceLabel ru");
+chk(LD.sourceBadge("backtest").includes(">бэктест<") && LD.sourceBadge("forward").includes(">форвард<") && LD.sourceBadge("live").includes(">живой<"), "sourceBadge ru labels");
+chk(LD.sourceBadge(null).includes("—"), "sourceBadge missing → dash");
+chk(LD.recordedBeforeOutcome({ source: "forward" }) === true && LD.recordedBeforeOutcome({ source: "live" }) === true, "recordedBeforeOutcome forward/live");
+chk(LD.recordedBeforeOutcome({ source: "backtest" }) === false && LD.recordedBeforeOutcome({ source: "paper" }) === false && LD.recordedBeforeOutcome({}) === false, "recordedBeforeOutcome not backtest/paper");
+chk(LD.verdictLabel("active") === "можно торговать" && LD.verdictLabel("probation") === "предварительно" && LD.verdictLabel("insufficient") === "мало данных" && LD.verdictLabel("no_edge") === "не торговать" && LD.verdictLabel("retired") === "выведено", "verdictLabel ru");
+chk(LD.verdictLabel("active", { rule: true }) === "активно" && LD.verdictLabel("probation", { rule: true }) === "на испытании" && LD.verdictLabel("retired", { rule: true }) === "выведено", "rule status labels ru");
+for (const v of ["active", "probation", "insufficient", "no_edge", "retired"]) {
+  const b = LD.verdictBadge(v);
+  chk(!/>\s*(active|probation|insufficient|no_edge|retired)\s*</.test(b) && !/\b(active|probation|insufficient|no_edge|retired)\b/.test(b.replace(/<[^>]+>/g, "")), "verdictBadge ru for " + v + ": " + b);
+}
+chk(LD.trainingOf({ training: { active: true, session_id: "s1", cursor_bar_utc: "2026-12-29T13:45:00Z" } }).session_id === "s1", "trainingOf top-level");
+chk(LD.trainingOf({ instruments: [{ symbol: "BTCUSD" }, { symbol: "SOLUSD", training: { active: true, session_id: "s2" } }] }).session_id === "s2", "trainingOf per-instrument");
+chk(LD.trainingOf({ active: true, session_id: "s3" }).session_id === "s3", "trainingOf direct object");
+chk(LD.trainingOf({ training: { active: false } }) === null && LD.trainingOf(null) === null && LD.trainingOf({ instruments: [] }) === null, "trainingOf inactive/none");
+chk(LD.fmtRCI([0.14, 0.28]) === "+0.14R…+0.28R", "fmtRCI: " + LD.fmtRCI([0.14, 0.28]));
+chk(LD.fmtRCI(null) === null && LD.fmtRCI([1]) === null, "fmtRCI invalid");
+
 // ---------- routing ----------
 const rNow = LD.parseRoute("#/now");
 chk(rNow.name === "now", "route #/now");
@@ -234,10 +253,19 @@ chk(csvEsc.includes('"ORB, ""M15"""'), "CSV escapes commas and quotes: " + csvEs
 
 // ---------- risk usage + calc ----------
 const usage = LD.views.risk.computeUsage(risk);
-chk(usage.usedR === 1 && usage.limitR === 3 && Math.abs(usage.pct - 33.333) < 0.1 && !usage.blocked, "usage fixture: " + JSON.stringify(usage));
-const blockedRisk = { account: risk.account, today: { realized_r: -2, open_risk_r: 0, remaining_daily_r: 0, trades_closed: 3 } };
+chk(usage.usedR === 1 && usage.limitR === 4 && usage.remainingR === 3 && usage.pct === 25 && !usage.blocked, "usage fixture: " + JSON.stringify(usage));
+const positiveRisk = { account: risk.account, today: { realized_r: 3.1616, open_risk_r: 0.5, remaining_daily_r: 4, trades_closed: 4 } };
+const uPos = LD.views.risk.computeUsage(positiveRisk);
+chk(uPos.limitR === 4 && uPos.usedR === 0.5 && Math.abs(uPos.pct - 12.5) < 1e-9 && !uPos.blocked, "usage: positive PnL does not increase usage: " + JSON.stringify(uPos));
+const profitOnly = { account: risk.account, today: { realized_r: 3.1616, open_risk_r: 0, remaining_daily_r: 4, trades_closed: 2 } };
+const uProfit = LD.views.risk.computeUsage(profitOnly);
+chk(uProfit.usedR === 0 && uProfit.pct === 0 && !uProfit.blocked, "usage: profit only → 0%: " + JSON.stringify(uProfit));
+const lossRisk = { account: risk.account, today: { realized_r: -1, open_risk_r: 0.5, remaining_daily_r: 3, trades_closed: 1 } };
+const uLoss = LD.views.risk.computeUsage(lossRisk);
+chk(uLoss.limitR === 4 && uLoss.usedR === 1.5 && Math.abs(uLoss.pct - 37.5) < 1e-9 && !uLoss.blocked, "usage: realized loss + open risk: " + JSON.stringify(uLoss));
+const blockedRisk = { account: risk.account, today: { realized_r: -4, open_risk_r: 0, remaining_daily_r: 0, trades_closed: 3 } };
 const uBlocked = LD.views.risk.computeUsage(blockedRisk);
-chk(uBlocked.blocked === true && uBlocked.pct === 100, "usage blocked when remaining ≤ 0: " + JSON.stringify(uBlocked));
+chk(uBlocked.blocked === true && uBlocked.pct === 100 && uBlocked.usedR === 4 && uBlocked.limitR === 4, "usage blocked when loss reaches daily limit: " + JSON.stringify(uBlocked));
 const emptyRisk = { account: {}, today: {} };
 const uEmpty = LD.views.risk.computeUsage(emptyRisk);
 chk(uEmpty.pct === null && !uEmpty.blocked, "usage missing data → null pct");

@@ -42,5 +42,16 @@
   "rules": {
     "mechanism": "Разгон — добавление к прибыльной позиции с переносом стопа в безубыток; положительный риск = locked_r ≥ |worst_case_r|.",
     "be_rules": "Безубыток fail-closed: перенос только по подтверждённым данным (measured=true)."
+  },
+  "stats": {
+    "n": 7000,
+    "ramp_rate": 0.21,
+    "avg_r": -0.21,
+    "median_r": -1,
+    "worst_r": -3.2,
+    "max_dd_r": -31.4,
+    "positive_risk_share": 0.31,
+    "verdict": "no_edge",
+    "caveat": "расчётный replay, BE/аддоны fail-closed"
   }
 }

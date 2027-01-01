@@ -20,7 +20,14 @@
       "false_rate": 0.42,
       "max_losing_streak": 4,
       "verdict": "active",
-      "caveat": "выборка 120, OOS 40"
+      "caveat": "выборка 120, OOS 40",
+      "source": "backtest",
+      "avg_r_ci95": [
+        0.14,
+        0.28
+      ],
+      "oos_avg_r": 0.19,
+      "max_dd_r": -3.4
     },
     {
       "rule_id": "sweep_reclaim_m15",
@@ -41,7 +48,14 @@
       "false_rate": 0.45,
       "max_losing_streak": 3,
       "verdict": "active",
-      "caveat": "выборка 64, OOS 21"
+      "caveat": "выборка 64, OOS 21",
+      "source": "backtest",
+      "avg_r_ci95": [
+        0.08,
+        0.28
+      ],
+      "oos_avg_r": 0.17,
+      "max_dd_r": -2.8
     },
     {
       "rule_id": "sweep_reclaim_m15",
@@ -62,7 +76,14 @@
       "false_rate": 0.5,
       "max_losing_streak": 3,
       "verdict": "probation",
-      "caveat": "выборка 18 < 30, OOS нет"
+      "caveat": "выборка 18 < 30, OOS нет",
+      "source": "backtest",
+      "avg_r_ci95": [
+        -0.08,
+        0.24
+      ],
+      "oos_avg_r": null,
+      "max_dd_r": -2.8
     },
     {
       "rule_id": "fvg_retest_m15",
@@ -83,7 +104,14 @@
       "false_rate": 0.61,
       "max_losing_streak": 5,
       "verdict": "no_edge",
-      "caveat": "expectancy −0.04R после издержек (n=38)"
+      "caveat": "expectancy −0.04R после издержек (n=38)",
+      "source": "backtest",
+      "avg_r_ci95": [
+        -0.2,
+        0.12
+      ],
+      "oos_avg_r": -0.04,
+      "max_dd_r": -4
     },
     {
       "rule_id": "d1_breakout",
@@ -104,7 +132,15 @@
       "false_rate": 0.53,
       "max_losing_streak": 6,
       "verdict": "active",
-      "caveat": "выборка 210, OOS 62"
+      "caveat": "выборка 210, OOS 62",
+      "source": "backtest",
+      "avg_r_ci95": [
+        0.05,
+        0.19
+      ],
+      "oos_avg_r": 0.11,
+      "max_dd_r": -4.6
     }
-  ]
+  ],
+  "source": "backtest"
 }

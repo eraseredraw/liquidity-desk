@@ -169,8 +169,7 @@
     }
     html += '<div class="ld-brief-sec"><div class="ld-sec-label">Правило</div>' +
       '<div class="ld-rule-line"><span class="mono">' + esc(sig.rule_id || "—") + " · v" + esc(sig.rule_version != null ? sig.rule_version : "—") + "</span> " +
-      LD.statusBadge(ruleStatus === "active" ? "active" : ruleStatus === "retired" ? "closed_invalidated" : ruleStatus === "probation" ? "preliminary" : "watching",
-        { label: ruleStatus === "active" ? "active" : ruleStatus === "retired" ? "retired" : ruleStatus === "probation" ? "probation" : String(ruleStatus) }) +
+      LD.verdictBadge(ruleStatus, { rule: true }) +
       "</div>" +
       (r.rule_summary ? '<p class="ld-text">' + esc(r.rule_summary) + "</p>" : "") + "</div>";
     html += '<div class="ld-brief-sec"><div class="ld-sec-label">Что опровергнет</div><p class="ld-text">' +
@@ -206,7 +205,7 @@
     html += '<div class="ld-brief-head">' +
       '<div class="ld-brief-title">' + esc(LD.signalTitle(sig, { precision: precision })) +
       (sig.setup_name ? ' <span class="ld-brief-setup">' + esc(sig.setup_name) + "</span>" : "") + "</div>" +
-      '<div class="ld-brief-meta">' + LD.statusBadge(sig.status) + LD.verdictBadges(sig) +
+      '<div class="ld-brief-meta">' + LD.statusBadge(sig.status) + " " + LD.sourceBadge(sig) + LD.verdictBadges(sig) +
       '<span class="dim">known_at ' + esc(LD.fmtDateTimeMSK(sig.known_at_utc) + " MSK") + "</span></div>" +
       "</div>";
     html += '<div class="ld-kv-grid">' +
@@ -216,7 +215,7 @@
       kv("R:R", isNum(rr) ? esc(fmtNum(rr, 2)) : "—") +
       "</div>";
     var st = LD.statsOf(sig);
-    html += '<div class="ld-brief-stats"><span class="ld-sec-label">Статистика</span> ' +
+    html += '<div class="ld-brief-stats"><span class="ld-sec-label">Статистика (бэктест)</span> ' +
       '<span class="num">' + esc(LD.statsLine(st)) + "</span>" +
       (st && st.caveat ? '<div class="hint">' + esc(st.caveat) + "</div>" : "") + "</div>";
     html += '<div class="ld-brief-invalidate"><span class="ld-sec-label">Что отменит</span> ' +
@@ -225,7 +224,13 @@
       html += '<div class="ld-brief-sec"><div class="ld-sec-label">Исход</div>' + outcomeHtml(sig, precision) + "</div>";
     }
     if (opts.immutable) {
-      html += '<div class="ld-note">запись зафиксирована до исхода, не редактируется · id <span class="mono">' +
+      var srcKey = LD.sourceKey(sig);
+      var note = LD.recordedBeforeOutcome(sig)
+        ? "запись зафиксирована до исхода, не редактируется"
+        : srcKey === "backtest"
+          ? "исторический бэктест: запись создана бэкфиллом по прошлым барам, не редактируется"
+          : "запись журнала, не редактируется";
+      html += '<div class="ld-note">' + esc(note) + ' · id <span class="mono">' +
         esc(sig.id || "—") + "</span></div>";
     }
     if (opts.expandable) {
@@ -240,6 +245,16 @@
     if (opts.footer) html += opts.footer;
     html += "</div>";
     return html;
+  }
+
+  function trainingBanner(training) {
+    if (!training || training.active !== true) return "";
+    var cur = training.cursor_bar_utc ? " до " + LD.fmtDateTimeMSK(training.cursor_bar_utc) + " MSK" : "";
+    return banner({
+      kind: "info",
+      html: "Тренировка: данные обрезаны по курсору" + esc(cur) +
+        (training.session_id ? ' <span class="dim mono">' + esc(training.session_id) + "</span>" : "")
+    });
   }
 
   function toneClass(tone) { return "tone-" + (tone || "mut"); }
@@ -259,6 +274,7 @@
     rationaleHtml: rationaleHtml,
     outcomeHtml: outcomeHtml,
     briefHtml: briefHtml,
+    trainingBanner: trainingBanner,
     toneClass: toneClass
   };
 })();

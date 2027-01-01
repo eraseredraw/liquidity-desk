@@ -258,7 +258,7 @@
     html += '<div class="ld-brief-invalidate"><span class="ld-sec-label">Что отменит</span> ' + esc(LD.invalidationText(sig)) + "</div>";
     html += '<div class="ld-plan-actions"><a class="btn" href="#/journal">Открыть в журнале</a></div>';
     html += "</div>";
-    return U().panel("План", html, { cls: "panel-plan", id: "planPanel", aside: LD.statusBadge(status) + " " + LD.verdictBadges(sig) });
+    return U().panel("План", html, { cls: "panel-plan", id: "planPanel", aside: LD.statusBadge(status) + " " + LD.sourceBadge(sig) + " " + LD.verdictBadges(sig) });
   }
 
   function statsPanelHtml(state) {
@@ -266,7 +266,7 @@
     var sig = pickPlanSignal(data);
     var st = LD.statsOf(sig);
     if (!sig || !st || !isNum(st.n) || Number(st.n) <= 0) {
-      return U().panel("Статистика сетапа", U().empty({
+      return U().panel("Статистика сетапа (бэктест)", U().empty({
         title: "Статистика появится после первых 30 закрытых сигналов этого сетапа.",
         hint: "Пока выборки нет, сигнал не считается подтверждённым."
       }), { cls: "panel-stats", id: "statsPanel" });
@@ -278,7 +278,8 @@
       ["n", fmtNum(st.n, 0)],
       ["Hit rate", isNum(st.hit_rate) ? LD.fmtRate(st.hit_rate) + (ci ? " (95% ДИ " + ci + ")" : "") : "—"],
       ["OOS hit", isNum(st.oos_hit_rate) ? LD.fmtRate(st.oos_hit_rate) + (g && isNum(g.oos_n) ? " (n=" + fmtNum(g.oos_n, 0) + ")" : "") : "нет OOS"],
-      ["Avg R", isNum(st.avg_r) ? LD.fmtR(st.avg_r) : "—"],
+      ["Avg R", isNum(st.avg_r) ? LD.fmtR(st.avg_r) + (g && LD.fmtRCI(g.avg_r_ci95) ? " (95% ДИ " + LD.fmtRCI(g.avg_r_ci95) + ")" : "") : "—"],
+      ["OOS avg R", g && isNum(g.oos_avg_r) ? LD.fmtR(g.oos_avg_r) : "нет OOS"],
       ["Среднее время до цели", g && isNum(g.avg_time_to_target_bars) ? fmtNum(g.avg_time_to_target_bars, 0) + " бар." : "—"],
       ["Доля ложных", g && isNum(g.false_rate) ? LD.fmtRate(g.false_rate) : "—"],
       ["Макс. серия промахов", g && isNum(g.max_losing_streak) ? fmtNum(g.max_losing_streak, 0) : "—"]
@@ -295,7 +296,7 @@
     if (v === "no_trade") {
       body += U().banner({ kind: "warn", text: "Не торговать: expectancy ≤ 0 после издержек." });
     }
-    return U().panel("Статистика сетапа", body, { cls: "panel-stats", id: "statsPanel" });
+    return U().panel("Статистика сетапа (бэктест)", body, { cls: "panel-stats", id: "statsPanel" });
   }
 
   function whyPanelHtml(state) {
@@ -371,6 +372,7 @@
         return '<tr data-symbol="' + esc(data.symbol) + '">' +
           '<td class="num-cell">' + esc(LD.fmtDateTimeMSK(s.known_at_utc || s.created_at_utc)) + "</td>" +
           "<td>" + esc(s.setup_name || s.rule_id || "—") + "</td>" +
+          "<td>" + LD.sourceBadge(s) + "</td>" +
           '<td><span class="tone-' + (LD.signalDirection(s) === "long" ? "good" : LD.signalDirection(s) === "short" ? "short" : "mut") + '">' +
           esc(LD.dirText(s)) + (LD.dirGlyph(s) ? " " + LD.dirGlyph(s) : "") + "</span></td>" +
           '<td class="num-cell">' + esc(fmtPrice(LD.entryPrice(s), pr)) + "</td>" +
@@ -379,7 +381,7 @@
           "<td>" + LD.statusBadge(s.status) + "</td></tr>";
       }).join("");
       body = '<div class="ld-table-wrap"><table class="ld-table ld-table-signals"><thead><tr>' +
-        "<th>Время (MSK)</th><th>Сетап</th><th>Направление</th><th>Вход</th><th>Исход</th><th>R</th><th>Состояние</th>" +
+        "<th>Время (MSK)</th><th>Сетап</th><th>Источник</th><th>Направление</th><th>Вход</th><th>Исход</th><th>R</th><th>Состояние</th>" +
         "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
         '<div class="rail-link"><a href="#/journal">Все в журнале →</a></div>';
     }
@@ -409,6 +411,8 @@
     var fresh = (data && data.freshness) || {};
     var stale = fresh.stale === true || (isNum(fresh.age_sec) && Number(fresh.age_sec) > (isNum(state.staleSec) ? state.staleSec : 300));
     if (state.error) parts.push(U().banner({ kind: "error", text: "Не удалось получить данные: " + (state.error.message || "часть данных недоступна") + ". Показаны последние данные.", action: "retry" }));
+    var training = LD.trainingOf(data);
+    if (training) parts.push(U().trainingBanner(training));
     if (stale) {
       parts.push(U().banner({
         kind: "stale",

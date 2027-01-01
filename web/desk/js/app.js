@@ -306,11 +306,17 @@
       filters: prev.filters || LD.views.journal.defaultFilters(),
       expanded: prev.expanded || {},
       training: prev.training || null,
+      diary: prev.diary || null,
+      diaryDraft: prev.diaryDraft || {},
+      diarySaving: null, diaryError: null,
       loadingMore: false, errorMore: null,
       error: null, nowMs: Date.now()
     };
     renderView();
-    return Promise.allSettled([api("/signals?limit=" + JOURNAL_PAGE + "&offset=0"), api("/health")]).then(function (res) {
+    return Promise.allSettled([
+      api("/signals?limit=" + JOURNAL_PAGE + "&offset=0"), api("/health"),
+      api("/diary?period=30d&limit=200"), api("/diary/weekly?weeks=8")
+    ]).then(function (res) {
       if (seq !== state.seq || state.route.name !== "journal") return;
       vs.loading = false; vs.nowMs = Date.now();
       if (res[1] && res[1].status === "fulfilled") state.lastHealth = res[1].value;
@@ -321,7 +327,144 @@
         vs.training = v.training || null;
         vs.errorMore = null;
       } else vs.error = normalizeErr(res[0].reason);
+      vs.diary = mergeDiary(res[2], res[3]);
       renderView();
+    });
+  }
+
+  function mergeDiary(diaryRes, weeklyRes) {
+    var out = { entries: [], summary: null, weekly: null, loading: false, error: null };
+    if (diaryRes && diaryRes.status === "fulfilled") {
+      var dv = diaryRes.value || {};
+      out.entries = Array.isArray(dv.entries) ? dv.entries : [];
+      out.summary = dv.summary || null;
+    } else if (diaryRes) {
+      out.error = normalizeErr(diaryRes.reason);
+    }
+    if (weeklyRes && weeklyRes.status === "fulfilled") {
+      out.weekly = weeklyRes.value || null;
+    } else if (weeklyRes && !out.error) {
+      out.error = normalizeErr(weeklyRes.reason);
+    }
+    return out;
+  }
+
+  function loadDiary() {
+    var vs = state.screens.journal;
+    if (!vs) return Promise.resolve();
+    return Promise.allSettled([
+      api("/diary?period=30d&limit=200"), api("/diary/weekly?weeks=8")
+    ]).then(function (res) {
+      var cur = state.screens.journal;
+      if (!cur || state.route.name !== "journal") return;
+      cur.diary = mergeDiary(res[0], res[1]);
+      renderView();
+    });
+  }
+
+  function diaryDraftFor(vs, sid) {
+    if (!vs.diaryDraft || typeof vs.diaryDraft !== "object") vs.diaryDraft = {};
+    if (!vs.diaryDraft[sid] || typeof vs.diaryDraft[sid] !== "object") vs.diaryDraft[sid] = {};
+    return vs.diaryDraft[sid];
+  }
+
+  function diaryEntryFor(vs, sid) {
+    var list = vs && vs.diary && Array.isArray(vs.diary.entries) ? vs.diary.entries : [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].signal_id === sid) return list[i];
+    }
+    return null;
+  }
+
+  function parseDiaryOutcome(raw) {
+    if (raw === null || raw === undefined) return { ok: true, value: null };
+    var text = String(raw).trim().replace(",", ".");
+    if (!text) return { ok: true, value: null };
+    var n = Number(text);
+    if (!isFinite(n)) return { ok: false, error: "Результат в R должен быть числом" };
+    return { ok: true, value: n };
+  }
+
+  function saveDiaryEntry(sid, action, opts) {
+    opts = opts || {};
+    var vs = state.screens.journal;
+    if (!vs || !sid || !action) return Promise.resolve();
+    var draft = (vs.diaryDraft && vs.diaryDraft[sid]) || {};
+    var prevEntry = diaryEntryFor(vs, sid);
+    var note = draft.note !== undefined ? draft.note : (prevEntry && prevEntry.note != null ? prevEntry.note : "");
+    var rawR = draft.outcome_r !== undefined ? draft.outcome_r : (prevEntry && prevEntry.outcome_r != null ? String(prevEntry.outcome_r) : "");
+    var parsedR = parseDiaryOutcome(rawR);
+    if (!parsedR.ok) {
+      vs.diaryError = { sid: sid, message: parsedR.error };
+      renderView({ preserveFocus: true });
+      return Promise.resolve();
+    }
+    var body = {
+      signal_id: sid, action: action,
+      note: note === "" || note == null ? null : String(note),
+      outcome_r: action === "skipped" ? null : parsedR.value
+    };
+    vs.diarySaving = sid;
+    vs.diaryError = null;
+    renderView({ preserveFocus: true });
+    return api("/diary/entry", { method: "POST", body: body }).then(function (resp) {
+      var cur = state.screens.journal;
+      if (!cur) return;
+      cur.diarySaving = null;
+      var entry = resp && resp.entry ? resp.entry : null;
+      if (entry) {
+        if (cur.diaryDraft && cur.diaryDraft[sid]) delete cur.diaryDraft[sid];
+        var list = cur.diary && Array.isArray(cur.diary.entries) ? cur.diary.entries.slice() : [];
+        var replaced = false;
+        for (var i = 0; i < list.length; i++) {
+          if (list[i] && list[i].signal_id === sid) {
+            list[i] = Object.assign({ signal: list[i].signal || null }, entry);
+            replaced = true;
+            break;
+          }
+        }
+        if (!replaced) list.unshift(entry);
+        cur.diary = Object.assign({}, cur.diary || {}, { entries: list, error: null });
+      }
+      if (opts.toastText) toast(opts.toastText, "ok");
+      else if (action === "took") toast("Отмечено: взял", "ok");
+      else if (action === "skipped") toast("Отмечено: пропустил", "ok");
+      else toast("Отмечено: против системы", "ok");
+      renderView({ preserveFocus: true });
+      return loadDiary();
+    }, function (e) {
+      var cur = state.screens.journal;
+      if (!cur) return;
+      cur.diarySaving = null;
+      cur.diaryError = { sid: sid, message: (e && e.message) || "ошибка сети" };
+      renderView({ preserveFocus: true });
+    });
+  }
+
+  function resetDiaryEntry(sid) {
+    var vs = state.screens.journal;
+    if (!vs || !sid) return Promise.resolve();
+    vs.diarySaving = sid;
+    vs.diaryError = null;
+    renderView({ preserveFocus: true });
+    return api("/diary/entry/" + encodeURIComponent(sid), { method: "DELETE" }).then(function () {
+      var cur = state.screens.journal;
+      if (!cur) return;
+      cur.diarySaving = null;
+      if (cur.diaryDraft && cur.diaryDraft[sid]) delete cur.diaryDraft[sid];
+      var list = cur.diary && Array.isArray(cur.diary.entries)
+        ? cur.diary.entries.filter(function (e) { return !(e && e.signal_id === sid); })
+        : [];
+      cur.diary = Object.assign({}, cur.diary || {}, { entries: list });
+      toast("Отметка снята", "ok");
+      renderView({ preserveFocus: true });
+      return loadDiary();
+    }, function (e) {
+      var cur = state.screens.journal;
+      if (!cur) return;
+      cur.diarySaving = null;
+      cur.diaryError = { sid: sid, message: (e && e.message) || "ошибка сети" };
+      renderView({ preserveFocus: true });
     });
   }
 
@@ -1266,6 +1409,25 @@
       case "journal-more":
         loadJournalMore();
         break;
+      case "diary-action":
+        if (state.route.name === "journal") {
+          saveDiaryEntry(target.getAttribute("data-id"), target.getAttribute("data-diary-action"));
+        }
+        break;
+      case "diary-save": {
+        if (state.route.name === "journal") {
+          var dSaveId = target.getAttribute("data-id");
+          var dSaveEntry = diaryEntryFor(vs, dSaveId);
+          if (dSaveEntry && dSaveEntry.action) saveDiaryEntry(dSaveId, dSaveEntry.action, { toastText: "Заметка сохранена" });
+        }
+        break;
+      }
+      case "diary-reset":
+        if (state.route.name === "journal") resetDiaryEntry(target.getAttribute("data-id"));
+        break;
+      case "diary-retry":
+        loadDiary();
+        break;
       case "export-csv":
         exportCsv();
         break;
@@ -1403,6 +1565,10 @@
         else vs.setup[sf] = t.value;
         vs.setupError = null;
         renderView({ preserveFocus: true });
+      } else if (t.matches("[data-diary-note]")) {
+        diaryDraftFor(vs, t.getAttribute("data-diary-note")).note = t.value;
+      } else if (t.matches("[data-diary-r]")) {
+        diaryDraftFor(vs, t.getAttribute("data-diary-r")).outcome_r = t.value;
       } else if (t.matches("[data-setting-field]")) {
         var field = t.getAttribute("data-setting-field");
         if (field === "staleMin") {
@@ -1427,6 +1593,10 @@
       } else if (t.matches("[data-journal-oos]")) {
         vs.filters.oosOnly = !!t.checked;
         renderView();
+      } else if (t.matches("[data-diary-note]")) {
+        diaryDraftFor(vs, t.getAttribute("data-diary-note")).note = t.value;
+      } else if (t.matches("[data-diary-r]")) {
+        diaryDraftFor(vs, t.getAttribute("data-diary-r")).outcome_r = t.value;
       } else if (t.matches("[data-calc-field]")) {
         if (!vs.calc) vs.calc = {};
         vs.calc[t.getAttribute("data-calc-field")] = t.value;
@@ -1539,6 +1709,9 @@
     mountChart: mountChart,
     loadTrainer: loadTrainer,
     loadJournalMore: loadJournalMore,
+    loadDiary: loadDiary,
+    saveDiaryEntry: saveDiaryEntry,
+    resetDiaryEntry: resetDiaryEntry,
     openTrainerSession: openTrainerSession,
     stepOnce: stepOnce,
     trainerStart: trainerStart,

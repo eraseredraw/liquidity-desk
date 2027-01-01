@@ -121,6 +121,45 @@ def _mock_transport(monkeypatch, *, configured=True, mid=501):
     return calls, dry
 
 
+@pytest.fixture(autouse=True)
+def _isolate_scenario_state(tmp_path, monkeypatch):
+    monkeypatch.setenv("LD_DESK_SCENARIOS_STATE", str(tmp_path / "scenarios.json"))
+    monkeypatch.setenv("LD_DESK_SCENARIOS_JOURNAL", str(tmp_path / "scenarios.jsonl"))
+    monkeypatch.setenv("LD_DESK_SCENARIOS_STATS", str(tmp_path / "scenario_stats.json"))
+    monkeypatch.setenv("LD_DESK_SCENARIOS_RUNTIME", str(tmp_path / "scenarios_state.json"))
+    monkeypatch.setenv("LD_DESK_SCENARIOS_ALERTS", "0")
+    monkeypatch.setenv("LD_DESK_SCENARIOS_DIGEST", "0")
+
+
+def _scen_ctx(kind):
+    base_sc = {
+        "scenario_id": "sc_eur_london_a",
+        "symbol": "EURUSD", "tf": "15m", "session": "london",
+        "kind": "A", "title": "A · пробой вверх", "status": "waiting",
+        "mapped_rule": "orb_m15", "rule_status": "active",
+        "limit_text": "1.1050", "sl_text": "1.1020", "tp_text": "1.1125",
+        "rr": 2.5,
+        "probability": {"p": 0.34, "n": 120, "ci_low": 0.26, "ci_high": 0.43},
+    }
+    evening_sc = {**base_sc, "scenario_id": "sc_eur_evening_b",
+                  "session": "evening", "kind": "B", "title": "B · пробой вниз"}
+    scenarios = [base_sc, evening_sc] if kind == "morning" else [evening_sc]
+    return {
+        "kind": kind,
+        "instruments": [{"symbol": "EURUSD", "price": 1.105}],
+        "accumulation": [
+            "EURUSD · 1.1010–1.1040 · 3.2 ATR (0.27%) · "
+            "ATR-перцентиль 12.5 · баров после окна нет (рынок закрыт)"],
+        "accumulation_count": 1,
+        "scenarios": scenarios,
+        "recent": [], "confirmed_recent": [], "terminal_recent": [],
+        "signals": [], "summary": {},
+        "calibration": {"n_scenarios": len(scenarios), "n_confirmed": 0,
+                        "tp": 0, "sl": 0, "expired": 0, "total_r": 0.0,
+                        "predicted_vs_actual": {"brier": None, "n": 0}},
+    }
+
+
 def test_morning_formatting_on_synthetic_data():
     now = datetime(2027, 1, 1, 7, 5, tzinfo=timezone.utc)
     prev = {"orb_m15": "probation", "d1_breakout": "probation",
@@ -129,7 +168,8 @@ def test_morning_formatting_on_synthetic_data():
                       "ema_pullback_m15": "retired"})
     text = digest.build_morning(now, signals=_signals(), events=_events(),
                                 rulebook=book, market=_market(),
-                                prev_rule_status=prev)
+                                prev_rule_status=prev,
+                                scenarios=_scen_ctx("morning"))
     assert "Liquidity Desk · утро · 1 янв 2027, 10:05 МСК" in text
     assert "полный выходной" in text and "крипта — открыта" in text
     assert "Вчера и ночь" in text
@@ -149,15 +189,26 @@ def test_morning_formatting_on_synthetic_data():
     assert "Форвард: n=3 · net R +3.00R · hit 67% · выборка мала (n&lt;30)" in text
     assert "Бэктест: n=4 · net R +2.00R · hit 50%" in text
     assert "Издержки: допущение (measured=false)" in text
+    assert "Что накопилось за ночь" in text
+    assert "EURUSD · 1.1010–1.1040" in text
+    assert "Сценарии на открытие/день" in text
+    assert ("EURUSD 15m · A · пробой вверх: лимит 1.1050 · SL 1.1020 · "
+            "TP 1.1125 · R:R 2.5 · p 34% (n=120, ДИ 26–43%) · "
+            "orb_m15: active") in text
+    assert "Зафиксировано с прошлого дайджеста" in text
+    assert "Дальнейший анализ по подтверждённым" in text
+    assert "Калибровка сценариев" in text
+    assert "сценариев 2 · подтверждено 0 · TP 0 · SL 0 · истёк 0 · итог +0.00R" in text
     assert "честность" not in text.lower()
-    assert len(text.split("\n")) <= 25
+    assert len(text.split("\n")) <= 60
 
 
 def test_evening_formatting_on_synthetic_data():
     now = datetime(2027, 1, 1, 17, 5, tzinfo=timezone.utc)
     book = _rulebook({"orb_m15": "active", "d1_breakout": "probation"})
     text = digest.build_evening(now, signals=_signals(), events=_events(),
-                                rulebook=book, market=_market())
+                                rulebook=book, market=_market(),
+                                scenarios=_scen_ctx("evening"))
     assert "Liquidity Desk · вечер · 1 янв 2027, 20:05 МСК" in text
     assert "Итог дня" in text
     assert "Закрыто: 2 · TP 1 / SL 1 · R +1.00R · hit 50%" in text
@@ -170,7 +221,17 @@ def test_evening_formatting_on_synthetic_data():
     assert "Изменения:" not in text
     assert "Форвард: n=3 · net R +3.00R · hit 67% · выборка мала (n&lt;30)" in text
     assert "Бэктест: n=4 · net R +2.00R · hit 50%" in text
-    assert len(text.split("\n")) <= 25
+    assert "Сценарии: итог дня" in text
+    assert "подтверждений и исходов с прошлого дайджеста не было" in text
+    assert "Сценарии на вечер/ночь" in text
+    assert ("EURUSD 15m · B · пробой вниз: лимит 1.1050 · SL 1.1020 · "
+            "TP 1.1125 · R:R 2.5 · p 34% (n=120, ДИ 26–43%) · "
+            "orb_m15: active") in text
+    assert "Зафиксировано с прошлого дайджеста" in text
+    assert "Дальнейший анализ по подтверждённым" in text
+    assert "Калибровка сценариев" in text
+    assert "сценариев 1 · подтверждено 0 · TP 0 · SL 0 · истёк 0 · итог +0.00R" in text
+    assert len(text.split("\n")) <= 60
 
 
 

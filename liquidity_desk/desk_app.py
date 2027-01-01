@@ -22,6 +22,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from liquidity_desk.desk import accuracy as accuracy_mod
+from liquidity_desk.desk import analytics_cache as analytics_mod
 from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import forward as forward_mod
 from liquidity_desk.desk import honesty as honesty_mod
@@ -103,6 +104,13 @@ def _journal_signals() -> list[dict]:
         return journal_mod.load_signals()
     except Exception:
         return []
+
+
+def _enriched() -> list[dict]:
+    try:
+        return analytics_mod.enriched_signals()
+    except Exception:
+        return _enrich(_journal_signals())
 
 
 def _today_stats(signals: list[dict], now_dt) -> dict:
@@ -190,6 +198,37 @@ async def lifespan(app: FastAPI):
                     break
 
         threading.Thread(target=fwd_loop, daemon=True, name="desk-forward").start()
+    if bg_env not in ("0", "false", "off", "no"):
+        def warmup():
+            try:
+                ramp_mod.warm_ramp_stats(allow_network=False)
+            except Exception:
+                pass
+            try:
+                analytics_mod.accuracy_base()
+            except Exception:
+                pass
+            try:
+                rs = ramp_mod.ramp_stats_cached(allow_network=False)
+                analytics_mod.rulebook_payload(ramp_stats=rs)
+            except Exception:
+                pass
+            try:
+                analytics_mod.honesty_payload()
+            except Exception:
+                pass
+            try:
+                analytics_mod.enriched_signals()
+            except Exception:
+                pass
+            try:
+                analytics_mod.cached_payload(
+                    "replay_options", lambda: _build_replay_options(utc_now()),
+                    key_extra=_replay_options_sig())
+            except Exception:
+                pass
+
+        threading.Thread(target=warmup, daemon=True, name="desk-warmup").start()
     try:
         yield
     finally:
@@ -290,7 +329,7 @@ def api_health():
 def api_now():
     now_dt = utc_now()
     settings = settings_mod.load_settings()
-    signals = _enrich(_journal_signals())
+    signals = _enriched()
     today = _today_stats(signals, now_dt)
     by_symbol: dict[str, list[dict]] = {}
     for sig in signals:
@@ -358,7 +397,7 @@ def api_now():
 @app.get("/api/desk/signals")
 def api_signals(status: str | None = None, symbol: str | None = None,
                 rule_id: str | None = None, limit: int = 50, offset: int = 0):
-    signals = _enrich(_journal_signals())
+    signals = _enriched()
     statuses = [s.strip() for s in (status or "").split(",") if s.strip()]
     if statuses:
         signals = [s for s in signals if s.get("status") in statuses]
@@ -379,13 +418,11 @@ def api_signals(status: str | None = None, symbol: str | None = None,
 
 @app.get("/api/desk/signals/{signal_id}")
 def api_signal_detail(signal_id: str):
-    all_sigs = _journal_signals()
-    target = next((s for s in all_sigs if str(s.get("id")) == str(signal_id)), None)
-    if target is None:
-        return _error("not_found", f"signal not found: {signal_id}", 404)
-    enriched = _enrich(all_sigs)
+    enriched = _enriched()
     item = next((s for s in enriched if str(s.get("id")) == str(signal_id)), None)
-    payload = dict(item or target)
+    if item is None:
+        return _error("not_found", f"signal not found: {signal_id}", 404)
+    payload = dict(item)
     payload["server_time_utc"] = _server_now()
     return payload
 
@@ -396,7 +433,7 @@ def api_instrument(symbol: str):
     if not is_known_symbol(sym):
         return _error("not_found", f"unknown symbol: {symbol}", 404)
     now_dt = utc_now()
-    signals = [s for s in _enrich(_journal_signals())
+    signals = [s for s in _enriched()
                if str(s.get("symbol") or "").upper() == sym][:20]
     try:
         card = context_mod.build_instrument(sym, signals=signals,
@@ -427,9 +464,8 @@ def api_instrument(symbol: str):
 def api_accuracy(rule_id: str | None = None, symbol: str | None = None,
                  tf: str | None = None):
     now_dt = utc_now()
-    signals = _journal_signals()
-    payload = accuracy_mod.build_accuracy(
-        signals, rule_id=rule_id, symbol=symbol, tf=tf, now=now_dt)
+    payload = analytics_mod.accuracy_payload(
+        rule_id=rule_id, symbol=symbol, tf=tf, now=now_dt)
     payload["server_time_utc"] = iso_utc(now_dt)
     return payload
 
@@ -437,12 +473,11 @@ def api_accuracy(rule_id: str | None = None, symbol: str | None = None,
 @app.get("/api/desk/rulebook")
 def api_rulebook():
     now_dt = utc_now()
-    signals = _journal_signals()
     try:
         ramp_stats = ramp_mod.ramp_stats_cached(allow_network=False, now=now_dt)
     except Exception:
         ramp_stats = None
-    payload = rulebook_mod.get_rulebook(signals, now=now_dt, ramp_stats=ramp_stats)
+    payload = analytics_mod.rulebook_payload(ramp_stats=ramp_stats, now=now_dt)
     payload["server_time_utc"] = iso_utc(now_dt)
     return payload
 
@@ -451,7 +486,7 @@ def api_rulebook():
 @app.get("/api/desk/validation")
 def api_honesty():
     now_dt = utc_now()
-    payload = honesty_mod.build_honesty(_journal_signals(), now=now_dt)
+    payload = analytics_mod.honesty_payload(now=now_dt)
     payload["server_time_utc"] = iso_utc(now_dt)
     return payload
 
@@ -589,9 +624,22 @@ def _parse_bool(value: Any, default: bool = False) -> bool:
     return default
 
 
-@app.get("/api/desk/replay/options")
-def api_replay_options():
-    now_dt = utc_now()
+def _replay_options_sig() -> list:
+    base = context_mod.cache_dir()
+    out = []
+    for meta in all_symbols():
+        sym = meta["symbol"]
+        for tf in replay_mod.SUPPORTED_TFS:
+            path = base / f"{sym}_{tf}.json"
+            try:
+                st = path.stat()
+                out.append([str(path), int(st.st_mtime_ns), int(st.st_size)])
+            except OSError:
+                out.append([str(path), 0, 0])
+    return out
+
+
+def _build_replay_options(now_dt) -> dict:
     availability = []
     for meta in all_symbols():
         sym = meta["symbol"]
@@ -623,7 +671,8 @@ def api_replay_options():
                     "source": source,
                 })
     try:
-        book = rulebook_mod.get_rulebook(journal_mod.load_signals())
+        rs = ramp_mod.ramp_stats_cached(allow_network=False, now=now_dt)
+        book = analytics_mod.rulebook_payload(ramp_stats=rs, now=now_dt)
         rb = {r["id"]: r for r in book.get("rules") or []}
     except Exception:
         rb = {}
@@ -656,6 +705,17 @@ def api_replay_options():
             "bot_rule_id": None,
         },
     }
+
+
+@app.get("/api/desk/replay/options")
+def api_replay_options():
+    now_dt = utc_now()
+    payload = analytics_mod.cached_payload(
+        "replay_options", lambda: _build_replay_options(now_dt),
+        key_extra=_replay_options_sig(), now=now_dt)
+    out = dict(payload)
+    out["server_time_utc"] = iso_utc(now_dt)
+    return out
 
 
 @app.post("/api/desk/replay/sessions")

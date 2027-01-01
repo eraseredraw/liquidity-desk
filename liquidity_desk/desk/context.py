@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import threading
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -93,10 +94,29 @@ def _df_to_rows(df: Any) -> list[dict]:
     return rows
 
 
+_CACHE_MEM: dict[str, tuple[tuple[int, int], dict | None]] = {}
+_CACHE_MEM_LOCK = threading.RLock()
+
+
+def _cache_sig(path: Path) -> tuple[int, int]:
+    try:
+        st = path.stat()
+        return (int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return (0, 0)
+
+
 def _read_cache(symbol: str, tf: str, base: Path | None = None) -> dict | None:
     path = _cache_file(symbol, tf, base)
     if not path.is_file():
         return None
+    key = str(path)
+    sig = _cache_sig(path)
+    with _CACHE_MEM_LOCK:
+        entry = _CACHE_MEM.get(key)
+        if entry is not None and entry[0] == sig:
+            cached = entry[1]
+            return cached
     try:
         blob = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -104,14 +124,17 @@ def _read_cache(symbol: str, tf: str, base: Path | None = None) -> dict | None:
     if not isinstance(blob, dict):
         return None
     bars = _filter_rows(blob.get("bars") if isinstance(blob.get("bars"), list) else [])
-    if not bars:
-        return None
-    return {
-        "bars": bars,
-        "fetched_at": float(blob.get("fetched_at") or 0.0),
-        "provider": blob.get("provider"),
-        "tf": tf,
-    }
+    result = None
+    if bars:
+        result = {
+            "bars": bars,
+            "fetched_at": float(blob.get("fetched_at") or 0.0),
+            "provider": blob.get("provider"),
+            "tf": tf,
+        }
+    with _CACHE_MEM_LOCK:
+        _CACHE_MEM[key] = (sig, result)
+    return result
 
 
 def _write_cache(symbol: str, tf: str, payload: dict, base: Path | None = None) -> None:
@@ -121,6 +144,8 @@ def _write_cache(symbol: str, tf: str, payload: dict, base: Path | None = None) 
     try:
         tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
         os.replace(tmp, path)
+        with _CACHE_MEM_LOCK:
+            _CACHE_MEM.pop(str(path), None)
     except OSError:
         try:
             tmp.unlink()

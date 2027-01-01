@@ -15,6 +15,8 @@ import copy
 import json
 import math
 import os
+import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -945,38 +947,167 @@ def ramp_stats_from_signals(signals: list[dict], bars_by_key: dict | None = None
     }
 
 
-def ramp_stats_cached(*, journal_path: str | Path | None = None,
-                      allow_network: bool = False, now: Any = None,
-                      ttl: float = 120.0) -> dict:
-    """ramp_stats_from_signals с кэшем в var/desk_cache/ramp_stats.json."""
+_RAMP_MEM: dict[tuple[str, str], tuple[list, float, dict]] = {}
+_RAMP_REFRESHING: set[tuple[str, str]] = set()
+_RAMP_LOCK = threading.Lock()
+RAMP_TTL_SEC = 300.0
+RAMP_BACKGROUND_MIN_BYTES = 1_000_000
+
+
+def _ramp_cache_path():
     from liquidity_desk.desk import context as ctx
-    from liquidity_desk.desk import journal as journal_mod
-    jpath = journal_mod.journal_path(journal_path)
-    try:
-        st = jpath.stat()
-        key = [str(jpath), int(st.st_mtime_ns), int(st.st_size)]
-    except OSError:
-        key = [str(jpath), 0, 0]
-    now_ts = utc_now(now).timestamp()
-    cache_path = ctx.cache_dir() / "ramp_stats.json"
-    if cache_path.is_file():
-        try:
-            blob = json.loads(cache_path.read_text(encoding="utf-8"))
-            if isinstance(blob, dict) and blob.get("key") == key                     and now_ts - float(blob.get("generated_at") or 0) <= ttl:
-                stats = blob.get("stats")
-                if isinstance(stats, dict):
-                    return stats
-        except (OSError, ValueError):
-            pass
-    stats = ramp_stats_from_signals(journal_mod.load_signals(jpath),
-                                    allow_network=allow_network, now=now)
+    return ctx.cache_dir() / "ramp_stats.json"
+
+
+def _ramp_disk_write(cache_path: Path, key: list, now_ts: float, stats: dict) -> None:
     try:
         cache_path.parent.mkdir(parents=True, exist_ok=True)
-        cache_path.write_text(json.dumps({
+        tmp = cache_path.with_suffix(f".tmp-{os.getpid()}-{time.time_ns()}")
+        tmp.write_text(json.dumps({
             "key": key, "generated_at": now_ts, "stats": stats,
         }, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, cache_path)
     except OSError:
         pass
+
+
+def _ramp_disk_read(cache_path: Path) -> tuple[list | None, float, dict | None]:
+    if not cache_path.is_file():
+        return None, 0.0, None
+    try:
+        blob = json.loads(cache_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None, 0.0, None
+    if not isinstance(blob, dict):
+        return None, 0.0, None
+    stats = blob.get("stats")
+    if not isinstance(stats, dict):
+        return None, 0.0, None
+    return blob.get("key"), float(blob.get("generated_at") or 0.0), stats
+
+
+def _ramp_warming_stats() -> dict:
+    return {
+        "n": 0, "closed": 0, "hit_rate": None, "oos_n": 0,
+        "oos_hit_rate": None, "avg_r": None, "oos_avg_r": None,
+        "max_dd_r": 0.0, "worst_tail_r": None, "ramp_rate": None,
+        "positive_risk_share": None, "verdict": "insufficient",
+        "caveat": "replay разгона считается в фоне — повторите запрос",
+        "mode": "research_replay", "measured": False,
+        "warming": True,
+    }
+
+
+def _ramp_start_refresh(jpath: Path, cache_path: Path, key: list,
+                        allow_network: bool) -> None:
+    from liquidity_desk.desk import journal as journal_mod
+    mem_key = (str(cache_path), str(jpath))
+    with _RAMP_LOCK:
+        if mem_key in _RAMP_REFRESHING:
+            return
+        _RAMP_REFRESHING.add(mem_key)
+
+    def worker():
+        try:
+            stats = ramp_stats_from_signals(
+                journal_mod.load_signals(jpath),
+                allow_network=allow_network, now=None)
+            now_ts = time.time()
+            with _RAMP_LOCK:
+                _RAMP_MEM[mem_key] = (key, now_ts, stats)
+            _ramp_disk_write(cache_path, key, now_ts, stats)
+        except Exception:
+            pass
+        finally:
+            with _RAMP_LOCK:
+                _RAMP_REFRESHING.discard(mem_key)
+
+    threading.Thread(target=worker, daemon=True, name="desk-ramp-stats").start()
+
+
+def warm_ramp_stats(*, journal_path: str | Path | None = None,
+                    allow_network: bool = False, ttl: float = RAMP_TTL_SEC) -> bool:
+    """Запустить фоновый прогрев ramp replay при старте/по TTL."""
+    from liquidity_desk.desk import journal as journal_mod
+    jpath = journal_mod.journal_path(journal_path)
+    key = journal_mod.journal_version(jpath)
+    cache_path = _ramp_cache_path()
+    mem_key = (str(cache_path), str(jpath))
+    now_ts = time.time()
+    with _RAMP_LOCK:
+        mem = _RAMP_MEM.get(mem_key)
+    if mem is not None and now_ts - mem[1] <= ttl:
+        if mem[0] != key:
+            _ramp_start_refresh(jpath, cache_path, key, allow_network)
+            return True
+        return False
+    _dkey, dgen, _dst = _ramp_disk_read(cache_path)
+    if _dst is not None and now_ts - dgen <= ttl:
+        with _RAMP_LOCK:
+            _RAMP_MEM[mem_key] = (_dkey or key, dgen, _dst)
+        if _dkey != key:
+            _ramp_start_refresh(jpath, cache_path, key, allow_network)
+            return True
+        return False
+    if _dst is not None:
+        with _RAMP_LOCK:
+            _RAMP_MEM[mem_key] = (_dkey or key, dgen, _dst)
+    _ramp_start_refresh(jpath, cache_path, key, allow_network)
+    return True
+
+
+def ramp_stats_cached(*, journal_path: str | Path | None = None,
+                      allow_network: bool = False, now: Any = None,
+                      ttl: float = RAMP_TTL_SEC,
+                      allow_stale: bool = True,
+                      background: bool = True) -> dict:
+    """ramp_stats_from_signals с общим кэшем (память + var/desk_cache/ramp_stats.json).
+
+    Большой журнал: кэш отдаётся сразу (stale-while-revalidate), replay
+    пересчитывается в фоне по TTL/при старте; маленький журнал (тесты) —
+    синхронно, чтобы ответ был актуален сразу.
+    """
+    from liquidity_desk.desk import journal as journal_mod
+    jpath = journal_mod.journal_path(journal_path)
+    key = journal_mod.journal_version(jpath)
+    try:
+        size = int(jpath.stat().st_size)
+    except OSError:
+        size = 0
+    large = size > RAMP_BACKGROUND_MIN_BYTES
+    now_ts = utc_now(now).timestamp()
+    cache_path = _ramp_cache_path()
+    mem_key = (str(cache_path), str(jpath))
+    with _RAMP_LOCK:
+        mem = _RAMP_MEM.get(mem_key)
+    if mem is not None:
+        age = now_ts - mem[1]
+        if age <= ttl and (mem[0] == key or large or not allow_stale):
+            if background and large and mem[0] != key:
+                _ramp_start_refresh(jpath, cache_path, key, allow_network)
+            return mem[2]
+    dkey, dgen, dstats = _ramp_disk_read(cache_path)
+    if dstats is not None:
+        age = now_ts - dgen
+        if dkey == key and age <= ttl:
+            with _RAMP_LOCK:
+                _RAMP_MEM[mem_key] = (dkey or key, dgen, dstats)
+            return dstats
+        if allow_stale and (large or dkey != key or age > ttl):
+            with _RAMP_LOCK:
+                _RAMP_MEM[mem_key] = (dkey or key, dgen, dstats)
+            if background and (age > ttl or large):
+                _ramp_start_refresh(jpath, cache_path, key, allow_network)
+            return dstats
+    if background and large and allow_stale:
+        _ramp_start_refresh(jpath, cache_path, key, allow_network)
+        return _ramp_warming_stats()
+    stats = ramp_stats_from_signals(journal_mod.load_signals(jpath),
+                                    allow_network=allow_network, now=now)
+    ts = time.time()
+    with _RAMP_LOCK:
+        _RAMP_MEM[mem_key] = (key, ts, stats)
+    _ramp_disk_write(cache_path, key, ts, stats)
     return stats
 
 

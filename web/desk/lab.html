@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" data-theme="oxide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Лаборатория — LIQUIDITY DESK</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/lab.css">
+</head>
+<body class="lab-body">
+  <a class="ld-skip" href="#labSection">К содержанию</a>
+  <header class="ld-header lab-header">
+    <div class="ld-header-inner">
+      <a class="ld-logo" href="/">LIQUIDITY DESK</a>
+      <span class="lab-title">Лаборатория</span>
+      <span class="ld-status lab-test-badge" data-tone="acc">тест</span>
+      <nav class="ld-tabs lab-tabs" id="labTabs" aria-label="Разделы лаборатории"></nav>
+      <div class="ld-header-right">
+        <span class="lab-api-state" id="labApiState" data-tone="mut" title="Состояние API лаборатории">
+          <i class="ld-dot" aria-hidden="true"></i><span id="labApiText">API —</span>
+        </span>
+        <button class="btn" type="button" id="labRefresh">Обновить</button>
+        <a class="btn btn-ghost" href="/">← К терминалу</a>
+      </div>
+    </div>
+  </header>
+  <main class="ld-main" id="labMain">
+    <div id="labSection" class="ld-view" tabindex="-1"></div>
+  </main>
+  <noscript><div class="ld-view"><div class="ld-banner error">Для работы лаборатории нужен JavaScript.</div></div></noscript>
+  <script src="/js/core.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/lab.js"></script>
+</body>
+</html>

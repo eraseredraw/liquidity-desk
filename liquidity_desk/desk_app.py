@@ -1169,6 +1169,11 @@ def index_page():
     return _serve_desk_file("")
 
 
+@app.get("/lab")
+def lab_page():
+    return _serve_desk_file("lab.html")
+
+
 @app.get("/{full_path:path}")
 def static_or_spa(full_path: str):
     if full_path.startswith("api/"):

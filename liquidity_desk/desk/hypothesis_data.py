@@ -383,7 +383,7 @@ def _row_time_key(row: Any) -> int | None:
     return t if t > 0 else None
 
 
-def _merge_raw(*sources: Any) -> list[dict]:
+def _merge_raw(*sources: Any, tf: str | None = None) -> list[dict]:
     by_time: dict[int, dict] = {}
     for source in sources:
         for row in source or []:
@@ -392,7 +392,14 @@ def _merge_raw(*sources: Any) -> list[dict]:
             key = _row_time_key(row)
             if key is None:
                 continue
-            by_time[key] = row
+            item = row
+            if tf == "1d":
+                day = (key // 86400) * 86400
+                key = day
+                if row.get("time") != day:
+                    item = dict(row)
+                    item["time"] = day
+            by_time[key] = item
     return [by_time[t] for t in sorted(by_time)]
 
 
@@ -582,7 +589,7 @@ def _obtain_bars(symbol: str, tf: str, *, crypto: bool, allow_network: bool,
     if fetched_rows:
         old_rows = cached["rows"] if cached is not None else []
         offline_raw, _ = _offline_rows(symbol, tf)
-        merged_raw = _merge_raw(offline_raw, old_rows, fetched_rows)
+        merged_raw = _merge_raw(offline_raw, old_rows, fetched_rows, tf=tf)
         rows, hygiene = sanitize_bars(merged_raw, tf, now_ts=now_ts, crypto=crypto)
         if rows:
             payload = {
@@ -1010,6 +1017,7 @@ def _coverage_for(symbol: str, tf: str, base: Path, now_ts: float,
         }
     rows, stats = sanitize_bars(cached["rows"], tf, now_ts=now_ts, crypto=crypto)
     fetched_at = cached.get("fetched_at")
+    stored_hygiene = cached.get("hygiene") or {}
     return {
         "symbol": symbol,
         "tf": tf,
@@ -1025,12 +1033,13 @@ def _coverage_for(symbol: str, tf: str, base: Path, now_ts: float,
         "fetched_at": fetched_at,
         "fetched_at_utc": _iso(fetched_at),
         "removed": {
-            key: stats.get(key, 0)
+            key: stored_hygiene.get(key, stats.get(key, 0))
             for key in ("removed_invalid", "removed_unaligned", "removed_duplicates",
                         "removed_zero_range", "removed_weekend", "removed_forming")
         },
-        "missing_bars": stats.get("missing_bars", 0),
-        "max_gap_hours": stats.get("max_gap_hours", 0.0),
+        "missing_bars": stored_hygiene.get("missing_bars", stats.get("missing_bars", 0)),
+        "max_gap_hours": stored_hygiene.get("max_gap_hours", stats.get("max_gap_hours", 0.0)),
+        "hygiene": stored_hygiene,
     }
 
 

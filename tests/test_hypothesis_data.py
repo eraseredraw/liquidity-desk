@@ -282,6 +282,37 @@ def test_load_bars_network_writes_cache_and_offline_reads_it(isolated_cache, mon
     assert len(json.loads(cache_file.read_text(encoding="utf-8"))["rows"]) == 5
 
 
+def test_load_bars_d1_refresh_merges_normalized_days_without_duplicates(isolated_cache, monkeypatch):
+    from liquidity_desk.data import providers
+    day = _ts(2026, 1, 5)
+    old_rows = [{"time": day, "open": 100.0, "high": 101.0, "low": 99.0,
+                 "close": 100.5, "volume": 1.0}]
+    isolated_cache.mkdir(parents=True, exist_ok=True)
+    (isolated_cache / "XAUUSD_1d.json").write_text(json.dumps({
+        "schema": hd.CACHE_SCHEMA, "symbol": "XAUUSD", "tf": "1d",
+        "source": "old", "fetched_at": day, "rows": old_rows,
+        "hygiene": {"rows_raw": 1},
+    }), encoding="utf-8")
+
+    def fake_yahoo(yahoo, interval, rng):
+        times = [_ts(2026, 1, 5, 5), _ts(2026, 1, 6, 5)]
+        idx = pd.to_datetime(times, unit="s", utc=True)
+        return pd.DataFrame({
+            "open": [100.0, 101.0], "high": [102.0, 103.0],
+            "low": [99.0, 100.0], "close": [101.0, 102.0],
+            "volume": [2.0, 3.0],
+        }, index=idx)
+
+    monkeypatch.setattr(providers, "yahoo", fake_yahoo)
+    bars = hd.load_bars("XAUUSD", "1d", allow_network=True, refresh=True,
+                        now=_ts(2026, 1, 10))
+    assert [b["time"] for b in bars] == [_ts(2026, 1, 5), _ts(2026, 1, 6)]
+    assert bars[0]["close"] == 101.0
+    blob = json.loads((isolated_cache / "XAUUSD_1d.json").read_text(encoding="utf-8"))
+    assert blob["hygiene"]["removed_duplicates"] == 0
+    assert blob["hygiene"]["rows_raw"] == 2
+
+
 def test_load_bars_d1_uses_yahoo_long_range(isolated_cache, monkeypatch):
     from liquidity_desk.data import providers
     seen = []
@@ -522,6 +553,7 @@ def test_data_report_coverage(isolated_cache):
     payload = {
         "schema": hd.CACHE_SCHEMA, "symbol": "EURUSD", "tf": "1h",
         "source": "test-src", "fetched_at": start + 5 * 3600, "rows": rows,
+        "hygiene": {"removed_zero_range": 2, "missing_bars": 1, "max_gap_hours": 1.0},
     }
     isolated_cache.mkdir(parents=True, exist_ok=True)
     (isolated_cache / "EURUSD_1h.json").write_text(json.dumps(payload), encoding="utf-8")
@@ -537,6 +569,10 @@ def test_data_report_coverage(isolated_cache):
     assert eur["cache"] is True
     assert eur["origin"] == "cache"
     assert eur["days"] == pytest.approx(4.0 / 24.0, abs=1e-3)
+    assert eur["removed"]["removed_zero_range"] == 2
+    assert eur["missing_bars"] == 1
+    assert eur["max_gap_hours"] == 1.0
+    assert eur["hygiene"]["removed_zero_range"] == 2
     assert rep["symbols"]["EURUSD"]["4h"]["n"] == 0
     assert rep["symbols"]["BTCUSD"]["1d"]["origin"] == "missing"
     assert rep["summary"]["1h"]["symbols_with_data"] == 1

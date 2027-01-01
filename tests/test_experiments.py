@@ -465,6 +465,7 @@ def test_forward_tick_writes_experiments_separately_and_isolated(exp_env):
     _write_cache(exp_env / "cache", "EURUSD", "15m", bars, now.timestamp())
     res = forward.tick(now=now, allow_network=False, symbols=["EURUSD"])
     assert res["errors"] == []
+    assert res["created"] == 1
     assert res["experiments"]["created"] == 1
     assert res["experiments"]["scanned"] == 1
     assert res["alerts"]["sent"] == 0
@@ -476,12 +477,23 @@ def test_forward_tick_writes_experiments_separately_and_isolated(exp_env):
     assert exp_id.startswith("sig_") and "exp_orb_wide_maker" in exp_id
 
     prod = journal.load_signals()
+    assert len(prod) == 1
+    base = prod[0]
+    assert base["rule_id"] == "orb_m15" and base["source"] == "forward"
+    assert base["entry"]["price"] == pytest.approx(101.4)
+    assert base["invalidation"]["price"] == pytest.approx(99.5)
+    assert base["targets"][0]["price"] == pytest.approx(101.4 + 2.0 * 1.9)
+    assert exp_sigs[0]["entry"]["price"] == pytest.approx(101.4)
+    assert exp_sigs[0]["invalidation"]["price"] == pytest.approx(95.7)
+    assert exp_sigs[0]["targets"][0]["price"] == pytest.approx(112.8)
     assert all(str(s.get("source") or "") != "experiment" for s in prod)
     assert all(not str(s.get("rule_id") or "").startswith("exp_") for s in prod)
     assert all(str(s.get("id") or "") != exp_id for s in prod)
     jpath = journal.journal_path()
     if jpath.is_file():
-        assert "exp_orb_wide_maker" not in jpath.read_text(encoding="utf-8")
+        text = jpath.read_text(encoding="utf-8")
+        assert "exp_orb_wide_maker" not in text
+        assert "\"source\": \"experiment\"" not in text
 
     state = forward.load_state()
     assert not (state.get("alerts") or {})
@@ -496,9 +508,12 @@ def test_forward_tick_writes_experiments_separately_and_isolated(exp_env):
         items = body.get("items") if isinstance(body, dict) else body
         assert all(str(s.get("source") or "") != "experiment" for s in items)
         assert all(not str(s.get("rule_id") or "").startswith("exp_") for s in items)
+        assert [(s.get("rule_id"), s.get("source")) for s in items] == [
+            ("orb_m15", "forward")]
         fwd = client.get("/api/desk/forward?period=all").json()
         assert fwd["summary"]["n"] == 0
-        assert fwd["sample"]["n_signals"] == 0
+        assert fwd["sample"]["n_signals"] == 1
+        assert fwd["sample"]["rules"] == ["orb_m15"]
         lab = client.get("/api/desk/lab/experiments")
         assert lab.status_code == 200
         payload = lab.json()

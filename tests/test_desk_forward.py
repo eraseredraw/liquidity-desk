@@ -376,3 +376,69 @@ def test_forward_api_tick_reports_health(forward_env):
         assert key in tb
     assert isinstance(tb["errors"], list)
     assert not parse_iso(tb["ran_at_utc"]) is None
+
+
+def test_forward_orb_m15_real_bot_signal_on_last_closed_bar(monkeypatch):
+    from liquidity_desk.desk import context
+    start = int(datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc).timestamp())
+    bars15 = []
+    for i in range(60):
+        bars15.append({"time": start + i * 900, "open": 100.0,
+                       "high": 100.4, "low": 99.6, "close": 100.0,
+                       "volume": 100.0})
+    bars15.append({"time": start + 60 * 900, "open": 100.0, "high": 100.8,
+                   "low": 99.4, "close": 100.2, "volume": 100.0})
+    bars15.append({"time": start + 61 * 900, "open": 100.2, "high": 101.6,
+                   "low": 100.1, "close": 101.4, "volume": 100.0})
+    bars15.append({"time": start + 62 * 900, "open": 101.4, "high": 101.6,
+                   "low": 101.2, "close": 101.5, "volume": 100.0})
+    now_dt = datetime(2026, 12, 1, 7, 35, tzinfo=timezone.utc)
+
+    def fake_load(symbol, tf="15m", **kw):
+        if tf == "15m":
+            return {"bars": bars15, "provider": "yahoo", "source": "cache"}
+        return {"bars": [], "provider": None, "source": "none"}
+
+    monkeypatch.setattr(context, "load_bars", fake_load)
+    sigs = forward._scan_symbol("BTCUSD", now_dt, "fwd_orb")
+    orb = [s for s in sigs if s["rule_id"] == "orb_m15"]
+    assert len(orb) == 1
+    sig = orb[0]
+    assert sig["direction"] == "long"
+    assert sig["entry"]["price"] == pytest.approx(101.4)
+    assert sig["invalidation"]["price"] == pytest.approx(99.4)
+    assert sig["targets"][0]["price"] == pytest.approx(101.4 + 2.0 * 2.0)
+    assert sig["window_bars"] == 32
+    assert sig["late"] is False
+    assert sig["source"] == "forward"
+
+    # будущие бары и high/low/close формирующегося бара не влияют на сигнал
+    bars_future = [dict(b) for b in bars15]
+    bars_future[62] = {"time": bars15[62]["time"], "open": 101.4,
+                       "high": 999.0, "low": 1.0, "close": 500.0,
+                       "volume": 100.0}
+    bars_future.append({"time": bars15[62]["time"] + 900, "open": 500.0,
+                        "high": 999.0, "low": 1.0, "close": 900.0,
+                        "volume": 100.0})
+    monkeypatch.setattr(
+        context, "load_bars",
+        lambda symbol, tf="15m", **kw: {"bars": bars_future}
+        if tf == "15m" else {"bars": []})
+    sigs2 = forward._scan_symbol("BTCUSD", now_dt, "fwd_orb2")
+    orb2 = [s for s in sigs2 if s["rule_id"] == "orb_m15"]
+    assert len(orb2) == 1
+    assert orb2[0]["entry"] == sig["entry"]
+    assert orb2[0]["invalidation"] == sig["invalidation"]
+    assert orb2[0]["targets"] == sig["targets"]
+
+    # без пробоя на последнем закрытом баре сигнала orb_m15 нет
+    no_break = list(bars15[:61])
+    no_break.append({"time": bars15[61]["time"], "open": 100.0, "high": 100.7,
+                     "low": 99.9, "close": 100.3, "volume": 100.0})
+    no_break.append(bars15[62])
+    monkeypatch.setattr(
+        context, "load_bars",
+        lambda symbol, tf="15m", **kw: {"bars": no_break}
+        if tf == "15m" else {"bars": []})
+    sigs3 = forward._scan_symbol("BTCUSD", now_dt, "fwd_orb3")
+    assert [s for s in sigs3 if s["rule_id"] == "orb_m15"] == []

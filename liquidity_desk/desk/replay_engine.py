@@ -125,7 +125,12 @@ def levels_zones(visible: list[dict]) -> dict:
 
 
 def bot_signal(rule_id: str, visible: list[dict], symbol: str, tf: str) -> dict | None:
-    """Решение бота на закрытии последнего видимого бара (без будущего)."""
+    """Решение бота на закрытии последнего видимого бара (без будущего).
+
+    M15-детекторы вызываются с allow_last=True: паттерн на последнем закрытом
+    баре допустим, вход — по open следующего бара (его считает forward/replay,
+    здесь только сигнальный close и уровни по уже закрытым барам).
+    """
     if not rule_id or rule_id not in BOT_RULES:
         return None
     if tf not in RULE_TFS.get(rule_id, ()):
@@ -150,7 +155,7 @@ def bot_signal(rule_id: str, visible: list[dict], symbol: str, tf: str) -> dict 
         if fn is None:
             return None
         try:
-            events = fn(rows)
+            events = fn(rows, allow_last=True)
         except Exception:
             return None
         ev = next((e for e in reversed(events)

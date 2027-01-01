@@ -223,6 +223,205 @@
     }).join("");
   }
 
+
+  /* ---------- Форвард (HOME-14 §4.3) ---------- */
+  function fwdStatusBadge(f) {
+    var st = LD.forwardStatus(f);
+    var stateKey = st.tone === "good" ? "active" : st.tone === "short" ? "error" : "watching";
+    var sym = st.tone === "good" ? "●" : st.tone === "short" ? "!" : "○";
+    return '<span class="ld-status" data-state="' + stateKey + '" data-tone="' + st.tone + '"><span class="ld-status-sym" aria-hidden="true">' + sym + "</span>" + esc(st.label) + "</span>";
+  }
+
+  function sparkline(points) {
+    if (!Array.isArray(points) || !points.length) {
+      return '<div class="hint">Кривая R появится после первых закрытых сигналов форварда.</div>';
+    }
+    var W = 600, H = 120, PAD = 10;
+    var vals = points.map(function (p) { return p && isNum(p.cum_r) ? Number(p.cum_r) : 0; });
+    var lo = Math.min.apply(null, vals.concat([0]));
+    var hi = Math.max.apply(null, vals.concat([0]));
+    if (hi === lo) hi = lo + 1;
+    function x(i) { return PAD + (points.length === 1 ? (W - 2 * PAD) / 2 : i * (W - 2 * PAD) / (points.length - 1)); }
+    function y(v) { return PAD + (hi - v) / (hi - lo) * (H - 2 * PAD); }
+    var coords = vals.map(function (v, i) { return x(i).toFixed(1) + "," + y(v).toFixed(1); }).join(" ");
+    var zeroY = y(0).toFixed(1);
+    var last = vals[vals.length - 1];
+    var color = last >= 0 ? "var(--good)" : "var(--short)";
+    var dots = points.map(function (p, i) {
+      var tip = (p.signal_id || "сигнал") + " · " + LD.fmtDateTimeMSK(p.at_utc) + " MSK · R " + LD.fmtR(p.r) + " · итог " + LD.fmtR(p.cum_r);
+      return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(vals[i]).toFixed(1) + '" r="3" fill="' + (vals[i] >= 0 ? "var(--good)" : "var(--short)") + '"><title>' + esc(tip) + "</title></circle>";
+    }).join("");
+    return '<div class="ld-spark-wrap">' +
+      '<svg class="ld-spark" viewBox="0 0 ' + W + " " + H + '" preserveAspectRatio="none" role="img" aria-label="Кривая R форварда: итог ' + esc(LD.fmtR(last)) + '">' +
+      '<line x1="' + PAD + '" y1="' + zeroY + '" x2="' + (W - PAD) + '" y2="' + zeroY + '" stroke="var(--line)" stroke-dasharray="4 4" stroke-width="1" />' +
+      '<polyline fill="none" stroke="' + color + '" stroke-width="2" points="' + coords + '" vector-effect="non-scaling-stroke" />' +
+      dots + "</svg>" +
+      '<div class="ld-spark-labels"><span class="dim">макс ' + esc(LD.fmtR(hi)) + '</span><span class="dim">мин ' + esc(LD.fmtR(lo)) + "</span></div></div>";
+  }
+
+  function fwdRuleBadge(v) {
+    if (v === "active") return LD.statusBadge("active", { label: "active" });
+    if (v === "probation") return LD.statusBadge("preliminary", { label: "probation" });
+    if (v === "insufficient") return LD.statusBadge("no_stats", { label: "insufficient" });
+    if (v === "no_edge") return LD.statusBadge("no_trade", { label: "no_edge" });
+    if (v === "retired") return LD.statusBadge("closed_invalidated", { label: "retired" });
+    return '<span class="dim">' + esc(v || "—") + "</span>";
+  }
+
+  function forwardSection(state) {
+    var f = state.forward || null;
+    if (state.errorForward && !f) {
+      return U().panel("Форвард",
+        U().banner({ kind: "error", text: "Не удалось получить данные форварда: " + (state.errorForward.message || "ошибка сети"), action: "retry" }) +
+        U().errorBlock({ title: "Не удалось получить данные форварда", hint: state.errorForward.message || "Проверьте соединение с desk_app.", action: "retry" }),
+        { id: "forward", cls: "panel-forward" });
+    }
+    if (!f) return "";
+    var st = LD.forwardStatus(f);
+    var sample = f.sample || {};
+    var summary = f.summary || {};
+    var status = f.status || {};
+    var rules = Array.isArray(f.by_rule) ? f.by_rule.filter(Boolean) : [];
+    var open = Array.isArray(f.open_positions) ? f.open_positions.filter(Boolean) : [];
+    var vs = Array.isArray(f.vs_backtest) ? f.vs_backtest.filter(Boolean) : [];
+    var curve = f.equity_curve || {};
+    var daily = Array.isArray(f.daily_reports) ? f.daily_reports.filter(Boolean) : [];
+    var caveats = Array.isArray(f.caveats) ? f.caveats.filter(Boolean) : [];
+    var n = isNum(summary.n) ? Number(summary.n) : (isNum(sample.n_closed) ? Number(sample.n_closed) : 0);
+    var nSignals = isNum(sample.n_signals) ? Number(sample.n_signals) : 0;
+    var preliminary = f.preliminary === true || (isNum(sample.days) && Number(sample.days) < 30) || n < 30;
+
+    var sampleLine = "выборка ещё не начата";
+    if (sample.started_at_utc) {
+      sampleLine = "выборка с " + LD.fmtDateMSK(sample.started_at_utc) + " · " + (isNum(sample.days) ? sample.days + " дн" : "—");
+    }
+    if (status.last_tick_utc) sampleLine += " · последний тик " + LD.fmtTimeMSK(status.last_tick_utc) + " MSK";
+    else sampleLine += " · тиков ещё не было";
+
+    var head = '<div class="ld-fwd-head">' +
+      '<div class="ld-fwd-title"><span class="panel-title">Форвард</span> ' + fwdStatusBadge(f) +
+      (preliminary ? " " + LD.statusBadge("preliminary", { label: "предварительно" }) : "") + "</div>" +
+      '<div class="dim ld-fwd-sample">' + esc(sampleLine) + "</div>" +
+      "</div>";
+
+    var body = "";
+    if (st.tone === "short") {
+      body += U().banner({
+        kind: "warn",
+        text: "Форвард не отвечает: последний успешный тик " + (status.last_tick_utc ? LD.fmtDateTimeMSK(status.last_tick_utc) + " MSK" : "неизвестно") +
+          ". Проверьте, что desk_app запущен с LD_DESK_FORWARD=1, или запустите python -m liquidity_desk.desk.forward --loop." +
+          (status.last_error ? " Последняя ошибка: " + status.last_error : "")
+      });
+    }
+
+    if (n === 0 && nSignals === 0 && open.length === 0) {
+      body += U().empty({
+        title: "Форвард запущен, сигналов пока нет.",
+        hint: "Первый сигнал появится после закрытия бара, на котором сработает правило."
+      });
+      if (caveats.length) body += '<ul class="ld-notes">' + caveats.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + "</ul>";
+      return U().panel("", head + body, { id: "forward", cls: "panel-forward" });
+    }
+
+    var hitCi = LD.fmtCI(summary.hit_rate_ci);
+    var tiles = '<div class="ld-kpi-strip-auto ld-fwd-kpi">' +
+      U().kpiTile({ label: "Сигналов", value: isNum(sample.n_signals) ? fmtNum(sample.n_signals, 0) : (isNum(summary.n) ? fmtNum(summary.n, 0) : "—"), hint: "открыто: " + (isNum(sample.n_open) ? fmtNum(sample.n_open, 0) : "—") + " · live " + (isNum(sample.n_live) ? fmtNum(sample.n_live, 0) : "—") + " · late " + (isNum(sample.n_late) ? fmtNum(sample.n_late, 0) : "—") }) +
+      U().kpiTile({ label: "Закрыто", value: isNum(sample.n_closed) ? fmtNum(sample.n_closed, 0) : (isNum(summary.n) ? fmtNum(summary.n, 0) : "—"), hint: isNum(sample.days) ? sample.days + " дн выборки" : "—" }) +
+      U().kpiTile({ label: "Hit rate", value: isNum(summary.hit_rate) ? LD.fmtRate(summary.hit_rate) : "—", hint: isNum(summary.hit_rate) ? (hitCi ? "95% ДИ " + hitCi : "95% ДИ нет данных") : "нет данных", tone: isNum(summary.hit_rate) ? "mut" : "mut" }) +
+      U().kpiTile({ label: "Avg R", html: isNum(summary.avg_r) ? LD.rHtml(summary.avg_r) : "—", hint: isNum(summary.avg_r) ? "после издержек" : "нет данных" }) +
+      U().kpiTile({ label: "Сумма R", html: isNum(summary.sum_r) ? LD.rHtml(summary.sum_r) : "—", hint: isNum(summary.sum_r) ? "закрытые сигналы" : "нет данных" }) +
+      U().kpiTile({ label: "Max DD серии", html: isNum(summary.max_dd_r) ? LD.rHtml(summary.max_dd_r) : "—", hint: isNum(summary.max_dd_r) ? "по кривой R" : "нет данных" }) +
+      U().kpiTile({ label: "Серия промахов", value: isNum(summary.max_losing_streak) ? fmtNum(summary.max_losing_streak, 0) : "—", hint: isNum(summary.max_losing_streak) ? "макс. подряд" : "нет данных" }) +
+      "</div>";
+    body += tiles;
+
+    body += '<div class="ld-fwd-block"><div class="ld-sec-label">Кривая R</div>' + sparkline(curve.points) +
+      '<div class="hint">кривая R по закрытым сигналам, ' + (summary.costs_measured === true ? "издержки измеренные" : "издержки оценочные" + (isNum(status.cost_r) ? "" : "")) + "</div></div>";
+
+    if (rules.length) {
+      body += '<div class="ld-fwd-block"><div class="ld-sec-label">По правилу × инструменту</div>' +
+        '<div class="ld-table-wrap"><table class="ld-table ld-table-fwd-rules"><thead><tr>' +
+        "<th>Правило</th><th>Инструмент</th><th>ТФ</th><th>n</th><th>Открыто</th><th>Hit rate</th><th>Avg R</th><th>Вердикт</th><th>Оговорка</th>" +
+        "</tr></thead><tbody>" +
+        rules.map(function (r) {
+          var rn = isNum(r.n) ? Number(r.n) : null;
+          var noTrade = isNum(r.avg_r) && Number(r.avg_r) <= 0;
+          var badges = fwdRuleBadge(r.verdict);
+          if (rn !== null && rn < 30) badges += " " + LD.statusBadge("preliminary", { label: "предварительно" });
+          if (noTrade) badges += " " + LD.statusBadge("no_trade");
+          return "<tr><td>" + esc(r.rule_id || "—") + (r.rule_version != null ? ' <span class="dim mono">v' + esc(r.rule_version) + "</span>" : "") + "</td>" +
+            "<td>" + esc(LD.pairLabel(r.symbol)) + "</td><td>" + esc(r.tf || "—") + "</td>" +
+            '<td class="num-cell">' + (rn !== null ? fmtNum(rn, 0) : "—") + "</td>" +
+            '<td class="num-cell">' + (isNum(r.open) ? fmtNum(r.open, 0) : "—") + "</td>" +
+            '<td class="num-cell">' + (isNum(r.hit_rate) ? LD.fmtRate(r.hit_rate) : "—") + "</td>" +
+            '<td class="num-cell">' + (isNum(r.avg_r) ? LD.rHtml(r.avg_r) : "—") + "</td>" +
+            '<td><span class="badges">' + badges + "</span></td>" +
+            '<td class="dim">' + esc(r.caveat || "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div></div>";
+    } else {
+      body += '<div class="ld-fwd-block"><div class="ld-sec-label">По правилу × инструменту</div><div class="hint">Форвард запущен, сигналов пока нет. Первый сигнал появится после закрытия бара, на котором сработает правило.</div></div>';
+    }
+
+    body += '<div class="ld-fwd-block"><div class="ld-sec-label">Открытые позиции</div>' +
+      (open.length
+        ? '<div class="ld-table-wrap"><table class="ld-table ld-table-fwd-open"><thead><tr>' +
+          "<th>Инструмент</th><th>Правило</th><th>Направление</th><th>Known at (MSK)</th><th>Вход</th><th>Стоп</th><th>Цель</th><th>MFE / MAE</th><th>Баров</th>" +
+          "</tr></thead><tbody>" +
+          open.map(function (p) {
+            var pr = LD.defaultPrecision(p.symbol);
+            var e = p.entry && isNum(p.entry.price) ? Number(p.entry.price) : null;
+            var s = p.invalidation && isNum(p.invalidation.price) ? Number(p.invalidation.price) : null;
+            var t = Array.isArray(p.targets) && p.targets[0] && isNum(p.targets[0].price) ? p.targets[0] : null;
+            var dir = p.direction === "long" ? "good" : p.direction === "short" ? "short" : "mut";
+            return "<tr><td>" + esc(LD.pairLabel(p.symbol)) + "</td><td>" + esc(p.rule_id || "—") + "</td>" +
+              '<td><span class="tone-' + dir + '">' + esc(LD.dirText(p)) + (LD.dirGlyph(p) ? " " + LD.dirGlyph(p) : "") + "</span></td>" +
+              '<td class="num-cell">' + esc(LD.fmtDateTimeMSK(p.known_at_utc)) + "</td>" +
+              '<td class="num-cell">' + esc(LD.fmtPrice(e, pr)) + "</td>" +
+              '<td class="num-cell">' + esc(LD.fmtPrice(s, pr)) + "</td>" +
+              '<td class="num-cell">' + (t ? esc(LD.fmtPrice(t.price, pr)) + (isNum(t.r) ? ' <span class="dim">(' + esc(LD.fmtR(t.r)) + ")</span>" : "") : "—") + "</td>" +
+              '<td class="num-cell">' + esc(LD.fmtR(p.mfe_r) + " / " + LD.fmtR(p.mae_r)) + "</td>" +
+              '<td class="num-cell">' + (isNum(p.bars_open) ? fmtNum(p.bars_open, 0) : "—") + "</td></tr>";
+          }).join("") + "</tbody></table></div>"
+        : '<div class="hint">Открытых позиций нет.</div>') + "</div>";
+
+    if (vs.length) {
+      body += '<div class="ld-fwd-block"><div class="ld-sec-label">Сравнение с бэктестом</div>' +
+        '<div class="ld-table-wrap"><table class="ld-table ld-table-fwd-vs"><thead><tr>' +
+        "<th>Правило</th><th>Форвард (n · hit · avg R)</th><th>Бэктест OOS (n · hit · avg R)</th><th>Примечание</th>" +
+        "</tr></thead><tbody>" +
+        vs.map(function (v) {
+          var fw = v.forward || {}, bt = v.backtest || {};
+          return "<tr><td>" + esc(v.rule_id || "—") + ' <span class="dim">' + esc(LD.pairLabel(v.symbol)) + "</span></td>" +
+            '<td class="num-cell">' + (isNum(fw.n) ? fmtNum(fw.n, 0) : "—") + " · " + (isNum(fw.hit_rate) ? LD.fmtRate(fw.hit_rate) : "—") + " · " + (isNum(fw.avg_r) ? LD.fmtR(fw.avg_r) : "—") + "</td>" +
+            '<td class="num-cell">' + (isNum(bt.n) ? fmtNum(bt.n, 0) : "—") + " · " + (isNum(bt.hit_rate) ? LD.fmtRate(bt.hit_rate) : "—") + " · " + (isNum(bt.avg_r) ? LD.fmtR(bt.avg_r) : "—") +
+            (bt.period ? ' <span class="dim">(' + esc(bt.period) + ")</span>" : "") + "</td>" +
+            '<td class="dim">' + esc(v.diff_note || "—") + "</td></tr>";
+        }).join("") + "</tbody></table></div>" +
+        '<div class="hint">Форвард — не доказательство края; при малой выборке сравнение предварительное.</div></div>';
+    }
+
+    if (daily.length) {
+      var dRows = daily.slice(0, 14).map(function (d) {
+        return "<tr><td>" + esc(d.msk_date || d.date_utc || "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.signals_created) ? fmtNum(d.signals_created, 0) : "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.closed) ? fmtNum(d.closed, 0) : "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.hit_rate) ? LD.fmtRate(d.hit_rate) : "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.avg_r) ? LD.rHtml(d.avg_r) : "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.open) ? fmtNum(d.open, 0) : "—") + "</td>" +
+          '<td class="num-cell">' + (isNum(d.late) ? fmtNum(d.late, 0) : "—") + "</td></tr>";
+      }).join("");
+      body += '<details class="ld-details ld-fwd-daily"><summary>Дневные отчёты (' + daily.length + ")</summary>" +
+        '<div class="ld-table-wrap"><table class="ld-table"><thead><tr><th>Дата (MSK)</th><th>Создано</th><th>Закрыто</th><th>Hit rate</th><th>Avg R</th><th>Открыто</th><th>Late</th></tr></thead><tbody>' +
+        dRows + "</tbody></table></div></details>";
+    }
+
+    if (caveats.length) {
+      body += '<div class="ld-fwd-block ld-fwd-caveats"><div class="ld-sec-label">Оговорки</div><ul class="ld-notes">' +
+        caveats.map(function (c) { return "<li>" + esc(c) + "</li>"; }).join("") + "</ul></div>";
+    }
+    return U().panel("", head + body, { id: "forward", cls: "panel-forward" });
+  }
+
   function render(state) {
     state = state || {};
     if (state.loading) {
@@ -235,6 +434,7 @@
     parts.push('<div class="ld-page-head"><h1 class="ld-h1">Проверка</h1>' +
       '<span class="dim">Сигнал — проверяемый прогноз, а не гарантия. Точность считается автоматически по закрытым сигналам.</span></div>');
     parts.push(verdictBoard(state));
+    parts.push(forwardSection(state));
     parts.push(U().panel("Track record сетапов", trackRecordHtml(state), { id: "trackPanel" }));
     parts.push(U().panel("Калибровка", calibrationHtml(h), { id: "calPanel" }));
     parts.push(U().panel("Paper vs бэктест", paperVsBacktestHtml(h), { id: "paperPanel" }));
@@ -253,6 +453,8 @@
     GATES: GATES,
     render: render,
     verdictTone: verdictTone,
-    verdictText: verdictText
+    verdictText: verdictText,
+    forwardSection: forwardSection,
+    sparkline: sparkline
   };
 })();

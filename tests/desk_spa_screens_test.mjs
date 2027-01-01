@@ -1,5 +1,5 @@
-// Render test for the 6 screens of web/desk SPA on the contract fixtures:
-// «Сейчас», «Инструмент», «Журнал», «Проверка», «Риск», «Настройки»,
+// Render test for the 7 screens of web/desk SPA on the contract fixtures:
+// «Сейчас», «Инструмент», «Журнал», «Тренажёр», «Проверка», «Риск», «Настройки»,
 // all states (loading/empty/error/stale/partial), plus app routing with a DOM stub.
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const JS = ["core.js", "ui.js", "views-now.js", "views-instrument.js", "views-journal.js",
-  "views-check.js", "views-risk.js", "views-settings.js"];
+  "views-trainer.js", "views-check.js", "views-risk.js", "views-settings.js"];
 const fixture = (name) => JSON.parse(readFileSync(path.join(ROOT, "web", "desk", "fixtures", name), "utf8"));
 const clone = (v) => JSON.parse(JSON.stringify(v));
 
@@ -26,6 +26,7 @@ const riskFx = fixture("risk.json");
 const rampFx = fixture("ramp.json");
 const rampEmptyFx = fixture("ramp_empty.json");
 const settingsFx = fixture("settings.json");
+const forwardFx = fixture("forward.json");
 const NOW_MS = Date.parse("2027-01-01T10:00:00Z");
 
 function loadPure() {
@@ -421,6 +422,7 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
     "/api/desk/risk": riskFx,
     "/api/desk/ramp": rampFx,
     "/api/desk/settings": settingsFx,
+    "/api/desk/forward": forwardFx,
     "/api/desk/instruments/BTCUSD": instFx
   };
   routes["/api/desk/signals?status=closed_tp,closed_sl,closed_timeout,closed_invalidated&limit=5"] = { items: closedItems() };
@@ -456,6 +458,10 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   await tick(60);
   const view = () => String(elements.get("view").innerHTML || "");
   chk(calls.some((c) => c.url === "/api/desk/now"), "app: /api/desk/now requested on boot");
+  chk(calls.some((c) => c.url === "/api/desk/forward"), "app: /api/desk/forward requested on boot");
+  chk(view().includes('data-action="go-forward"') && view().includes("Форвард") && view().includes("12 дн · 37 сигналов · 3 в работе"), "app: now screen shows forward KPI tile");
+  app.handleAction("go-forward", {});
+  chk(sandbox.location.hash === "#/check", "app: go-forward navigates to check");
   chk(calls.some((c) => c.url === "/api/desk/health"), "app: /api/desk/health requested on boot");
   chk(view().includes("Вход: LONG BTC/USDT 15m · ORB M15") && view().includes("ld-table-now"), "app: now screen rendered into #view");
   chk(elements.get("sentinelDot").getAttribute("data-tone") === "good", "app: header sentinel tone good");
@@ -485,6 +491,8 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   await tick(60);
   chk(calls.some((c) => c.url === "/api/desk/accuracy") && calls.some((c) => c.url === "/api/desk/rulebook") && calls.some((c) => c.url === "/api/desk/validation"), "app: check requests accuracy/rulebook/validation");
   chk(view().includes("Сводка проверки: caveats — есть оговорки") && view().includes("ld-table-track"), "app: check rendered");
+  chk(calls.some((c) => c.url === "/api/desk/forward"), "app: check requests /api/desk/forward");
+  chk(view().includes('id="forward"') && view().includes("Сигналов") && view().includes("ld-spark"), "app: check renders forward block");
   chk(view().includes("Проверка") && !/честн/i.test(view()), "app: check screen has no word «честность»");
   delete routes["/api/desk/validation"];
   app.onRouteChange();
@@ -538,4 +546,4 @@ if (failures.length) {
   for (const f of failures) console.error(" -", f);
   process.exit(1);
 }
-console.log("DESK SPA SCREENS OK (6 screens, all states, app routing)");
+console.log("DESK SPA SCREENS OK (7 screens, all states, app routing)");

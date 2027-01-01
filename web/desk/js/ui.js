@@ -49,7 +49,7 @@
     var kind = o.kind || "rows";
     if (kind === "kpi") {
       var s = '<div class="ld-kpi-strip">';
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < (o.count || 6); i++) {
         s += '<div class="ld-kpi ld-skeleton-kpi"><div class="ld-skeleton ld-skeleton-line w40"></div>' +
           '<div class="ld-skeleton ld-skeleton-line w70 tall"></div><div class="ld-skeleton ld-skeleton-line w50"></div></div>';
       }

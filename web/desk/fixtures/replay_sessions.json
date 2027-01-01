@@ -1,0 +1,129 @@
+{
+  "items": [
+    {
+      "id": "rps_20270101T050000Z_BTCUSD_15m_a1b2",
+      "created_at_utc": "2027-01-01T05:00:00Z",
+      "updated_at_utc": "2027-01-01T05:10:00Z",
+      "status": "active",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "cursor": 487,
+      "bars_total": 520,
+      "stats": {
+        "user": {
+          "trades": 5,
+          "closed": 3,
+          "open": 2,
+          "wins": 1,
+          "win_rate": 0.333,
+          "avg_r": 0.283,
+          "sum_r": 0.85,
+          "pnl_pct": 0.425,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1,
+          "mfe_avg_r": 1.1,
+          "mae_avg_r": -0.4
+        },
+        "bot": {
+          "trades": 2,
+          "closed": 2,
+          "wins": 1,
+          "win_rate": 0.5,
+          "avg_r": 0.45,
+          "sum_r": 0.9,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1
+        },
+        "clean": true,
+        "peeked": false,
+        "preliminary": true
+      },
+      "revealed": false,
+      "preliminary": true
+    },
+    {
+      "id": "rps_20261231T100000Z_BTCUSD_15m_b2c3",
+      "created_at_utc": "2026-12-31T10:00:00Z",
+      "updated_at_utc": "2026-12-31T10:42:00Z",
+      "status": "finished",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "cursor": 520,
+      "bars_total": 520,
+      "stats": {
+        "user": {
+          "trades": 2,
+          "closed": 2,
+          "open": 0,
+          "wins": 1,
+          "win_rate": 0.5,
+          "avg_r": 0.45,
+          "sum_r": 0.9,
+          "pnl_pct": 0.45,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1,
+          "mfe_avg_r": 1.15,
+          "mae_avg_r": -0.6
+        },
+        "bot": {
+          "trades": 2,
+          "closed": 2,
+          "wins": 1,
+          "win_rate": 0.5,
+          "avg_r": 0.45,
+          "sum_r": 0.9,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1
+        },
+        "clean": true,
+        "peeked": false,
+        "preliminary": true
+      },
+      "revealed": false,
+      "preliminary": true
+    },
+    {
+      "id": "rps_20261230T090000Z_XAUUSD_1h_c3d4",
+      "created_at_utc": "2026-12-30T09:00:00Z",
+      "updated_at_utc": "2026-12-30T09:20:00Z",
+      "status": "finished",
+      "symbol": "XAUUSD",
+      "tf": "1h",
+      "cursor": 520,
+      "bars_total": 520,
+      "stats": {
+        "user": {
+          "trades": 2,
+          "closed": 2,
+          "open": 0,
+          "wins": 1,
+          "win_rate": 0.5,
+          "avg_r": 0.45,
+          "sum_r": 0.9,
+          "pnl_pct": 0.45,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1,
+          "mfe_avg_r": 1.15,
+          "mae_avg_r": -0.6
+        },
+        "bot": {
+          "trades": 2,
+          "closed": 2,
+          "wins": 1,
+          "win_rate": 0.5,
+          "avg_r": 0.45,
+          "sum_r": 0.9,
+          "max_dd_r": -1.05,
+          "max_losing_streak": 1
+        },
+        "clean": false,
+        "peeked": true,
+        "preliminary": true
+      },
+      "revealed": true,
+      "preliminary": true
+    }
+  ],
+  "total": 3,
+  "active_session_id": "rps_20270101T050000Z_BTCUSD_15m_a1b2"
+}

@@ -1,0 +1,52 @@
+{
+  "server_time_utc": "2027-01-01T05:30:00Z",
+  "status": {
+    "alive": true,
+    "last_tick_utc": "2027-01-01T05:29:40Z",
+    "age_sec": 20,
+    "next_tick_utc": "2027-01-01T05:30:40Z",
+    "interval_sec": 60,
+    "last_scan_utc": null,
+    "last_grade_utc": null,
+    "last_error": null,
+    "runs_today": 0
+  },
+  "sample": {
+    "started_at_utc": "2027-01-01T05:00:00Z",
+    "days": 0,
+    "n_signals": 0,
+    "n_open": 0,
+    "n_closed": 0,
+    "n_live": 0,
+    "n_late": 0,
+    "n_paper_orders": 0,
+    "rules": []
+  },
+  "summary": {
+    "n": 0,
+    "hit_rate": null,
+    "hit_rate_ci": null,
+    "avg_r": null,
+    "expectancy_r": null,
+    "sum_r": null,
+    "max_dd_r": null,
+    "max_losing_streak": null,
+    "avg_time_to_target_bars": null,
+    "mfe_avg_r": null,
+    "mae_avg_r": null,
+    "costs_measured": false,
+    "costs_source": "assumption-fallback"
+  },
+  "by_rule": [],
+  "open_positions": [],
+  "equity_curve": {
+    "points": [],
+    "max_dd_r": null
+  },
+  "vs_backtest": [],
+  "daily_reports": [],
+  "preliminary": true,
+  "caveats": [
+    "Сигналов ещё нет — форвард только запущен"
+  ]
+}

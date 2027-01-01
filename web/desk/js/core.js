@@ -384,6 +384,20 @@
     return false;
   }
 
+  /* --- forward status (HOME-14 §4.3) --- */
+  function forwardStatus(forward) {
+    if (!forward || typeof forward !== "object") return { tone: "mut", label: "нет данных", alive: null, started: false };
+    var sample = forward.sample || {};
+    var status = forward.status || {};
+    var nSignals = isNum(sample.n_signals) ? Number(sample.n_signals) : 0;
+    if (!nSignals) return { tone: "mut", label: "не запущен", alive: false, started: false };
+    if (status.alive === false) {
+      var age = isNum(status.age_sec) ? Number(status.age_sec) : null;
+      return { tone: "short", label: "мёртв" + (age !== null ? " " + fmtShortAge(age) : ""), alive: false, started: true };
+    }
+    return { tone: "good", label: "жив", alive: true, started: true };
+  }
+
   /* --- position sizing --- */
   function positionSize(input) {
     var equity = num(input && input.equity);
@@ -423,7 +437,7 @@
     var parts = h.replace(/^\/+/, "").split("/");
     var name = parts[0];
     if (name === "honesty") name = "check";
-    if (name === "now" || name === "journal" || name === "check" || name === "risk" || name === "settings") {
+    if (name === "now" || name === "journal" || name === "trainer" || name === "check" || name === "risk" || name === "settings") {
       return { name: name, params: {} };
     }
     if (name === "instrument") {
@@ -441,7 +455,7 @@
   var I18N = {
     ru: {
       "app.title": "LIQUIDITY DESK",
-      "nav.now": "Сейчас", "nav.instrument": "Инструмент", "nav.journal": "Журнал",
+      "nav.now": "Сейчас", "nav.instrument": "Инструмент", "nav.journal": "Журнал", "nav.trainer": "Тренажёр",
       "nav.check": "Проверка", "nav.risk": "Риск", "nav.settings": "Настройки",
       "btn.refresh": "Обновить", "btn.retry": "Повторить", "btn.save": "Сохранить",
       "btn.saving": "Сохранение…", "btn.openSettings": "Открыть настройки",
@@ -459,7 +473,7 @@
     },
     en: {
       "app.title": "LIQUIDITY DESK",
-      "nav.now": "Now", "nav.instrument": "Instrument", "nav.journal": "Journal",
+      "nav.now": "Now", "nav.instrument": "Instrument", "nav.journal": "Journal", "nav.trainer": "Trainer",
       "nav.check": "Check", "nav.risk": "Risk", "nav.settings": "Settings",
       "btn.refresh": "Refresh", "btn.retry": "Retry", "btn.save": "Save",
       "btn.saving": "Saving…", "btn.openSettings": "Open settings",
@@ -538,6 +552,7 @@
   LD.maxSourceAge = maxSourceAge;
   LD.freshnessInfo = freshnessInfo;
   LD.isStaleNow = isStaleNow;
+  LD.forwardStatus = forwardStatus;
   LD.positionSize = positionSize;
   LD.parseRoute = parseRoute;
   LD.routeHash = routeHash;

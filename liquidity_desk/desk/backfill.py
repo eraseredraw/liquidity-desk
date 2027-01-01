@@ -3,7 +3,8 @@
 Прогоняет существующие правила репозитория по реальным историческим свечам
 (data/providers.py, Yahoo) без переписывания стратегий:
 - research/m15_strategies.py: orb_m15, liquidity_sweep_m15, bos_fvg_retest_m15,
-  ema_pullback_m15 (только подтверждённые свинги/закрытые бары);
+  ema_pullback_m15, session_extreme_raid, equal_highs_lows_sweep, vwap_reclaim
+  (только подтверждённые свинги/закрытые бары);
 - trading/d1_breakout.py: Donchian-20 (compute_signal на закрытых D1 барах).
 
 Каждый сигнал пишется в журнал по контракту: known_at = close бара + latency,
@@ -41,8 +42,15 @@ WATCHLIST = [
     "XAUUSD", "BTCUSD", "EURUSD", "GBPUSD", "USDJPY",
     "AUDUSD", "EURJPY", "GBPJPY", "USDCHF", "DAX",
 ]
-M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15", "ema_pullback_m15")
+M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
+             "ema_pullback_m15", "session_extreme_raid",
+             "equal_highs_lows_sweep", "vwap_reclaim")
 ALL_RULES = M15_RULES + ("d1_breakout",)
+WINDOW_BY_RULE = {
+    "orb_m15": 32, "liquidity_sweep_m15": 32, "bos_fvg_retest_m15": 32,
+    "ema_pullback_m15": 32, "session_extreme_raid": 20,
+    "equal_highs_lows_sweep": 24, "vwap_reclaim": 24,
+}
 M15_RANGE = "60d"
 D1_RANGE = "2y"
 M15_WINDOW = 32
@@ -53,6 +61,9 @@ SETUP_NAMES = {
     "liquidity_sweep_m15": "Liquidity Sweep M15",
     "bos_fvg_retest_m15": "BOS + FVG Retest M15",
     "ema_pullback_m15": "EMA Pullback M15",
+    "session_extreme_raid": "Рейд азиатского экстремума M15",
+    "equal_highs_lows_sweep": "Свип равных хаёв/лоёв M15",
+    "vwap_reclaim": "Возврат к VWAP M15",
     "d1_breakout": "D1 Donchian-20",
 }
 MECHANISMS = {
@@ -60,6 +71,9 @@ MECHANISMS = {
     "liquidity_sweep_m15": "Снятие равных/локальных хаёв или лоёв выбивает стопы, реклейм возвращает цену в диапазон — ликвидность-магнит.",
     "bos_fvg_retest_m15": "Пробой подтверждённого свинга (BOS) с имбалансом (FVG) и ретест гэпа продолжает движение.",
     "ema_pullback_m15": "Откат к быстрой EMA в тренде с отбойной свечой — продолжение тренда.",
+    "session_extreme_raid": "На открытии Лондона снимают стопы за экстремумом азиатского диапазона; возврат закрытия внутрь диапазона разворачивает цену обратно.",
+    "equal_highs_lows_sweep": "Равные хаи/лои — скопление стопов; снятие уровня и возврат закрытием выбивает поздних покупателей/продавцов и разворачивает цену.",
+    "vwap_reclaim": "Прокол сессионного VWAP и возврат закрытием за него показывает, что отклонение от средневзвешенной цены выкупается — возврат к VWAP.",
     "d1_breakout": "Пробой 20-дневного экстремума выбивает стопы и привлекает momentum-поток.",
 }
 RULE_SUMMARIES = {
@@ -67,6 +81,9 @@ RULE_SUMMARIES = {
     "liquidity_sweep_m15": "Liquidity Sweep M15: снятие N-барного экстремума + закрытие обратно за уровень, стоп за экстремумом.",
     "bos_fvg_retest_m15": "BOS + FVG Retest M15: подтверждённый свинг пробит с FVG, вход на ретесте гэпа.",
     "ema_pullback_m15": "EMA Pullback M15: откат к EMA50 при EMA50>EMA200 (или зеркально), стоп за отбойной свечой.",
+    "session_extreme_raid": "Session Extreme Raid M15: рейд хая/лоя азиатского диапазона 00:00–07:00 UTC в окне 07:00–10:00 UTC с возвратом закрытия внутрь, стоп за экстремумом, цель 1.5R.",
+    "equal_highs_lows_sweep": "Equal Highs/Lows Sweep M15: ≥2 подтверждённых свинга в пределах 0.1×ATR(14), снятие уровня и возврат закрытием, стоп за экстремумом, цель 1.5R.",
+    "vwap_reclaim": "VWAP Reclaim M15: прокол сессионного VWAP (сброс в 07:00 UTC) и возврат закрытием, только инструменты с надёжным объёмом, стоп за экстремумом, цель 1.5R.",
     "d1_breakout": "D1 Donchian-20: закрытие выше 20D high / ниже 20D low, стоп 2×ATR(14), цель 4R.",
 }
 
@@ -230,12 +247,20 @@ def _m15_signal(ev: dict, bars: list[dict], symbol: str, rule_id: str,
     direction = "long" if side == 1 else "short"
     tf = "15m"
     window = M15_WINDOW
+    try:
+        ev_window = int(ev.get("window_bars") or 0)
+    except (TypeError, ValueError):
+        ev_window = 0
+    window = ev_window if ev_window > 0 else WINDOW_BY_RULE.get(rule_id, M15_WINDOW)
     known_at = compute_known_at(bar_time, tf, LATENCY_S)
     facts = [{"label": "Стратегия", "value": rule_id}]
     for key, label in (("level", "Уровень"), ("range_high", "Range high"),
                        ("range_low", "Range low"), ("swept_level", "Снятый уровень"),
                        ("sweep_extreme", "Экстремум свипа"), ("fvg_top", "FVG top"),
-                       ("fvg_bottom", "FVG bottom"), ("swing_level", "Swing level")):
+                       ("fvg_bottom", "FVG bottom"), ("swing_level", "Swing level"),
+                       ("session_high", "Азия high"), ("session_low", "Азия low"),
+                       ("raid_extreme", "Экстремум рейда"),
+                       ("equal_level", "Равный уровень"), ("vwap", "VWAP")):
         if finite(ev.get(key)):
             facts.append({"label": label, "value": f"{float(ev[key]):.6g}"})
     atr_val = None
@@ -281,7 +306,8 @@ def generate_m15_signals(symbol: str, bars: list[dict],
     if len(bars) < 30:
         return [], 0
     rows = [{"time": b["time"], "open": b["open"], "high": b["high"],
-             "low": b["low"], "close": b["close"]} for b in bars]
+             "low": b["low"], "close": b["close"],
+             "volume": float(b.get("volume") or 0.0)} for b in bars]
     try:
         clean = m15._clean_rows(rows)
     except Exception:
@@ -296,6 +322,9 @@ def generate_m15_signals(symbol: str, bars: list[dict],
         "liquidity_sweep_m15": m15.liquidity_sweep_m15,
         "bos_fvg_retest_m15": m15.bos_fvg_retest_m15,
         "ema_pullback_m15": m15.ema_pullback_m15,
+        "session_extreme_raid": m15.session_extreme_raid,
+        "equal_highs_lows_sweep": m15.equal_highs_lows_sweep,
+        "vwap_reclaim": m15.vwap_reclaim,
     }
     out: list[dict] = []
     skipped = 0

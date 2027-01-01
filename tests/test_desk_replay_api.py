@@ -161,7 +161,8 @@ def test_replay_options(replay_env):
     rules = {x["id"]: x for x in body["rules"]}
     assert set(rules) == {"orb_m15", "liquidity_sweep_m15",
                           "bos_fvg_retest_m15", "ema_pullback_m15",
-                          "d1_breakout"}
+                          "session_extreme_raid", "equal_highs_lows_sweep",
+                          "vwap_reclaim", "d1_breakout"}
     assert rules["orb_m15"]["tf"] == ["15m"]
     assert rules["d1_breakout"]["tf"] == ["1d"]
     assert rules["orb_m15"]["status"] in ("probation", "active", "retired")

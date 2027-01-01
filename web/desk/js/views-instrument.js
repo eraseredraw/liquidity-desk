@@ -293,6 +293,11 @@
     } else if (st.caveat) {
       body += '<div class="hint">' + esc(st.caveat) + "</div>";
     }
+    var slices = LD.slicesHtml(g);
+    if (slices) {
+      body += '<div class="ld-slices-block"><span class="ld-sec-label">Где работает</span>' + slices +
+        '<div class="hint">Волатильность — тертили ATR/цены внутри группы; при n &lt; 10 — «мало данных».</div></div>';
+    }
     if (v === "no_trade") {
       body += U().banner({ kind: "warn", text: "Не торговать: expectancy ≤ 0 после издержек." });
     }

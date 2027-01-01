@@ -3,10 +3,13 @@
 Pure, offline, no-lookahead detectors and a deterministic evaluator for
 well-known professional intraday approaches on closed M15 OHLC bars:
 
-  orb_m15              opening-range breakout after a session open
-  liquidity_sweep_m15  ICT/SMC sweep of a prior high/low + close reclaim
-  bos_fvg_retest_m15   break of structure with a fair-value gap retest
-  ema_pullback_m15     trend continuation pullback to the fast EMA
+  orb_m15                 opening-range breakout after a session open
+  liquidity_sweep_m15     ICT/SMC sweep of a prior high/low + close reclaim
+  bos_fvg_retest_m15      break of structure with a fair-value gap retest
+  ema_pullback_m15        trend continuation pullback to the fast EMA
+  session_extreme_raid    raid of the Asian range extreme at London open
+  equal_highs_lows_sweep  sweep of equal highs/lows from confirmed swings
+  vwap_reclaim            session VWAP puncture + close reclaim
 
 Every detector uses only bars up to the signal bar. Entry is always the open
 of the next bar; if both stop and target are inside one bar, the stop wins
@@ -66,10 +69,17 @@ def _clean_rows(rows) -> list[dict]:
             raise ValueError(f"bar {idx}: non-finite OHLC/time")
         if min(o, h, lo, c) <= 0 or h < max(o, c) or lo > min(o, c):
             raise ValueError(f"bar {idx}: invalid OHLC geometry")
+        try:
+            vol = float(row.get("volume", 0.0) or 0.0)
+        except (TypeError, ValueError):
+            vol = 0.0
+        if isinstance(row.get("volume"), bool) or not math.isfinite(vol) or vol < 0:
+            vol = 0.0
         if prev_t is not None and t <= prev_t:
             raise ValueError(f"bar {idx}: bars must be strictly time-ordered")
         prev_t = t
-        out.append({"time": t, "open": o, "high": h, "low": lo, "close": c})
+        out.append({"time": t, "open": o, "high": h, "low": lo, "close": c,
+                    "volume": vol})
     return out
 
 
@@ -340,6 +350,239 @@ def ema_pullback_m15(rows, *, fast: int = 50, slow: int = 200,
     return events
 
 
+def session_extreme_raid(rows, *, asia_start_utc: str = "00:00",
+                         asia_end_utc: str = "07:00",
+                         london_start_utc: str = "07:00",
+                         london_end_utc: str = "10:00",
+                         stop_buffer_atr: float = 0.1,
+                         tp_r: float = 1.5, atr_period: int = 14,
+                         min_asia_bars: int = 8,
+                         window_bars: int = 20) -> list[dict]:
+    """Raid of the Asian session extreme during the London open window.
+
+    The Asian range is the high/low of bars with time-of-day inside
+    [asia_start_utc, asia_end_utc) on the same UTC day. Inside the London
+    window [london_start_utc, london_end_utc) a closed bar that trades through
+    the range extreme and closes back inside the range signals a reversal:
+    raid of the high -> short, raid of the low -> long. Entry is the next bar's
+    open; stop sits beyond the raid bar's extreme with an ATR buffer.
+    """
+    bars = _clean_rows(rows)
+    asia_start = _parse_hhmm(asia_start_utc)
+    asia_end = _parse_hhmm(asia_end_utc)
+    lon_start = _parse_hhmm(london_start_utc)
+    lon_end = _parse_hhmm(london_end_utc)
+    if not (asia_start < asia_end <= lon_start < lon_end):
+        raise ValueError("require asia_start < asia_end <= london_start < london_end")
+    if float(tp_r) <= 0:
+        raise ValueError("tp_r must be > 0")
+    min_asia_bars = int(min_asia_bars)
+    if min_asia_bars < 1:
+        raise ValueError("min_asia_bars must be >= 1")
+    atr = _atr(bars, int(atr_period))
+    ranges: dict[int, list] = {}
+    for bar in bars:
+        t = int(round(bar["time"]))
+        day, tod = divmod(t, 86400)
+        if asia_start <= tod < asia_end:
+            slot = ranges.setdefault(day, [bar["high"], bar["low"], 0])
+            slot[0] = max(slot[0], bar["high"])
+            slot[1] = min(slot[1], bar["low"])
+            slot[2] += 1
+    events: list[dict] = []
+    signaled_days: set[int] = set()
+    for i in range(len(bars)):
+        bar = bars[i]
+        a = atr[i]
+        if not a or a <= 0:
+            continue
+        day, tod = divmod(int(round(bar["time"])), 86400)
+        if not (lon_start <= tod < lon_end) or day in signaled_days:
+            continue
+        slot = ranges.get(day)
+        if not slot or slot[2] < min_asia_bars:
+            continue
+        hi, lo = slot[0], slot[1]
+        if hi <= lo:
+            continue
+        low_raid = bar["low"] < lo and lo < bar["close"] <= hi
+        high_raid = bar["high"] > hi and lo <= bar["close"] < hi
+        if low_raid == high_raid:
+            continue
+        if low_raid:
+            side = 1
+            stop = bar["low"] - float(stop_buffer_atr) * a
+            level, extreme = lo, bar["low"]
+        else:
+            side = -1
+            stop = bar["high"] + float(stop_buffer_atr) * a
+            level, extreme = hi, bar["high"]
+        events.append({
+            "strategy": "session_extreme_raid", "side": side,
+            "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+            "tp_r": float(tp_r), "level": level,
+            "session_high": hi, "session_low": lo,
+            "raid_extreme": extreme, "window_bars": int(window_bars),
+        })
+        signaled_days.add(day)
+    return events
+
+
+def equal_highs_lows_sweep(rows, *, swing_k: int = 2, eq_tol_atr: float = 0.1,
+                           stop_buffer_atr: float = 0.1, tp_r: float = 1.5,
+                           atr_period: int = 14, max_level_age: int = 48,
+                           cooldown_bars: int = 8,
+                           window_bars: int = 24) -> list[dict]:
+    """Sweep of equal highs/lows built from confirmed swing pivots.
+
+    Strict k-bar pivots are only usable once confirmed at pivot+k (no
+    look-ahead). Two confirmed highs (or lows) within eq_tol_atr * ATR form an
+    equal level; a closed bar that trades through the level and closes back
+    inside signals a reversal. Entry is the next bar's open; stop sits beyond
+    the sweep bar's extreme with an ATR buffer.
+    """
+    bars = _clean_rows(rows)
+    swing_k = int(swing_k)
+    if swing_k < 1:
+        raise ValueError("swing_k must be >= 1")
+    if float(tp_r) <= 0 or float(eq_tol_atr) < 0:
+        raise ValueError("tp_r must be > 0 and eq_tol_atr >= 0")
+    if int(max_level_age) < 2:
+        raise ValueError("max_level_age must be >= 2")
+    atr = _atr(bars, int(atr_period))
+    pivots = _pivots_by_confirm(bars, swing_k)
+    highs: list[tuple[int, float]] = []
+    lows: list[tuple[int, float]] = []
+    events: list[dict] = []
+    last_signal = -10 ** 9
+    max_age = int(max_level_age)
+    for i in range(len(bars)):
+        for kind, price in pivots.get(i, []):
+            if kind == "high":
+                highs.append((i - swing_k, price))
+            else:
+                lows.append((i - swing_k, price))
+        cutoff = i - max_age
+        if highs:
+            highs = [(p, px) for p, px in highs if p >= cutoff]
+        if lows:
+            lows = [(p, px) for p, px in lows if p >= cutoff]
+        a = atr[i]
+        if not a or a <= 0 or i - last_signal <= int(cooldown_bars):
+            continue
+        tol = float(eq_tol_atr) * a
+        eq_high = None
+        for idx in range(len(highs) - 1, 0, -1):
+            _, h2 = highs[idx]
+            for _, h1 in highs[:idx]:
+                if abs(h1 - h2) <= tol:
+                    eq_high = max(h1, h2)
+                    break
+            if eq_high is not None:
+                break
+        eq_low = None
+        for idx in range(len(lows) - 1, 0, -1):
+            _, l2 = lows[idx]
+            for _, l1 in lows[:idx]:
+                if abs(l1 - l2) <= tol:
+                    eq_low = min(l1, l2)
+                    break
+            if eq_low is not None:
+                break
+        bar = bars[i]
+        low_sweep = (eq_low is not None and bar["low"] < eq_low
+                     and bar["close"] > eq_low)
+        high_sweep = (eq_high is not None and bar["high"] > eq_high
+                      and bar["close"] < eq_high)
+        if low_sweep == high_sweep:
+            continue
+        if low_sweep:
+            side = 1
+            level = eq_low
+            stop = bar["low"] - float(stop_buffer_atr) * a
+        else:
+            side = -1
+            level = eq_high
+            stop = bar["high"] + float(stop_buffer_atr) * a
+        events.append({
+            "strategy": "equal_highs_lows_sweep", "side": side,
+            "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+            "tp_r": float(tp_r), "level": level, "equal_level": level,
+            "swing_level": level, "window_bars": int(window_bars),
+        })
+        last_signal = i
+    return events
+
+
+def vwap_reclaim(rows, *, anchor_utc: str = "07:00",
+                 stop_buffer_atr: float = 0.1, tp_r: float = 1.5,
+                 atr_period: int = 14, min_volume_ratio: float = 0.8,
+                 min_session_bars: int = 4, cooldown_bars: int = 4,
+                 window_bars: int = 24) -> list[dict]:
+    """Session VWAP puncture and close reclaim on volume-bearing symbols.
+
+    VWAP resets daily at anchor_utc and accumulates typical price x volume
+    through the current closed bar. A bar that trades below VWAP and closes
+    back above it is a long; the mirror is a short. Feeds without reliable
+    volume (e.g. FX quotes with zero volume) return no events.
+    """
+    bars = _clean_rows(rows)
+    if len(bars) < 30:
+        return []
+    nonzero = sum(1 for b in bars if b["volume"] > 0)
+    if nonzero == 0 or nonzero < len(bars) * float(min_volume_ratio):
+        return []
+    if float(tp_r) <= 0:
+        raise ValueError("tp_r must be > 0")
+    anchor = _parse_hhmm(anchor_utc)
+    atr = _atr(bars, int(atr_period))
+    events: list[dict] = []
+    session_start = None
+    cum_pv = cum_v = 0.0
+    session_bars = 0
+    last_signal = -10 ** 9
+    for i, bar in enumerate(bars):
+        t = int(round(bar["time"]))
+        day, tod = divmod(t, 86400)
+        start = (day * 86400 + anchor if tod >= anchor
+                 else (day - 1) * 86400 + anchor)
+        if session_start != start:
+            session_start = start
+            cum_pv = cum_v = 0.0
+            session_bars = 0
+        vol = float(bar["volume"])
+        typical = (bar["high"] + bar["low"] + bar["close"]) / 3.0
+        cum_pv += typical * vol
+        cum_v += vol
+        session_bars += 1
+        if session_bars < int(min_session_bars):
+            continue
+        a = atr[i]
+        if cum_v <= 0 or not a or a <= 0:
+            continue
+        if i - last_signal <= int(cooldown_bars):
+            continue
+        vwap = cum_pv / cum_v
+        long_sig = bar["low"] < vwap and bar["close"] > vwap
+        short_sig = bar["high"] > vwap and bar["close"] < vwap
+        if long_sig == short_sig:
+            continue
+        if long_sig:
+            side = 1
+            stop = bar["low"] - float(stop_buffer_atr) * a
+        else:
+            side = -1
+            stop = bar["high"] + float(stop_buffer_atr) * a
+        events.append({
+            "strategy": "vwap_reclaim", "side": side,
+            "signal_bar": i, "entry_bar": i + 1, "stop": stop,
+            "tp_r": float(tp_r), "level": vwap, "vwap": vwap,
+            "session_start": session_start, "window_bars": int(window_bars),
+        })
+        last_signal = i
+    return events
+
+
 def evaluate_events(rows, events, *, cost_r: float = 0.0,
                     max_hold_bars: int = 32) -> list[dict]:
     """Deterministic next-open evaluation with stop-before-target on ties."""
@@ -374,7 +617,15 @@ def evaluate_events(rows, events, *, cost_r: float = 0.0,
         if not math.isfinite(risk) or risk <= 0:
             continue
         target = entry + side * tp_r * risk
-        end = min(len(bars), entry_bar + int(max_hold_bars))
+        hold = int(max_hold_bars)
+        if ev.get("window_bars") is not None:
+            try:
+                ev_hold = int(ev["window_bars"])
+            except (TypeError, ValueError):
+                ev_hold = hold
+            if ev_hold >= 1:
+                hold = ev_hold
+        end = min(len(bars), entry_bar + hold)
         exit_price = None
         exit_bar = None
         reason = None
@@ -412,7 +663,8 @@ def evaluate_events(rows, events, *, cost_r: float = 0.0,
             "cost_r": round(cost, 4),
         }
         for key in ("level", "range_high", "range_low", "fvg_top", "fvg_bottom",
-                    "swept_level", "swing_level"):
+                    "swept_level", "swing_level", "session_high", "session_low",
+                    "raid_extreme", "equal_level", "vwap"):
             if key in ev:
                 trade[key] = ev[key]
         trades.append(trade)
@@ -491,6 +743,32 @@ STRATEGIES: dict[str, dict] = {
                      "touch_atr": 0.25, "stop_buffer_atr": 0.1,
                      "tp_r": DEFAULT_TP_R, "cooldown_bars": 8},
         "source": "Trend-following pullback family (EMA fast/slow + ATR stop)",
+    },
+    "session_extreme_raid": {
+        "fn": session_extreme_raid,
+        "title": "Asian range extreme raid at London open (M15)",
+        "defaults": {"asia_start_utc": "00:00", "asia_end_utc": "07:00",
+                     "london_start_utc": "07:00", "london_end_utc": "10:00",
+                     "stop_buffer_atr": 0.1, "tp_r": 1.5, "atr_period": 14,
+                     "min_asia_bars": 8, "window_bars": 20},
+        "source": "Session liquidity-raid model (Asian range sweep at London open)",
+    },
+    "equal_highs_lows_sweep": {
+        "fn": equal_highs_lows_sweep,
+        "title": "Equal highs/lows sweep from confirmed swings (M15)",
+        "defaults": {"swing_k": 2, "eq_tol_atr": 0.1, "stop_buffer_atr": 0.1,
+                     "tp_r": 1.5, "atr_period": 14, "max_level_age": 48,
+                     "cooldown_bars": 8, "window_bars": 24},
+        "source": "Liquidity pool sweep (equal highs/lows, confirmed pivots)",
+    },
+    "vwap_reclaim": {
+        "fn": vwap_reclaim,
+        "title": "Session VWAP puncture and close reclaim (M15)",
+        "defaults": {"anchor_utc": "07:00", "stop_buffer_atr": 0.1,
+                     "tp_r": 1.5, "atr_period": 14, "min_volume_ratio": 0.8,
+                     "min_session_bars": 4, "cooldown_bars": 4,
+                     "window_bars": 24},
+        "source": "VWAP mean-reversion practice (session VWAP reclaim)",
     },
 }
 

@@ -221,6 +221,161 @@ def test_intraday_projection_reports_impulse_and_atr_envelope():
         m15.intraday_projection(bars, fast=5, slow=3)
 
 
+
+def _day_start():
+    return datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp()
+
+
+def _session_raid_bars():
+    day0 = _day_start()
+    bars = []
+    for k in range(28):
+        hi = 101.0 if k % 2 == 0 else 100.6
+        lo = 99.0 if k % 2 == 1 else 99.4
+        bars.append({"time": day0 + k * 900, "open": 100.0, "high": hi,
+                     "low": lo, "close": 100.0, "volume": 100.0})
+    bars.append({"time": day0 + 7 * 3600, "open": 100.2, "high": 101.8,
+                 "low": 100.1, "close": 100.6, "volume": 150.0})
+    bars.append({"time": day0 + 7 * 3600 + 900, "open": 100.6, "high": 100.7,
+                 "low": 98.5, "close": 98.8, "volume": 120.0})
+    bars.append({"time": day0 + 7 * 3600 + 1800, "open": 98.8, "high": 99.0,
+                 "low": 96.0, "close": 96.5, "volume": 120.0})
+    return bars
+
+
+def test_session_extreme_raid_high_raid_short_and_prefix_stable():
+    bars = _session_raid_bars()
+    events = m15.session_extreme_raid(bars, atr_period=14)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == -1 and ev["signal_bar"] == 28 and ev["entry_bar"] == 29
+    assert ev["session_high"] == 101.0 and ev["session_low"] == 99.0
+    assert ev["raid_extreme"] == 101.8 and ev["stop"] > 101.8
+    assert ev["window_bars"] == 20
+    trades = m15.evaluate_events(bars, events)
+    assert len(trades) == 1
+    t = trades[0]
+    assert t["entry"] == 100.6 and t["exit_reason"] == "target"
+    assert t["gross_r"] == 1.5
+    assert m15.session_extreme_raid(bars[:28], atr_period=14) == []
+    assert m15.session_extreme_raid(bars[:29], atr_period=14) == events
+    truncated = m15.session_extreme_raid(bars[:30], atr_period=14)
+    assert truncated == events
+
+
+def test_session_extreme_raid_low_raid_long_and_requires_asia_bars():
+    day0 = _day_start()
+    bars = [{"time": day0 + k * 900, "open": 100.0,
+             "high": 101.0 if k % 2 == 0 else 100.6,
+             "low": 99.0 if k % 2 == 1 else 99.4,
+             "close": 100.0, "volume": 100.0} for k in range(28)]
+    bars.append({"time": day0 + 7 * 3600, "open": 99.8, "high": 99.9,
+                 "low": 98.2, "close": 99.6, "volume": 150.0})
+    bars.append({"time": day0 + 7 * 3600 + 900, "open": 99.6, "high": 101.5,
+                 "low": 99.4, "close": 101.2, "volume": 120.0})
+    bars.append({"time": day0 + 7 * 3600 + 1800, "open": 101.2, "high": 103.5,
+                 "low": 101.0, "close": 103.0, "volume": 120.0})
+    events = m15.session_extreme_raid(bars, atr_period=14)
+    assert len(events) == 1 and events[0]["side"] == 1
+    assert events[0]["stop"] < 98.2
+    t = m15.evaluate_events(bars, events)[0]
+    assert t["exit_reason"] == "target" and t["gross_r"] == 1.5
+    assert m15.session_extreme_raid(bars, atr_period=14, min_asia_bars=29) == []
+    with pytest.raises(ValueError):
+        m15.session_extreme_raid(bars, asia_end_utc="08:00",
+                                 london_start_utc="07:00")
+
+
+def _equal_level_bars():
+    day0 = _day_start()
+    rows = [
+        (100.0, 100.5, 99.5, 100.0),
+        (100.0, 100.5, 99.5, 100.0),
+        (100.0, 100.5, 99.5, 100.0),
+        (100.0, 100.5, 99.5, 100.0),
+        (100.5, 102.0, 100.0, 101.0),
+        (101.0, 101.0, 100.5, 100.8),
+        (100.8, 100.8, 100.4, 100.6),
+        (100.8, 101.0, 100.5, 100.8),
+        (100.9, 102.05, 100.0, 101.0),
+        (101.0, 101.0, 100.5, 100.8),
+        (100.8, 100.8, 100.4, 100.6),
+        (101.0, 102.5, 100.5, 101.5),
+        (101.5, 101.6, 99.0, 99.2),
+        (99.2, 99.4, 97.5, 97.8),
+    ]
+    return [{"time": day0 + i * 900, "open": o, "high": h, "low": lo,
+             "close": c, "volume": 100.0}
+            for i, (o, h, lo, c) in enumerate(rows)]
+
+
+def test_equal_highs_lows_sweep_detects_sweep_and_is_prefix_stable():
+    bars = _equal_level_bars()
+    events = m15.equal_highs_lows_sweep(bars, swing_k=2, atr_period=3,
+                                        eq_tol_atr=0.1, cooldown_bars=0)
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == -1 and ev["signal_bar"] == 11 and ev["entry_bar"] == 12
+    assert ev["equal_level"] == 102.05 and ev["stop"] > 102.5
+    assert ev["window_bars"] == 24
+    trades = m15.evaluate_events(bars, events)
+    assert trades[0]["entry"] == 101.5
+    assert trades[0]["exit_reason"] == "target"
+    assert trades[0]["gross_r"] == 1.5
+    assert m15.equal_highs_lows_sweep(bars[:11], swing_k=2, atr_period=3,
+                                      eq_tol_atr=0.1, cooldown_bars=0) == []
+    assert m15.equal_highs_lows_sweep(bars[:12], swing_k=2, atr_period=3,
+                                      eq_tol_atr=0.1, cooldown_bars=0) == events
+    assert m15.equal_highs_lows_sweep(bars[:13], swing_k=2, atr_period=3,
+                                      eq_tol_atr=0.1, cooldown_bars=0) == events
+    with pytest.raises(ValueError):
+        m15.equal_highs_lows_sweep(bars, swing_k=0)
+
+
+def _vwap_bars(volume=10.0):
+    day0 = _day_start() + 7 * 3600
+    bars = [{"time": day0 + i * 900, "open": 100.0, "high": 100.2,
+             "low": 99.8, "close": 100.0, "volume": volume}
+            for i in range(31)]
+    bars.append({"time": day0 + 31 * 900, "open": 100.2, "high": 100.6,
+                 "low": 99.0, "close": 100.5, "volume": volume})
+    bars.append({"time": day0 + 32 * 900, "open": 100.5, "high": 102.0,
+                 "low": 100.3, "close": 101.8, "volume": volume})
+    bars.append({"time": day0 + 33 * 900, "open": 101.8, "high": 103.5,
+                 "low": 101.5, "close": 103.0, "volume": volume})
+    return bars
+
+
+def test_vwap_reclaim_long_and_volume_gate():
+    bars = _vwap_bars()
+    events = m15.vwap_reclaim(bars, atr_period=3, anchor_utc="07:00")
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["side"] == 1 and ev["signal_bar"] == 31 and ev["entry_bar"] == 32
+    assert ev["vwap"] > 99.0 and ev["stop"] < 99.0
+    assert ev["window_bars"] == 24
+    trades = m15.evaluate_events(bars, events)
+    assert trades[0]["entry"] == 100.5
+    assert trades[0]["exit_reason"] == "target"
+    assert trades[0]["gross_r"] == 1.5
+    assert m15.vwap_reclaim(bars[:31], atr_period=3, anchor_utc="07:00") == []
+    assert m15.vwap_reclaim(bars[:32], atr_period=3, anchor_utc="07:00") == events
+    assert m15.vwap_reclaim(bars[:33], atr_period=3, anchor_utc="07:00") == events
+    zero_vol = _vwap_bars(volume=0.0)
+    assert m15.vwap_reclaim(zero_vol, atr_period=3, anchor_utc="07:00") == []
+
+
+def test_new_strategies_registered_in_bench():
+    assert {"session_extreme_raid", "equal_highs_lows_sweep",
+            "vwap_reclaim"} <= set(m15.STRATEGIES)
+    for name in ("session_extreme_raid", "equal_highs_lows_sweep",
+                 "vwap_reclaim"):
+        assert name not in m15.SWEEP_GRIDS
+        res = m15.backtest(_session_raid_bars(), name)
+        assert res["read_only"] is True
+        assert res["params"]["tp_r"] == 1.5
+
+
 def _orb_days(days=20):
     bars = []
     for day in range(days):

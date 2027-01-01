@@ -27,6 +27,7 @@ from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import forward as forward_mod
 from liquidity_desk.desk import honesty as honesty_mod
 from liquidity_desk.desk import journal as journal_mod
+from liquidity_desk.desk import lab as lab_mod
 from liquidity_desk.desk import ramp as ramp_mod
 from liquidity_desk.desk import replay_engine as replay_mod
 from liquidity_desk.desk import replay_store as replay_store_mod
@@ -293,6 +294,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Liquidity Desk", lifespan=lifespan)
+app.include_router(lab_mod.router)
 
 
 @app.middleware("http")
@@ -1165,6 +1167,11 @@ def _serve_desk_file(rel_path: str):
 @app.get("/")
 def index_page():
     return _serve_desk_file("")
+
+
+@app.get("/lab")
+def lab_page():
+    return _serve_desk_file("lab.html")
 
 
 @app.get("/{full_path:path}")

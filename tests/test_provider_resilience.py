@@ -131,6 +131,25 @@ def test_http_get_json_honors_429_retry_after(monkeypatch):
     assert len(calls) == 2
 
 
+def test_http_get_json_long_retry_after_is_not_shortened(monkeypatch):
+    sleeps = []
+    calls = []
+
+    def fake_get(url, params=None, timeout=None, headers=None):
+        calls.append(url)
+        return _Resp({}, status=429, headers={"Retry-After": "120"})
+
+    monkeypatch.setattr(providers.requests, "get", fake_get)
+    monkeypatch.setattr(providers.time, "sleep", lambda s: sleeps.append(s))
+
+    with pytest.raises(providers.RateLimitError) as excinfo:
+        providers._http_get_json("https://example.test/x", label="test",
+                                 attempts=3)
+    assert excinfo.value.retry_after == 120
+    assert len(calls) == 1  # no premature retry before the cooldown
+    assert sleeps == []
+
+
 def test_retry_after_parses_http_date(monkeypatch):
     future = datetime.now(timezone.utc) + timedelta(seconds=30)
     resp = _Resp({}, status=429,
@@ -483,6 +502,70 @@ def test_stale_cache_is_not_served_without_cache(monkeypatch):
                             providers.NoSourceError("binance: no pair")))
     with pytest.raises(RuntimeError, match="все источники"):
         providers.fetch("GBPJPY=X", "15m", "60d")
+
+
+def test_stale_cache_drops_forming_bar_at_original_observation(monkeypatch):
+    now = providers.time.time()
+    base = (int(now) // 3600) * 3600  # start of current UTC hour
+    idx = pd.to_datetime([base - 7200, base - 3600, base], unit="s", utc=True)
+    df = pd.DataFrame({
+        "open": [100.0, 101.0, 102.0], "high": [100.5, 101.5, 102.5],
+        "low": [99.5, 100.5, 101.5], "close": [100.2, 101.2, 102.2],
+        "volume": [10.0, 10.0, 10.0],
+    }, index=idx)
+    observed_at = min(now, base + 1800)  # current hour bar is still forming
+    df.attrs.update({
+        "provider": "yahoo", "source_symbol": "EURUSD=X",
+        "instrument_fidelity": "exact", "normalized_symbol": "EURUSD",
+        "asset_class": "forex", "timeframe": "1h", "interval_seconds": 3600,
+        "fetched_at": observed_at, "requested_range": "2mo",
+        "actual_range": "2mo",
+    })
+    providers._write_candle_cache(df, "EURUSD=X", "1h", "2mo")
+
+    monkeypatch.setattr(strategy, "fetch_candles_yahoo",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            providers.RateLimitError("yahoo 429")))
+    monkeypatch.setattr(providers, "kraken",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            providers.NoSourceError("kraken: no pair")))
+    monkeypatch.setattr(providers, "binance",
+                        lambda *a, **k: (_ for _ in ()).throw(
+                            providers.NoSourceError("binance: no pair")))
+
+    out = providers.fetch("EURUSD=X", "1h", "2mo")
+    assert out.attrs["stale"] is True
+    assert out.attrs["fetched_at"] == pytest.approx(observed_at)
+    assert len(out) == 2
+    assert out.index[-1].timestamp() == idx[1].timestamp()  # forming bar dropped
+    env = providers.provenance_envelope(out)
+    assert env["last_bar_final"] is True
+
+
+def test_prefer_probe_never_serves_stale_cache(monkeypatch):
+    df = good_df(4)
+    df.attrs.update({
+        "provider": "kraken", "source_symbol": "ZEURZUSD",
+        "instrument_fidelity": "exact", "normalized_symbol": "EURUSD",
+        "asset_class": "forex", "timeframe": "1h", "interval_seconds": 3600,
+        "fetched_at": providers.time.time() - 60, "requested_range": "2mo",
+        "actual_range": "2mo",
+    })
+    providers._write_candle_cache(df, "EURUSD=X", "1h", "2mo")
+
+    def yahoo_429(*_a):
+        raise providers.RateLimitError("yahoo 429", retry_after=60)
+
+    monkeypatch.setattr(strategy, "fetch_candles_yahoo", yahoo_429)
+    monkeypatch.setattr(providers, "kraken", lambda *a, **k: good_df(4))
+
+    with pytest.raises(RuntimeError, match="все источники"):
+        providers.fetch("EURUSD=X", "1h", "2mo", prefer="yahoo")
+
+    out = providers.fetch("EURUSD=X", "1h", "2mo")
+    assert out.attrs["provider"] == "kraken"
+    assert out.attrs["source"] == "network"
+    assert out.attrs["stale"] is False
 
 
 def test_invalid_candles_fail_closed_even_with_cache(monkeypatch):

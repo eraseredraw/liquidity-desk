@@ -213,9 +213,12 @@ def _http_get_json(url: str, *, params: dict | None = None,
                 + (f" (Retry-After={retry_after:g}s)" if retry_after is not None else ""),
                 retry_after=retry_after)
             if attempt + 1 < attempts:
-                wait = retry_after if retry_after is not None else _backoff_delay(
-                    attempt, backoff_base, backoff_max)
-                time.sleep(min(wait, HTTP_RETRY_AFTER_CAP))
+                if retry_after is not None:
+                    if retry_after > HTTP_RETRY_AFTER_CAP:
+                        raise last_exc  # never retry before the requested cooldown
+                    time.sleep(retry_after)
+                else:
+                    time.sleep(_backoff_delay(attempt, backoff_base, backoff_max))
             continue
         if status >= 400:
             last_exc = ProviderUnavailableError(f"{label}: HTTP {status}")
@@ -1664,7 +1667,8 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
                 if out is not None:
                     return out
 
-    if typed and all(isinstance(exc, AVAILABILITY_ERRORS) for exc in typed):
+    if (not prefer and typed
+            and all(isinstance(exc, AVAILABILITY_ERRORS) for exc in typed)):
         cached = _read_candle_cache(symbol, interval, range_)
         if cached is not None:
             cached_attrs = dict(getattr(cached, "attrs", {}) or {})
@@ -1675,6 +1679,15 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
             if age is None or age <= CACHE_MAX_STALE_SECONDS:
                 try:
                     cached = sanitize_ohlc(cached, interval=interval)
+                    interval_s = INTERVAL_SECONDS.get(interval)
+                    if (interval_s and isinstance(fetched_at, (int, float))
+                            and not cached.empty):
+                        # A stale snapshot must not hand a forming bar to a
+                        # consumer that timestamps it as "now": keep only bars
+                        # that had already closed at the original observation.
+                        cutoff = (pd.Timestamp(float(fetched_at), unit="s", tz="UTC")
+                                  - pd.Timedelta(seconds=float(interval_s)))
+                        cached = cached[cached.index <= cutoff]
                     cached = _validate_candles(
                         cached, str(cached_attrs.get("provider") or "cache"))
                 except Exception as exc:

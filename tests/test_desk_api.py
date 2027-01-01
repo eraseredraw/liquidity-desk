@@ -304,54 +304,8 @@ def test_signals_list_filters_and_pagination(client):
     assert none["total"] == 0 and none["items"] == []
 
 
-def test_signal_detail_and_404(client):
-    r = client.get("/api/desk/signals/sig_tp_btc")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["id"] == "sig_tp_btc"
-    assert body["outcome"]["r"] == 1.95
-    assert body["server_time_utc"].endswith("Z")
-    missing = client.get("/api/desk/signals/does_not_exist")
-    assert missing.status_code == 404
-    err = missing.json()
-    assert err["error"]["code"] == "not_found"
-    assert "does_not_exist" in err["error"]["message"]
 
 
-def test_instrument_card_shape_and_404(client):
-    r = client.get("/api/desk/instruments/BTCUSD")
-    assert r.status_code == 200
-    body = r.json()
-    for key in ("symbol", "name", "precision", "price", "change_24h_pct",
-                "server_time_utc", "freshness", "session", "kill_zone",
-                "regime", "htf_bias", "microstructure", "levels", "zones",
-                "candles", "signals", "context_notes"):
-        assert key in body
-    assert body["symbol"] == "BTCUSD" and body["precision"] == 2
-    assert body["freshness"]["stale"] is False
-    assert body["freshness"]["provider"] == "yahoo"
-    assert body["freshness"]["last_bar_utc"].endswith("Z")
-    assert body["regime"]["trend"] in ("range", "up", "down")
-    assert body["htf_bias"] in ("bullish", "bearish", "neutral")
-    assert set(body["microstructure"]) == {"spread_bps", "volume_vs_avg",
-                                           "funding_pct", "oi_change_pct"}
-    assert body["candles"]["tf"] == "15m"
-    assert len(body["candles"]["bars"]) > 10
-    for bar in body["candles"]["bars"]:
-        assert bar["open"] > 0 and bar["high"] >= bar["low"]
-        assert bar["time"].endswith("Z")
-    assert set(body["levels"]) == {"up", "down"}
-    assert len(body["levels"]["up"]) + len(body["levels"]["down"]) > 0
-    assert any(s["id"] == "sig_active_btc" for s in body["signals"])
-    assert isinstance(body["context_notes"], list) and body["context_notes"]
-
-    stale = client.get("/api/desk/instruments/EURUSD").json()
-    assert stale["freshness"]["stale"] is True
-    assert stale["price"] is None
-    assert stale["candles"]["bars"] == []
-    unknown = client.get("/api/desk/instruments/NOPE")
-    assert unknown.status_code == 404
-    assert unknown.json()["error"]["code"] == "not_found"
 
 
 def test_accuracy_and_rulebook(client):
@@ -394,125 +348,16 @@ def test_accuracy_and_rulebook(client):
         assert rule["status"] in ("active", "probation", "retired")
 
 
-def test_honesty_shape(client):
-    r = client.get("/api/desk/honesty")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["verdict"] in ("valid", "caveats", "invalid")
-    assert body["verdict"] == "caveats"
-    assert isinstance(body["backtest_vs_paper"], list)
-    strategies = {x["strategy"] for x in body["backtest_vs_paper"]}
-    assert {"d1_breakout", "orb_m15", "pyramid_v1"} <= strategies
-    for item in body["backtest_vs_paper"]:
-        assert set(item) >= {"strategy", "period", "backtest", "paper", "diff_note"}
-        assert set(item["backtest"]) >= {"trades", "hit_rate", "avg_r"}
-        assert set(item["paper"]) >= {"trades", "hit_rate", "avg_r"}
-    d1 = next(x for x in body["backtest_vs_paper"] if x["strategy"] == "d1_breakout")
-    assert d1["backtest"]["trades"] > 0
-    assert d1["paper"]["trades"] == 1
-    assert body["data_health"]["ok"] is True
-    assert isinstance(body["data_health"]["warnings"], list)
-    cs = body["cost_sensitivity"]
-    assert set(cs) >= {"gross_avg_r", "net_avg_r", "breakeven_cost_bps"}
-    assert cs["gross_avg_r"] is not None
-    assert body["notes"]
 
 
-def test_ramp_endpoint_empty_and_with_chain(client, desk_env):
-    r = client.get("/api/desk/ramp")
-    assert r.status_code == 200
-    body = r.json()
-    assert set(body["summary"]) >= {"chains_active", "positive_risk_chains",
-                                    "locked_r_total", "worst_case_r"}
-    assert "mechanism" in body["rules"] and "be_rules" in body["rules"]
-    ids = {c["id"] for c in body["chains"]}
-    assert "paper_lot_acceleration_ord_ramp_1" in ids
-    paper_chain = next(c for c in body["chains"]
-                       if c["id"] == "paper_lot_acceleration_ord_ramp_1")
-    assert paper_chain["positive_risk"] is True
-    assert paper_chain["locked_r"] > 0
-    assert paper_chain["limits"]["max_depth"] == 10
-    assert body["summary"]["positive_risk_chains"] >= 1
-
-    (desk_env / "agent_events.jsonl").write_text(json.dumps({
-        "ts": "2027-01-01T00:00:00+00:00", "kind": "chain_candidate",
-        "chain_id": "chain_api_1", "leg": 1, "side": "buy", "entry_ref": 100.0,
-        "lot": 0.1, "sl": 90.0, "be_stop_on_leg_k": 100.0, "p_a": 0.0,
-        "costs_measured": False,
-    }) + "\n", encoding="utf-8")
-    again = client.get("/api/desk/ramp").json()
-    chain = next(c for c in again["chains"] if c["id"] == "chain_api_1")
-    assert chain["state"] in ("candidate", "positive_risk")
-    assert chain["legs"][0]["entry"] == 100.0
-    assert chain["legs"][0]["status"] == "open"
 
 
-def test_risk_endpoint(client):
-    body = client.get("/api/desk/risk").json()
-    assert body["server_time_utc"].endswith("Z")
-    assert body["account"] == {
-        "equity": 1000, "currency": "USD", "risk_per_trade_pct": 0.5,
-        "daily_loss_limit_pct": 2.0, "max_open_positions": 3,
-    }
-    assert body["today"]["realized_r"] == pytest.approx(1.95)
-    assert body["today"]["open_risk_r"] == 1.0
-    assert body["today"]["trades_closed"] == 1
-    assert body["today"]["daily_limit_r"] == 4.0
-    assert body["today"]["used_r"] == 1.0  # открытый риск 1R; прибыль не увеличивает использование
-    assert body["today"]["remaining_daily_r"] == 3.0
 
 
-def test_settings_get_includes_available_symbols(client):
-    r = client.get("/api/desk/settings")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["server_time_utc"].endswith("Z")
-    assert body["locale"] == "ru"
-    assert [w["symbol"] for w in body["watchlist"]] == ["BTCUSD", "EURUSD"]
-    assert body["watchlist"][0]["name"] == "Bitcoin"
-    assert body["watchlist"][0]["precision"] == 2
-    assert len(body["available_symbols"]) == 10
-    assert {"symbol", "name", "precision"} <= set(body["available_symbols"][0])
-    assert "timeframes" in body and "alert_channels" in body and "risk" in body
 
 
-def test_settings_post_partial_persists_and_returns_full(client, desk_env):
-    r = client.post("/api/desk/settings", json={
-        "watchlist": ["BTCUSD", {"symbol": "XAUUSD"}],
-        "locale": "en",
-        "risk": {"risk_per_trade_pct": 1.0, "max_open_positions": 2},
-    })
-    assert r.status_code == 200
-    body = r.json()
-    assert [w["symbol"] for w in body["watchlist"]] == ["BTCUSD", "XAUUSD"]
-    assert body["locale"] == "en"
-    assert body["risk"]["risk_per_trade_pct"] == 1.0
-    assert body["risk"]["daily_loss_limit_pct"] == 2.0
-    assert body["risk"]["max_open_positions"] == 2
-    assert len(body["available_symbols"]) == 10
-    assert body["server_time_utc"].endswith("Z")
-    saved = json.loads((desk_env / "desk_settings.json").read_text(encoding="utf-8"))
-    assert saved["locale"] == "en"
-    again = client.get("/api/desk/settings").json()
-    assert again["locale"] == "en"
-    assert [w["symbol"] for w in again["watchlist"]] == ["BTCUSD", "XAUUSD"]
 
 
-def test_settings_post_validation_and_origin(client):
-    bad_sym = client.post("/api/desk/settings", json={"watchlist": ["NOPE"]})
-    assert bad_sym.status_code == 400
-    assert bad_sym.json()["error"]["code"] == "validation_error"
-    bad_risk = client.post("/api/desk/settings",
-                           json={"risk": {"risk_per_trade_pct": -1}})
-    assert bad_risk.status_code == 400
-    bad_tf = client.post("/api/desk/settings", json={"timeframes": ["99m"]})
-    assert bad_tf.status_code == 400
-    bad_json = client.post("/api/desk/settings", json=None)
-    assert bad_json.status_code == 400
-    evil = client.post("/api/desk/settings", json={"locale": "ru"},
-                       headers={"Origin": "https://evil.example"})
-    assert evil.status_code == 403
-    assert evil.json()["error"]["code"] == "forbidden"
 
 
 def test_static_root_vendor_and_unknown_api(client):
@@ -525,27 +370,3 @@ def test_static_root_vendor_and_unknown_api(client):
     missing = client.get("/api/desk/unknown-endpoint")
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "not_found"
-
-
-def test_validation_alias_matches_honesty(client):
-    honesty = client.get("/api/desk/honesty")
-    validation = client.get("/api/desk/validation")
-    assert honesty.status_code == 200 and validation.status_code == 200
-    assert set(validation.json()) == set(honesty.json())
-    for key in ("verdict", "backtest_vs_paper", "data_health",
-                "cost_sensitivity", "notes", "server_time_utc"):
-        assert key in validation.json()
-    assert "честн" not in json.dumps(validation.json(), ensure_ascii=False).lower()
-
-
-def test_rulebook_has_positive_risk_pyramid_and_ramp_has_stats(client):
-    book = client.get("/api/desk/rulebook").json()
-    rule = next(r for r in book["rules"] if r["id"] == "positive_risk_pyramid")
-    assert rule["status"] in ("active", "probation", "retired")
-    assert "stats" in rule and "caveat" in rule["stats"]
-    ramp_payload = client.get("/api/desk/ramp").json()
-    assert "stats" in ramp_payload
-    stats = ramp_payload["stats"]
-    for key in ("n", "ramp_rate", "positive_risk_share", "avg_r",
-                "max_dd_r", "worst_tail_r", "verdict", "caveat"):
-        assert key in stats

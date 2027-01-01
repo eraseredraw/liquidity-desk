@@ -13,15 +13,15 @@
 - `liquidity_desk/desk_app.py` — FastAPI-приложение: `/api/desk/*`, статика SPA из `web/desk/`.
 - `web/desk/` — SPA с семью экранами (`#/now`, `#/instrument/...`, `#/journal`, `#/trainer`,
   `#/check`, `#/risk`, `#/settings`), `web/vendor_lwc.js` — lightweight-charts.
-- `liquidity_desk/trading/` — движок сигналов и стратегий (`strategy.py`, `d1_breakout.py`,
-  `mtf_signals.py`, `paper_engine.py`, `chain.py`, `sentinel.py`, `alerts.py`,
-  `telegram_alert.py`, `telegram_bot.py`).
+- `liquidity_desk/trading/` — модули, импортируемые живым деском (`strategy.py`,
+  `strategy_signal.py`, `d1_breakout.py`, `paper_engine.py`, `chain.py`, `advice.py`,
+  `trade_signal.py`, `agent_desk.py`, `telegram_alert.py`).
 - `liquidity_desk/data/` — провайдеры котировок и контекст (thesis, crypto_context,
-  econ_calendar, market_calendar, bar_archive, providers).
+  econ_calendar, market_calendar, bar_archive, providers, last_price_fallback).
 - `liquidity_desk/core/` — общие модули: сессии, издержки, размер позиции, риск-гвард,
-  символы, метрики, журналы, гейты, диагностика.
+  символы, гейты, журнал сигналов/вердиктов, контекст анализа.
 - `liquidity_desk/research/` и `liquidity_desk/llm/` — только модули, импортируемые живым
-  кодом (m15-стратегии, паттерны, трендлайны, ассистент-прогноз и ревью).
+  кодом (m15-стратегии, паттерны, трендлайны, карта цены, свинг, ассистент-прогноз и вердикт).
 
 ## API
 

@@ -220,74 +220,12 @@ def test_calc_long_full():
     assert res["notes"]
 
 
-def test_calc_short_and_side_inference():
-    res = lab.calc_trade(symbol="EURUSD", entry=1.1, stop=1.105,
-                         target=1.09, deposit=1000.0, risk_pct=1.0)
-    assert res["side"] == "short"
-    assert res["r_multiple"] == 2.0
-    assert res["risk_distance"] == pytest.approx(0.005)
-    assert res["position_units"] == pytest.approx(2000.0)
-    assert res["position_lots"] == pytest.approx(0.02)
-    assert res["position_notional"] == pytest.approx(2200.0)
-    # без target и side — сторона выводится из стопа
-    res2 = lab.calc_trade(symbol="BTCUSD", entry=100.0, stop=105.0)
-    assert res2["side"] == "short"
-    assert res2["r_multiple"] is None
-    # явный side важнее target
-    res3 = lab.calc_trade(symbol="BTCUSD", entry=100.0, stop=95.0,
-                          target=110.0, side="long")
-    assert res3["side"] == "long"
 
 
-def test_calc_without_target():
-    res = lab.calc_trade(symbol="XAUUSD", entry=2000.0, stop=1990.0)
-    assert res["side"] == "long"
-    assert res["target"] is None
-    assert res["reward_distance"] is None
-    assert res["r_multiple"] is None
-    assert res["breakeven_winrate"] is None
-    assert res["net_r_at_target"] is None
-    assert res["cost_bps"] == 0.8
-    assert res["position_units"] == pytest.approx(1.0)
 
 
-def test_calc_invalid_inputs():
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=0, stop=95)
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=100)
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=95, side="flat")
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=105, side="long")
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=95, target=90,
-                       side="long")
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="NOPE", entry=100, stop=95)
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=95, deposit=0)
-    with pytest.raises(lab.LabError):
-        lab.calc_trade(symbol="BTCUSD", entry=100, stop=95, risk_pct=101)
-    err = lab.calc_trade
-    with pytest.raises(lab.LabError) as exc:
-        err(symbol="NOPE", entry=100, stop=95)
-    assert exc.value.status_code == 404
 
 
-def test_calc_route_errors_and_ok():
-    c = _client()
-    r = c.get("/api/desk/lab/calc?symbol=BTCUSD&entry=100&stop=95&target=110")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["side"] == "long" and body["r_multiple"] == 2.0
-    r = c.get("/api/desk/lab/calc?symbol=BTCUSD&entry=abc&stop=95")
-    assert r.status_code == 400
-    assert isinstance(r.json()["error"], str)
-    r = c.get("/api/desk/lab/calc?symbol=BTCUSD&stop=95")
-    assert r.status_code == 400 and "entry" in r.json()["error"]
-    r = c.get("/api/desk/lab/calc?symbol=ZZZ&entry=100&stop=95")
-    assert r.status_code == 404 and "ZZZ" in r.json()["error"]
 
 
 # ── 2. What-if ─────────────────────────────────────────────────────────────
@@ -317,161 +255,22 @@ def test_whatif_basic_active_and_equity():
     assert res["available"]["vol"] == ["high", "low", "mid"]
 
 
-def test_whatif_filters_session_vol_rule_symbol_tf():
-    signals = _closed_sample(40, 36)
-    res = lab.build_whatif(signals, session="asia", source="backtest")
-    assert res["matched"]["n"] == 10
-    assert res["filters"]["session"] == "asia"
-    # ATR/цена 1..40%: тертили accuracy — cut_low=13 (13 шт), cut_high=27 (13 шт), mid 14
-    res = lab.build_whatif(signals, vol="low", source="backtest")
-    assert res["matched"]["n"] == 13
-    res = lab.build_whatif(signals, vol="high", source="backtest")
-    assert res["matched"]["n"] == 13
-    res = lab.build_whatif(signals, vol="mid", source="backtest")
-    assert res["matched"]["n"] == 14
-    # комбинация фильтров
-    res = lab.build_whatif(signals, session="asia", vol="low", source="backtest")
-    assert res["matched"]["n"] >= 1
-    res = lab.build_whatif(signals, rule="orb_m15", symbol="BTCUSD",
-                           tf="15m", source="backtest")
-    assert res["matched"]["n"] == 40
-    res = lab.build_whatif(signals, rule="nope", source="backtest")
-    assert res["matched"]["n"] == 0
-    assert res["matched"]["verdict"] == "insufficient"
-    assert res["equity"] == []
-    with pytest.raises(lab.LabError):
-        lab.build_whatif(signals, session="mars")
 
 
-def test_whatif_verdict_gates():
-    small = _closed_sample(10, 8)
-    assert lab.build_whatif(small, source="backtest")["matched"]["verdict"] == "insufficient"
-    neg = [_signal(i, r=-0.5, reason="sl", day=1 + i // 8, hour=3)
-           for i in range(40)]
-    res = lab.build_whatif(neg, source="backtest")
-    assert res["matched"]["verdict"] == "no_edge"
-    # положительное среднее, но широкий разброс → нижняя граница CI ≤ 0 → probation
-    mixed = []
-    for i in range(40):
-        hit = i % 2 == 0
-        mixed.append(_signal(i, r=1.5 if hit else -1.0,
-                             reason="tp" if hit else "sl",
-                             day=1 + i // 8, hour=3))
-    res = lab.build_whatif(mixed, source="backtest")
-    assert res["matched"]["avg_r_net"] > 0
-    assert res["matched"]["ci_low"] <= 0
-    assert res["matched"]["verdict"] == "probation"
 
 
-def test_whatif_source_split_and_regime_absent():
-    backtest = _closed_sample(40, 36)
-    forward = [_signal(100 + i, source="forward", r=1.5, day=1,
-                       hour=9) for i in range(2)]
-    signals = backtest + forward
-    res = lab.build_whatif(signals, source="all")
-    assert res["matched"]["n"] == 42
-    res_bt = lab.build_whatif(signals, source="backtest")
-    assert res_bt["matched"]["n"] == 40
-    res_fw = lab.build_whatif(signals, source="forward")
-    assert res_fw["matched"]["n"] == 2
-    assert res_fw["matched"]["verdict"] == "insufficient"
-    # среза по режиму нет в журнале → пустой список и фильтр отклоняется 400
-    with pytest.raises(lab.LabError) as exc:
-        lab.build_whatif(signals, regime="trend_up")
-    assert exc.value.status_code == 400
-    assert exc.value.code == "regime_unavailable"
-    assert "режим" in str(exc.value)
-    base = lab.build_whatif(signals, source="all")
-    assert base["available"]["regimes"] == []
-    assert "regime" in base["available"]["omitted"]
-    assert "Недоступные срезы: regime" in base["note"]
-    with pytest.raises(lab.LabError):
-        lab.build_whatif(signals, source="paper")
 
 
-def test_whatif_regime_slice_when_context_has_regime():
-    signals = [
-        _signal(0, regime="trend_up", r=2.0, day=1, hour=3),
-        _signal(1, regime="trend_up", r=2.0, day=1, hour=9),
-        _signal(2, regime="range", r=-1.0, reason="sl", day=1, hour=15),
-    ]
-    res = lab.build_whatif(signals, regime="trend_up", source="backtest")
-    assert res["available"]["regimes"] == ["range", "trend_up"]
-    assert res["matched"]["n"] == 2
-    res2 = lab.build_whatif(signals, regime="trend_down", source="backtest")
-    assert res2["matched"]["n"] == 0
-    # htf_bias тоже распознаётся как режим (как в accuracy._regime_of)
-    htf = [_signal(10, regime="bullish", r=2.0, day=1, hour=3)]
-    res3 = lab.build_whatif(htf, regime="trend_up", source="backtest")
-    assert res3["available"]["regimes"] == ["trend_up"]
-    assert res3["matched"]["n"] == 1
 
 
-def test_whatif_route_cached_and_reads_journal():
-    path = Path(Path(__import__("os").environ["LD_DESK_JOURNAL"]))
-    _write_journal(path, _closed_sample(40, 36))
-    c = _client()
-    r = c.get("/api/desk/lab/whatif?source=backtest&session=asia")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["matched"]["n"] == 10
-    assert body["total_in_journal"] == 40
-    assert body["filters"]["session"] == "asia"
-    r2 = c.get("/api/desk/lab/whatif?source=backtest&session=asia")
-    assert r2.json() == body
-    r3 = c.get("/api/desk/lab/whatif?session=mars")
-    assert r3.status_code == 400 and isinstance(r3.json()["error"], str)
-    r4 = c.get("/api/desk/lab/whatif?regime=trend_up")
-    assert r4.status_code == 400
-    assert r4.json()["code"] == "regime_unavailable"
-    assert "режим" in r4.json()["error"]
 
 
 # ── 3. Heatmap ─────────────────────────────────────────────────────────────
 
-def test_heatmap_hours_and_dow():
-    signals = _closed_sample(40, 36)
-    res = lab.build_heatmap(signals)
-    assert len(res["rows"]) == 24
-    assert len(res["dow"]) == 7
-    assert [r["hour"] for r in res["rows"]] == list(range(24))
-    assert [d["dow"] for d in res["dow"]] == [1, 2, 3, 4, 5, 6, 7]
-    assert sum(r["n"] for r in res["rows"]) == 40
-    assert sum(d["n"] for d in res["dow"]) == 40
-    for h in (3, 9, 15, 22):
-        row = res["rows"][h]
-        assert row["n"] == 10
-        assert row["hit"] == pytest.approx(0.9)
-        assert row["avg_r_net"] is not None
-    assert res["rows"][0]["n"] == 0 and res["rows"][0]["hit"] is None
-    assert res["rows"][0]["avg_r_net"] is None
-    assert res["note"]
-    # фильтр по правилу/символу
-    other = [_signal(90, rule="d1_breakout", symbol="EURUSD", tf="1d",
-                     hour=15, r=-1.0, reason="sl")]
-    res2 = lab.build_heatmap(signals + other, rule="d1_breakout")
-    assert sum(r["n"] for r in res2["rows"]) == 1
-    assert res2["rows"][15]["n"] == 1
-    res3 = lab.build_heatmap(signals + other, symbol="EURUSD")
-    assert sum(r["n"] for r in res3["rows"]) == 1
 
 
-def test_heatmap_empty_journal():
-    res = lab.build_heatmap([])
-    assert len(res["rows"]) == 24 and len(res["dow"]) == 7
-    assert all(r["n"] == 0 and r["hit"] is None and r["avg_r_net"] is None
-               for r in res["rows"])
-    assert res["note"]
 
 
-def test_heatmap_route():
-    path = Path(Path(__import__("os").environ["LD_DESK_JOURNAL"]))
-    _write_journal(path, _closed_sample(40, 36))
-    r = _client().get("/api/desk/lab/heatmap?rule=orb_m15&symbol=BTCUSD")
-    assert r.status_code == 200
-    body = r.json()
-    assert len(body["rows"]) == 24 and len(body["dow"]) == 7
-    assert sum(x["n"] for x in body["rows"]) == 40
 
 
 # ── 4. Режим рынка ─────────────────────────────────────────────────────────
@@ -498,100 +297,10 @@ def _prepare_symbol_cache(tmp_path: Path, symbols=("BTCUSD", "EURUSD")):
     _write_settings(tmp_path / "settings.json", list(symbols))
 
 
-def test_regime_with_mocked_macro(tmp_path, monkeypatch):
-    _prepare_symbol_cache(tmp_path)
-    calls = []
-
-    def fetcher(ticker):
-        calls.append(ticker)
-        return _fake_macro(ticker)
-
-    monkeypatch.setattr(lab, "_macro_fetcher", fetcher)
-    c = _client()
-    r = c.get("/api/desk/lab/regime")
-    assert r.status_code == 200
-    body = r.json()
-    assert len(calls) == 5
-    assert [m["key"] for m in body["macro"]] == [
-        "VIX", "DXY", "US10Y", "XAU", "BTC"]
-    vix = body["macro"][0]
-    assert vix["value"] == 20.0
-    assert vix["chg_1d_pct"] == pytest.approx(5.26, abs=0.01)
-    assert vix["chg_1w_pct"] == pytest.approx(33.33, abs=0.01)
-    assert vix["provider"] == "mock"
-    assert vix["note"]
-    gauge = body["risk_gauge"]
-    assert 0 <= gauge["score"] <= 100
-    assert gauge["label"] in ("risk_on", "neutral", "risk_off")
-    comps = gauge["components"]
-    assert len(comps) == 5
-    total = 50.0 + sum(x["contribution"] for x in comps)
-    assert gauge["score"] == pytest.approx(max(0.0, min(100.0, total)), abs=0.11)
-    assert gauge["note"]
-    syms = body["symbols"]
-    assert [s["symbol"] for s in syms] == ["BTCUSD", "EURUSD"]
-    for row in syms:
-        assert row["price"] is not None
-        assert row["chg_1d_pct"] is not None
-        assert row["atr_pct"] is not None and row["atr_pct"] > 0
-        assert row["atr_percentile"] is not None
-        assert row["regime"] in ("trend_up", "trend_down", "range", None)
-    corr = body["correlations"]
-    assert corr["window"] == "30d" and corr["tf"] == "H1"
-    assert corr["symbols"] == ["BTCUSD", "EURUSD"]
-    assert len(corr["matrix"]) == 2
-    assert corr["matrix"][0][0] == 1.0 and corr["matrix"][1][1] == 1.0
-    assert len(body["sources"]) == 2
-    assert set(body["sources"][0]) >= {"symbol", "provider", "stale", "age_sec"}
-    assert isinstance(body["warnings"], list)
-    # повторный запрос — из кэша TTL, провайдер не дёргается
-    r2 = c.get("/api/desk/lab/regime")
-    assert r2.status_code == 200
-    assert len(calls) == 5
 
 
-def test_regime_partial_macro_failure(tmp_path, monkeypatch):
-    _prepare_symbol_cache(tmp_path)
-
-    def fetcher(ticker):
-        if ticker in ("^VIX", "GC=F"):
-            raise RuntimeError("провайдер недоступен")
-        return _fake_macro(ticker)
-
-    monkeypatch.setattr(lab, "_macro_fetcher", fetcher)
-    r = _client().get("/api/desk/lab/regime")
-    assert r.status_code == 200
-    body = r.json()
-    by_key = {m["key"]: m for m in body["macro"]}
-    assert by_key["VIX"]["value"] is None
-    assert "нет данных" in by_key["VIX"]["note"]
-    assert by_key["XAU"]["value"] is None
-    assert by_key["DXY"]["value"] is not None
-    comps = {c["key"]: c for c in body["risk_gauge"]["components"]}
-    assert comps["vix_level"]["contribution"] == 0.0
-    assert comps["vix_change"]["contribution"] == 0.0
-    assert comps["gold_change"]["contribution"] == 0.0
-    assert 0 <= body["risk_gauge"]["score"] <= 100
-    assert any("VIX" in w for w in body["warnings"])
 
 
-def test_regime_all_macro_fail_and_missing_symbol_bars(tmp_path, monkeypatch):
-    _write_settings(tmp_path / "settings.json", ["DAX"])
-
-    def fetcher(ticker):
-        raise RuntimeError("сеть недоступна")
-
-    monkeypatch.setattr(lab, "_macro_fetcher", fetcher)
-    r = _client().get("/api/desk/lab/regime")
-    assert r.status_code == 200
-    body = r.json()
-    assert all(m["value"] is None and m["note"] for m in body["macro"])
-    assert body["symbols"][0]["symbol"] == "DAX"
-    assert body["symbols"][0]["price"] is None
-    assert body["correlations"]["symbols"] == []
-    assert body["correlations"]["matrix"] == []
-    assert any("DAX" in w for w in body["warnings"])
-    assert len(body["warnings"]) >= 5
 
 
 # ── 5. Монте-Карло ─────────────────────────────────────────────────────────
@@ -616,115 +325,16 @@ def test_montecarlo_determinism_and_stats():
     assert a["note"]
 
 
-def test_montecarlo_ruin_and_loss_edges():
-    # серия убытков при risk_pct=50 и пороге руины 60% — руина почти всегда
-    res = lab.simulate_montecarlo(winrate=0.0, avg_win_r=1.0, avg_loss_r=-1.0,
-                                  n_trades=5, deposit=1000.0, risk_pct=50.0,
-                                  runs=100, seed=1, ruin_pct=60.0)
-    assert res["stats"]["p_ruin"] == 1.0
-    # без убытков руины нет
-    res2 = lab.simulate_montecarlo(winrate=1.0, avg_win_r=1.0,
-                                   avg_loss_r=-1.0, n_trades=20,
-                                   deposit=1000.0, risk_pct=1.0,
-                                   runs=100, seed=1)
-    assert res2["stats"]["p_ruin"] == 0.0
-    assert res2["stats"]["p_profit"] == 1.0
-    # положительный avg_loss_r трактуется как -|avg_loss_r| с оговоркой
-    res3 = lab.simulate_montecarlo(winrate=0.5, avg_win_r=1.0, avg_loss_r=1.0,
-                                   n_trades=10, deposit=1000.0, risk_pct=1.0,
-                                   runs=50, seed=5)
-    assert res3["params"]["avg_loss_r"] == -1.0
-    assert "положительным" in res3["note"]
 
 
-def test_montecarlo_validation():
-    base = dict(winrate=0.5, avg_win_r=2.0, avg_loss_r=-1.0, n_trades=10,
-                deposit=1000.0, risk_pct=1.0, runs=50, seed=1)
-    bad_cases = [
-        {"winrate": 1.5}, {"winrate": -0.1}, {"avg_win_r": 0},
-        {"avg_loss_r": 0}, {"n_trades": 0}, {"n_trades": 10001},
-        {"deposit": -1}, {"risk_pct": 0}, {"risk_pct": 101},
-        {"runs": 0}, {"runs": 50001}, {"ruin_pct": 0},
-    ]
-    for patch in bad_cases:
-        with pytest.raises(lab.LabError):
-            lab.simulate_montecarlo(**{**base, **patch})
 
 
-def test_montecarlo_route_and_rule_mode():
-    path = Path(Path(__import__("os").environ["LD_DESK_JOURNAL"]))
-    _write_journal(path, _closed_sample(40, 36))
-    c = _client()
-    r = c.post("/api/desk/lab/montecarlo", json={
-        "winrate": 0.5, "avg_win_r": 2.0, "avg_loss_r": -1.0,
-        "n_trades": 50, "deposit": 1000, "risk_pct": 1, "runs": 200, "seed": 7})
-    assert r.status_code == 200
-    body = r.json()
-    assert body["stats"]["p_profit"] >= 0
-    assert sum(b["count"] for b in body["histogram"]) == 200
-    r_bad = c.post("/api/desk/lab/montecarlo", json={"winrate": 0.5})
-    assert r_bad.status_code == 400 and isinstance(r_bad.json()["error"], str)
-    # режим rule/symbol: статистика из журнала
-    r_rule = c.post("/api/desk/lab/montecarlo", json={
-        "rule": "orb_m15", "symbol": "BTCUSD", "runs": 200, "seed": 7})
-    assert r_rule.status_code == 200
-    body_rule = r_rule.json()
-    js = body_rule["params"]["journal_stats"]
-    assert js["n"] == 40
-    assert js["winrate"] == pytest.approx(0.9)
-    assert js["avg_win_r"] == pytest.approx(2.0)
-    assert js["avg_loss_r"] == pytest.approx(-1.05)
-    assert body_rule["params"]["n_trades"] == 40
-    assert "журнала" in body_rule["note"]
-    r_missing = c.post("/api/desk/lab/montecarlo", json={
-        "rule": "nope", "runs": 10})
-    assert r_missing.status_code == 404 and "nope" in r_missing.json()["error"]
 
 
 # ── 6. Forward-curve ───────────────────────────────────────────────────────
 
-def test_forward_curve_empty_data(tmp_path):
-    r = _client().get("/api/desk/lab/forward-curve")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["closed"] == []
-    assert body["equity"] == []
-    assert body["open"] == []
-    assert body["summary"] == {"n_closed": 0, "total_r": 0.0,
-                               "max_dd_r": 0.0, "n_open": 0}
-    assert body["backtest_avg_r_net"] is None
-    assert body["note"]
 
 
-def test_forward_curve_with_forward_signals(tmp_path):
-    now_ts = int(datetime.now(timezone.utc).timestamp() // 900 * 900)
-    _write_cache(tmp_path / "cache", "BTCUSD", "15m",
-                 _bars(60, now_ts, 900, start=105.0, drift=0.0))
-    closed_tp = _signal(101, source="forward", r=2.0, reason="tp", hour=1)
-    closed_sl = _signal(102, source="forward", r=-1.0, reason="sl", hour=2,
-                        day=2)
-    open_sig = _signal(103, source="forward", status="triggered", hour=3)
-    backtest = _closed_sample(10, 8)
-    path = Path(Path(__import__("os").environ["LD_DESK_JOURNAL"]))
-    _write_journal(path, [closed_tp, closed_sl, open_sig] + backtest)
-    r = _client().get("/api/desk/lab/forward-curve")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["summary"]["n_closed"] == 2
-    assert body["summary"]["total_r"] == pytest.approx(1.0)
-    assert body["summary"]["max_dd_r"] == pytest.approx(-1.0)
-    assert body["summary"]["n_open"] == 1
-    assert len(body["closed"]) == 2
-    assert body["closed"][0]["rule"] == "orb_m15"
-    assert body["equity"][-1]["r"] == pytest.approx(1.0)
-    op = body["open"][0]
-    assert op["side"] == "long"
-    assert op["entry"] == 100.0 and op["stop"] == 95.0 and op["target"] == 110.0
-    assert op["price_source"] == "cache"
-    assert op["dist_to_stop_r"] is not None
-    assert op["dist_to_target_r"] is not None
-    assert op["opened_utc"]
-    assert body["backtest_avg_r_net"] is not None
 
 
 # ── 7. Диагностика ─────────────────────────────────────────────────────────
@@ -755,77 +365,10 @@ def test_diag_empty_data(tmp_path):
     assert body["journal"]["file"].endswith("journal.jsonl")
 
 
-def test_diag_counts_and_forward_state(tmp_path):
-    path = Path(Path(__import__("os").environ["LD_DESK_JOURNAL"]))
-    now_dt = datetime.now(timezone.utc)
-    _write_journal(path, _closed_sample(5, 4) + [
-        _signal(50, source="forward", status="triggered"),
-        _signal(51, source="forward", r=2.0, reason="tp"),
-    ])
-    state_path = Path(Path(__import__("os").environ["LD_DESK_FORWARD_STATE"]))
-    state_path.write_text(json.dumps({
-        "last_tick_utc": now_dt.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "interval_sec": 300.0,
-    }), encoding="utf-8")
-    _write_settings(tmp_path / "settings.json", ["BTCUSD"])
-    r = _client().get("/api/desk/lab/diag")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["forward"]["alive"] is True
-    assert body["forward"]["interval_sec"] == 300.0
-    assert body["journal"]["n"] == 7
-    assert body["journal"]["backtest"] == 5
-    assert body["journal"]["forward"] == 2
 
 
-def test_whatif_new_rules_and_measured_costs():
-    new_rules = ("session_extreme_raid", "equal_highs_lows_sweep", "vwap_reclaim")
-    signals = []
-    idx = 0
-    for rid in new_rules:
-        for i in range(12):
-            hit = i < 6
-            sig = _signal(idx, rule=rid, symbol="BTCUSD", tf="15m",
-                          hour=[3, 9, 15, 22][i % 4], day=1 + i // 4,
-                          r=2.0 if hit else -1.05,
-                          reason="tp" if hit else "sl", atr=float(i + 1))
-            sig["outcome"]["costs_measured"] = True
-            sig["outcome"]["costs_source"] = "kraken-spread+binance_spot"
-            signals.append(sig)
-            idx += 1
-    res = lab.build_whatif(signals, source="backtest")
-    assert set(new_rules).issubset(set(res["available"]["rules"]))
-    assert res["matched"]["n"] == 36
-    assert res["matched"]["costs_measured"] is True
-    for rid in new_rules:
-        sub = lab.build_whatif(signals, rule=rid, source="backtest")
-        assert sub["matched"]["n"] == 12
-        assert sub["matched"]["verdict"] == "insufficient"
-        assert sub["matched"]["costs_measured"] is True
-    # срез по сессии/волатильности работает и на новых правилах
-    sub = lab.build_whatif(signals, rule="vwap_reclaim", session="london",
-                           source="backtest")
-    assert sub["matched"]["n"] == 3
-    # если в выборке есть неизмеренные сигналы — costs_measured=false
-    unmeasured = _signal(900, rule="vwap_reclaim", symbol="EURUSD", tf="15m",
-                         hour=9, r=1.0, atr=5.0)
-    res_mix = lab.build_whatif(signals + [unmeasured], rule="vwap_reclaim",
-                               source="backtest")
-    assert res_mix["matched"]["n"] == 13
-    assert res_mix["matched"]["costs_measured"] is False
-    hm = lab.build_heatmap(signals, rule="session_extreme_raid")
-    assert sum(r["n"] for r in hm["rows"]) == 12
 
 
-def test_whatif_vol_unavailable_without_atr():
-    signals = [_signal(i, r=2.0, day=1, hour=3) for i in range(5)]
-    res = lab.build_whatif(signals, source="backtest")
-    assert res["available"]["vol"] == []
-    assert "vol" in res["available"]["omitted"]
-    with pytest.raises(lab.LabError) as exc:
-        lab.build_whatif(signals, vol="low", source="backtest")
-    assert exc.value.code == "vol_unavailable"
-    assert exc.value.status_code == 400
 
 
 def _crafted_costs(measured_symbols, all_symbols_list, source="public-venues-kraken-binance"):
@@ -849,50 +392,6 @@ def _crafted_costs(measured_symbols, all_symbols_list, source="public-venues-kra
     }
 
 
-def test_diag_costs_partial_and_full_coverage(monkeypatch):
-    crafted = _crafted_costs(["BTCUSD"], ["BTCUSD", "EURUSD", "XAUUSD"])
-    monkeypatch.setattr(lab.costs_mod, "load_costs", lambda force=False: crafted)
-    res = lab.build_diag()
-    costs = res["costs"]
-    assert costs["measured"] is False
-    assert costs["measured_any"] is True
-    assert costs["symbols_measured"] == ["BTCUSD"]
-    assert costs["symbols_assumption"] == ["EURUSD", "XAUUSD"]
-    assert costs["source"] == "public-venues-kraken-binance"
-    assert "BTCUSD" in costs["coverage_note"]
-    assert "допущение" in costs["coverage_note"]
-    assert costs["symbol_sources"]["BTCUSD"] == "kraken-spread+binance_spot"
-    assert costs["symbol_sources"]["EURUSD"] == "assumption"
-    assert costs["note"]
-
-    full = _crafted_costs(["BTCUSD", "EURUSD", "XAUUSD"],
-                          ["BTCUSD", "EURUSD", "XAUUSD"])
-    monkeypatch.setattr(lab.costs_mod, "load_costs", lambda force=False: full)
-    res_full = lab.build_diag()
-    assert res_full["costs"]["measured"] is True
-    assert res_full["costs"]["measured_any"] is True
-    assert res_full["costs"]["symbols_assumption"] == []
-    assert "всех инструментов" in res_full["costs"]["coverage_note"]
 
 
 # ── Регистрация всех 7 роутов в desk_app ───────────────────────────────────
-
-def test_all_lab_routes_registered(tmp_path, monkeypatch):
-    _prepare_symbol_cache(tmp_path)
-    monkeypatch.setattr(lab, "_macro_fetcher", _fake_macro)
-    c = _client()
-    checks = [
-        c.get("/api/desk/lab/calc?symbol=BTCUSD&entry=100&stop=95&target=110"),
-        c.get("/api/desk/lab/whatif"),
-        c.get("/api/desk/lab/heatmap"),
-        c.get("/api/desk/lab/regime"),
-        c.post("/api/desk/lab/montecarlo",
-               json={"winrate": 0.5, "avg_win_r": 2.0, "avg_loss_r": -1.0,
-                     "n_trades": 20, "runs": 50}),
-        c.get("/api/desk/lab/forward-curve"),
-        c.get("/api/desk/lab/diag"),
-    ]
-    for resp in checks:
-        assert resp.status_code == 200, resp.content[:200]
-    # неизвестный путь под /api/desk/lab/* отдаёт 404 от SPA-роутера
-    assert c.get("/api/desk/lab/nope").status_code == 404

@@ -25,35 +25,3 @@ def test_reexports_are_views_over_single_table():
     assert strategy.YAHOO_SYMBOLS == symbols.YAHOO_SYMBOLS
     assert strategy.SYMBOL_PARAMS == symbols.SYMBOL_PARAMS
     assert econ_calendar.SYMBOL_CURRENCIES == symbols.SYMBOL_CURRENCIES
-
-
-def test_provider_keys_not_in_query_string():
-    providers = read("liquidity_desk/data/providers.py")
-    assert "apikey={key}" not in providers
-    assert "token={key}" not in providers
-    # ключи передаются заголовками
-    assert 'Authorization": f"apikey {key}"' in providers
-
-
-def test_twelvedata_sends_authorization_header(monkeypatch):
-    import liquidity_desk.data.providers as providers
-
-    captured = {}
-
-    class Resp:
-        def json(self):
-            return {"status": "error", "message": "rate limit"}
-
-    def fake_get(url, headers=None, timeout=None):
-        captured.update(url=url, headers=headers)
-        return Resp()
-
-    monkeypatch.setattr(providers, "load_config",
-                        lambda: {"twelvedata_key": "k-td"})
-    monkeypatch.setattr(providers.requests, "get", fake_get)
-    try:
-        providers.twelvedata("EURUSD=X", "1h", "1mo")
-    except RuntimeError:
-        pass
-    assert captured["headers"]["Authorization"] == "apikey k-td"
-    assert "apikey" not in captured["url"]

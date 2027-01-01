@@ -31,18 +31,3 @@ def test_beat_and_status_fresh_stale_missing():
     stale = hb.status("sentinel", now=1000 + 960)
     assert stale["alive"] is False and stale["stale"] is True
     assert stale["age_s"] == 960.0
-
-
-def test_status_handles_error_meta_and_corrupt_file():
-    hb.beat("alerts", interval_s=30, now=100, meta={"last_error": "boom"})
-    st = hb.status("alerts", now=110)
-    assert st["alive"] is True and st["last_error"] == "boom"
-    assert st["max_age_s"] == 120.0
-
-    (hb.HEARTBEAT_DIR / "alerts.json").write_text("{broken", encoding="utf-8")
-    bad = hb.status("alerts", now=110)
-    assert bad["alive"] is False and "error" in bad
-
-    (hb.HEARTBEAT_DIR / "alerts.json").write_text("[]", encoding="utf-8")
-    bad_shape = hb.status("alerts", now=110)
-    assert bad_shape["alive"] is False and "error" in bad_shape

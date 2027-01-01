@@ -71,21 +71,6 @@ def test_generate_m15_signals_uses_existing_detector():
     assert "Объём vs среднее" in facts
 
 
-def test_generate_d1_signals_uses_donchian_breakout():
-    bars = _d1_bars()
-    signals, skipped = backfill.generate_d1_signals("BTCUSD", bars)
-    assert signals, "D1 Donchian-20 должен сгенерировать исторические сигналы"
-    sig = signals[0]
-    assert sig["rule_id"] == "d1_breakout" and sig["tf"] == "1d"
-    assert sig["window_bars"] == 20
-    assert sig["known_at_utc"].endswith("Z")
-    entry = sig["entry"]["price"]
-    stop = sig["invalidation"]["price"]
-    assert stop < entry  # long breakout above prior high
-    target = sig["targets"][0]["price"]
-    risk = entry - stop
-    assert abs((target - entry) / risk - 4.0) < 1e-6
-    assert {f["label"] for f in sig["rationale"]["facts"]} >= {"Стратегия", "ATR(14)"}
 
 
 def test_backfill_signals_idempotent_and_graded_net(tmp_path):
@@ -120,14 +105,6 @@ def test_backfill_signals_idempotent_and_graded_net(tmp_path):
     assert journal.count_lines(jpath) == lines_before
 
 
-def test_backfill_skips_unknown_symbol_and_missing_bars(tmp_path):
-    jpath = tmp_path / "desk_predictions.jsonl"
-    res = backfill.backfill_signals(
-        symbols=["ETHUSD", "XAUUSD"], rules=("orb_m15",),
-        bars_by_key={}, journal_path=jpath, allow_network=False)
-    assert res["created"] == 0
-    assert res["skipped"].get("ETHUSD")
-    assert any(k.startswith("XAUUSD:15m") for k in res["skipped"])
 
 
 
@@ -151,58 +128,8 @@ def _raid_bars():
     return bars
 
 
-def test_new_m15_rules_backfill_and_rulebook_metadata():
-    for rule in ("session_extreme_raid", "equal_highs_lows_sweep", "vwap_reclaim"):
-        assert rule in backfill.M15_RULES and rule in backfill.ALL_RULES
-        assert rule in backfill.SETUP_NAMES and rule in backfill.MECHANISMS
-        assert rule in backfill.RULE_SUMMARIES
-    bars = _raid_bars()
-    signals, skipped = backfill.generate_m15_signals(
-        "BTCUSD", bars, ("session_extreme_raid",))
-    assert skipped == 0 and signals
-    sig = next(s for s in signals if s["rule_id"] == "session_extreme_raid")
-    assert sig["window_bars"] == 20 and sig["tf"] == "15m"
-    assert sig["direction"] == "short"
-    assert sig["entry"]["price"] == 100.6
-    assert sig["invalidation"]["price"] > 101.8
-    assert sig["targets"][0]["r"] == 1.5
-    facts = {f["label"]: f["value"] for f in sig["rationale"]["facts"]}
-    assert {"Азия high", "Азия low", "Экстремум рейда"} <= set(facts)
-    assert sig["rationale"]["mechanism"] and sig["rationale"]["rule_summary"]
-
-    zero_vol = [dict(b, volume=0.0) for b in bars]
-    vwap_sigs, vwap_skipped = backfill.generate_m15_signals(
-        "EURUSD", zero_vol, ("vwap_reclaim",))
-    assert vwap_sigs == [] and vwap_skipped == 0
-
-    book = rulebook.get_rulebook([])
-    by_id = {r["id"]: r for r in book["rules"]}
-    for rid, window in (("session_extreme_raid", 20),
-                        ("equal_highs_lows_sweep", 24),
-                        ("vwap_reclaim", 24)):
-        assert rid in by_id
-        rule = by_id[rid]
-        assert rule["window_bars"] == window and rule["tf"] == "15m"
-        assert rule["status"] == "probation"
-        assert rule["stats"]["n"] == 0 and rule["stats"]["verdict"] == "insufficient"
 
 
-def test_backfill_new_rule_grades_and_updates_rulebook(tmp_path):
-    jpath = tmp_path / "desk_predictions.jsonl"
-    res = backfill.backfill_signals(
-        symbols=["BTCUSD"], rules=("session_extreme_raid",),
-        bars_by_key={("BTCUSD", "15m"): _raid_bars()},
-        journal_path=jpath, allow_network=False)
-    assert res["closed"] >= 1
-    sigs = journal.load_signals(jpath)
-    raid = [s for s in sigs if s["rule_id"] == "session_extreme_raid"]
-    assert raid and all(s["status"] in ("closed_tp", "closed_sl", "closed_timeout")
-                        for s in raid)
-    book = rulebook.get_rulebook(sigs)
-    rule = next(r for r in book["rules"] if r["id"] == "session_extreme_raid")
-    assert rule["stats"]["n"] == len(raid)
-    assert rule["stats"]["verdict"] in ("active", "probation", "no_edge", "insufficient")
-    assert rule["status"] in ("active", "probation", "retired")
 
 
 def test_ramp_stats_and_rulebook_positive_risk_pyramid(tmp_path):

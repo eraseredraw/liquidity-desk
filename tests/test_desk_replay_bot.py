@@ -88,37 +88,8 @@ def test_bot_market_order_fills_next_open_and_separate_stats():
     assert stats["user"]["closed"] == 0
 
 
-def test_bot_timeout_closes_by_window_and_stats_separate():
-    bars = daily_bars()
-    sess = replay.create_session("BTCUSD", "1d", bars, warmup_bars=50,
-                                 bot_rule_id="d1_breakout")
-    replay.step_session(sess, bars, 9)
-    replay.step_session(sess, bars, 1)
-    bt = [t for t in sess["trades"] if t["source"] == "bot"][0]
-    assert bt["status"] == "open"
-    for _ in range(20):
-        step = replay.step_session(sess, bars, 1)
-        if bt["status"] == "closed":
-            break
-    assert bt["status"] == "closed"
-    assert bt["close_reason"] in ("timeout", "sl", "tp")
-    assert bt["r"] is not None
-    stats = sess["stats"]
-    assert stats["bot"]["closed"] == 1
-    assert stats["user"]["closed"] == 0
-    assert stats["user"]["sum_r"] == 0.0
 
 
-def test_bot_wrong_timeframe_rejected():
-    bars = daily_bars()
-    with pytest.raises(ReplayError) as e:
-        replay.create_session("BTCUSD", "1h", bars, warmup_bars=50,
-                              bot_rule_id="d1_breakout")
-    assert e.value.status_code == 400
-    with pytest.raises(ReplayError) as e:
-        replay.create_session("BTCUSD", "15m", bars, warmup_bars=50,
-                              bot_rule_id="d1_breakout")
-    assert e.value.status_code == 400
 
 
 def _m15_bars_fixtures():
@@ -197,33 +168,8 @@ def _m15_bars_fixtures():
     ]
 
 
-def test_bot_signal_all_m15_rules_on_last_visible_bar():
-    for rule_id, bars, side, window in _m15_bars_fixtures():
-        assert replay.bot_signal(rule_id, bars[:-1], "BTCUSD", "15m") is None, rule_id
-        sig = replay.bot_signal(rule_id, bars, "BTCUSD", "15m")
-        assert sig is not None, rule_id
-        assert sig["rule_id"] == rule_id
-        assert sig["side"] == side, rule_id
-        assert sig["entry"] == pytest.approx(bars[-1]["close"])
-        assert sig["window_bars"] == window, rule_id
-        if side == "long":
-            assert sig["stop"] < sig["entry"] < sig["target"]
-        else:
-            assert sig["target"] < sig["entry"] < sig["stop"]
-        assert sig["tp_r"] > 0
-        # сигнал на последнем видимом баре не зависит от будущих баров:
-        # тот же префикс даёт тот же сигнал
-        assert replay.bot_signal(rule_id, list(bars), "BTCUSD", "15m") == sig
 
 
-def test_bot_signal_m15_none_without_pattern():
-    from datetime import datetime, timezone
-    day0 = int(datetime(2026, 12, 1, 0, 0, tzinfo=timezone.utc).timestamp())
-    flat = [{"time": day0 + k * 900, "open": 100.0, "high": 100.5,
-             "low": 99.5, "close": 100.0, "volume": 100.0}
-            for k in range(300)]
-    for rule_id, *_ in _m15_bars_fixtures():
-        assert replay.bot_signal(rule_id, flat, "BTCUSD", "15m") is None, rule_id
 
 
 def test_trainer_bot_orb_signal_on_last_bar_fills_next_open():

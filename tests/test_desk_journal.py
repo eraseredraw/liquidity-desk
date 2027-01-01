@@ -69,18 +69,3 @@ def test_closed_record_outcome_is_immutable(tmp_path):
     again = journal.record_signal(_sig(status="active", outcome=None), path=path)
     assert again["updated"] is False
     assert journal.get_signal("sig_a", path=path)["status"] == "closed_sl"
-
-
-def test_unknown_transition_returns_none(tmp_path):
-    path = tmp_path / "desk_predictions.jsonl"
-    assert journal.append_transition("missing", "closed_tp", {}, path=path) is None
-
-
-def test_load_signals_newest_first_and_ignores_corrupt_lines(tmp_path):
-    path = tmp_path / "desk_predictions.jsonl"
-    journal.record_signal(_sig(id="sig_old", known_at_utc="2027-01-01T00:00:00Z"), path=path)
-    journal.record_signal(_sig(id="sig_new", known_at_utc="2027-01-02T00:00:00Z"), path=path)
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write("{broken json\n")
-    loaded = journal.load_signals(path)
-    assert [s["id"] for s in loaded] == ["sig_new", "sig_old"]

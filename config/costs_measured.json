@@ -1,0 +1,460 @@
+{
+  "_meta": {
+    "source": "public-venues-kraken-binance",
+    "measured": true,
+    "date": "2027-01-01",
+    "generated_at": "2027-01-01T10:18:43Z",
+    "schema_version": 2,
+    "coverage": {
+      "measured_symbols": [
+        "BTCUSD"
+      ],
+      "assumption_symbols": [
+        "AUDUSD",
+        "DAX",
+        "EURJPY",
+        "EURUSD",
+        "GBPJPY",
+        "GBPUSD",
+        "USDCHF",
+        "USDJPY",
+        "XAUUSD"
+      ]
+    },
+    "note": "Измерено по публичным данным без ключей: спред — медиана Kraken Spread, комиссия — публичный тариф тейкера Binance Spot (roundtrip = вход+выход). Крипта торгуется спотом — funding не применяется; slippage не измеряется (явно 0). FX/XAU/DAX без публичного bid/ask остаются допущением.",
+    "provenance": {
+      "spread": {
+        "source": "Kraken /0/public/Spread (медиана сэмплов)",
+        "url": "https://api.kraken.com/0/public/Spread",
+        "samples_requested": 200,
+        "fallback": "Binance /api/v3/ticker/bookTicker (один снимок)",
+        "note": "относительный спред (ask-bid)/mid, доля цены"
+      },
+      "commission": {
+        "source": "публичные тарифы Kraken Spot / Binance Spot",
+        "roundtrip_rule": "2 * taker_fraction_per_side",
+        "selected": "binance_spot",
+        "tariffs": {
+          "binance_spot": {
+            "venue": "Binance Spot",
+            "tier": "VIP 0, без BNB-скидки",
+            "taker_fraction_per_side": 0.001,
+            "source": "https://www.binance.com/en/fee/schedule"
+          },
+          "kraken_spot": {
+            "venue": "Kraken Spot",
+            "tier": "объём < $10k за 30 дней",
+            "taker_fraction_per_side": 0.004,
+            "source": "https://www.kraken.com/features/fee-schedule"
+          }
+        },
+        "checked_at": "2027-01-01"
+      },
+      "swap": {
+        "applied": false,
+        "source": "https://fapi.binance.com/fapi/v1/fundingRate",
+        "note": "funding не применяется: торгуем спот, не перп; swap_pct_per_day = 0"
+      },
+      "slippage": {
+        "applied": false,
+        "measured": false,
+        "value_fraction": 0.0,
+        "note": "slippage не измеряется; явно 0, не оценка"
+      },
+      "symbols": {
+        "AUDUSD": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 0.0001,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "BTCUSD": {
+          "measured": true,
+          "source": "kraken-spread+binance_spot",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "instrument": "spot",
+          "spread": {
+            "value_fraction": 2.8295292e-05,
+            "samples": 200,
+            "method": "median",
+            "source": "kraken-spread",
+            "url": "https://api.kraken.com/0/public/Spread",
+            "pair": "XBTUSD",
+            "last_bid": 49501.3,
+            "last_ask": 49501.4,
+            "fetched_at": "2027-01-01T10:18:43Z"
+          },
+          "commission": {
+            "value_fraction": 0.002,
+            "per_side_fraction": 0.001,
+            "venue": "Binance Spot",
+            "tier": "VIP 0, без BNB-скидки",
+            "source": "https://www.binance.com/en/fee/schedule",
+            "checked_at": "2027-01-01",
+            "roundtrip_rule": "2 * taker_fraction_per_side",
+            "alternatives_roundtrip": {
+              "kraken_spot": 0.008
+            }
+          },
+          "swap": {
+            "value_fraction_per_day": 0.0,
+            "applied": false,
+            "instrument": "spot",
+            "funding_source": "https://fapi.binance.com/fapi/v1/fundingRate",
+            "note": "funding не применяется: инструмент спот, не перп; swap_pct_per_day = 0"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "note": "slippage не измеряется; явно 0, не оценка"
+          }
+        },
+        "DAX": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 8e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 0.0,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "EURJPY": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 0.0001,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "EURUSD": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 7e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "GBPJPY": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 0.00015,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "GBPUSD": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 9e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "USDCHF": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 0.0001,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "USDJPY": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 7e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 5e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 2e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        },
+        "XAUUSD": {
+          "measured": false,
+          "source": "assumption",
+          "fetched_at": "2027-01-01T10:18:43Z",
+          "note": "публичного bid/ask нет — оставлено допущение",
+          "spread": {
+            "value_fraction": 8e-05,
+            "measured": false,
+            "source": "assumption"
+          },
+          "commission": {
+            "value_fraction": 0.0,
+            "measured": false,
+            "source": "assumption"
+          },
+          "swap": {
+            "value_fraction_per_day": 3e-05,
+            "applied": false,
+            "source": "assumption"
+          },
+          "slippage": {
+            "value_fraction": 0.0,
+            "applied": false,
+            "measured": false,
+            "source": "assumption"
+          }
+        }
+      }
+    }
+  },
+  "defaults": {
+    "spread_pct": 0.0001,
+    "commission_pct": 5e-05,
+    "swap_pct_per_day": 2e-05,
+    "slippage_pct": 0.0
+  },
+  "symbols": {
+    "AUDUSD": {
+      "spread_pct": 0.0001,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "BTCUSD": {
+      "spread_pct": 2.8295292e-05,
+      "commission_pct": 0.002,
+      "swap_pct_per_day": 0.0,
+      "slippage_pct": 0.0,
+      "measured": true,
+      "source": "kraken-spread+binance_spot",
+      "fetched_at": "2027-01-01T10:18:43Z"
+    },
+    "DAX": {
+      "spread_pct": 8e-05,
+      "commission_pct": 0.0,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "EURJPY": {
+      "spread_pct": 0.0001,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "EURUSD": {
+      "spread_pct": 7e-05,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "GBPJPY": {
+      "spread_pct": 0.00015,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "GBPUSD": {
+      "spread_pct": 9e-05,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "USDCHF": {
+      "spread_pct": 0.0001,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "USDJPY": {
+      "spread_pct": 7e-05,
+      "commission_pct": 5e-05,
+      "swap_pct_per_day": 2e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    },
+    "XAUUSD": {
+      "spread_pct": 8e-05,
+      "commission_pct": 0.0,
+      "swap_pct_per_day": 3e-05,
+      "slippage_pct": 0.0,
+      "measured": false,
+      "source": "assumption",
+      "fetched_at": "2027-01-01T10:18:43Z",
+      "note": "публичного bid/ask нет — оставлено допущение из config/costs.json"
+    }
+  }
+}

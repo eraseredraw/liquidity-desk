@@ -97,13 +97,17 @@ def _parse_hhmm(value) -> int:
 def orb_m15(rows, *, session_start_utc: str = "07:00", range_bars: int = 1,
             session_hours: float = 4.0, tp_r: float = DEFAULT_TP_R,
             buffer_atr: float = 0.0, atr_period: int = 14,
-            one_trade_per_session: bool = True) -> list[dict]:
+            one_trade_per_session: bool = True,
+            allow_last: bool = False) -> list[dict]:
     """Opening-range breakout: first M15 bar(s) after the session open.
 
     The range is the high/low of `range_bars` consecutive M15 bars starting
     exactly at `session_start_utc`. A later closed bar must close beyond the
     range (plus optional ATR buffer). Entry is the next bar's open; stop is
     the opposite side of the range; target is `tp_r` times risk.
+
+    allow_last=True разрешает сигнал на последнем закрытом баре (entry_bar = n,
+    следующий бар ещё не известен — вход считает forward/replay по next open).
     """
     bars = _clean_rows(rows)
     if int(range_bars) < 1:
@@ -131,7 +135,8 @@ def orb_m15(rows, *, session_start_utc: str = "07:00", range_bars: int = 1,
         range_low = min(b["low"] for b in bars[i:i + range_bars])
         j = i + range_bars
         found = False
-        while j < n - 1:
+        j_limit = n if allow_last else n - 1
+        while j < j_limit:
             if bars[j]["time"] - session_start > float(session_hours) * 3600:
                 break
             if bars[j]["time"] - bars[j - 1]["time"] > 4 * 900:
@@ -162,12 +167,16 @@ def orb_m15(rows, *, session_start_utc: str = "07:00", range_bars: int = 1,
 
 def liquidity_sweep_m15(rows, *, lookback: int = 20, min_sweep_atr: float = 0.1,
                         stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
-                        atr_period: int = 14, cooldown_bars: int = 0) -> list[dict]:
+                        atr_period: int = 14, cooldown_bars: int = 0,
+                        allow_last: bool = False) -> list[dict]:
     """Sweep a prior N-bar extreme and reclaim it on the same closed bar.
 
     Bullish: low breaks below the prior N-bar low by at least
     `min_sweep_atr * ATR`, then closes back above that low. Bearish is the
     mirror. Entry is the next bar's open; stop sits beyond the sweep extreme.
+
+    allow_last=True разрешает сигнал на последнем закрытом баре (entry_bar = n,
+    следующий бар ещё не известен — вход считает forward/replay по next open).
     """
     bars = _clean_rows(rows)
     if int(lookback) < 2:
@@ -179,7 +188,8 @@ def liquidity_sweep_m15(rows, *, lookback: int = 20, min_sweep_atr: float = 0.1,
     events: list[dict] = []
     last_signal = -10 ** 9
     start = max(lookback, int(atr_period))
-    for i in range(start, len(bars) - 1):
+    end = len(bars) if allow_last else len(bars) - 1
+    for i in range(start, end):
         a = atr[i]
         if not a or a <= 0 or i - last_signal <= int(cooldown_bars):
             continue
@@ -218,7 +228,8 @@ def _pivots_by_confirm(bars: list[dict], k: int) -> dict[int, list[tuple[str, fl
 
 def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
                        stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
-                       atr_period: int = 14, retest_window: int = 12) -> list[dict]:
+                       atr_period: int = 14, retest_window: int = 12,
+                       allow_last: bool = False) -> list[dict]:
     """Break of structure + fair-value gap retest.
 
     A confirmed swing high/low is broken by a closed bar with displacement
@@ -226,6 +237,9 @@ def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
     a later bar to trade back into the gap and close inside it; invalidation
     is a close through the gap or a touch of the protective stop. Entry is
     the open of the next bar; stop is beyond the swing/gap extreme.
+
+    allow_last=True разрешает ретест-сигнал на последнем закрытом баре
+    (entry_bar = n, следующий бар ещё не известен — вход считает forward/replay).
     """
     bars = _clean_rows(rows)
     if int(swing_k) < 1:
@@ -259,7 +273,7 @@ def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
                 retest = bar["high"] >= bottom and bar["close"] <= top
             if invalid:
                 pending = None
-            elif retest and i < n - 1:
+            elif retest and (allow_last or i < n - 1):
                 events.append({
                     "strategy": "bos_fvg_retest_m15", "side": side,
                     "signal_bar": i, "entry_bar": i + 1, "stop": stop,
@@ -271,7 +285,7 @@ def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
                 continue
             elif expired:
                 pending = None
-        if a <= 0 or i < 2 or i >= n - 1:
+        if a <= 0 or i < 2 or (i >= n - 1 and not allow_last):
             continue
         prev_close = bars[i - 1]["close"]
         if (last_high is not None and bar["close"] > last_high + float(min_break_atr) * a
@@ -304,12 +318,16 @@ def bos_fvg_retest_m15(rows, *, swing_k: int = 2, min_break_atr: float = 0.1,
 def ema_pullback_m15(rows, *, fast: int = 50, slow: int = 200,
                      atr_period: int = 14, touch_atr: float = 0.25,
                      stop_buffer_atr: float = 0.1, tp_r: float = DEFAULT_TP_R,
-                     cooldown_bars: int = 8) -> list[dict]:
+                     cooldown_bars: int = 8,
+                     allow_last: bool = False) -> list[dict]:
     """Trend-continuation pullback to the fast EMA with a rejection close.
 
     Uptrend: fast EMA above slow EMA, bar wicks to within `touch_atr * ATR`
     of the fast EMA and closes above it on a bullish candle. Bearish mirror.
     Entry is the next bar's open; stop is beyond the rejection wick.
+
+    allow_last=True разрешает сигнал на последнем закрытом баре (entry_bar = n,
+    следующий бар ещё не известен — вход считает forward/replay по next open).
     """
     bars = _clean_rows(rows)
     fast, slow = int(fast), int(slow)
@@ -324,7 +342,8 @@ def ema_pullback_m15(rows, *, fast: int = 50, slow: int = 200,
     events: list[dict] = []
     last_signal = -10 ** 9
     start = max(slow, int(atr_period)) + 1
-    for i in range(start, len(bars) - 1):
+    end = len(bars) if allow_last else len(bars) - 1
+    for i in range(start, end):
         f, s, a = ema_fast[i], ema_slow[i], atr[i]
         if f is None or s is None or not a or a <= 0:
             continue
@@ -357,7 +376,8 @@ def session_extreme_raid(rows, *, asia_start_utc: str = "00:00",
                          stop_buffer_atr: float = 0.1,
                          tp_r: float = 1.5, atr_period: int = 14,
                          min_asia_bars: int = 8,
-                         window_bars: int = 20) -> list[dict]:
+                         window_bars: int = 20,
+                         allow_last: bool = False) -> list[dict]:
     """Raid of the Asian session extreme during the London open window.
 
     The Asian range is the high/low of bars with time-of-day inside
@@ -366,6 +386,9 @@ def session_extreme_raid(rows, *, asia_start_utc: str = "00:00",
     the range extreme and closes back inside the range signals a reversal:
     raid of the high -> short, raid of the low -> long. Entry is the next bar's
     open; stop sits beyond the raid bar's extreme with an ATR buffer.
+
+    allow_last: параметр единого интерфейса; последний закрытый бар уже
+    допустим для сигнала (без look-ahead, вход считает forward/replay).
     """
     bars = _clean_rows(rows)
     asia_start = _parse_hhmm(asia_start_utc)
@@ -432,7 +455,8 @@ def equal_highs_lows_sweep(rows, *, swing_k: int = 2, eq_tol_atr: float = 0.1,
                            stop_buffer_atr: float = 0.1, tp_r: float = 1.5,
                            atr_period: int = 14, max_level_age: int = 48,
                            cooldown_bars: int = 8,
-                           window_bars: int = 24) -> list[dict]:
+                           window_bars: int = 24,
+                           allow_last: bool = False) -> list[dict]:
     """Sweep of equal highs/lows built from confirmed swing pivots.
 
     Strict k-bar pivots are only usable once confirmed at pivot+k (no
@@ -440,6 +464,9 @@ def equal_highs_lows_sweep(rows, *, swing_k: int = 2, eq_tol_atr: float = 0.1,
     equal level; a closed bar that trades through the level and closes back
     inside signals a reversal. Entry is the next bar's open; stop sits beyond
     the sweep bar's extreme with an ATR buffer.
+
+    allow_last: параметр единого интерфейса; последний закрытый бар уже
+    допустим для сигнала (без look-ahead, вход считает forward/replay).
     """
     bars = _clean_rows(rows)
     swing_k = int(swing_k)
@@ -518,13 +545,17 @@ def vwap_reclaim(rows, *, anchor_utc: str = "07:00",
                  stop_buffer_atr: float = 0.1, tp_r: float = 1.5,
                  atr_period: int = 14, min_volume_ratio: float = 0.8,
                  min_session_bars: int = 4, cooldown_bars: int = 4,
-                 window_bars: int = 24) -> list[dict]:
+                 window_bars: int = 24,
+                 allow_last: bool = False) -> list[dict]:
     """Session VWAP puncture and close reclaim on volume-bearing symbols.
 
     VWAP resets daily at anchor_utc and accumulates typical price x volume
     through the current closed bar. A bar that trades below VWAP and closes
     back above it is a long; the mirror is a short. Feeds without reliable
     volume (e.g. FX quotes with zero volume) return no events.
+
+    allow_last: параметр единого интерфейса; последний закрытый бар уже
+    допустим для сигнала (без look-ahead, вход считает forward/replay).
     """
     bars = _clean_rows(rows)
     if len(bars) < 30:

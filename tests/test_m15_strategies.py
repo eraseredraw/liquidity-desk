@@ -493,3 +493,84 @@ def test_cli_sweep_exports_test_trades_csv(tmp_path):
     assert "net_r" in text and "exit_reason" in text and "orb_m15" in text
 
 
+
+
+def _last_bar_cases():
+    flat20 = [bar(i, 100, 101, 99, 100) for i in range(20)]
+    ema_bars = []
+    price = 100.0
+    for i in range(12):
+        ema_bars.append(bar(i, price, price + 0.8, price - 0.2, price + 0.5))
+        price += 0.5
+    ema_bars.append(bar(12, 105.0, 106.2, 104.0, 106.0))
+    return [
+        ("orb_m15", m15.orb_m15,
+         {"session_start_utc": "07:00", "tp_r": 2.0},
+         [bar(0, 100, 101, 99, 100), bar(1, 100, 100.5, 99.5, 100.2),
+          bar(2, 100.2, 102.5, 100.2, 102.2)], 1, False),
+        ("liquidity_sweep_m15", m15.liquidity_sweep_m15,
+         {"lookback": 20, "atr_period": 14},
+         flat20 + [bar(20, 100, 100.5, 98.5, 99.5)], 1, False),
+        ("bos_fvg_retest_m15", m15.bos_fvg_retest_m15,
+         {"swing_k": 2, "atr_period": 3, "min_break_atr": 0.1, "retest_window": 12},
+         _bos_bars()[:10], 1, False),
+        ("ema_pullback_m15", m15.ema_pullback_m15,
+         {"fast": 3, "slow": 5, "atr_period": 3, "touch_atr": 0.5,
+          "cooldown_bars": 0}, ema_bars, 1, False),
+        ("session_extreme_raid", m15.session_extreme_raid, {"atr_period": 14},
+         _session_raid_bars()[:29], -1, True),
+        ("equal_highs_lows_sweep", m15.equal_highs_lows_sweep,
+         {"swing_k": 2, "atr_period": 3, "eq_tol_atr": 0.1, "cooldown_bars": 0},
+         _equal_level_bars()[:12], -1, True),
+        ("vwap_reclaim", m15.vwap_reclaim,
+         {"atr_period": 3, "anchor_utc": "07:00"},
+         _vwap_bars()[:32], 1, True),
+    ]
+
+
+def test_all_m15_detectors_signal_on_last_closed_bar_without_lookahead():
+    for rule_id, fn, kwargs, bars, side, default_has in _last_bar_cases():
+        default_events = fn(bars, **kwargs)
+        assert fn(bars, allow_last=False, **kwargs) == default_events, rule_id
+        events = fn(bars, allow_last=True, **kwargs)
+        last = [e for e in events if e["signal_bar"] == len(bars) - 1]
+        assert len(last) == 1, rule_id
+        ev = last[0]
+        assert ev["side"] == side, rule_id
+        assert ev["entry_bar"] == len(bars), rule_id
+        assert ev["stop"] > 0 and ev["tp_r"] > 0, rule_id
+        if default_has:
+            assert any(e["signal_bar"] == len(bars) - 1
+                       for e in default_events), rule_id
+        else:
+            assert not any(e["signal_bar"] == len(bars) - 1
+                           for e in default_events), rule_id
+        future = [{"time": bars[-1]["time"] + k * 900, "open": 1.0,
+                   "high": 2.0, "low": 0.5, "close": 1.5, "volume": 100.0}
+                  for k in range(1, 6)]
+        extended = fn(list(bars) + future, allow_last=True, **kwargs)
+        assert [e for e in extended if e["signal_bar"] == len(bars) - 1] == [ev], rule_id
+
+
+def test_all_m15_detectors_allow_last_does_not_invent_signals():
+    day0 = _day_start()
+    flat = [{"time": day0 + k * 900, "open": 100.0, "high": 100.5,
+             "low": 99.5, "close": 100.0, "volume": 100.0}
+            for k in range(300)]
+    for rule_id, fn, kwargs, *_ in _last_bar_cases():
+        events = fn(flat, allow_last=True, **kwargs)
+        assert not any(e["signal_bar"] == len(flat) - 1 for e in events), rule_id
+
+
+def test_backfill_default_ignores_last_bar_event():
+    from liquidity_desk.desk import backfill
+    start = BASE - 62 * 900
+    bars = [{"time": start + i * 900, "open": 100.0, "high": 100.4,
+             "low": 99.6, "close": 100.0, "volume": 100.0} for i in range(60)]
+    bars.append({"time": start + 60 * 900, "open": 100.0, "high": 100.8,
+                 "low": 99.4, "close": 100.2, "volume": 100.0})
+    bars.append({"time": start + 61 * 900, "open": 100.2, "high": 101.6,
+                 "low": 100.1, "close": 101.4, "volume": 100.0})
+    assert m15.orb_m15(bars) == []
+    sigs, skipped = backfill.generate_m15_signals("BTCUSD", bars, rules=("orb_m15",))
+    assert sigs == [] and skipped == 0

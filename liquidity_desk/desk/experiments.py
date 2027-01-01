@@ -55,11 +55,6 @@ MIN_WARMUP_BARS = 60
 MIN_SAMPLE = 30
 STOP_MULT = 3.0
 FALLBACK_COST_R = 0.05
-WINDOW_BY_RULE = {
-    "orb_m15": 32, "liquidity_sweep_m15": 32, "bos_fvg_retest_m15": 32,
-    "ema_pullback_m15": 32, "session_extreme_raid": 20,
-    "equal_highs_lows_sweep": 24, "vwap_reclaim": 24,
-}
 
 COST_MODEL = "maker_both_v1"
 COST_MODEL_DOC = {
@@ -568,54 +563,6 @@ def _build_signal(variant: dict, symbol: str, side: int, entry: float,
     }
 
 
-def _detect_from_closed(base_rule_id: str, rows: list[dict],
-                        next_bar: dict) -> dict | None:
-    """Детектор правила на последнем закрытом баре без будущих данных.
-
-    Детектору нужен факт существования следующего бара (orb_m15: j < n-1;
-    entry_bar = j+1). Передаём плейсхолдер с временем следующего бара и
-    ТОЛЬКО его open (high=low=close=open), без high/low/close формирующегося
-    бара — так детекция совпадает с backfill/entry_analysis и не подглядывает
-    в будущее.
-    """
-    from liquidity_desk.research import m15_strategies as m15
-    detectors = {
-        "orb_m15": m15.orb_m15,
-        "liquidity_sweep_m15": m15.liquidity_sweep_m15,
-        "bos_fvg_retest_m15": m15.bos_fvg_retest_m15,
-        "ema_pullback_m15": m15.ema_pullback_m15,
-        "session_extreme_raid": m15.session_extreme_raid,
-        "equal_highs_lows_sweep": m15.equal_highs_lows_sweep,
-        "vwap_reclaim": m15.vwap_reclaim,
-    }
-    fn = detectors.get(base_rule_id)
-    if fn is None:
-        return None
-    nxt = {"time": int(next_bar["time"]), "open": float(next_bar["open"]),
-           "high": float(next_bar["open"]), "low": float(next_bar["open"]),
-           "close": float(next_bar["open"]), "volume": 0.0}
-    try:
-        events = fn(list(rows) + [nxt])
-    except Exception:
-        return None
-    last_idx = len(rows) - 1
-    ev = next((e for e in reversed(events)
-               if int(e.get("signal_bar", -1)) == last_idx), None)
-    if not ev:
-        return None
-    side = int(ev.get("side") or 0)
-    if side not in (1, -1):
-        return None
-    try:
-        stop = float(ev["stop"])
-        tp_r = float(ev.get("tp_r") or 2.0)
-    except (KeyError, TypeError, ValueError):
-        return None
-    window = int(ev.get("window_bars") or WINDOW_BY_RULE.get(base_rule_id, M15_WINDOW))
-    return {"side": "long" if side == 1 else "short", "stop": stop,
-            "tp_r": tp_r, "window_bars": window}
-
-
 def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
                 latest: dict[str, dict] | None = None) -> tuple[list[dict], dict]:
     """Найти сигналы вариантов на последнем закрытом M15-баре символа."""
@@ -631,12 +578,13 @@ def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
         return out, skipped
     bar_time = int(rows[-1]["time"])
     next_bar = _next_bar(bars, bar_time)
+    from liquidity_desk.desk import replay_engine as replay_mod
     for variant in VARIANTS:
         if next_bar is None:
             skipped["next_open_missing"] += 1
             continue
         try:
-            sig = _detect_from_closed(variant["base_rule_id"], rows, next_bar)
+            sig = replay_mod.bot_signal(variant["base_rule_id"], rows, symbol, TF)
         except Exception:
             sig = None
         if not sig:

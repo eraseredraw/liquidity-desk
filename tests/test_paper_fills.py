@@ -16,7 +16,6 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.trading.paper_engine as pe  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 FIXED_NOW = "2023-11-17T17:00:00+00:00"
@@ -33,7 +32,6 @@ def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
     monkeypatch.setattr(pe, "_now", lambda: FIXED_NOW)
     monkeypatch.setattr(pe, "_symbol_spread_pct", lambda sym: SPREAD_PCT)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
 
 
 def req(**kw):

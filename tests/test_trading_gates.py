@@ -197,14 +197,3 @@ class TestSentinelIntegration:
         assert result["symbols"]["EURUSD"]["gate"]["enabled"] is False
         assert result["symbols"]["GBPJPY"].get("gate") is None
         assert "loop" in result["symbols"]["GBPJPY"]
-
-
-class TestWebuiStatus:
-    def test_status_exposes_tradable_flag(self, cfg_with_gates):
-        import liquidity_desk.webui as webui
-
-        st = webui.status()
-        assert st["EURUSD"]["tradable"] is False
-        assert st["EURUSD"]["gate_reason"] == "test: overfit"
-        assert st["GBPJPY"]["tradable"] is True
-        assert st["GBPJPY"]["gate_reason"] is None

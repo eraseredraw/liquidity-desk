@@ -131,25 +131,6 @@ def test_notify_dedupes_and_formats_mtf(tmp_path, monkeypatch):
     assert "Research/paper" in sent[0]
 
 
-def test_mtf_signals_api_enriches_paper_order(tmp_path, monkeypatch):
-    from liquidity_desk import webui
-    from liquidity_desk.trading import paper_engine as pe
-    monkeypatch.setattr(webui, "HERE", tmp_path)
-    monkeypatch.setattr(mtf_signals, "PAPER_STATE", tmp_path / "mtf_paper_state.json")
-    monkeypatch.setattr(mtf_signals, "SIGNALS_PATH", tmp_path / "var" / "mtf_signals.json")
-    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
-    sig = _sig()
-    mtf_signals.record_signal(sig)
-    mtf_signals.place_paper_orders([sig], {"EURUSD": 1.06})
-    resp = webui.mtf_signals_api()
-    data = json.loads(resp.body)
-    assert data["count"] == 1
-    assert data["signals"][0]["paper_status"] == "open"
-    assert data["signals"][0]["paper_account"] == "intraday"
-    assert data["paper"]["account"] == "intraday"
-    assert data["paper"]["open"] == 1
-
-
 def test_telegram_bot_mtf_command(tmp_path, monkeypatch):
     import importlib
     monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "123:test")

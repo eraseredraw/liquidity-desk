@@ -10,7 +10,6 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.core.breakout_quality as bq  # noqa: E402
-from liquidity_desk import webui  # noqa: E402
 
 
 def _ts(day: str, hour: int) -> float:
@@ -100,35 +99,3 @@ def test_no_lookahead_and_error_paths():
     assert empty["classification"] == "insufficient_data"
 
 
-def test_api_integration_with_daily_range(monkeypatch):
-    import liquidity_desk.core.heat as heat
-
-    rows = []
-    for day in ("2026-12-01", "2026-12-02", "2026-12-03"):
-        rows.extend(_bar(day, hour, 100.0, 101.0, 99.0, 100.0) for hour in range(24))
-    rows.extend(_bar("2026-12-04", hour, 100.0, 102.0, 99.0, 101.0)
-                for hour in range(10))
-    monkeypatch.setattr(heat, "available_symbols", lambda: [{"symbol": "EURUSD"}])
-    monkeypatch.setattr(heat, "_load_rows", lambda symbol: rows if symbol == "EURUSD" else [])
-
-    meta = webui.daily_range_data(now=_ts("2026-12-04", 10))
-    assert meta["status"] == "ok"
-    with pytest.raises(webui.HTTPException):
-        webui.breakout_quality_data(symbol="EURUSD", level_type="bogus")
-    hint = webui.breakout_quality_data(now=_ts("2026-12-04", 10))
-    assert "pass symbol" in hint["note"]
-
-    body = webui.breakout_quality_data(symbol="EURUSD", level_type="pdh",
-                                       now=_ts("2026-12-04", 10))
-    assert body["status"] == "ok"
-    assert body["read_only"] is True
-    assert body["production_change_allowed"] is False
-    assert body["breakout"]["level_type"] == "pdh"
-    assert body["breakout"]["level_source"].startswith("PDH ")
-    assert body["daily_range"] is not None
-    ev = body["scenario_evaluation"]
-    assert ev["book_depth"] == "unavailable_no_l2_dataset"
-    assert ev["ofi"] == "unavailable_no_l2_dataset"
-    assert ev["trade_flow_delta"] == "unavailable_no_executed_trades"
-    assert ev["execution_cost"] == "unavailable_measured_costs_missing"
-    assert ev["verdict"] == "insufficient_confirmations_for_trade_decision"

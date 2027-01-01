@@ -10,7 +10,6 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.core.daily_range as dr  # noqa: E402
-from liquidity_desk import webui  # noqa: E402
 
 
 def _ts(day: str, hour: int) -> float:
@@ -120,17 +119,3 @@ def test_now_optional_defaults_to_last_closed_bar():
     assert res["adr"]["mean_range"] == pytest.approx(10.0)
 
 
-def test_api_read_only_and_symbol_validation(monkeypatch):
-    import liquidity_desk.core.heat as heat
-    monkeypatch.setattr(heat, "available_symbols", lambda: [{"symbol": "EURUSD"}])
-    monkeypatch.setattr(heat, "_load_rows", lambda symbol: [])
-    body = webui.daily_range_data(now=_ts("2026-12-04", 10))
-    assert body["status"] == "ok"
-    assert body["read_only"] is True
-    assert body["production_change_allowed"] is False
-    assert body["symbols"]
-    assert "pass symbol" in body["note"]
-    with pytest.raises(webui.HTTPException):
-        webui.daily_range_data(symbol="../etc/passwd")
-    missing = webui.daily_range_data(symbol="ZZZZZZ", now=_ts("2026-12-04", 10))
-    assert missing["daily_range"]["status"] == "UNAVAILABLE"

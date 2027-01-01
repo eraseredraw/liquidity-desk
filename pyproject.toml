@@ -1,7 +1,7 @@
 [project]
 name = "liquidity-desk"
 version = "0.0.0"
-description = "Liquidity Desk trading analysis and monitoring toolkit"
+description = "Liquidity Desk intraday paper-trading and signal validation desk"
 requires-python = ">=3.11"
 dependencies = [
   "pandas>=2.0",
@@ -15,6 +15,7 @@ dependencies = [
 charts = ["matplotlib>=3.8"]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 markers = [
   "slow: подпроцессы и многопроцессные тесты (быстрый цикл: pytest -m 'not slow')",
 ]

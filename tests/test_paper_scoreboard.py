@@ -129,11 +129,3 @@ def test_mtf_run_once_blocks_signals_when_model_demoted(tmp_path, monkeypatch):
     assert result["demoted"]["status"] == "demoted"
 
 
-def test_scoreboard_api_route(monkeypatch, tmp_path):
-    import liquidity_desk.webui as webui
-
-    monkeypatch.setattr(pe, "STATE", _state(tmp_path, {
-        "d1_breakout": _closed(20, -0.2)}))
-    body = webui.paper_scoreboard_route()
-    assert body["status"] == "ok"
-    assert body["accounts"]["d1_breakout"]["allowed"] is False

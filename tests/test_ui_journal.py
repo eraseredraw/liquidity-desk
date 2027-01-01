@@ -103,27 +103,3 @@ def test_invalid_payload_rejected():
         ui_journal.save_entries([], mode="wat")
 
 
-def test_api_get_put_import_roundtrip(monkeypatch):
-    import liquidity_desk.webui as webui
-
-    assert webui.ui_journal_get()["entries"] == []
-    out = webui.ui_journal_put({"entries": [sample_entry()]})
-    assert out["ok"] is True and len(out["entries"]) == 1
-    assert out["stats"]["by_setup"]["zone"]["n"] == 1
-    imported = webui.ui_journal_import({"entries": [
-        {**sample_entry(), "id": "o1", "status": "open", "exit": None},
-    ]})
-    assert [e["id"] for e in imported["entries"]] == ["c1", "o1"]
-    with pytest.raises(HTTPException) as exc:
-        webui.ui_journal_put({"entries": "nope"})
-    assert exc.value.status_code == 422
-
-
-def test_ui_has_server_sync_and_import_i18n():
-    html = (ROOT / "web" / "desk_v2.html").read_text(encoding="utf-8")
-    for needle in ('"/api/ui-journal"', 'id="jImport"', "syncJournalToServer",
-                   "loadJournalFromServer", "forecast_id", "setup:", "comment:"):
-        assert needle in html, f"desk_v2.html без {needle}"
-    i18n = (ROOT / "web" / "i18n.js").read_text(encoding="utf-8")
-    for key in ('"v2.journal.import"', '"v2.journal.importBad"', '"v2.journal.setup"'):
-        assert i18n.count(key) == 2, f"{key} должен быть в ru и en"

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ru" data-theme="oxide">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>LIQUIDITY DESK</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <a class="ld-skip" href="#view" data-action="skip">К содержанию</a>
+  <header class="ld-header">
+    <div class="ld-header-inner">
+      <a class="ld-logo" href="#/now">LIQUIDITY DESK</a>
+      <nav class="ld-tabs" aria-label="Разделы">
+        <a href="#/now" data-nav="now" data-i18n="nav.now">Сейчас</a>
+        <a href="#/instrument/BTCUSD" data-nav="instrument" data-i18n="nav.instrument">Инструмент</a>
+        <a href="#/journal" data-nav="journal" data-i18n="nav.journal">Журнал</a>
+        <a href="#/check" data-nav="check" data-i18n="nav.check">Проверка</a>
+        <a href="#/risk" data-nav="risk" data-i18n="nav.risk">Риск</a>
+        <a href="#/settings" data-nav="settings" data-i18n="nav.settings">Настройки</a>
+      </nav>
+      <div class="ld-header-right">
+        <span class="ld-sentinel" id="sentinelDot" data-tone="mut"><i class="ld-dot" aria-hidden="true"></i><span id="sentinelText">sentinel —</span></span>
+        <span class="ld-fresh-badge" id="freshBadge" data-tone="mut">—</span>
+        <button class="btn" type="button" data-action="refresh" data-i18n="btn.refresh">Обновить</button>
+        <button class="btn btn-ghost" type="button" data-action="toggle-lang" id="btnLang" aria-label="Язык интерфейса">EN</button>
+      </div>
+    </div>
+  </header>
+  <main class="ld-main" id="main">
+    <div id="view" class="ld-view" tabindex="-1"></div>
+  </main>
+  <div id="toasts" class="ld-toasts" aria-live="polite"></div>
+  <noscript><div class="ld-view"><div class="ld-banner error">Для работы деска нужен JavaScript.</div></div></noscript>
+  <script src="/vendor_lwc.js"></script>
+  <script src="/js/core.js"></script>
+  <script src="/js/ui.js"></script>
+  <script src="/js/views-now.js"></script>
+  <script src="/js/views-instrument.js"></script>
+  <script src="/js/views-journal.js"></script>
+  <script src="/js/views-check.js"></script>
+  <script src="/js/views-risk.js"></script>
+  <script src="/js/views-settings.js"></script>
+  <script src="/js/chart.js"></script>
+  <script src="/js/app.js"></script>
+</body>
+</html>

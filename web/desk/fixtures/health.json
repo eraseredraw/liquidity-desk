@@ -1,0 +1,59 @@
+{
+  "ok": true,
+  "server_time_utc": "2027-01-01T10:00:00Z",
+  "sentinel": {
+    "alive": true,
+    "last_beat_utc": "2027-01-01T09:59:20Z",
+    "age_sec": 40
+  },
+  "data": {
+    "stale": false,
+    "sources": [
+      {
+        "symbol": "BTCUSD",
+        "provider": "yahoo",
+        "last_bar_utc": "2027-01-01T09:58:00Z",
+        "age_sec": 120,
+        "stale": false
+      },
+      {
+        "symbol": "SOLUSD",
+        "provider": "yahoo",
+        "last_bar_utc": "2027-01-01T09:58:00Z",
+        "age_sec": 120,
+        "stale": false
+      },
+      {
+        "symbol": "XAUUSD",
+        "provider": "twelvedata",
+        "last_bar_utc": "2027-01-01T09:57:00Z",
+        "age_sec": 180,
+        "stale": false
+      },
+      {
+        "symbol": "EURUSD",
+        "provider": "twelvedata",
+        "last_bar_utc": "2027-01-01T09:58:00Z",
+        "age_sec": 120,
+        "stale": false
+      },
+      {
+        "symbol": "ETHUSD",
+        "provider": "yahoo",
+        "last_bar_utc": "2027-01-01T09:51:00Z",
+        "age_sec": 540,
+        "stale": true
+      }
+    ]
+  },
+  "services": [
+    {
+      "name": "desk_app",
+      "alive": true
+    },
+    {
+      "name": "sentinel",
+      "alive": true
+    }
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "server_time_utc": "2027-01-01T10:00:00Z",
+  "summary": {
+    "armed": 0,
+    "triggered": 0,
+    "active": 0,
+    "closed_today": 0,
+    "today_realized_r": null,
+    "open_risk_r": null,
+    "next_event": null
+  },
+  "instruments": [],
+  "active_signals": []
+}

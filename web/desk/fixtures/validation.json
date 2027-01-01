@@ -1,0 +1,40 @@
+{
+  "verdict": "caveats",
+  "backtest_vs_paper": [
+    {
+      "strategy": "d1_breakout",
+      "period": "2026-09-01 — 2026-12-31",
+      "backtest": {
+        "trades": 210,
+        "hit_rate": 0.47,
+        "avg_r": 0.12
+      },
+      "paper": {
+        "trades": 14,
+        "hit_rate": 0.43,
+        "avg_r": 0.05
+      },
+      "diff_note": "расхождение hit rate 4 п.п. в пределах допуска 10 п.п.; paper-выборка мала (14 сделок)"
+    }
+  ],
+  "data_health": {
+    "ok": true,
+    "warnings": [
+      {
+        "symbol": "ETHUSD",
+        "issue": "последний бар старше 5 интервалов (9 мин)",
+        "severity": "warn"
+      }
+    ]
+  },
+  "cost_sensitivity": {
+    "gross_avg_r": 0.5,
+    "net_avg_r": 0.21,
+    "breakeven_cost_bps": 4.2
+  },
+  "notes": [
+    "Выборка мала: XAUUSD Sweep+Reclaim n=18 < 30 — предварительно.",
+    "FVG Retest помечен «не торговать»: expectancy −0.04R после издержек (n=38).",
+    "Сигнал — проверяемый прогноз, а не гарантия. Точность считается автоматически по закрытым сигналам."
+  ]
+}

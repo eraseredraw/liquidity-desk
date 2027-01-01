@@ -1,0 +1,992 @@
+{
+  "items": [
+    {
+      "id": "sig_20270101T094500Z_BTCUSD_orb_m15",
+      "created_at_utc": "2027-01-01T09:45:02Z",
+      "known_at_utc": "2027-01-01T09:45:05Z",
+      "expires_at_utc": "2027-01-01T17:45:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "BTCUSD",
+      "direction": "long",
+      "rule_id": "orb_m15",
+      "rule_version": "1",
+      "setup_name": "ORB M15",
+      "status": "triggered",
+      "entry": {
+        "price": 87350,
+        "zone": [
+          87300,
+          87400
+        ]
+      },
+      "invalidation": {
+        "price": 87100,
+        "reason": "закрытие бара ниже зоны"
+      },
+      "targets": [
+        {
+          "price": 87600,
+          "label": "TP1",
+          "r": 1
+        },
+        {
+          "price": 87850,
+          "label": "TP2",
+          "r": 2
+        }
+      ],
+      "rr": 2,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 high 87 300 снят в 09:30 UTC"
+          },
+          {
+            "label": "Реклейм",
+            "value": "закрытие M15 выше 87 350"
+          },
+          {
+            "label": "Объём vs среднее",
+            "value": "1.4×"
+          },
+          {
+            "label": "ATR-перцентиль",
+            "value": "62"
+          },
+          {
+            "label": "Спред",
+            "value": "1.2 bps"
+          }
+        ],
+        "mechanism": "За уровнем 87 300 стоят стопы и лимитники — ликвидность-магнит.",
+        "rule_summary": "ORB M15: пробой диапазона 09:00 UTC с ретестом",
+        "invalidation_text": "закрытие 15m бара ниже 87 100"
+      },
+      "stats": {
+        "n": 120,
+        "hit_rate": 0.58,
+        "hit_rate_ci": [
+          0.49,
+          0.66
+        ],
+        "oos_hit_rate": 0.55,
+        "avg_r": 0.21,
+        "caveat": "выборка 120, OOS 40"
+      },
+      "context": {
+        "session": "Лондон",
+        "htf_bias": "bullish",
+        "atr_pctile": 62,
+        "spread_bps": 1.2,
+        "funding_pct": 0.01,
+        "oi_change_pct": 1.4,
+        "next_event": null
+      },
+      "outcome": null,
+      "source": "paper",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20270101T081500Z_SOLUSD_sweep_reclaim_m15",
+      "created_at_utc": "2027-01-01T08:15:02Z",
+      "known_at_utc": "2027-01-01T08:15:05Z",
+      "expires_at_utc": "2027-01-01T16:15:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "SOLUSD",
+      "direction": "short",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "active",
+      "entry": {
+        "price": 182.4,
+        "zone": [
+          182.2,
+          182.8
+        ]
+      },
+      "invalidation": {
+        "price": 184.6,
+        "reason": "закрытие бара выше 184.6"
+      },
+      "targets": [
+        {
+          "price": 179.2,
+          "label": "TP1",
+          "r": 1.45
+        },
+        {
+          "price": 176,
+          "label": "TP2",
+          "r": 2.9
+        }
+      ],
+      "rr": 1.45,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 high 184.5 снят в 08:00 UTC"
+          },
+          {
+            "label": "Реклейм",
+            "value": "закрытие M15 ниже 182.8"
+          },
+          {
+            "label": "Объём vs среднее",
+            "value": "1.8×"
+          }
+        ],
+        "mechanism": "Снятие равных хаёв собрало стопы шортистов — возврат под уровень.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного хая + возврат под уровень",
+        "invalidation_text": "закрытие 15m бара выше 184.6"
+      },
+      "stats": {
+        "n": 64,
+        "hit_rate": 0.55,
+        "hit_rate_ci": [
+          0.43,
+          0.67
+        ],
+        "oos_hit_rate": 0.52,
+        "avg_r": 0.18,
+        "caveat": "выборка 64, OOS 21"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "bearish",
+        "atr_pctile": 58,
+        "spread_bps": 2,
+        "funding_pct": 0.01,
+        "oi_change_pct": 2.1,
+        "next_event": null
+      },
+      "outcome": null,
+      "source": "paper",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20270101T094000Z_XAUUSD_sweep_reclaim_m15",
+      "created_at_utc": "2027-01-01T09:40:02Z",
+      "known_at_utc": "2027-01-01T09:40:05Z",
+      "expires_at_utc": "2027-01-01T17:40:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "XAUUSD",
+      "direction": "long",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "armed",
+      "entry": {
+        "price": 2652,
+        "zone": [
+          2648,
+          2653
+        ]
+      },
+      "invalidation": {
+        "price": 2638,
+        "reason": "закрытие бара ниже 2638"
+      },
+      "targets": [
+        {
+          "price": 2668,
+          "label": "TP1",
+          "r": 1.14
+        },
+        {
+          "price": 2685,
+          "label": "TP2",
+          "r": 2.36
+        }
+      ],
+      "rr": 1.14,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 low 2648 снят в 09:15 UTC"
+          },
+          {
+            "label": "Сессия",
+            "value": "Лондон, активна"
+          }
+        ],
+        "mechanism": "Под равными лоями стоят стопы лонгов — ликвидность-магнит.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного лоя + возврат выше уровня",
+        "invalidation_text": "закрытие 15m бара ниже 2638"
+      },
+      "stats": {
+        "n": 18,
+        "hit_rate": 0.5,
+        "hit_rate_ci": [
+          0.29,
+          0.71
+        ],
+        "oos_hit_rate": null,
+        "avg_r": 0.08,
+        "caveat": "выборка 18 < 30, OOS нет"
+      },
+      "context": {
+        "session": "Лондон",
+        "htf_bias": "bullish",
+        "atr_pctile": 48,
+        "spread_bps": 1.8,
+        "funding_pct": null,
+        "oi_change_pct": null,
+        "next_event": {
+          "title": "CPI (США)",
+          "time_utc": "2027-01-01T11:30:00Z"
+        }
+      },
+      "outcome": null,
+      "source": "paper",
+      "rulebook_status": "probation"
+    },
+    {
+      "id": "sig_20270101T090000Z_EURUSD_d1_breakout",
+      "created_at_utc": "2027-01-01T09:00:00Z",
+      "known_at_utc": "2027-01-01T09:00:03Z",
+      "expires_at_utc": "2027-01-02T09:00:00Z",
+      "window_bars": 24,
+      "tf": "1h",
+      "symbol": "EURUSD",
+      "direction": "long",
+      "rule_id": "d1_breakout",
+      "rule_version": "1",
+      "setup_name": "D1 Breakout",
+      "status": "watching",
+      "entry": {
+        "price": 1.086,
+        "zone": [
+          1.0845,
+          1.0865
+        ]
+      },
+      "invalidation": {
+        "price": 1.079,
+        "reason": "закрытие дня ниже 1.0790"
+      },
+      "targets": [
+        {
+          "price": 1.098,
+          "label": "TP1",
+          "r": 1.71
+        },
+        {
+          "price": 1.106,
+          "label": "TP2",
+          "r": 2.86
+        }
+      ],
+      "rr": 1.71,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Уровень",
+            "value": "D1 high 1.0860"
+          }
+        ],
+        "mechanism": "Пробой дневного диапазона открывает путь к верхней границе аукциона.",
+        "rule_summary": "D1 Breakout: закрытие выше Donchian-20",
+        "invalidation_text": "закрытие дня ниже 1.0790"
+      },
+      "stats": {
+        "n": 210,
+        "hit_rate": 0.47,
+        "hit_rate_ci": [
+          0.4,
+          0.54
+        ],
+        "oos_hit_rate": 0.45,
+        "avg_r": 0.12,
+        "caveat": "выборка 210, OOS 62"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "neutral",
+        "atr_pctile": 35,
+        "spread_bps": 0.6,
+        "funding_pct": null,
+        "oi_change_pct": null,
+        "next_event": null
+      },
+      "outcome": null,
+      "source": "backtest",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20270101T070000Z_ETHUSD_fvg_retest_m15",
+      "created_at_utc": "2027-01-01T07:00:00Z",
+      "known_at_utc": "2027-01-01T07:00:04Z",
+      "expires_at_utc": "2027-01-01T15:00:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "ETHUSD",
+      "direction": "long",
+      "rule_id": "fvg_retest_m15",
+      "rule_version": "1",
+      "setup_name": "FVG Retest",
+      "status": "watching",
+      "entry": {
+        "price": 3120,
+        "zone": [
+          3105,
+          3125
+        ]
+      },
+      "invalidation": {
+        "price": 3070,
+        "reason": "закрытие бара ниже 3070"
+      },
+      "targets": [
+        {
+          "price": 3190,
+          "label": "TP1",
+          "r": 1.4
+        }
+      ],
+      "rr": 1.4,
+      "rationale": {
+        "facts": [
+          {
+            "label": "FVG",
+            "value": "M15 3105–3125"
+          }
+        ],
+        "mechanism": "Незакрытый дисбаланс тянет цену обратно к центру зоны.",
+        "rule_summary": "FVG Retest M15",
+        "invalidation_text": "закрытие 15m бара ниже 3070"
+      },
+      "stats": {
+        "n": 38,
+        "hit_rate": 0.39,
+        "hit_rate_ci": [
+          0.25,
+          0.55
+        ],
+        "oos_hit_rate": 0.33,
+        "avg_r": -0.04,
+        "caveat": "выборка 38, OOS 14; expectancy отрицательный после издержек"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "bearish",
+        "atr_pctile": 44,
+        "spread_bps": 2.4,
+        "funding_pct": 0.01,
+        "oi_change_pct": -0.8,
+        "next_event": null
+      },
+      "outcome": null,
+      "source": "backtest",
+      "rulebook_status": "retired"
+    },
+    {
+      "id": "sig_20270101T051505Z_BTCUSD_orb_m15",
+      "created_at_utc": "2027-01-01T05:15:02Z",
+      "known_at_utc": "2027-01-01T05:15:05Z",
+      "expires_at_utc": "2027-01-01T13:15:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "BTCUSD",
+      "direction": "long",
+      "rule_id": "orb_m15",
+      "rule_version": "1",
+      "setup_name": "ORB M15",
+      "status": "closed_tp",
+      "entry": {
+        "price": 87350,
+        "zone": [
+          87300,
+          87400
+        ]
+      },
+      "invalidation": {
+        "price": 87100,
+        "reason": "закрытие бара ниже зоны"
+      },
+      "targets": [
+        {
+          "price": 87600,
+          "label": "TP1",
+          "r": 1
+        },
+        {
+          "price": 87850,
+          "label": "TP2",
+          "r": 2
+        }
+      ],
+      "rr": 2,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 high 87 300 снят в 09:30 UTC"
+          },
+          {
+            "label": "Реклейм",
+            "value": "закрытие M15 выше 87 350"
+          },
+          {
+            "label": "Объём vs среднее",
+            "value": "1.4×"
+          },
+          {
+            "label": "ATR-перцентиль",
+            "value": "62"
+          },
+          {
+            "label": "Спред",
+            "value": "1.2 bps"
+          }
+        ],
+        "mechanism": "За уровнем 87 300 стоят стопы и лимитники — ликвидность-магнит.",
+        "rule_summary": "ORB M15: пробой диапазона 09:00 UTC с ретестом",
+        "invalidation_text": "закрытие 15m бара ниже 87 100"
+      },
+      "stats": {
+        "n": 120,
+        "hit_rate": 0.58,
+        "hit_rate_ci": [
+          0.49,
+          0.66
+        ],
+        "oos_hit_rate": 0.55,
+        "avg_r": 0.21,
+        "caveat": "выборка 120, OOS 40"
+      },
+      "context": {
+        "session": "Лондон",
+        "htf_bias": "bullish",
+        "atr_pctile": 62,
+        "spread_bps": 1.2,
+        "funding_pct": 0.01,
+        "oi_change_pct": 1.4,
+        "next_event": null
+      },
+      "outcome": {
+        "exit_price": 87725,
+        "exit_at_utc": "2027-01-01T06:15:00Z",
+        "r": 1.5,
+        "mfe_r": 1.7,
+        "mae_r": -0.2,
+        "bars_to_target": 6,
+        "reason": "tp"
+      },
+      "source": "paper",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20261231T143005Z_XAUUSD_sweep_reclaim_m15",
+      "created_at_utc": "2026-12-31T14:30:02Z",
+      "known_at_utc": "2026-12-31T14:30:05Z",
+      "expires_at_utc": "2026-12-31T22:30:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "XAUUSD",
+      "direction": "long",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "closed_sl",
+      "entry": {
+        "price": 2652,
+        "zone": [
+          2648,
+          2653
+        ]
+      },
+      "invalidation": {
+        "price": 2638,
+        "reason": "закрытие бара ниже 2638"
+      },
+      "targets": [
+        {
+          "price": 2668,
+          "label": "TP1",
+          "r": 1.14
+        },
+        {
+          "price": 2685,
+          "label": "TP2",
+          "r": 2.36
+        }
+      ],
+      "rr": 1.14,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 low 2648 снят в 09:15 UTC"
+          },
+          {
+            "label": "Сессия",
+            "value": "Лондон, активна"
+          }
+        ],
+        "mechanism": "Под равными лоями стоят стопы лонгов — ликвидность-магнит.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного лоя + возврат выше уровня",
+        "invalidation_text": "закрытие 15m бара ниже 2638"
+      },
+      "stats": {
+        "n": 18,
+        "hit_rate": 0.5,
+        "hit_rate_ci": [
+          0.29,
+          0.71
+        ],
+        "oos_hit_rate": null,
+        "avg_r": 0.08,
+        "caveat": "выборка 18 < 30, OOS нет"
+      },
+      "context": {
+        "session": "Лондон",
+        "htf_bias": "bullish",
+        "atr_pctile": 48,
+        "spread_bps": 1.8,
+        "funding_pct": null,
+        "oi_change_pct": null,
+        "next_event": {
+          "title": "CPI (США)",
+          "time_utc": "2027-01-01T11:30:00Z"
+        }
+      },
+      "outcome": {
+        "exit_price": 2638,
+        "exit_at_utc": "2026-12-31T15:10:00Z",
+        "r": -1,
+        "mfe_r": 0.3,
+        "mae_r": -1,
+        "bars_to_target": 4,
+        "reason": "sl"
+      },
+      "source": "paper",
+      "rulebook_status": "probation"
+    },
+    {
+      "id": "sig_20261231T100005Z_SOLUSD_sweep_reclaim_m15",
+      "created_at_utc": "2026-12-31T10:00:02Z",
+      "known_at_utc": "2026-12-31T10:00:05Z",
+      "expires_at_utc": "2026-12-31T18:00:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "SOLUSD",
+      "direction": "short",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "closed_tp",
+      "entry": {
+        "price": 182.4,
+        "zone": [
+          182.2,
+          182.8
+        ]
+      },
+      "invalidation": {
+        "price": 184.6,
+        "reason": "закрытие бара выше 184.6"
+      },
+      "targets": [
+        {
+          "price": 179.2,
+          "label": "TP1",
+          "r": 1.45
+        },
+        {
+          "price": 176,
+          "label": "TP2",
+          "r": 2.9
+        }
+      ],
+      "rr": 1.45,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 high 184.5 снят в 08:00 UTC"
+          },
+          {
+            "label": "Реклейм",
+            "value": "закрытие M15 ниже 182.8"
+          },
+          {
+            "label": "Объём vs среднее",
+            "value": "1.8×"
+          }
+        ],
+        "mechanism": "Снятие равных хаёв собрало стопы шортистов — возврат под уровень.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного хая + возврат под уровень",
+        "invalidation_text": "закрытие 15m бара выше 184.6"
+      },
+      "stats": {
+        "n": 64,
+        "hit_rate": 0.55,
+        "hit_rate_ci": [
+          0.43,
+          0.67
+        ],
+        "oos_hit_rate": 0.52,
+        "avg_r": 0.18,
+        "caveat": "выборка 64, OOS 21"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "bearish",
+        "atr_pctile": 58,
+        "spread_bps": 2,
+        "funding_pct": 0.01,
+        "oi_change_pct": 2.1,
+        "next_event": null
+      },
+      "outcome": {
+        "exit_price": 179.2,
+        "exit_at_utc": "2026-12-31T11:30:00Z",
+        "r": 0.9,
+        "mfe_r": 1.1,
+        "mae_r": -0.25,
+        "bars_to_target": 5,
+        "reason": "tp"
+      },
+      "source": "paper",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20261230T044505Z_SOLUSD_sweep_reclaim_m15",
+      "created_at_utc": "2026-12-30T04:45:02Z",
+      "known_at_utc": "2026-12-30T04:45:05Z",
+      "expires_at_utc": "2026-12-30T12:45:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "SOLUSD",
+      "direction": "short",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "closed_timeout",
+      "entry": {
+        "price": 182.4,
+        "zone": [
+          182.2,
+          182.8
+        ]
+      },
+      "invalidation": {
+        "price": 184.6,
+        "reason": "закрытие бара выше 184.6"
+      },
+      "targets": [
+        {
+          "price": 179.2,
+          "label": "TP1",
+          "r": 1.45
+        },
+        {
+          "price": 176,
+          "label": "TP2",
+          "r": 2.9
+        }
+      ],
+      "rr": 1.45,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 high 184.5 снят в 08:00 UTC"
+          },
+          {
+            "label": "Реклейм",
+            "value": "закрытие M15 ниже 182.8"
+          },
+          {
+            "label": "Объём vs среднее",
+            "value": "1.8×"
+          }
+        ],
+        "mechanism": "Снятие равных хаёв собрало стопы шортистов — возврат под уровень.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного хая + возврат под уровень",
+        "invalidation_text": "закрытие 15m бара выше 184.6"
+      },
+      "stats": {
+        "n": 64,
+        "hit_rate": 0.55,
+        "hit_rate_ci": [
+          0.43,
+          0.67
+        ],
+        "oos_hit_rate": 0.52,
+        "avg_r": 0.18,
+        "caveat": "выборка 64, OOS 21"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "bearish",
+        "atr_pctile": 58,
+        "spread_bps": 2,
+        "funding_pct": 0.01,
+        "oi_change_pct": 2.1,
+        "next_event": null
+      },
+      "outcome": {
+        "exit_price": 181.9,
+        "exit_at_utc": "2026-12-30T12:45:00Z",
+        "r": 0.12,
+        "mfe_r": 0.5,
+        "mae_r": -0.3,
+        "bars_to_target": 32,
+        "reason": "timeout"
+      },
+      "source": "paper",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20261230T160005Z_EURUSD_d1_breakout",
+      "created_at_utc": "2026-12-30T16:00:02Z",
+      "known_at_utc": "2026-12-30T16:00:05Z",
+      "expires_at_utc": "2026-12-31T16:00:00Z",
+      "window_bars": 24,
+      "tf": "1h",
+      "symbol": "EURUSD",
+      "direction": "long",
+      "rule_id": "d1_breakout",
+      "rule_version": "1",
+      "setup_name": "D1 Breakout",
+      "status": "closed_invalidated",
+      "entry": {
+        "price": 1.086,
+        "zone": [
+          1.0845,
+          1.0865
+        ]
+      },
+      "invalidation": {
+        "price": 1.079,
+        "reason": "закрытие дня ниже 1.0790"
+      },
+      "targets": [
+        {
+          "price": 1.098,
+          "label": "TP1",
+          "r": 1.71
+        },
+        {
+          "price": 1.106,
+          "label": "TP2",
+          "r": 2.86
+        }
+      ],
+      "rr": 1.71,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Уровень",
+            "value": "D1 high 1.0860"
+          }
+        ],
+        "mechanism": "Пробой дневного диапазона открывает путь к верхней границе аукциона.",
+        "rule_summary": "D1 Breakout: закрытие выше Donchian-20",
+        "invalidation_text": "закрытие дня ниже 1.0790"
+      },
+      "stats": {
+        "n": 210,
+        "hit_rate": 0.47,
+        "hit_rate_ci": [
+          0.4,
+          0.54
+        ],
+        "oos_hit_rate": 0.45,
+        "avg_r": 0.12,
+        "caveat": "выборка 210, OOS 62"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "neutral",
+        "atr_pctile": 35,
+        "spread_bps": 0.6,
+        "funding_pct": null,
+        "oi_change_pct": null,
+        "next_event": null
+      },
+      "outcome": {
+        "exit_price": 1.0875,
+        "exit_at_utc": "2026-12-30T16:30:00Z",
+        "r": -0.15,
+        "mfe_r": 0.1,
+        "mae_r": -0.2,
+        "bars_to_target": 2,
+        "reason": "invalidated"
+      },
+      "source": "backtest",
+      "rulebook_status": "active"
+    },
+    {
+      "id": "sig_20261227T091505Z_XAUUSD_sweep_reclaim_m15",
+      "created_at_utc": "2026-12-27T09:15:02Z",
+      "known_at_utc": "2026-12-27T09:15:05Z",
+      "expires_at_utc": "2026-12-27T17:15:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "XAUUSD",
+      "direction": "long",
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "status": "closed_tp",
+      "entry": {
+        "price": 2652,
+        "zone": [
+          2648,
+          2653
+        ]
+      },
+      "invalidation": {
+        "price": 2638,
+        "reason": "закрытие бара ниже 2638"
+      },
+      "targets": [
+        {
+          "price": 2668,
+          "label": "TP1",
+          "r": 1.14
+        },
+        {
+          "price": 2685,
+          "label": "TP2",
+          "r": 2.36
+        }
+      ],
+      "rr": 1.14,
+      "rationale": {
+        "facts": [
+          {
+            "label": "Снятие уровня",
+            "value": "H1 low 2648 снят в 09:15 UTC"
+          },
+          {
+            "label": "Сессия",
+            "value": "Лондон, активна"
+          }
+        ],
+        "mechanism": "Под равными лоями стоят стопы лонгов — ликвидность-магнит.",
+        "rule_summary": "Sweep+Reclaim M15: снятие равного лоя + возврат выше уровня",
+        "invalidation_text": "закрытие 15m бара ниже 2638"
+      },
+      "stats": {
+        "n": 18,
+        "hit_rate": 0.5,
+        "hit_rate_ci": [
+          0.29,
+          0.71
+        ],
+        "oos_hit_rate": null,
+        "avg_r": 0.08,
+        "caveat": "выборка 18 < 30, OOS нет"
+      },
+      "context": {
+        "session": "Лондон",
+        "htf_bias": "bullish",
+        "atr_pctile": 48,
+        "spread_bps": 1.8,
+        "funding_pct": null,
+        "oi_change_pct": null,
+        "next_event": {
+          "title": "CPI (США)",
+          "time_utc": "2027-01-01T11:30:00Z"
+        }
+      },
+      "outcome": {
+        "exit_price": 2668,
+        "exit_at_utc": "2026-12-27T12:00:00Z",
+        "r": 1.2,
+        "mfe_r": 1.4,
+        "mae_r": -0.2,
+        "bars_to_target": 8,
+        "reason": "tp"
+      },
+      "source": "backtest",
+      "rulebook_status": "probation"
+    },
+    {
+      "id": "sig_20261229T160005Z_ETHUSD_fvg_retest_m15",
+      "created_at_utc": "2026-12-29T16:00:02Z",
+      "known_at_utc": "2026-12-29T16:00:05Z",
+      "expires_at_utc": "2026-12-30T00:00:00Z",
+      "window_bars": 32,
+      "tf": "15m",
+      "symbol": "ETHUSD",
+      "direction": "long",
+      "rule_id": "fvg_retest_m15",
+      "rule_version": "1",
+      "setup_name": "FVG Retest",
+      "status": "closed_sl",
+      "entry": {
+        "price": 3120,
+        "zone": [
+          3105,
+          3125
+        ]
+      },
+      "invalidation": {
+        "price": 3070,
+        "reason": "закрытие бара ниже 3070"
+      },
+      "targets": [
+        {
+          "price": 3190,
+          "label": "TP1",
+          "r": 1.4
+        }
+      ],
+      "rr": 1.4,
+      "rationale": {
+        "facts": [
+          {
+            "label": "FVG",
+            "value": "M15 3105–3125"
+          }
+        ],
+        "mechanism": "Незакрытый дисбаланс тянет цену обратно к центру зоны.",
+        "rule_summary": "FVG Retest M15",
+        "invalidation_text": "закрытие 15m бара ниже 3070"
+      },
+      "stats": {
+        "n": 38,
+        "hit_rate": 0.39,
+        "hit_rate_ci": [
+          0.25,
+          0.55
+        ],
+        "oos_hit_rate": 0.33,
+        "avg_r": -0.04,
+        "caveat": "выборка 38, OOS 14; expectancy отрицательный после издержек"
+      },
+      "context": {
+        "session": "Азия",
+        "htf_bias": "bearish",
+        "atr_pctile": 44,
+        "spread_bps": 2.4,
+        "funding_pct": 0.01,
+        "oi_change_pct": -0.8,
+        "next_event": null
+      },
+      "outcome": {
+        "exit_price": 3070,
+        "exit_at_utc": "2026-12-29T18:00:00Z",
+        "r": -1,
+        "mfe_r": 0.2,
+        "mae_r": -1,
+        "bars_to_target": 6,
+        "reason": "sl"
+      },
+      "source": "backtest",
+      "rulebook_status": "retired"
+    }
+  ],
+  "total": 12
+}

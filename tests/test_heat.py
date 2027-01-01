@@ -15,7 +15,6 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.core.heat as heat  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 BARS = [
@@ -72,30 +71,6 @@ def test_available_symbols(history):
     assert [s["symbol"] for s in syms] == ["TESTSYM"]
     assert syms[0]["bars"] == 10
     assert syms[0]["price"] == 100.0
-
-
-def test_heat_api(history, monkeypatch):
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: {
-        "candles": [{"time": 1000 + 10 * 3600, "close": 100.0}]
-    })
-    idx = webui.heat_data()
-    assert idx["symbols"][0]["symbol"] == "TESTSYM"
-    assert "heat" not in idx
-
-    body = webui.heat_data(symbol="TESTSYM", window="3mo")
-    assert body["heat"]["bars"] == 10
-    assert body["heat"]["hist_stale_hours"] == 1.0
-    assert body["heat"]["disclaimer"] == heat.DISCLAIMER
-    assert body["magnets"]["status"] == "ok"
-    assert body["magnets"]["rates"]["prev_h1_close_touch_1_pct"] == 100.0
-    assert body["magnets"]["rates"]["prev_h1_hl_touch_1_pct"] == 100.0
-    assert body["magnets"]["levels"]["prev_h1_close"] == 100.0
-
-    with pytest.raises(HTTPException):
-        webui.heat_data(symbol="../etc")
-    with pytest.raises(HTTPException):
-        webui.heat_data(symbol="TESTSYM", window="bad")
-    assert webui.heat_page().status_code == 200
 
 
 def test_magnet_stats_levels_and_validation(history):

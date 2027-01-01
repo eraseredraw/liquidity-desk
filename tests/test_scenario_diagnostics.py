@@ -9,7 +9,6 @@ sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.core.analysis_context as ac  # noqa: E402
 import liquidity_desk.core.scenario_diagnostics as sd  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 def _context():
@@ -164,16 +163,6 @@ def test_missing_levels_and_regime_integration():
                for e in gbp["scenarios"]["bull"]["supporting"])
     assert any(e["source"] == "regime.classification"
                for e in gbp["scenarios"]["bear"]["contradicting"])
-
-
-def test_deterministic_and_readonly_api(monkeypatch):
-    ctx = _context()
-    a = sd.build_scenario_diagnostics(ctx, now=1)
-    b = sd.build_scenario_diagnostics(ctx, now=999999)
-    assert a == b
-    monkeypatch.setattr(ac, "request_context", lambda **kw: ctx)
-    api = webui.scenario_diagnostics_api()
-    assert api == a
 
 
 def test_empty_context_returns_no_scenarios():

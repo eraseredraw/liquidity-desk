@@ -8,7 +8,7 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -21,19 +21,14 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt pytest ruff
-      # data_source.json — локальный секрет, в репозитории его нет. Пустой
-      # telegram.token заставляет сетевой тест бота корректно skip-нуться.
       - name: Local-only config stub
         run: |
           printf '%s\n' '{"twelvedata_key":"","finnhub_key":"","telegram":{"token":"","chat_id":""},"llm":{"NEUROAPI_API_KEY":""},"openrouter_key":""}' > config/data_source.json
       - name: Ruff
         run: ruff check .
-      # slow — подпроцессы/многопроцессные тесты (маркер в pyproject.toml).
-      # test_market_quotes_api.py — живой котировочный провайдер: в чистом CI
-      # дискового кэша нет, фоновый рефреш ещё не успел записать бар → флейк.
       - name: Pytest (offline-safe)
-        run: pytest -q -m "not slow" --ignore=tests/test_market_quotes_api.py
-      - name: Node render tests
+        run: pytest -q -m "not slow"
+      - name: Node SPA tests
         run: |
           for f in tests/*.mjs; do
             echo "== $f"

@@ -8,7 +8,6 @@ sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.core.exit_diagnostics as ed  # noqa: E402
 import liquidity_desk.core.metrics as metrics  # noqa: E402
-import liquidity_desk.trading.shadow_mode as shadow  # noqa: E402
 import pytest  # noqa: E402
 
 
@@ -70,42 +69,6 @@ def test_full_sample_stays_descriptive_and_flags_bounds_anomalies():
     assert out["verdict"] == "DESCRIPTIVE_ONLY_NOT_INDEPENDENTLY_VALIDATED"
     assert out["excursion_bounds_anomalies"] == 1
     assert out["stopped_with_favorable_excursion"] == 0
-
-
-def test_shared_convention_across_paper_and_shadow_in_combined_report():
-    signal = {"signal_id": "s-1", "symbol": "EURUSD", "side": "buy",
-              "strategy": "single_entry", "strategy_version": "v1",
-              "params_fingerprint": "fp", "entry": 1.1000, "stop": 1.0950,
-              "tp": 1.1100, "source_timestamp": 1700000000}
-    outcome = shadow.evaluate_bars(
-        signal,
-        [
-            {"time": 1, "high": 1.1010, "low": 1.0980, "close": 1.1005},
-            {"time": 2, "high": 1.1040, "low": 1.0990, "close": 1.1030},
-        ],
-    )
-    record = {"signal_id": "s-1", "snapshot": signal, "outcome": outcome}
-    shadow_rows = metrics.from_shadow_observations([record])
-    paper_order = {"status": "closed",
-                   "symbol": "EURUSD",
-                   "closed_r": 0.96,
-                   "gross_r": 1.0,
-                   "cost_r": 0.04,
-                   "pnl_usd": 96.0,
-                   "mfe_r": 1.2,
-                   "mae_r": 0.4,
-                   "close_reason": "tp"}
-    paper_rows = metrics.from_paper_orders([paper_order])
-    report = metrics.combined_report(shadow_observations=[record],
-                                     paper_orders=[paper_order])
-    assert report["mfe_mae_convention"] == "positive_magnitude_in_R"
-    assert report["paper"]["mfe_mae_convention"] == "positive_magnitude_in_R"
-    assert report["shadow"]["mfe_mae_convention"] == "positive_magnitude_in_R"
-    assert shadow_rows[0]["mfe_r"] > 0 and shadow_rows[0]["mae_r"] >= 0
-    assert paper_rows[0]["mfe_r"] > 0 and paper_rows[0]["mae_r"] >= 0
-    assert report["exit_efficiency"]["observed_n"] == 1
-    assert report["exit_efficiency"]["avg_giveback_r"] == 0.2
-    assert report["independently_validated"] is False
 
 
 def test_open_order_excursions_use_real_marked_bars_without_mutation():

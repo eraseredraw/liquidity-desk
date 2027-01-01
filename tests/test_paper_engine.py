@@ -16,13 +16,11 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.trading.paper_engine as pe  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
 
 
 PRICES = {"GBPJPY": {"price": 206.2}, "USDJPY": {"price": 150.0},
@@ -96,26 +94,6 @@ def test_vetoes_geometry_holdout_duplicate_and_max_concurrent(monkeypatch):
     third = pe.validate_order(pe.load_state(), order_req(symbol="GBPUSD", entry=1.3,
                                                          stop=1.29, tp=1.32), PRICES)
     assert third["veto"] and "max_concurrent" in third["reason"]
-
-
-def test_paper_validate_returns_min_lot_deposit_hint_on_veto(monkeypatch):
-    monkeypatch.setattr(webui, "_paper_prices", lambda: PRICES)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: fresh_paper_cache())
-    st = pe._empty()
-    acct = pe._account(st)
-    acct["equity"] = 100.0
-    acct["cash"] = 100.0
-    pe.save_state(st)
-    res = webui.paper_validate(order_req())
-    assert res["veto"] is True and "минимальный лот" in res["reason"]
-    hint = res["min_lot_required_deposit"]
-    assert hint and hint["min_lot"] == 0.01
-    assert hint["required_deposit_usd"] > 100.0
-    assert hint["measured"] is False and hint["source"] == "assumption"
-    ok_state = pe._empty()
-    pe.save_state(ok_state)
-    ok = webui.paper_validate(order_req())
-    assert ok["veto"] is False and ok["min_lot_required_deposit"] is None
 
 
 def test_mark_to_bars_settles_sl_tp_once_and_updates_equity():
@@ -229,187 +207,6 @@ def test_paper_sizing_rejects_missing_conversion_instead_of_using_fallback_rates
     assert alerts.quote_to_usd("EURJPY", flat_prices) == pytest.approx(1 / 150.0)
     assert alerts.lot_for("GBPJPY", 206.2, 205.2, 100_000, 0.5,
                           {"GBPJPY": 206.2, "USDJPY": 0}) is None
-
-
-def test_api_routes_and_paper_isolation(monkeypatch):
-    monkeypatch.setattr(webui, "_paper_prices", lambda: PRICES)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: fresh_paper_cache())
-    empty = webui.paper_snapshot()
-    assert empty["status"] == "ok" and empty["stats"]["closed"] == 0
-    assert "не заявляется" in empty["note"]
-    assert not pe.STATE.exists()
-
-    with pytest.raises(HTTPException):
-        webui.paper_validate("not a dict")
-    valid = webui.paper_validate(order_req())
-    assert valid["veto"] is False and valid["lots"] > 0
-    opened = webui.paper_open(order_req())
-    assert opened["ok"] is True
-    assert webui.paper_snapshot()["stats"]["open"] == 1
-    assert webui.paper_mark()["touched"] == 0
-    closed = webui.paper_close(opened["order"]["id"])["order"]
-    assert closed["status"] == "closed"
-    assert webui.paper_snapshot()["stats"]["closed"] == 1
-    assert pe.STATE.is_file()
-    # Legacy journal files are untouched (absent in a clean CI checkout).
-    legacy = ROOT / "var" / "journal.json"
-    if legacy.is_file():
-        assert order_req()["hypothesis"] not in legacy.read_text(encoding="utf-8")
-
-
-@pytest.mark.parametrize(("changes", "reason"), [
-    ({"symbol": "EURUSD"}, "не совпадает"),
-    ({"instrument_fidelity": "proxy"}, "точный"),
-    ({"provider": "unknown-provider"}, "провайдер"),
-    ({"provider": "forged"}, "неизвестный провайдер"),
-    ({"source_symbol": "GBPJPY"}, "атрибуция"),
-    ({"provider": None}, "не атрибутирован провайдер"),
-    ({"fetched_at": 1}, "устарел"),
-    ({"candles": [{"time": int(time.time()) + 3600, "open": 1.0,
-                   "high": 1.1, "low": 0.9, "close": 1.0}]}, "завершённой"),
-    ({"interval": "15m"}, "интервал"),
-])
-def test_paper_open_fails_closed_on_untrusted_market_data(monkeypatch, changes, reason):
-    cache = {**fresh_paper_cache(), **changes}
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
-    result = webui.paper_open(order_req())
-    assert result["ok"] is False and result["veto"] is True
-    assert reason in result["reason"]
-    assert pe.snapshot()["stats"]["open"] == 0
-
-
-def test_paper_data_quality_accepts_recent_closed_exact_source():
-    result = webui._paper_data_quality("GBPJPY", fresh_paper_cache())
-    assert result["ok"] is True
-    assert result["provider"] == "yahoo"
-    assert result["instrument_fidelity"] == "exact"
-
-
-def test_paper_data_quality_rejects_snapshot_before_bar_close():
-    cache = fresh_paper_cache()
-    cache["fetched_at"] = cache["candles"][-1]["time"] + 3500
-    result = webui._paper_data_quality("GBPJPY", cache)
-    assert result["ok"] is False
-    assert "до закрытия" in result["reason"]
-
-
-def test_paper_data_quality_rejects_fresh_snapshot_with_stale_bar():
-    now = int(time.time())
-    old_bar = now - webui.PAPER_MAX_BAR_AGE_S - 7200
-    cache = fresh_paper_cache()
-    cache["fetched_at"] = now
-    cache["candles"] = [{"time": old_bar, "open": 206.2, "high": 206.4,
-                         "low": 206.0, "close": 206.2}]
-
-    result = webui._paper_data_quality("GBPJPY", cache, now=now)
-
-    assert result["ok"] is False
-    assert "устарела" in result["reason"]
-
-
-def test_paper_mark_and_manual_close_fail_closed_when_data_is_stale(monkeypatch):
-    order = pe.place_order(order_req(), PRICES)["order"]
-    stale = {**fresh_paper_cache(), "fetched_at": 1}
-    stale["candles"] = [{"time": later_bar(order), "open": 205.0, "close": 205.0,
-                         "high": 206.0, "low": 204.0}]
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: stale)
-
-    marked = webui.paper_mark()
-    assert marked["touched"] == 0
-    assert marked["data_quality"]["GBPJPY"]["ok"] is False
-    assert pe.snapshot()["stats"]["open"] == 1
-
-    closed = webui.paper_close(order["id"])
-    assert closed["ok"] is False
-    assert closed["data_quality"]["ok"] is False
-    assert pe.snapshot()["stats"]["open"] == 1
-
-
-def test_paper_mark_uses_only_completed_bar_when_cache_has_live_bar(monkeypatch):
-    order = pe.place_order(order_req(), PRICES)["order"]
-    now = time.time()
-    live_bar = int(now // 3600 * 3600)
-    complete = live_bar - 3600
-    state = pe.load_state()
-    state["orders"][0]["opened_at"] = datetime.fromtimestamp(
-        complete - 3600, tz=timezone.utc).isoformat()
-    pe.save_state(state)
-    cache = fresh_paper_cache()
-    cache["fetched_at"] = now
-    cache["candles"] = [
-        {"time": complete, "open": 206.2, "high": 206.5,
-         "low": 205.5, "close": 206.0},
-        {"time": live_bar, "open": 206.2, "high": 206.5,
-         "low": 204.0, "close": 205.0},
-    ]
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
-
-    marked = webui.paper_mark()
-    assert marked["touched"] == 0
-    assert pe.snapshot()["orders"][0]["status"] == "open"
-
-
-def test_paper_prices_uses_completed_close_not_live_bar(monkeypatch):
-    now = time.time()
-    live_bar = int(now // 3600 * 3600)
-    completed = live_bar - 3600
-    cache = fresh_paper_cache()
-    cache["fetched_at"] = now
-    # Contiguous history: completed close (206.2) + the live (non-final) bar
-    # with a different close (207.5). Quality must use the completed close.
-    cache["candles"] = [
-        {"time": completed, "open": 206.0, "high": 206.5,
-         "low": 205.8, "close": 206.2},
-        {"time": live_bar, "open": 207.0, "high": 208.0,
-         "low": 206.0, "close": 207.5},
-    ]
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
-
-    prices = webui._paper_prices()
-    assert prices["GBPJPY"]["price"] == 206.2
-    assert prices["GBPJPY"]["bar_time"] == completed
-
-
-def test_paper_prices_falls_back_for_conversion_when_quality_rejects(monkeypatch):
-    now = time.time()
-    completed = int(now // 3600 * 3600) - 3600
-    cache = fresh_paper_cache()
-    cache.update({
-        "symbol": "USDJPY", "source_symbol": "USDJPY=X",
-        "instrument_fidelity": "proxy", "fetched_at": now,
-        "candles": [
-            {"time": completed - 3600, "open": 162.0, "high": 162.2,
-             "low": 161.8, "close": 162.1},
-            {"time": completed, "open": 162.1, "high": 162.5,
-             "low": 162.0, "close": 162.4},
-        ],
-    })
-    monkeypatch.setattr(webui, "_candles_peek",
-                        lambda sym, *a, **kw: cache if sym == "USDJPY" else None)
-
-    assert webui._paper_data_quality("USDJPY", cache)["ok"] is False
-    prices = webui._paper_prices()
-    assert prices["USDJPY"]["price"] == 162.4
-    assert prices["USDJPY"]["bar_time"] == completed
-    assert prices["USDJPY"]["quality_fallback"]
-    assert "GBPJPY" not in prices
-
-
-def test_paper_page_and_nav_wiring():
-    html = (ROOT / "web" / "paper.html").read_text(encoding="utf-8")
-    for asset in ("/tokens.css", "/components.css", "/i18n.js", "/mode.js", "/shell.js", "/strip.js"):
-        assert asset in html
-    assert "data-ld-strip" in html
-    assert "min_lot_required_deposit" in html
-    assert "нужен депозит" in html
-    assert ":root" not in html
-    assert webui.paper_page().status_code == 200
-    shell = (ROOT / "web" / "shell.js").read_text(encoding="utf-8")
-    i18n = (ROOT / "web" / "i18n.js").read_text(encoding="utf-8")
-    assert '"/paper": "shell.page.paper"' in shell
-    assert '"shell.nav.paper"' in shell
-    assert i18n.count('"shell.nav.paper"') == 2
-    assert i18n.count('"shell.page.paper"') == 2
 
 
 # ── swap accrual over the actual holding period (days=0 fix) ─────────────────

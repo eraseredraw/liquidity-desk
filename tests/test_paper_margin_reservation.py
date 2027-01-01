@@ -19,7 +19,6 @@ sys.path.insert(0, str(ROOT))
 import liquidity_desk.core.risk_guard as risk_guard  # noqa: E402
 import liquidity_desk.core.sizing as sizing  # noqa: E402
 import liquidity_desk.trading.paper_engine as pe  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 PRICES = {"GBPJPY": {"price": 206.2}, "USDJPY": {"price": 150.0},
           "EURUSD": {"price": 1.1}, "XAUUSD": {"price": 3600.0}}
@@ -32,7 +31,6 @@ T0 = FIXED_EPOCH + 3600
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
     monkeypatch.setattr(pe, "_now", lambda: FIXED_NOW)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
 
 
 def market_req(**kw):

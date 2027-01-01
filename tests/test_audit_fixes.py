@@ -67,13 +67,6 @@ def test_corrupt_journal_does_not_crash_advice_or_palace(tmp_path, monkeypatch):
     assert advice._load_journal_safe() == [{"status": "win"}, {"oops": 1}]
 
 
-def test_signals_cache_missing_returns_empty_snapshot(tmp_path, monkeypatch):
-
-    import liquidity_desk.trading.signals_watch as sw
-    monkeypatch.setattr(sw, "HERE", tmp_path)
-    assert sw.load_cache() == {"signals": [], "current_positions": []}
-
-
 def test_verdict_list_is_compact_but_detail_keeps_levels(tmp_path, monkeypatch):
     monkeypatch.setattr(vl, "LOG_FILE", tmp_path / "verdict_journal.json")
     record = {

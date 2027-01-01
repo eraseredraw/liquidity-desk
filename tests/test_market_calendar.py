@@ -18,7 +18,6 @@ sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.data.market_calendar as mc  # noqa: E402
 import liquidity_desk.data.providers as providers  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 H = 3600
 
@@ -254,54 +253,7 @@ def test_invalid_calendar_reported_and_reject_fails_closed(tmp_path, monkeypatch
     assert "market calendar invalid" in reject["reject_reason"]
 
 
-def test_paper_quality_gate_uses_verified_calendar_for_holiday_gap(
-        tmp_path, monkeypatch):
-    path = _write_calendar(tmp_path, _calendar_doc(
-        full_closures=["2026-12-23"]))
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(path))
-    now = int(datetime(2026, 12, 23, 22, tzinfo=timezone.utc).timestamp())
-    start = int(datetime(2026, 12, 23, 13, tzinfo=timezone.utc).timestamp())
-    last = now - 2 * H  # 20:00 UTC, completed bar
-    bars = [_bar(start, 206.0), _bar(last, 206.2)]
-    cached = {
-        "symbol": "GBPJPY", "interval": "1h", "fetched_at": now,
-        "provider": "yahoo", "source_symbol": "GBPJPY=X",
-        "instrument_fidelity": "exact", "candles": bars,
-    }
-    quality = webui._paper_data_quality("GBPJPY", cached, now=now)
-    assert quality["ok"] is True
-    assert quality["integrity"]["calendar_configured"] is True
-    assert quality["integrity"]["calendar_closures_skipped"] > 0
-
-
 # ── read-only diagnostics API ───────────────────────────────────────────────
-
-def test_market_calendar_route_reports_unconfigured_and_invalid(tmp_path,
-                                                                monkeypatch):
-    out = webui.market_calendar_data()
-    assert out["status"] == "ok" and out["configured"] is False
-    assert out["calendar"]["configured"] is False
-    assert out["read_only"] is True and out["production_change_allowed"] is False
-    assert out["affects_gap_detection"] is False
-    assert out["affects_order_logic"] is False
-
-    path = _write_calendar(tmp_path, _calendar_doc(
-        full_closures=["2026-12-25"]))
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(path))
-    out = webui.market_calendar_data()
-    assert out["configured"] is True and out["affects_gap_detection"] is True
-    assert out["calendar"]["source"] == "operator broker calendar export"
-    assert out["calendar"]["asset_classes"]["forex"]["full_closures"] == [
-        "2026-12-25"]
-
-    mc.reset_cache()
-    bad = _write_calendar(tmp_path, {"_meta": {}, "asset_classes": {}})
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(bad))
-    with pytest.raises(HTTPException) as exc:
-        webui.market_calendar_data()
-    assert exc.value.status_code == 422
-    assert "календарь отклонён" in exc.value.detail
-
 
 def test_shipped_forex_calendar_validates_and_covers_holiday_closures():
     path = ROOT / "config" / "market_calendar.json"

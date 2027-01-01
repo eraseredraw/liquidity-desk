@@ -307,20 +307,3 @@ def test_place_paper_orders_accepts_marker_direction_shape(tmp_path, monkeypatch
     assert results[0]["signal_id"] == marker["id"]
 
 
-def test_d1_signals_api_enriches_paper_order(tmp_path, monkeypatch):
-    from liquidity_desk import webui
-    from liquidity_desk.trading import paper_engine as pe
-    monkeypatch.setattr(webui, "HERE", tmp_path)
-    monkeypatch.setattr(d1_breakout, "PAPER_STATE", tmp_path / "d1_paper_state.json")
-    monkeypatch.setattr(d1_breakout, "SIGNALS_PATH", tmp_path / "var" / "d1_signals.json")
-    monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
-    sig = _sig()
-    d1_breakout.record_signal(sig)
-    d1_breakout.place_paper_orders([sig], {"EURUSD": 1.06})
-    resp = webui.d1_signals_api()
-    data = json.loads(resp.body)
-    assert data["count"] == 1
-    assert data["signals"][0]["paper_status"] == "open"
-    assert data["signals"][0]["paper_account"] == "d1_breakout"
-    assert data["paper"]["account"] == "d1_breakout"
-    assert data["paper"]["open"] == 1

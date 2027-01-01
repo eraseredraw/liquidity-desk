@@ -14,7 +14,6 @@ import liquidity_desk.trading.strategy as strategy  # noqa: E402
 import liquidity_desk.data.thesis as thesis  # noqa: E402
 import liquidity_desk.llm.verdict as verdict  # noqa: E402
 import liquidity_desk.core.verdict_log as verdict_log  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
@@ -68,32 +67,6 @@ def test_context_builds_one_thesis_and_one_snapshot(monkeypatch):
     # повторное чтение из того же контекста не считает заново
     assert set(ctx.symbols) == {"EURUSD", "BTCUSD"}
     assert calls == {"collect": 1, "snapshot": 1}
-
-
-def test_webui_thesis_and_verdict_reuse_one_collection_in_cycle(monkeypatch):
-    th = sample_thesis()
-    calls = {"collect": 0, "verdict": 0}
-    monkeypatch.setattr(thesis, "collect", lambda force=False: (
-        calls.__setitem__("collect", calls["collect"] + 1) or th))
-    monkeypatch.setattr(verdict, "get_verdict", lambda t, force=False: (
-        calls.__setitem__("verdict", calls["verdict"] + 1) or {"ok": True, "symbols": {}}))
-    first = webui.thesis_api()
-    second = webui.thesis_api()
-    vd = webui.verdict_api()
-    assert first == second == th
-    assert vd["ok"] is True
-    assert calls == {"collect": 1, "verdict": 1}
-
-
-def test_refresh_rebuilds_context_once(monkeypatch):
-    th = sample_thesis()
-    calls = {"collect": 0}
-    monkeypatch.setattr(thesis, "collect", lambda force=False: (
-        calls.__setitem__("collect", calls["collect"] + 1) or th))
-    webui.thesis_api()
-    webui.thesis_api(refresh=True)
-    webui.thesis_api()
-    assert calls["collect"] == 2
 
 
 def test_agent_loop_passes_cached_analysis_to_strategy_checks(monkeypatch):

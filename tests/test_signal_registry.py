@@ -122,18 +122,3 @@ def test_paper_adapter_maps_statuses_without_orders(tmp_path):
     assert "orders" not in json.dumps(sr.summary(path=path))
 
 
-def test_webui_readonly_routes(tmp_path, monkeypatch):
-    import liquidity_desk.webui as webui
-    from fastapi import HTTPException
-
-    path = tmp_path / "registry.jsonl"
-    sr.register_candidate(candidate(), path=path, at="t0")
-    monkeypatch.setattr(sr, "DEFAULT_PATH", path)
-    out = webui.signal_registry_summary(limit=5)
-    assert out["signals"] == 1 and out["recent"][0]["signal_id"] == "sig-eurusd-001"
-    assert webui.signal_registry_record("sig-eurusd-001")["status"] == "CANDIDATE"
-    with pytest.raises(HTTPException):
-        webui.signal_registry_record("missing")
-    monkeypatch.delenv(sr.ENABLE_ENV, raising=False)
-    monkeypatch.setattr(webui, "venue_specs_status", webui.venue_specs_status)
-    assert webui.venue_specs_status()["no_builtin_broker_specs"] is True

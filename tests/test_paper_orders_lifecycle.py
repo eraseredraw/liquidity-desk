@@ -15,13 +15,11 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.trading.paper_engine as pe  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
 
 
 PRICES = {"GBPJPY": {"price": 206.2}, "USDJPY": {"price": 150.0},

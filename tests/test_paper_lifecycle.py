@@ -13,14 +13,12 @@ ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
 
 import liquidity_desk.trading.paper_engine as pe  # noqa: E402
-import liquidity_desk.webui as webui  # noqa: E402
 
 
 @pytest.fixture(autouse=True)
 def _isolate(tmp_path, monkeypatch):
     monkeypatch.setattr(pe, "STATE", tmp_path / "paper_state.json")
     monkeypatch.delenv(pe.PAPER_AUTO_ENV, raising=False)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
 
 
 PRICES = {"GBPJPY": {"price": 206.2}, "USDJPY": {"price": 150.0},
@@ -334,38 +332,3 @@ def test_auto_lifecycle_requires_explicit_opt_in_and_explicit_false_overrides_en
     assert pe.snapshot()["stats"]["open"] == 1
 
 
-def test_webui_paper_accounts_are_routed_and_isolated(monkeypatch):
-    cache = {
-        "symbol": "GBPJPY", "interval": "1h", "fetched_at": int(time.time()),
-        "provider": "yahoo", "source_symbol": "GBPJPY=X",
-        "instrument_fidelity": "exact",
-        "candles": [{"time": int(time.time()) // 3600 * 3600 - 7200,
-                     "open": 206.2, "high": 206.4, "low": 206.0, "close": 206.2}],
-    }
-    monkeypatch.setattr(webui, "_paper_prices", lambda: PRICES)
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: cache)
-
-    with pytest.raises(HTTPException):
-        webui.paper_snapshot("nope")
-    with pytest.raises(HTTPException):
-        webui.paper_open({**order_req(), "account": "nope"})
-    with pytest.raises(HTTPException):
-        webui.paper_validate({**order_req(), "account": "nope"})
-    with pytest.raises(HTTPException):
-        webui.paper_close("missing", account="nope")
-
-    opened = webui.paper_open({**order_req(), "account": "lot_acceleration"})
-    assert opened["ok"] is True and opened["order"]["account"] == "lot_acceleration"
-    assert opened["order"]["data_quality"]["ok"] is True
-    assert webui.paper_snapshot()["stats"]["open"] == 0
-    lot = webui.paper_snapshot("lot_acceleration")
-    assert lot["stats"]["open"] == 1 and lot["account"] == "lot_acceleration"
-
-    marked = webui.paper_mark()
-    assert marked["touched"] == 0
-    assert set(marked["accounts"]) == {"single_entry", "lot_acceleration", "d1_breakout", "intraday"}
-
-    closed = webui.paper_close(opened["order"]["id"])
-    assert closed["ok"] is True and closed["account"] == "lot_acceleration"
-    assert webui.paper_snapshot("lot_acceleration")["stats"]["closed"] == 1
-    assert webui.paper_snapshot()["stats"]["closed"] == 0

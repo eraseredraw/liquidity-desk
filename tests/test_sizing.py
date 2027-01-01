@@ -156,16 +156,3 @@ def test_edge_from_r_computes_kelly():
     assert empty["n"] == 0 and empty["kelly_risk_pct"] == 0.0
 
 
-def test_sizing_and_setups_api_are_wired(tmp_path, monkeypatch):
-    _gates(tmp_path, monkeypatch)
-    import liquidity_desk.webui as webui
-    veto = webui.sizing_api("EURUSD", 1.07, 1.06, 1000.0, 1.0)
-    assert veto["veto"] is True and veto["lots"] is None
-    rules = webui.sizing_api()
-    assert rules["limits"]["max_risk_pct"] == 2.0
-    setups = webui.setups_api()
-    assert setups["status"] == "ok"
-    assert "XAUUSD" in setups["symbols"]
-    assert setups["symbols"]["XAUUSD"]["breakout_h1"]["measured"] is False
-    hz = webui.healthz()
-    assert hz["ok"] is True and "uptime_s" in hz

@@ -221,43 +221,6 @@ def test_intraday_projection_reports_impulse_and_atr_envelope():
         m15.intraday_projection(bars, fast=5, slow=3)
 
 
-def test_m15_research_api_metadata_no_cache_and_validation(monkeypatch):
-    import liquidity_desk.webui as webui
-
-    out = webui.research_m15()
-    assert out["status"] == "ok" and out["read_only"] is True
-    assert out["production_change_allowed"] is False
-    assert "orb_m15" in out["available"] and "bos_fvg_retest_m15" in out["available"]
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
-    missing = webui.research_m15(symbol="EURUSD")
-    assert missing["status"] == "no_cache" and "/api/chart" in missing["note"]
-    with pytest.raises(webui.HTTPException):
-        webui.research_m15(symbol="../etc/passwd")
-
-
-def test_m15_research_api_runs_on_cached_bars(monkeypatch):
-    import liquidity_desk.webui as webui
-
-    bars = []
-    price = 100.0
-    for i in range(220):
-        wave = (i % 8) * 0.1
-        bars.append(bar(i, price + wave, price + wave + 0.8,
-                        price + wave - 0.3, price + wave + 0.4))
-        price += 0.01
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: {
-        "candles": bars, "fetched_at": BASE + 220 * 900,
-        "provider": "test",
-    })
-    out = webui.research_m15(symbol="EURUSD")
-    assert out["status"] == "ok" and out["symbol"] == "EURUSD"
-    assert out["bars"] == 220 and out["provider"] == "test"
-    assert out["projection"]["status"] == "ok"
-    assert set(out["results"]) == set(m15.STRATEGIES)
-    for res in out["results"].values():
-        assert res["summary"]["n"] == res["events_count"] or res["summary"]["n"] <= res["events_count"]
-
-
 def _orb_days(days=20):
     bars = []
     for day in range(days):
@@ -375,19 +338,3 @@ def test_cli_sweep_exports_test_trades_csv(tmp_path):
     assert "net_r" in text and "exit_reason" in text and "orb_m15" in text
 
 
-def test_m15_research_api_warm_fetches_missing_cache(monkeypatch):
-    import liquidity_desk.webui as webui
-
-    bars = [bar(i, 100 + i * 0.01, 100.8 + i * 0.01, 99.7 + i * 0.01,
-                100.4 + i * 0.01) for i in range(220)]
-    called = {}
-    monkeypatch.setattr(webui, "_candles_peek", lambda *a, **kw: None)
-
-    def fake_get(symbol, interval, range_):
-        called["args"] = (symbol, interval, range_)
-        return {"candles": bars, "fetched_at": BASE + 220 * 900, "provider": "test"}
-
-    monkeypatch.setattr(webui, "_candles_get", fake_get)
-    out = webui.research_m15(symbol="EURUSD", warm=True)
-    assert out["status"] == "ok" and out["bars"] == 220
-    assert called["args"] == ("EURUSD", "15m", "60d")

@@ -256,6 +256,20 @@ async def lifespan(app: FastAPI):
                     break
 
         threading.Thread(target=fwd_loop, daemon=True, name="desk-forward").start()
+    digest_env = os.environ.get("LD_DESK_DIGEST", "1").strip().lower()
+    if bg_env not in ("0", "false", "off", "no") and digest_env not in ("0", "false", "off", "no"):
+        def digest_loop():
+            from liquidity_desk.desk import digest as digest_mod
+            while not stop.is_set():
+                try:
+                    allow_net = os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+                    digest_mod.tick(allow_network=allow_net)
+                except Exception:
+                    pass
+                if stop.wait(60.0):
+                    break
+
+        threading.Thread(target=digest_loop, daemon=True, name="desk-digest").start()
     if bg_env not in ("0", "false", "off", "no"):
         def warmup():
             try:

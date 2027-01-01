@@ -125,7 +125,7 @@ def _signal_line(i: int, base_ts: int, *, replay: bool) -> str:
 
 def _write_bars(cache_dir: Path, symbol: str, tf: str, n: int = 120):
     cache_dir.mkdir(parents=True, exist_ok=True)
-    base = 1_700_000_000
+    base = 1_700_000_000 // 900 * 900
     bars = [{"time": base + i * 900, "open": 100.0, "high": 101.0,
              "low": 99.0, "close": 100.0, "volume": 100.0 + i}
             for i in range(n)]

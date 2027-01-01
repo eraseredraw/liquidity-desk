@@ -89,6 +89,315 @@
     return arr;
   }
 
+  /* --- «План сделки»: общий блок для Сейчас / Журнала / Инструмента --- */
+  var PLAN_KEYS = { deposit: "ld_desk_plan_deposit", risk: "ld_desk_plan_risk" };
+  var PLAN_DIARY_ACTIONS = [
+    { id: "took", label: "Взял" },
+    { id: "skipped", label: "Пропустил" },
+    { id: "against", label: "Против системы" }
+  ];
+
+  function planNum(v) {
+    if (v === null || v === undefined) return null;
+    var text = String(v).trim().replace(",", ".");
+    if (!text) return null;
+    var n = Number(text);
+    return isFinite(n) ? n : null;
+  }
+  function planLsGet(key) {
+    try { return root.localStorage ? root.localStorage.getItem(key) : null; } catch (e) { return null; }
+  }
+  function planLsSet(key, val) {
+    try { if (root.localStorage) root.localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+  function planPrefs(state) {
+    var acc = state && state.risk && state.risk.account ? state.risk.account : null;
+    var deposit = planNum(planLsGet(PLAN_KEYS.deposit));
+    var riskPct = planNum(planLsGet(PLAN_KEYS.risk));
+    if (deposit === null || deposit <= 0) {
+      deposit = acc && isNum(acc.equity) && Number(acc.equity) > 0 ? Number(acc.equity) : 1000;
+    }
+    if (riskPct === null || riskPct <= 0) {
+      riskPct = acc && isNum(acc.risk_per_trade_pct) && Number(acc.risk_per_trade_pct) > 0
+        ? Number(acc.risk_per_trade_pct) : 0.5;
+    }
+    return { deposit: deposit, riskPct: riskPct };
+  }
+  function planBlockHtml(sig, state, opts) {
+    opts = opts || {};
+    if (!sig || !sig.id) return "";
+    var prefs = planPrefs(state);
+    var sid = esc(sig.id);
+    var diary = opts.diary !== false;
+    return '<div class="ld-trade-plan" data-plan-signal="' + sid + '"' +
+      (diary ? ' data-plan-diary="1"' : "") + ">" +
+      '<div class="ld-plan-head"><span class="ld-sec-label">План сделки</span>' +
+      '<span class="ld-plan-inputs">' +
+      '<label class="ld-plan-field">Депозит, $ <input class="ld-input num ld-plan-input" type="number" inputmode="decimal" min="0" step="100" data-plan-deposit="' +
+      sid + '" value="' + esc(String(prefs.deposit)) + '" aria-label="Депозит для плана сделки" /></label>' +
+      '<label class="ld-plan-field">Риск, % <input class="ld-input num ld-plan-input" type="number" inputmode="decimal" min="0" step="0.1" data-plan-risk="' +
+      sid + '" value="' + esc(String(prefs.riskPct)) + '" aria-label="Риск на сделку, процент" /></label>' +
+      "</span></div>" +
+      '<div class="ld-plan-body" data-plan-body="' + sid + '"><div class="hint">Расчёт плана…</div></div>' +
+      "</div>";
+  }
+  function planStatusBadge(status) {
+    if (!status || status === "unknown") {
+      return '<span class="ld-status" data-tone="short"><span class="ld-status-sym" aria-hidden="true">?</span>статус неизвестен</span>';
+    }
+    return LD.verdictBadge(status, { rule: true });
+  }
+  function planTile(label, valueHtml, subText, tone) {
+    return '<div class="ld-plan-tile' + (tone ? " tone-" + tone : "") + '">' +
+      '<div class="ld-plan-tile-label">' + esc(label) + "</div>" +
+      '<div class="ld-plan-tile-value num">' + valueHtml + "</div>" +
+      (subText ? '<div class="ld-plan-tile-sub">' + esc(subText) + "</div>" : "") +
+      "</div>";
+  }
+  function planSampleHtml(sample) {
+    if (!sample || typeof sample !== "object") return "";
+    var n = isNum(sample.n) ? Number(sample.n) : 0;
+    var oosN = isNum(sample.oos_n) ? Number(sample.oos_n) : 0;
+    var fwdN = isNum(sample.forward_n_closed) ? Number(sample.forward_n_closed) : 0;
+    var low = n < 30 || oosN < 10 || fwdN < 10;
+    var ruleLine = "n=" + LD.fmtNum(n, 0) +
+      ", hit=" + (isNum(sample.hit) ? LD.fmtRate(sample.hit) : "—") +
+      ", avg R=" + (isNum(sample.avg_r_net) ? LD.fmtR(sample.avg_r_net) : "—") +
+      " · OOS n=" + LD.fmtNum(oosN, 0) +
+      ", avg R=" + (isNum(sample.oos_avg_r_net) ? LD.fmtR(sample.oos_avg_r_net) : "—") +
+      " · forward n=" + LD.fmtNum(fwdN, 0) +
+      (isNum(sample.forward_avg_r_net) ? " (" + LD.fmtR(sample.forward_avg_r_net) + ")" : " (закрытых нет)");
+    var group = sample.group && typeof sample.group === "object" ? sample.group : null;
+    var groupLine = "";
+    if (group) {
+      var gn = isNum(group.n) ? Number(group.n) : 0;
+      var goosN = isNum(group.oos_n) ? Number(group.oos_n) : 0;
+      groupLine = '<div class="ld-plan-sample-group dim">Сетап ' + esc(LD.pairLabel(group.symbol)) + " " + esc(group.tf || "") +
+        ": n=" + LD.fmtNum(gn, 0) + ", hit=" + (isNum(group.hit) ? LD.fmtRate(group.hit) : "—") +
+        ", avg R=" + (isNum(group.avg_r_net) ? LD.fmtR(group.avg_r_net) : "—") +
+        " · OOS n=" + LD.fmtNum(goosN, 0) +
+        ", avg R=" + (isNum(group.oos_avg_r_net) ? LD.fmtR(group.oos_avg_r_net) : "—") +
+        (group.verdict ? " " + LD.verdictBadge(group.verdict) : "") + "</div>";
+    }
+    return '<div class="ld-plan-sample">' +
+      '<div class="ld-plan-sample-line"><span class="ld-sec-label">Выборка правила</span> <span class="num">' + esc(ruleLine) + "</span>" +
+      (low ? ' <span class="ld-status" data-tone="acc"><span class="ld-status-sym" aria-hidden="true">~</span>мало данных</span>' : "") +
+      "</div>" + groupLine + "</div>";
+  }
+  function planDiaryHtml(plan) {
+    var sid = plan && plan.signal_id ? plan.signal_id : "";
+    if (!sid) return "";
+    var entry = plan.diary && typeof plan.diary === "object" ? plan.diary : null;
+    var active = entry && entry.action ? entry.action : "";
+    var btns = PLAN_DIARY_ACTIONS.map(function (a) {
+      var on = active === a.id;
+      return '<button class="ld-chip ld-plan-diary-chip' + (on ? " on" : "") + '" type="button" data-plan-diary-action="' +
+        esc(a.id) + '" data-plan-diary-signal="' + esc(sid) + '" aria-pressed="' + (on ? "true" : "false") + '">' +
+        esc(a.label) + "</button>";
+    }).join("");
+    return '<div class="ld-plan-diary"><span class="ld-sec-label">Дневник</span>' +
+      '<span class="ld-plan-diary-actions">' + btns + "</span>" +
+      '<span class="ld-plan-diary-state dim" data-plan-diary-state="' + esc(sid) + '"></span>' +
+      '<span class="hint">заметка и свой R — в Журнале</span></div>';
+  }
+  function planBodyHtml(plan, opts) {
+    opts = opts || {};
+    if (!plan || typeof plan !== "object") return '<div class="hint">План не получен.</div>';
+    if (plan.error) {
+      return '<div class="hint tone-short">План не рассчитан: ' +
+        esc(plan.error.message || String(plan.error)) + "</div>";
+    }
+    var pr = LD.defaultPrecision(plan.symbol);
+    var ps = plan.position_size && typeof plan.position_size === "object" ? plan.position_size : {};
+    var lots = isNum(ps.lots) ? Number(ps.lots) : null;
+    var warnings = Array.isArray(plan.warnings) ? plan.warnings.filter(Boolean) : [];
+    var checks = Array.isArray(plan.checklist) ? plan.checklist.filter(Boolean) : [];
+    var html = '<div class="ld-plan-status">' +
+      '<span class="ld-plan-rule">Правило: <span class="mono">' + esc(plan.rule_id || "—") + "</span>" +
+      (plan.rule_name && plan.rule_name !== plan.rule_id ? " · " + esc(plan.rule_name) : "") + "</span> " +
+      planStatusBadge(plan.rule_status) +
+      (plan.signal_status ? " " + LD.statusBadge(plan.signal_status) : "") +
+      "</div>";
+    if (warnings.length) {
+      html += '<ul class="ld-plan-warnings">' + warnings.map(function (w) {
+        var hard = /не торговать|неизвестен/i.test(String(w));
+        return '<li class="' + (hard ? "tone-short" : "tone-acc") + '">' + esc(String(w)) + "</li>";
+      }).join("") + "</ul>";
+    }
+    var sizeVal, sizeSub = "", sizeTone = "";
+    if (lots !== null) {
+      sizeVal = LD.fmtNum(lots, 2) + " лот";
+      var subs = [];
+      if (isNum(ps.units)) subs.push(LD.fmtNum(ps.units, 0) + " ед.");
+      if (isNum(ps.notional_usd)) subs.push("номинал $" + LD.fmtNum(ps.notional_usd, 2));
+      if (isNum(ps.required_margin_usd)) subs.push("маржа $" + LD.fmtNum(ps.required_margin_usd, 2) + " (" + LD.fmtNum(ps.leverage, 0) + "×)");
+      sizeSub = subs.join(" · ");
+    } else {
+      sizeVal = "не рассчитан";
+      sizeTone = "short";
+      var vetoSubs = [];
+      if (ps.reason) vetoSubs.push(String(ps.reason));
+      if (isNum(ps.min_lot_required_deposit_usd)) vetoSubs.push("нужен депозит ≥ $" + LD.fmtNum(ps.min_lot_required_deposit_usd, 2));
+      sizeSub = vetoSubs.join(" · ");
+    }
+    var riskSub = (isNum(plan.risk_pct) ? LD.fmtNum(plan.risk_pct, 2) + "%" : "—") +
+      " от $" + LD.fmtNum(plan.deposit, 2) +
+      (isNum(ps.risk_actual_usd) && lots !== null ? " · при лоте $" + LD.fmtNum(ps.risk_actual_usd, 2) : "");
+    var distVal = isNum(plan.risk_distance) ? LD.fmtPrice(plan.risk_distance, pr) : "—";
+    var distSub = isNum(plan.risk_pct_of_price) ? LD.fmtNum(plan.risk_pct_of_price, 2) + "% от цены" : "";
+    var costVal = isNum(plan.cost_r) ? LD.fmtNum(plan.cost_r, 2) + "R" : "—";
+    var costSub = (plan.costs_measured ? "измерены" : "assumption") +
+      (plan.cost_r_basis === "outcome" ? " · по исходу"
+        : (isNum(plan.cost_r_days) ? " · окно " + LD.fmtNum(plan.cost_r_days, 2) + " дн" : ""));
+    var beVal = isNum(plan.breakeven_winrate) ? LD.fmtRate(plan.breakeven_winrate, 1) : "—";
+    var beSub = isNum(plan.breakeven_winrate_gross) ? "без издержек " + LD.fmtRate(plan.breakeven_winrate_gross, 1) : "";
+    var netVal = isNum(plan.net_r_at_target) ? LD.fmtR(plan.net_r_at_target) : "—";
+    var netSub = (isNum(plan.rr) ? "R:R " + LD.fmtNum(plan.rr, 2) : "R:R —") +
+      (isNum(plan.target) ? " · цель " + LD.fmtPrice(plan.target, pr) + (plan.target_label ? " " + plan.target_label : "") : "");
+    html += '<div class="ld-plan-grid">' +
+      planTile("Размер позиции", esc(sizeVal), sizeSub, sizeTone) +
+      planTile("Риск в деньгах", "$" + esc(LD.fmtNum(plan.risk_amount, 2)), riskSub) +
+      planTile("1R (до стопа)", esc(distVal), distSub) +
+      planTile("Издержки", esc(costVal), costSub) +
+      planTile("Безубыточный winrate", esc(beVal), beSub) +
+      planTile("Net R у цели", esc(netVal), netSub) +
+      "</div>";
+    html += planSampleHtml(plan.sample);
+    if (checks.length) {
+      html += '<div class="ld-plan-checklist"><div class="ld-sec-label">Чек-лист</div><ul>' +
+        checks.map(function (c) {
+          var ok = c.ok === true ? "ok" : c.ok === false ? "fail" : "unknown";
+          var mark = ok === "ok" ? "✓" : ok === "fail" ? "✕" : "?";
+          return '<li class="ld-plan-check is-' + ok + '"><span class="ld-plan-mark" aria-hidden="true">' + mark +
+            '</span><span class="ld-plan-check-label">' + esc(String(c.label || c.id || "")) +
+            '</span><span class="ld-plan-check-text num">' + esc(String(c.text || "")) + "</span></li>";
+        }).join("") + "</ul></div>";
+    }
+    if (opts.diary !== false) html += planDiaryHtml(plan);
+    html += '<div class="hint">Расчёт информационный, не ордер. Минимальный лот 0.01.</div>';
+    return html;
+  }
+  function planEls(scope, sel) {
+    return scope && scope.querySelectorAll ? Array.prototype.slice.call(scope.querySelectorAll(sel)) : [];
+  }
+  function planRefresh(block) {
+    if (!block || !LD.api) return;
+    var sid = block.getAttribute("data-plan-signal");
+    if (!sid) return;
+    var depEl = block.querySelector ? block.querySelector("[data-plan-deposit]") : null;
+    var riskEl = block.querySelector ? block.querySelector("[data-plan-risk]") : null;
+    var prefs = planPrefs(null);
+    var deposit = planNum(depEl && depEl.value);
+    var riskPct = planNum(riskEl && riskEl.value);
+    if (deposit === null || deposit <= 0) deposit = prefs.deposit;
+    if (riskPct === null || riskPct <= 0) riskPct = prefs.riskPct;
+    var body = block.querySelector ? block.querySelector("[data-plan-body]") : null;
+    if (!body) return;
+    var seq = Number(block.getAttribute("data-plan-seq") || "0") + 1;
+    block.setAttribute("data-plan-seq", String(seq));
+    if (!block.getAttribute("data-plan-ready")) body.innerHTML = '<div class="hint">Расчёт плана…</div>';
+    var url = "/plan/" + encodeURIComponent(sid) +
+      "?deposit=" + encodeURIComponent(String(deposit)) +
+      "&risk_pct=" + encodeURIComponent(String(riskPct));
+    return LD.api(url).then(function (plan) {
+      if (Number(block.getAttribute("data-plan-seq") || "0") !== seq) return;
+      block.__ldPlan = plan;
+      block.setAttribute("data-plan-ready", "1");
+      body.innerHTML = planBodyHtml(plan, { diary: block.getAttribute("data-plan-diary") === "1" });
+    }, function (err) {
+      if (Number(block.getAttribute("data-plan-seq") || "0") !== seq) return;
+      body.innerHTML = '<div class="ld-plan-error" role="alert">План не загрузился: ' +
+        esc((err && err.message) || "ошибка сети") +
+        ' <button class="btn btn-ghost" type="button" data-plan-retry="' + esc(sid) + '">Повторить</button></div>';
+    });
+  }
+  function planHydrate(view) {
+    if (typeof document === "undefined" || !view || !view.querySelectorAll) return;
+    planEls(view, "[data-plan-signal]").forEach(function (block) {
+      if (!block.getAttribute("data-plan-hydrated")) {
+        block.setAttribute("data-plan-hydrated", "1");
+        planRefresh(block);
+      }
+    });
+  }
+  function planApplyPrefs(scope, prefs) {
+    if (typeof document === "undefined") return;
+    var s = scope || document;
+    planEls(s, "[data-plan-deposit]").forEach(function (el) {
+      if (el.value !== String(prefs.deposit)) el.value = String(prefs.deposit);
+    });
+    planEls(s, "[data-plan-risk]").forEach(function (el) {
+      if (el.value !== String(prefs.riskPct)) el.value = String(prefs.riskPct);
+    });
+    planEls(s, "[data-plan-signal]").forEach(function (block) { planRefresh(block); });
+  }
+  function bindPlanRuntime() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    if (root.__ldPlanRuntimeBound) return;
+    root.__ldPlanRuntimeBound = true;
+    document.addEventListener("change", function (ev) {
+      var t = ev.target;
+      if (!t || !t.matches) return;
+      if (!t.matches("[data-plan-deposit], [data-plan-risk]")) return;
+      var prefs = planPrefs(null);
+      var depEl = document.querySelector ? document.querySelector("[data-plan-deposit]") : null;
+      var riskEl = document.querySelector ? document.querySelector("[data-plan-risk]") : null;
+      var dep = planNum(depEl ? depEl.value : null);
+      var risk = planNum(riskEl ? riskEl.value : null);
+      if (dep !== null && dep > 0) { prefs.deposit = dep; planLsSet(PLAN_KEYS.deposit, dep); }
+      if (risk !== null && risk > 0) { prefs.riskPct = risk; planLsSet(PLAN_KEYS.risk, risk); }
+      planApplyPrefs(document, prefs);
+    });
+    document.addEventListener("click", function (ev) {
+      var t = ev.target;
+      var btn = t && t.closest ? t.closest("[data-plan-diary-action]") : null;
+      if (btn) {
+        ev.preventDefault();
+        var sid = btn.getAttribute("data-plan-diary-signal") || btn.getAttribute("data-plan-signal");
+        var action = btn.getAttribute("data-plan-diary-action");
+        var block = btn.closest ? btn.closest("[data-plan-signal]") : null;
+        if (!sid || !action || !block || !LD.api) return;
+        var stEl = block.querySelector ? block.querySelector("[data-plan-diary-state]") : null;
+        if (stEl) stEl.textContent = "Сохранение…";
+        planEls(block, "[data-plan-diary-action]").forEach(function (b) { b.disabled = true; });
+        LD.api("/diary/entry", { method: "POST", body: { signal_id: sid, action: action } }).then(function (resp) {
+          var plan = block.__ldPlan || {};
+          if (resp && resp.entry) plan.diary = resp.entry;
+          block.__ldPlan = plan;
+          var body = block.querySelector ? block.querySelector("[data-plan-body]") : null;
+          if (body) body.innerHTML = planBodyHtml(plan, { diary: true });
+          var st = block.querySelector ? block.querySelector("[data-plan-diary-state]") : null;
+          if (st) st.textContent = action === "took" ? "Отмечено: взял"
+            : action === "skipped" ? "Отмечено: пропустил" : "Отмечено: против системы";
+        }, function (err) {
+          var st = block.querySelector ? block.querySelector("[data-plan-diary-state]") : null;
+          if (st) st.textContent = "Не сохранилось: " + ((err && err.message) || "ошибка сети");
+          planEls(block, "[data-plan-diary-action]").forEach(function (b) { b.disabled = false; });
+        });
+        return;
+      }
+      var retry = t && t.closest ? t.closest("[data-plan-retry]") : null;
+      if (retry) {
+        ev.preventDefault();
+        var rb = retry.closest ? retry.closest("[data-plan-signal]") : null;
+        if (rb) planRefresh(rb);
+      }
+    });
+    var attach = function () {
+      var view = document.getElementById ? document.getElementById("view") : null;
+      if (view && typeof MutationObserver !== "undefined") {
+        var obs = new MutationObserver(function () { planHydrate(view); });
+        obs.observe(view, { childList: true, subtree: true });
+        planHydrate(view);
+      } else if (view) {
+        planHydrate(view);
+      }
+    };
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", attach);
+    else attach();
+  }
+  bindPlanRuntime();
+
   function openSignals(state) {
     var now = state.now || {};
     var list = Array.isArray(now.active_signals) ? now.active_signals.filter(function (s) {
@@ -355,7 +664,7 @@
       work = open.map(function (sig) {
         return '<article class="ld-card-signal">' + U().briefHtml(sig, {
           precision: LD.precisionOf(sig.symbol, instruments), expandable: true
-        }) + "</article>";
+        }) + planBlockHtml(sig, state, { diary: true }) + "</article>";
       }).join("");
     } else {
       work = '<div class="hint">Нет открытых сигналов. Когда условие сетапа сработает на закрытии бара, сигнал появится здесь.</div>';
@@ -512,6 +821,19 @@
   }
 
   bindRowActivation();
+
+  LD.plan = {
+    KEYS: PLAN_KEYS,
+    DIARY_ACTIONS: PLAN_DIARY_ACTIONS,
+    prefs: planPrefs,
+    blockHtml: planBlockHtml,
+    bodyHtml: planBodyHtml,
+    sampleHtml: planSampleHtml,
+    diaryHtml: planDiaryHtml,
+    statusBadge: planStatusBadge,
+    refresh: planRefresh,
+    hydrate: planHydrate
+  };
 
   LD.views = LD.views || {};
   LD.views.now = {

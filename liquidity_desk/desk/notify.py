@@ -4,29 +4,49 @@
 при закрытии (tp/sl/timeout/invalidated). Backtest никогда не отправляется.
 message_id и флаги доставки хранятся в desk_forward.json (state["alerts"]).
 Без кредов — dry-run в var/alerts/outbox.log; выключатель LD_DESK_ALERTS=0.
+
+Режим реальной торговли: по умолчанию алертятся только правила со статусом
+active по rulebook (и их закрытия). Probation — только при
+LD_DESK_ALERTS_PROBATION=1 и с явной пометкой «не торговать, только
+наблюдение»; retired не алертится никогда. Статус правила берётся из
+rulebook с кэшем по версии закрытых backtest-записей; неизвестный статус —
+без алерта, причина пишется в результат (suppressed_reasons).
 """
 from __future__ import annotations
 
 import os
+import threading
+import time
 from datetime import datetime, timezone
 from typing import Any
 
 from liquidity_desk.desk import accuracy as accuracy_mod
+from liquidity_desk.desk import rulebook as rulebook_mod
 from liquidity_desk.desk.models import (
     ACTIVE_STATUSES, CLOSED_STATUSES, finite, iso_utc, parse_iso, utc_now,
 )
 from liquidity_desk.trading import telegram_alert
 
 ENV_ALERTS = "LD_DESK_ALERTS"
+ENV_ALERTS_PROBATION = "LD_DESK_ALERTS_PROBATION"
 NEW_STATUSES = ("triggered", "active")
 OUTCOME_LABELS = {
     "tp": "TP", "sl": "SL", "timeout": "TIMEOUT", "invalidated": "INVALIDATED",
 }
+WARNING_NOT_TRADE = "не торговать, только наблюдение"
+RULEBOOK_CACHE_TTL_S = 300.0
+_RULEBOOK_LOCK = threading.RLock()
+_RULEBOOK_CACHE: dict[str, Any] = {"key": None, "ts": 0.0, "map": None}
 
 
 def enabled() -> bool:
     raw = os.environ.get(ENV_ALERTS, "1").strip().lower()
     return raw not in ("0", "false", "off", "no")
+
+
+def probation_enabled() -> bool:
+    raw = os.environ.get(ENV_ALERTS_PROBATION, "0").strip().lower()
+    return raw in ("1", "true", "on", "yes")
 
 
 def _esc(value: Any) -> str:
@@ -57,6 +77,104 @@ def _is_backtest(sig: dict) -> bool:
     return str(sig.get("source") or "backtest") == "backtest"
 
 
+def clear_rulebook_cache() -> None:
+    with _RULEBOOK_LOCK:
+        _RULEBOOK_CACHE["key"] = None
+        _RULEBOOK_CACHE["ts"] = 0.0
+        _RULEBOOK_CACHE["map"] = None
+
+
+def _rulebook_signature(signals: list[dict]) -> tuple[int, int]:
+    """Дешёвая подпись закрытых backtest-записей, от которых зависит rulebook."""
+    items = []
+    for sig in signals or []:
+        if not isinstance(sig, dict) or not _is_backtest(sig):
+            continue
+        if sig.get("status") not in CLOSED_STATUSES:
+            continue
+        outcome = sig.get("outcome")
+        if not isinstance(outcome, dict):
+            continue
+        if not finite(outcome.get("r")) or not outcome.get("reason"):
+            continue
+        items.append((
+            str(sig.get("id") or ""), str(sig.get("rule_id") or ""),
+            str(sig.get("symbol") or "").upper(), str(sig.get("tf") or "").lower(),
+            str(sig.get("status") or ""), str(outcome.get("reason") or ""),
+            str(outcome.get("r")),
+            str(sig.get("known_at_utc") or sig.get("created_at_utc") or ""),
+            str(outcome.get("exit_at_utc") or ""),
+        ))
+    items.sort()
+    return (len(items), hash(tuple(items)))
+
+
+def rulebook_status_map(signals: list[dict], *, now: Any = None) -> dict[str, dict]:
+    """rule_id -> {status, name, stats} из rulebook с кэшем по подписи журнала."""
+    key = _rulebook_signature(signals)
+    with _RULEBOOK_LOCK:
+        entry = _RULEBOOK_CACHE
+        if (entry.get("map") is not None and entry.get("key") == key
+                and time.monotonic() - float(entry.get("ts") or 0.0) <= RULEBOOK_CACHE_TTL_S):
+            return entry["map"]
+    book = rulebook_mod.get_rulebook(signals, now=now)
+    status_map: dict[str, dict] = {}
+    for rule in book.get("rules") or []:
+        if not isinstance(rule, dict) or not rule.get("id"):
+            continue
+        status_map[str(rule["id"])] = {
+            "status": str(rule.get("status") or ""),
+            "name": rule.get("name") or str(rule["id"]),
+            "stats": rule.get("stats") if isinstance(rule.get("stats"), dict) else {},
+        }
+    with _RULEBOOK_LOCK:
+        _RULEBOOK_CACHE["key"] = key
+        _RULEBOOK_CACHE["ts"] = time.monotonic()
+        _RULEBOOK_CACHE["map"] = status_map
+    return status_map
+
+
+def _closed_for_rule(signals: list[dict], rule_id: str, *,
+                     backtest: bool) -> list[dict]:
+    out = []
+    for sig in signals or []:
+        if not isinstance(sig, dict):
+            continue
+        if str(sig.get("rule_id") or "") != rule_id:
+            continue
+        if _is_backtest(sig) != backtest:
+            continue
+        if sig.get("status") not in CLOSED_STATUSES:
+            continue
+        outcome = sig.get("outcome")
+        if not isinstance(outcome, dict):
+            continue
+        if not finite(outcome.get("r")) or not outcome.get("reason"):
+            continue
+        out.append(sig)
+    return out
+
+
+def rule_sample(signals: list[dict], rule_id: str) -> dict:
+    """Выборка правила: backtest (n, hit, avg R, OOS) и forward (закрытые)."""
+    bt_records = _closed_for_rule(signals, rule_id, backtest=True)
+    fwd_records = _closed_for_rule(signals, rule_id, backtest=False)
+    bt = accuracy_mod.group_stats(bt_records, source="backtest") if bt_records else None
+    fwd = accuracy_mod.group_stats(fwd_records, source="forward") if fwd_records else None
+    measured = bool(bt.get("costs_measured")) if bt else False
+    return {
+        "n": int(bt["n"]) if bt else 0,
+        "hit": bt.get("hit_rate") if bt else None,
+        "avg_r_net": bt.get("avg_r") if bt else None,
+        "oos_n": int(bt.get("oos_n") or 0) if bt else 0,
+        "oos_avg_r_net": bt.get("oos_avg_r") if bt else None,
+        "forward_n_closed": int(fwd["n"]) if fwd else 0,
+        "forward_avg_r_net": fwd.get("avg_r") if fwd else None,
+        "costs_measured": measured,
+        "costs_source": "measured" if measured else "assumption",
+    }
+
+
 def _setup_stats(sig: dict, signals: list[dict]) -> str:
     rule_id = str(sig.get("rule_id") or "")
     symbol = str(sig.get("symbol") or "").upper()
@@ -79,7 +197,41 @@ def _setup_stats(sig: dict, signals: list[dict]) -> str:
             f"OOS={oos}, avg R={_r(st.get('avg_r'))} · {tag}")
 
 
-def format_new_signal(sig: dict, signals: list[dict]) -> str:
+def _rule_status_line(rule_status: str | None, rule_name: str | None,
+                      rule_id: Any = None) -> str:
+    label = rule_status or "неизвестен"
+    name = rule_name or str(rule_id or "")
+    line = f"Правило: <b>{_esc(label)}</b>"
+    if name:
+        line += f" · {_esc(name)}"
+    return line
+
+
+def _sample_line(sample: dict | None) -> str:
+    if not isinstance(sample, dict):
+        return ""
+    n = sample.get("n")
+    oos_n = sample.get("oos_n")
+    fwd_n = sample.get("forward_n_closed")
+    parts = [
+        f"n={int(n) if finite(n) else 0}",
+        f"OOS n={int(oos_n) if finite(oos_n) else 0}",
+        f"forward n={int(fwd_n) if finite(fwd_n) else 0}",
+    ]
+    if finite(sample.get("avg_r_net")):
+        parts.append(f"avg R {_r(sample.get('avg_r_net'))}")
+    parts.append("издержки: measured" if sample.get("costs_measured") is True
+                 else "издержки: assumption (не измерены)")
+    line = "Выборка правила: " + ", ".join(parts)
+    if not finite(n) or float(n) < 30 or (finite(oos_n) and float(oos_n) < 10):
+        line += " · мало данных"
+    return line
+
+
+def format_new_signal(sig: dict, signals: list[dict], *,
+                      rule_status: str | None = None,
+                      rule_name: str | None = None,
+                      sample: dict | None = None) -> str:
     side = str(sig.get("direction") or "").lower()
     arrow = "🟢" if side == "long" else "🔴"
     side_label = "LONG" if side == "long" else "SHORT"
@@ -115,18 +267,41 @@ def format_new_signal(sig: dict, signals: list[dict]) -> str:
         cancel += f" · до {iso_utc(expires)}"
     src = str(sig.get("source") or "forward")
     status = str(sig.get("status") or "")
-    return (
-        f"{arrow} <b>{side_label} {_esc(symbol)} {_esc(tf)} · {_esc(setup)}</b>\n"
-        f"Вход: <b>{_price(symbol, entry)}</b>\n"
-        f"{stop_line}\n"
-        f"Цели: {targets_text} · R:R {rr_text}\n"
-        f"{_esc(_setup_stats(sig, signals))}\n"
-        f"{cancel}\n"
-        f"<i>Источник: {_esc(src)} · статус: {_esc(status)}</i>"
-    )
+    rule_id = sig.get("rule_id")
+    if rule_status == "active":
+        sample_line = _sample_line(
+            sample if isinstance(sample, dict)
+            else rule_sample(signals, str(rule_id or "")))
+        status_lines = [
+            _rule_status_line(rule_status, rule_name, rule_id),
+            _esc(sample_line) if sample_line else "",
+        ]
+    elif rule_status:
+        status_lines = [
+            _rule_status_line(rule_status, rule_name, rule_id),
+            f"⚠ Не торговать, только наблюдение (правило {_esc(rule_status)}).",
+        ]
+    else:
+        status_lines = [
+            _rule_status_line(None, rule_name, rule_id),
+            "⚠ Не торговать, только наблюдение (статус правила неизвестен).",
+        ]
+    lines = [
+        f"{arrow} <b>{side_label} {_esc(symbol)} {_esc(tf)} · {_esc(setup)}</b>",
+        f"Вход: <b>{_price(symbol, entry)}</b>",
+        stop_line,
+        f"Цели: {targets_text} · R:R {rr_text}",
+        _esc(_setup_stats(sig, signals)),
+        *[line for line in status_lines if line],
+        cancel,
+        f"<i>Источник: {_esc(src)} · статус: {_esc(status)}</i>",
+    ]
+    return "\n".join(lines)
 
 
-def format_close_signal(sig: dict, message_id: int | None) -> str:
+def format_close_signal(sig: dict, message_id: int | None, *,
+                        rule_status: str | None = None,
+                        rule_name: str | None = None) -> str:
     side = str(sig.get("direction") or "").lower()
     side_label = "LONG" if side == "long" else "SHORT"
     symbol = str(sig.get("symbol") or "?")
@@ -145,6 +320,11 @@ def format_close_signal(sig: dict, message_id: int | None) -> str:
     ]
     if message_id is not None:
         lines.append(f"↩ Исходное сообщение: #{int(message_id)}")
+    if rule_status is not None:
+        status_line = _rule_status_line(rule_status, rule_name, sig.get("rule_id"))
+        if rule_status != "active":
+            status_line += f" · {WARNING_NOT_TRADE}"
+        lines.append(status_line)
     src = str(sig.get("source") or "forward")
     lines.append(f"<i>Источник: {_esc(src)} · статус: {_esc(sig.get('status') or '')}</i>")
     return "\n".join(lines)
@@ -159,9 +339,28 @@ def _deliver(text: str, reply_to: int | None = None) -> tuple[str, int | None]:
     return ("sent", mid) if ok else ("failed", None)
 
 
+def _suppression_reason(rule_id: str, info: Any, allow_probation: bool) -> str | None:
+    if not rule_id:
+        return "unknown_rule_status: rule_id отсутствует"
+    if not isinstance(info, dict) or not info.get("status"):
+        return f"unknown_rule_status: {rule_id}"
+    status = str(info.get("status"))
+    if status == "active":
+        return None
+    if status == "probation":
+        if allow_probation:
+            return None
+        return (f"probation: {rule_id} — не алертить "
+                "(LD_DESK_ALERTS_PROBATION=1 включает наблюдение)")
+    if status == "retired":
+        return f"retired: {rule_id} — не алертить"
+    return f"unknown_rule_status: {rule_id}={status}"
+
+
 def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dict:
     """Отправить новые алерты и follow-up при закрытии. Мутирует state["alerts"]."""
-    summary = {"sent": 0, "dry_run": 0, "closed": 0, "failed": 0, "skipped": 0}
+    summary = {"sent": 0, "dry_run": 0, "closed": 0, "failed": 0, "skipped": 0,
+               "suppressed": 0, "suppressed_reasons": {}}
     if not enabled():
         summary["skipped"] = 1
         summary["disabled"] = True
@@ -172,6 +371,12 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
         state["alerts"] = alerts
     now_dt = utc_now(now)
     now_iso = iso_utc(now_dt)
+    try:
+        status_map = rulebook_status_map(signals, now=now_dt)
+    except Exception as exc:
+        status_map = {}
+        summary["rulebook_error"] = f"{type(exc).__name__}: {exc}"
+    allow_probation = probation_enabled()
     ordered = sorted(
         [s for s in signals or [] if isinstance(s, dict) and s.get("id")],
         key=lambda s: (str(s.get("known_at_utc") or s.get("created_at_utc") or ""),
@@ -182,10 +387,21 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
         sid = str(sig.get("id"))
         status = str(sig.get("status") or "")
         rec = alerts.get(sid)
+        rule_id = str(sig.get("rule_id") or "")
+        info = status_map.get(rule_id) if isinstance(status_map, dict) else None
+        rule_status = str(info.get("status") or "") if isinstance(info, dict) else None
+        rule_name = info.get("name") if isinstance(info, dict) else None
         if rec is None:
             if status not in NEW_STATUSES:
                 continue
-            text = format_new_signal(sig, signals)
+            reason = _suppression_reason(rule_id, info, allow_probation)
+            if reason:
+                summary["suppressed"] += 1
+                summary["suppressed_reasons"][sid] = reason
+                continue
+            sample = rule_sample(signals, rule_id)
+            text = format_new_signal(sig, signals, rule_status=rule_status,
+                                     rule_name=rule_name, sample=sample)
             mode, mid = _deliver(text)
             if mode == "failed":
                 summary["failed"] += 1
@@ -194,6 +410,8 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
                 "symbol": sig.get("symbol"), "rule_id": sig.get("rule_id"),
                 "tf": sig.get("tf"), "source": sig.get("source"),
                 "status": status, "sent_at_utc": now_iso,
+                "rule_status": rule_status,
+                "rule_status_at_utc": now_iso,
                 "message_id": mid, "dry_run": mode == "dry_run",
                 "closed_sent": False,
             }
@@ -203,7 +421,10 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
                 summary["dry_run"] += 1
             continue
         if status in CLOSED_STATUSES and not rec.get("closed_sent"):
-            text = format_close_signal(sig, rec.get("message_id"))
+            close_status = rule_status or rec.get("rule_status")
+            text = format_close_signal(sig, rec.get("message_id"),
+                                       rule_status=close_status,
+                                       rule_name=rule_name)
             reply_to = rec.get("message_id")
             mode, mid = _deliver(text, reply_to=reply_to)
             if mode == "failed":

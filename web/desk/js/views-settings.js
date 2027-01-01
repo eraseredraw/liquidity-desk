@@ -125,7 +125,8 @@
       '<div class="ld-chips" role="group" aria-label="Таймфреймы">' + tfChips + "</div></div>" +
       '<div class="ld-setting-group"><div class="ld-sec-label">Каналы алертов</div>' +
       '<div class="ld-chips" role="group" aria-label="Каналы алертов">' + chChips + "</div>" +
-      '<div class="hint">«Готовься» — не чаще одного раза на сетап; тихие часы задаются в конфиге алертов.</div></div>' +
+      '<div class="hint">«Готовься» — не чаще одного раза на сетап; тихие часы задаются в конфиге алертов.</div>' +
+      '<div class="hint">Алерты по сигналам — только по правилам со статусом active; probation и retired не алертятся (probation — только наблюдение в дашборде).</div></div>' +
       '<div class="ld-setting-group"><div class="ld-sec-label">Язык интерфейса</div>' +
       '<div class="ld-chips" role="group" aria-label="Язык">' + langChips + "</div></div>" +
       '<div class="ld-setting-group"><div class="ld-sec-label">Тема</div>' +

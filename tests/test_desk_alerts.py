@@ -6,9 +6,16 @@ from datetime import datetime, timezone
 
 import pytest
 
-from liquidity_desk.desk import forward, journal, notify
+from liquidity_desk.desk import forward, journal, notify, rulebook
 from liquidity_desk.desk.models import iso_utc
 from liquidity_desk.trading import telegram_alert
+
+
+@pytest.fixture(autouse=True)
+def _clear_rulebook_cache():
+    notify.clear_rulebook_cache()
+    yield
+    notify.clear_rulebook_cache()
 
 
 def _sig(sid="sig_fwd_1", *, status="triggered", source="forward",
@@ -42,10 +49,11 @@ def _sig(sid="sig_fwd_1", *, status="triggered", source="forward",
     return sig
 
 
-def _backtest_closed(n=40, *, rule_id="orb_m15", symbol="BTCUSD", tf="15m"):
+def _backtest_closed(n=40, *, rule_id="orb_m15", symbol="BTCUSD", tf="15m",
+                     always_lose=False):
     out = []
     for i in range(n):
-        hit = i % 2 == 0
+        hit = (not always_lose) and i % 2 == 0
         s = _sig(f"bt_{i}", status="closed_tp" if hit else "closed_sl",
                  source="backtest", rule_id=rule_id, symbol=symbol, tf=tf,
                  known_at=iso_utc(1_700_000_000 + i * 900), r=2.0 if hit else -1.0,
@@ -81,7 +89,7 @@ def test_new_signal_sends_once_escaped_with_stats_and_ignores_backtest(monkeypat
     assert len(calls) == 1 and dry == []
     text = calls[0]["text"]
     lines = text.split("\n")
-    assert 6 <= len(lines) <= 8
+    assert 8 <= len(lines) <= 10
     assert "LONG BTCUSD 15m · ORB &lt;M15&gt; &amp; Co" in text
     assert f"Вход: <b>{telegram_alert._price('BTCUSD', 101.5)}</b>" in text
     assert f"Стоп/инвалидация: <b>{telegram_alert._price('BTCUSD', 99.0)}</b>" in text
@@ -89,9 +97,14 @@ def test_new_signal_sends_once_escaped_with_stats_and_ignores_backtest(monkeypat
     assert "R:R 2.00" in text
     assert "Статистика сетапа: n=40" in text
     assert "OOS=" in text and "avg R=" in text
+    assert "Правило: <b>active</b> · ORB M15" in text
+    assert "Выборка правила: n=40, OOS n=12, forward n=0" in text
+    assert "издержки: assumption (не измерены)" in text
+    assert "не торговать" not in text
     assert "Отмена:" in text and "Источник: forward" in text
     assert "triggered" in text
     assert state["alerts"]["sig_fwd_1"]["message_id"] == 501
+    assert state["alerts"]["sig_fwd_1"]["rule_status"] == "active"
     assert state["alerts"]["sig_fwd_1"]["closed_sent"] is False
     assert "sig_bt" not in state["alerts"]
     assert "sig_live_armed" not in state["alerts"]
@@ -103,15 +116,16 @@ def test_new_signal_sends_once_escaped_with_stats_and_ignores_backtest(monkeypat
 def test_close_sends_followup_with_reply_to_and_no_duplicates(monkeypatch):
     calls, _ = _mock_transport(monkeypatch)
     sig = _sig()
+    history = _backtest_closed(40)
     state = {}
-    assert notify.process_signals([sig], state)["sent"] == 1
+    assert notify.process_signals([sig] + history, state)["sent"] == 1
     first_mid = state["alerts"][sig["id"]]["message_id"]
     assert first_mid == 501
 
     closed = dict(sig)
     closed["status"] = "closed_tp"
     closed["outcome"] = _sig(r=1.95)["outcome"]
-    res = notify.process_signals([closed], state)
+    res = notify.process_signals([closed] + history, state)
     assert res["closed"] == 1 and res["sent"] == 0
     assert len(calls) == 2
     follow = calls[1]
@@ -119,10 +133,11 @@ def test_close_sends_followup_with_reply_to_and_no_duplicates(monkeypatch):
     assert "ЗАКРЫТИЕ LONG BTCUSD 15m · ORB M15" in follow["text"]
     assert "TP" in follow["text"] and "+1.95R" in follow["text"]
     assert f"#{first_mid}" in follow["text"]
+    assert "Правило: <b>active</b> · ORB M15" in follow["text"]
     assert state["alerts"][sig["id"]]["closed_sent"] is True
     assert state["alerts"][sig["id"]]["closed_message_id"] == 502
 
-    again = notify.process_signals([closed], state)
+    again = notify.process_signals([closed] + history, state)
     assert again["closed"] == 0 and len(calls) == 2
 
 
@@ -137,13 +152,104 @@ def test_close_without_prior_alert_is_silent(monkeypatch):
 def test_no_credentials_is_dry_run_and_dedup(monkeypatch):
     calls, dry = _mock_transport(monkeypatch, configured=False)
     state = {}
-    res = notify.process_signals([_sig()], state)
+    history = _backtest_closed(40)
+    res = notify.process_signals([_sig()] + history, state)
     assert res["sent"] == 0 and res["dry_run"] == 1
     assert calls == [] and len(dry) == 1
     assert state["alerts"]["sig_fwd_1"]["dry_run"] is True
     assert state["alerts"]["sig_fwd_1"]["message_id"] is None
-    again = notify.process_signals([_sig()], state)
+    again = notify.process_signals([_sig()] + history, state)
     assert again["dry_run"] == 0 and len(dry) == 1
+
+
+def test_probation_and_retired_not_alerted_by_default(monkeypatch):
+    calls, dry = _mock_transport(monkeypatch)
+    probation = _sig("sig_prob", rule_id="orb_m15", setup_name="ORB M15")
+    retired = _sig("sig_ret", rule_id="liquidity_sweep_m15",
+                   setup_name="Liquidity Sweep M15")
+    history = _backtest_closed(40, rule_id="liquidity_sweep_m15",
+                               always_lose=True)
+    state = {}
+    res = notify.process_signals([probation, retired] + history, state)
+    assert res["sent"] == 0 and res["dry_run"] == 0 and calls == [] and dry == []
+    assert res["suppressed"] == 2
+    reasons = res["suppressed_reasons"]
+    assert "probation" in reasons["sig_prob"]
+    assert "retired" in reasons["sig_ret"]
+    assert state["alerts"] == {}
+
+
+def test_probation_env_enables_with_explicit_warning_retired_never(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    monkeypatch.setenv("LD_DESK_ALERTS_PROBATION", "1")
+    probation = _sig("sig_prob", rule_id="orb_m15", setup_name="ORB M15")
+    retired = _sig("sig_ret", rule_id="liquidity_sweep_m15",
+                   setup_name="Liquidity Sweep M15")
+    history = _backtest_closed(40, rule_id="liquidity_sweep_m15",
+                               always_lose=True)
+    state = {}
+    res = notify.process_signals([probation, retired] + history, state)
+    assert res["sent"] == 1 and len(calls) == 1
+    text = calls[0]["text"]
+    assert "Правило: <b>probation</b> · ORB M15" in text
+    assert "не торговать, только наблюдение" in text.lower()
+    assert res["suppressed"] == 1
+    assert "retired" in res["suppressed_reasons"]["sig_ret"]
+    assert "sig_prob" in state["alerts"]
+    assert state["alerts"]["sig_prob"]["rule_status"] == "probation"
+    assert "sig_ret" not in state["alerts"]
+
+
+def test_unknown_rule_status_is_not_alerted_with_reason(monkeypatch):
+    calls, dry = _mock_transport(monkeypatch)
+    sig = _sig("sig_unknown", rule_id="mystery_rule", setup_name="Mystery")
+    state = {}
+    res = notify.process_signals([sig], state)
+    assert res["sent"] == 0 and calls == [] and dry == []
+    assert res["suppressed"] == 1
+    assert res["suppressed_reasons"]["sig_unknown"].startswith("unknown_rule_status")
+    assert state["alerts"] == {}
+
+
+def test_rulebook_status_cached_between_ticks(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    real = rulebook.get_rulebook
+    seen = []
+
+    def counting(signals, **kw):
+        seen.append(len(signals))
+        return real(signals, **kw)
+
+    monkeypatch.setattr(notify.rulebook_mod, "get_rulebook", counting)
+    history = _backtest_closed(40)
+    sig = _sig()
+    state = {}
+    notify.process_signals([sig] + history, state)
+    notify.process_signals([sig] + history, state)
+    assert len(seen) == 1, "rulebook cached for identical journal signature"
+    changed = history + _backtest_closed(1, rule_id="orb_m15")
+    changed[-1]["id"] = "bt_new"
+    notify.process_signals([sig] + changed, state)
+    assert len(seen) == 2, "new closed backtest record invalidates cache"
+
+
+def test_closure_of_previously_alerted_probation_still_sent(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    sig = _sig("sig_old", rule_id="orb_m15")
+    state = {"alerts": {"sig_old": {
+        "symbol": "BTCUSD", "rule_id": "orb_m15", "tf": "15m",
+        "source": "forward", "status": "triggered",
+        "sent_at_utc": "2026-12-31T08:00:00Z", "message_id": 777,
+        "dry_run": False, "closed_sent": False, "rule_status": "probation",
+    }}}
+    closed = dict(sig)
+    closed["status"] = "closed_tp"
+    closed["outcome"] = _sig(r=1.5)["outcome"]
+    res = notify.process_signals([closed], state)
+    assert res["closed"] == 1 and len(calls) == 1
+    assert calls[0]["reply_to"] == 777
+    assert "не торговать, только наблюдение" in calls[0]["text"].lower()
+    assert state["alerts"]["sig_old"]["closed_sent"] is True
 
 
 def test_alerts_disabled_by_env(monkeypatch):
@@ -199,6 +305,11 @@ def test_forward_tick_sends_and_persists_message_id(tmp_path, monkeypatch):
     monkeypatch.setattr(forward.sync_mod, "sync_all", lambda **kw: {"created": 0})
     monkeypatch.setattr(forward.sync_mod, "grade_open",
                         lambda **kw: {"graded": 0})
+    monkeypatch.setattr(
+        forward.notify_mod, "rulebook_status_map",
+        lambda signals, **kw: {"orb_m15": {
+            "status": "active", "name": "ORB M15", "stats": {}}})
+    monkeypatch.setattr(forward.notify_mod, "clear_rulebook_cache", lambda: None)
     res = forward.tick(now=now, allow_network=False, symbols=["BTCUSD"])
     assert res["errors"] == []
     assert res["created"] == 1

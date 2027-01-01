@@ -252,10 +252,11 @@
       if (calc.ok) {
         html += '<div class="ld-size-line">Размер: <span class="num">' + esc(fmtNum(calc.size, 4)) + " " + esc(String(sig.symbol || "").slice(0, 3)) +
           '</span> при риске <span class="num">' + esc(fmtNum(state.risk.account.risk_per_trade_pct, 2)) + '%</span> (' +
-          esc(LD.fmtNum(calc.riskUsd, 2)) + " " + esc(state.risk.account.currency || "USD") + ') · <a href="#/risk">калькулятор →</a></div>';
+          esc(LD.fmtNum(calc.riskUsd, 2)) + " " + esc(state.risk.account.currency || "USD") + ') · <a href="#/risk">калькулятор →</a> <span class="dim">(без мин. лота; лот 0.01 — в плане ниже)</span></div>';
       }
     }
     html += '<div class="ld-brief-invalidate"><span class="ld-sec-label">Что отменит</span> ' + esc(LD.invalidationText(sig)) + "</div>";
+    if (LD.plan && LD.plan.blockHtml) html += LD.plan.blockHtml(sig, state, { diary: true });
     html += '<div class="ld-plan-actions"><a class="btn" href="#/journal">Открыть в журнале</a></div>';
     html += "</div>";
     return U().panel("План", html, { cls: "panel-plan", id: "planPanel", aside: LD.statusBadge(status) + " " + LD.sourceBadge(sig) + " " + LD.verdictBadges(sig) });

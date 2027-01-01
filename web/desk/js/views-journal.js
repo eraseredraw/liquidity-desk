@@ -337,7 +337,8 @@
     if (expanded) {
       detail = '<tr class="ld-detail-row"><td colspan="' + (showOos ? 13 : 12) + '">' + U().briefHtml(sig, {
         precision: pr, expandable: true, outcome: true, immutable: true
-      }) + diaryControlsHtml(sig, state) + "</td></tr>";
+      }) + (LD.plan && LD.plan.blockHtml ? LD.plan.blockHtml(sig, state, { diary: false }) : "") +
+        diaryControlsHtml(sig, state) + "</td></tr>";
     }
     return main + detail;
   }

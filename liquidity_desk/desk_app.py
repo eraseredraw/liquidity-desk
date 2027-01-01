@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import threading
 import time
@@ -38,8 +39,11 @@ from liquidity_desk.desk import settings as settings_mod
 from liquidity_desk.desk import sync as sync_mod
 from liquidity_desk.desk.models import (
     ACTIVE_STATUSES, CLOSED_STATUSES, all_symbols, finite, iso_utc,
-    is_known_symbol, parse_iso, utc_now,
+    is_known_symbol, parse_iso, tf_seconds, utc_now,
 )
+from liquidity_desk.core import costs as costs_mod
+from liquidity_desk.core import sizing as sizing_mod
+from liquidity_desk.core import symbols as symbols_mod
 
 HERE = Path(__file__).resolve().parents[1]
 WEB_DIR = HERE / "web"
@@ -533,6 +537,444 @@ def api_signal_detail(signal_id: str):
     if info:
         payload["training"] = _training_public(info)
     return payload
+
+
+PLAN_DEFAULT_DEPOSIT = 1000.0
+PLAN_DEFAULT_RISK_PCT = 0.5
+PLAN_MIN_LOT = 0.01
+
+
+def _plan_num(raw: Any, *, default: float | None, minimum: float,
+              maximum: float | None = None) -> tuple[float | None, str | None]:
+    if raw is None or str(raw).strip() == "":
+        return default, None
+    try:
+        value = float(str(raw).strip().replace(",", "."))
+    except (TypeError, ValueError):
+        return None, "должен быть числом"
+    if (not math.isfinite(value) or value <= minimum
+            or (maximum is not None and value > maximum)):
+        if maximum is not None:
+            return None, f"должен быть > {minimum:g} и ≤ {maximum:g}"
+        return None, f"должен быть > {minimum:g}"
+    return value, None
+
+
+def _plan_price(raw: Any) -> float | None:
+    if isinstance(raw, dict):
+        raw = raw.get("price")
+    return float(raw) if finite(raw) and float(raw) > 0 else None
+
+
+def _plan_rulebook(now_dt) -> dict[str, dict]:
+    try:
+        ramp_stats = ramp_mod.ramp_stats_cached(allow_network=False, now=now_dt)
+    except Exception:
+        ramp_stats = None
+    try:
+        book = analytics_mod.rulebook_payload(ramp_stats=ramp_stats, now=now_dt)
+    except Exception:
+        return {}
+    return {str(r.get("id")): r for r in (book.get("rules") or [])
+            if isinstance(r, dict) and r.get("id")}
+
+
+def _plan_closed_records(signals: list[dict], *, rule_id: str,
+                         symbol: str | None = None, tf: str | None = None,
+                         backtest: bool = True) -> list[dict]:
+    out = []
+    for sig in signals or []:
+        if not isinstance(sig, dict):
+            continue
+        if str(sig.get("rule_id") or "") != rule_id:
+            continue
+        if (str(sig.get("source") or "backtest") == "backtest") != backtest:
+            continue
+        if symbol is not None and str(sig.get("symbol") or "").upper() != symbol:
+            continue
+        if tf is not None and str(sig.get("tf") or "").lower() != tf:
+            continue
+        if sig.get("status") not in CLOSED_STATUSES:
+            continue
+        outcome = sig.get("outcome")
+        if not isinstance(outcome, dict):
+            continue
+        if not finite(outcome.get("r")) or not outcome.get("reason"):
+            continue
+        out.append(sig)
+    return out
+
+
+def _plan_sample(signals: list[dict], *, rule_id: str, symbol: str,
+                 tf: str) -> dict:
+    bt_rule = _plan_closed_records(signals, rule_id=rule_id, backtest=True)
+    fwd_rule = _plan_closed_records(signals, rule_id=rule_id, backtest=False)
+    bt_group = _plan_closed_records(signals, rule_id=rule_id, symbol=symbol,
+                                    tf=tf, backtest=True)
+    bt = accuracy_mod.group_stats(bt_rule, source="backtest") if bt_rule else None
+    fwd = accuracy_mod.group_stats(fwd_rule, source="forward") if fwd_rule else None
+    grp = accuracy_mod.group_stats(bt_group, source="backtest") if bt_group else None
+    measured = bool(bt.get("costs_measured")) if bt else False
+    return {
+        "n": int(bt["n"]) if bt else 0,
+        "hit": bt.get("hit_rate") if bt else None,
+        "avg_r_net": bt.get("avg_r") if bt else None,
+        "oos_n": int(bt.get("oos_n") or 0) if bt else 0,
+        "oos_avg_r_net": bt.get("oos_avg_r") if bt else None,
+        "forward_n_closed": int(fwd["n"]) if fwd else 0,
+        "forward_avg_r_net": fwd.get("avg_r") if fwd else None,
+        "costs_measured": measured,
+        "costs_source": "measured" if measured else "assumption",
+        "group": {
+            "symbol": symbol, "tf": tf,
+            "n": int(grp["n"]) if grp else 0,
+            "hit": grp.get("hit_rate") if grp else None,
+            "avg_r_net": grp.get("avg_r") if grp else None,
+            "oos_n": int(grp.get("oos_n") or 0) if grp else 0,
+            "oos_avg_r_net": grp.get("oos_avg_r") if grp else None,
+            "verdict": grp.get("verdict") if grp else None,
+        },
+    }
+
+
+def _plan_cost(sig: dict, *, symbol: str, entry: float | None,
+               stop: float | None) -> dict:
+    outcome = sig.get("outcome") if isinstance(sig.get("outcome"), dict) else {}
+    if finite(outcome.get("cost_r")):
+        measured = bool(outcome.get("costs_measured"))
+        return {
+            "cost_r": round(float(outcome["cost_r"]), 4),
+            "costs_measured": measured,
+            "costs_source": str(outcome.get("costs_source")
+                                or ("measured" if measured else "assumption")),
+            "cost_r_basis": "outcome",
+            "cost_r_days": None,
+        }
+    if entry is None or stop is None or entry == stop:
+        return {"cost_r": None, "costs_measured": False,
+                "costs_source": "assumption", "cost_r_basis": "unavailable",
+                "cost_r_days": None}
+    try:
+        window = float(sig.get("window_bars") or 0)
+        step = tf_seconds(sig.get("tf"), default=900)
+        days = max(0.0, window * step / 86400.0) if window > 0 else 0.0
+        c = costs_mod.cost_r(symbol, entry, stop, days=days)
+        return {
+            "cost_r": round(float(c.get("cost_r") or 0.0), 4),
+            "costs_measured": bool(c.get("measured")),
+            "costs_source": str(c.get("source") or "assumption"),
+            "cost_r_basis": "estimate_window",
+            "cost_r_days": round(days, 4),
+        }
+    except Exception as exc:
+        return {"cost_r": None, "costs_measured": False,
+                "costs_source": "assumption", "cost_r_basis": "unavailable",
+                "cost_r_days": None,
+                "cost_r_error": f"{type(exc).__name__}: {exc}"}
+
+
+def _plan_conversion_prices(symbol: str, now_dt) -> dict[str, float]:
+    spec = symbols_mod.SYMBOL_SPECS.get(str(symbol or "").upper()) or {}
+    quote = spec.get("quote", "USD")
+    needed = {"JPY": ["USDJPY"], "CHF": ["USDCHF"],
+              "EUR": ["EURUSD"]}.get(quote, [])
+    prices: dict[str, float] = {}
+    for conv in needed:
+        try:
+            summary = context_mod.instrument_summary(
+                conv, allow_network=False, now=now_dt)
+            price = summary.get("price")
+        except Exception:
+            price = None
+        if finite(price) and float(price) > 0:
+            prices[conv] = float(price)
+    return prices
+
+
+def _plan_position_size(symbol: str, entry: float | None, stop: float | None,
+                        deposit: float, risk_pct: float,
+                        prices: dict[str, float], limits: dict) -> dict:
+    base = {
+        "lots": None, "min_lot": PLAN_MIN_LOT, "lot_step": 0.01,
+        "units": None, "contract": None, "notional_usd": None,
+        "required_margin_usd": None,
+        "leverage": float(limits.get("margin_leverage")
+                          or sizing_mod.DEFAULTS["margin_leverage"]),
+        "margin_source": "assumption", "quote_to_usd": None,
+        "risk_actual_usd": None, "risk_at_min_lot_usd": None,
+        "min_lot_required_deposit_usd": None, "veto": True, "reason": "",
+    }
+    if entry is None or stop is None or entry == stop:
+        return {**base, "reason": "invalid geometry"}
+    spec = symbols_mod.SYMBOL_SPECS.get(symbol) or {}
+    contract = spec.get("contract")
+    contract_f = float(contract) if finite(contract) and float(contract) > 0 else None
+    res = sizing_mod.size_trade(
+        symbol, entry, stop, deposit, risk_pct, prices=prices,
+        check_holdout=False, limits=limits)
+    lots = res.get("lots") if not res.get("veto") else None
+    out = {**base, "contract": contract_f,
+           "veto": bool(res.get("veto") or lots is None),
+           "reason": str(res.get("reason") or "")}
+    quote_to_usd = None
+    if contract_f is not None:
+        margin = sizing_mod.margin_required(
+            symbol, lots if lots is not None else PLAN_MIN_LOT, entry,
+            prices=prices, limits=limits)
+        if margin.get("ok"):
+            quote_to_usd = margin.get("quote_to_usd")
+            if lots is not None:
+                out["notional_usd"] = margin.get("notional_usd")
+                out["required_margin_usd"] = margin.get("required_usd")
+    if contract_f is not None and quote_to_usd is not None:
+        risk_per_lot = abs(entry - stop) * contract_f * quote_to_usd
+        out["quote_to_usd"] = quote_to_usd
+        out["risk_at_min_lot_usd"] = round(PLAN_MIN_LOT * risk_per_lot, 2)
+        if lots is not None:
+            out["lots"] = lots
+            out["units"] = round(lots * contract_f, 4)
+            out["risk_actual_usd"] = round(lots * risk_per_lot, 2)
+    if out["veto"]:
+        try:
+            info = sizing_mod.min_lot_required_deposit(
+                symbol, entry, stop, risk_pct=risk_pct, prices=prices)
+            out["min_lot_required_deposit_usd"] = info.get("required_deposit_usd")
+        except Exception:
+            pass
+    return out
+
+
+def _plan_target(sig: dict, *, direction: str, entry: float | None,
+                 stop: float | None) -> tuple[float | None, float | None, str | None]:
+    targets = sig.get("targets") if isinstance(sig.get("targets"), list) else []
+    valid = []
+    for t in targets:
+        if not isinstance(t, dict):
+            continue
+        price = _plan_price(t.get("price"))
+        if price is None or entry is None:
+            continue
+        if direction == "long" and price <= entry:
+            continue
+        if direction == "short" and price >= entry:
+            continue
+        r_val = t.get("r")
+        valid.append({"price": price, "label": t.get("label"),
+                      "r": float(r_val) if finite(r_val) else None})
+    if not valid:
+        return None, None, None
+    valid.sort(key=lambda x: x["price"], reverse=(direction != "long"))
+    first = valid[0]
+    target_r = first["r"]
+    if target_r is None and stop is not None and entry is not None and entry != stop:
+        target_r = abs(first["price"] - entry) / abs(entry - stop)
+    return first["price"], target_r, (str(first["label"]) if first["label"] else None)
+
+
+def _build_plan(sig: dict, *, signals: list[dict], rulebook: dict[str, dict],
+                deposit: float, risk_pct_requested: float, now_dt) -> dict:
+    symbol = str(sig.get("symbol") or "").upper()
+    direction = str(sig.get("direction") or "").lower()
+    rule_id = str(sig.get("rule_id") or "")
+    entry = _plan_price(sig.get("entry"))
+    stop = _plan_price(sig.get("invalidation"))
+    risk_distance = abs(entry - stop) if entry is not None and stop is not None \
+        and entry != stop else None
+    target, target_r, target_label = _plan_target(
+        sig, direction=direction, entry=entry, stop=stop)
+    rr = float(sig["rr"]) if finite(sig.get("rr")) else target_r
+    if rr is not None:
+        rr = round(float(rr), 4)
+    limits = sizing_mod.load_limits()
+    max_risk_pct = float(limits.get("max_risk_pct") or 2.0)
+    risk_pct = min(float(risk_pct_requested), max_risk_pct)
+    risk_pct_clamped = risk_pct < float(risk_pct_requested) - 1e-9
+    risk_amount = round(deposit * risk_pct / 100.0, 2)
+    rule = rulebook.get(rule_id) if isinstance(rulebook, dict) else None
+    rule_status = str(rule.get("status") or "") if isinstance(rule, dict) else ""
+    rule_name = (rule.get("name") if isinstance(rule, dict) else None) or rule_id or None
+    sample = _plan_sample(signals, rule_id=rule_id, symbol=symbol,
+                          tf=str(sig.get("tf") or "").lower())
+    cost = _plan_cost(sig, symbol=symbol, entry=entry, stop=stop)
+    cost_r = cost.get("cost_r")
+    net_r_at_target = (round(float(rr) - float(cost_r), 4)
+                       if rr is not None and cost_r is not None else None)
+    breakeven_winrate = None
+    breakeven_gross = None
+    if rr is not None and float(rr) > 0:
+        breakeven_gross = round(1.0 / (1.0 + float(rr)), 4)
+        if cost_r is not None:
+            breakeven_winrate = round((1.0 + float(cost_r)) / (1.0 + float(rr)), 4)
+    prices = _plan_conversion_prices(symbol, now_dt)
+    position_size = _plan_position_size(
+        symbol, entry, stop, deposit, risk_pct, prices, limits)
+    lots = position_size.get("lots")
+    warnings: list[str] = []
+    if not rule_status or rule_status == "unknown":
+        warnings.append("статус правила неизвестен — не торговать, только наблюдение")
+    elif rule_status == "probation":
+        warnings.append("probation — не торговать, только наблюдение")
+    elif rule_status == "retired":
+        warnings.append("retired — не торговать, только наблюдение")
+    elif rule_status != "active":
+        warnings.append(
+            f"статус правила «{rule_status}» — не торговать, только наблюдение")
+    elif sample["avg_r_net"] is not None and float(sample["avg_r_net"]) <= 0:
+        warnings.append(
+            "правило active, но средний R по всем группам ≤ 0 — активна "
+            "отдельная группа; проверь сетап инструмента")
+    grp = sample.get("group") or {}
+    if (rule_status == "active" and grp.get("n")
+            and grp.get("verdict") and grp.get("verdict") != "active"):
+        warnings.append(
+            f"сетап {symbol} {sample.get('group', {}).get('tf') or sig.get('tf')}: "
+            f"вердикт {grp.get('verdict')} — правило активно по другой группе")
+    if cost_r is None:
+        warnings.append("издержки не рассчитаны — cost_r, net R и безубыточный winrate недоступны")
+    else:
+        if not cost.get("costs_measured"):
+            warnings.append("издержки assumption (не измерены): cost_r учтён как оценка")
+        if float(cost_r) > 0.5:
+            warnings.append("издержки > 0.5R — сигнал вырожден по издержкам")
+    n = int(sample.get("n") or 0)
+    oos_n = int(sample.get("oos_n") or 0)
+    if n == 0:
+        warnings.append("нет закрытых сигналов бэктеста по правилу — мало данных")
+    elif n < 30:
+        warnings.append(f"выборка бэктеста мала: n={n} (<30) — мало данных")
+    elif oos_n < 10:
+        warnings.append(f"OOS-выборка мала: n={oos_n} (<10) — мало данных")
+    fwd_n = int(sample.get("forward_n_closed") or 0)
+    if fwd_n == 0:
+        warnings.append("форвард-выборка пуста: 0 закрытых сигналов — реальный трек не подтверждён")
+    elif fwd_n < 10:
+        warnings.append(f"форвард-выборка мала: n={fwd_n} (<10) — мало данных")
+    if risk_pct_clamped:
+        warnings.append(
+            f"риск {risk_pct_requested:g}% выше лимита risk_guard "
+            f"{max_risk_pct:g}% — расчёт по {risk_pct:g}%")
+    if entry is None or stop is None:
+        warnings.append("нет корректной геометрии входа/стопа — размер позиции и R не рассчитаны")
+    elif risk_distance is None:
+        warnings.append("стоп совпадает со входом — размер позиции не рассчитан")
+    elif rr is None:
+        warnings.append("нет цели/R:R — безубыточный winrate и net R не посчитаны")
+    if position_size.get("veto"):
+        reason = str(position_size.get("reason") or "")
+        min_dep = position_size.get("min_lot_required_deposit_usd")
+        min_risk = position_size.get("risk_at_min_lot_usd")
+        if "минимальный лот" in reason:
+            if finite(min_dep):
+                tail = f" (риск 0.01 лота ${min_risk:.2f})" if finite(min_risk) else ""
+                warnings.append(
+                    f"минимальный лот 0.01 превышает риск: нужен депозит ≥ ${min_dep:.2f}{tail}")
+            else:
+                warnings.append("минимальный лот 0.01 превышает допустимый риск")
+        elif "conversion" in reason:
+            warnings.append(f"размер не посчитан: нет курса конвертации ({reason})")
+        elif reason and reason != "invalid geometry":
+            warnings.append(f"размер не посчитан: {reason}")
+    checklist = [
+        {"id": "rule_active", "label": "Правило active по rulebook",
+         "ok": rule_status == "active",
+         "text": f"статус: {rule_status or 'unknown'}"},
+        {"id": "costs_measured", "label": "Издержки измерены",
+         "ok": bool(cost.get("costs_measured")),
+         "text": f"источник: {cost.get('costs_source') or 'assumption'}"},
+        {"id": "sample_size", "label": "Выборка бэктеста n≥30 и OOS≥10",
+         "ok": bool(n >= 30 and oos_n >= 10),
+         "text": f"n={n}, OOS={oos_n}"},
+        {"id": "forward_sample", "label": "Форвард-выборка есть",
+         "ok": fwd_n >= 1,
+         "text": f"закрыто: {fwd_n}"},
+        {"id": "target_edge", "label": "Net R у цели > 0",
+         "ok": (net_r_at_target > 0) if net_r_at_target is not None else None,
+         "text": (f"R:R {rr:.2f} − издержки {cost_r:.2f}R = {net_r_at_target:+.2f}R"
+                  if net_r_at_target is not None else "нет цели/R:R")},
+        {"id": "position_size", "label": "Размер позиции ≥ 0.01 лота",
+         "ok": (lots is not None and lots >= PLAN_MIN_LOT),
+         "text": (f"{lots:g} лот" if lots is not None
+                  else (position_size.get("reason") or "не рассчитан"))},
+        {"id": "risk_limit", "label": "Риск в пределах risk_guard",
+         "ok": not risk_pct_clamped,
+         "text": f"{risk_pct:g}% из {max_risk_pct:g}%"},
+    ]
+    try:
+        diary_entry = (diary_mod.load_diary().get("entries") or {}).get(
+            str(sig.get("id") or ""))
+    except Exception:
+        diary_entry = None
+    return {
+        "server_time_utc": iso_utc(now_dt),
+        "signal_id": str(sig.get("id") or ""),
+        "signal_status": str(sig.get("status") or ""),
+        "symbol": symbol,
+        "direction": direction,
+        "rule_id": rule_id,
+        "rule_name": rule_name,
+        "rule_status": rule_status or "unknown",
+        "rule_known": bool(rule_status),
+        "entry": entry,
+        "stop": stop,
+        "target": target,
+        "target_label": target_label,
+        "rr": rr,
+        "risk_distance": round(risk_distance, 8) if risk_distance is not None else None,
+        "risk_pct_of_price": (round(risk_distance / entry * 100.0, 4)
+                              if risk_distance is not None and entry else None),
+        "cost_r": cost_r,
+        "costs_measured": bool(cost.get("costs_measured")),
+        "costs_source": cost.get("costs_source"),
+        "cost_r_basis": cost.get("cost_r_basis"),
+        "cost_r_days": cost.get("cost_r_days"),
+        "breakeven_winrate": breakeven_winrate,
+        "breakeven_winrate_gross": breakeven_gross,
+        "net_r_at_target": net_r_at_target,
+        "deposit": round(deposit, 2),
+        "currency": "USD",
+        "risk_pct": risk_pct,
+        "risk_pct_requested": float(risk_pct_requested),
+        "risk_pct_clamped": risk_pct_clamped,
+        "risk_amount": risk_amount,
+        "position_size": position_size,
+        "sample": sample,
+        "checklist": checklist,
+        "warnings": warnings,
+        "diary": diary_entry,
+    }
+
+
+@app.get("/api/desk/plan/{signal_id}")
+@app.get("/api/desk/signals/{signal_id}/plan")
+def api_plan(signal_id: str, deposit: str | None = None,
+             risk_pct: str | None = None):
+    now_dt = utc_now()
+    settings = settings_mod.load_settings()
+    risk_default = settings.get("risk") or {}
+    default_risk = float(risk_default.get("risk_per_trade_pct") or PLAN_DEFAULT_RISK_PCT)
+    dep_val, dep_err = _plan_num(deposit, default=PLAN_DEFAULT_DEPOSIT,
+                                 minimum=0.0)
+    if dep_err:
+        return _error("bad_request", f"deposit: {dep_err}", 400)
+    risk_val, risk_err = _plan_num(risk_pct, default=default_risk,
+                                   minimum=0.0, maximum=100.0)
+    if risk_err:
+        return _error("bad_request", f"risk_pct: {risk_err}", 400)
+    enriched = _enriched()
+    sig = next((s for s in enriched if str(s.get("id")) == str(signal_id)), None)
+    if sig is None:
+        return _error("not_found", f"signal not found: {signal_id}", 404)
+    training = _active_training()
+    if not _visible_for_training(sig, training):
+        return _error("not_found", f"signal not found: {signal_id}", 404)
+    plan = _build_plan(
+        sig, signals=_journal_signals(), rulebook=_plan_rulebook(now_dt),
+        deposit=float(dep_val), risk_pct_requested=float(risk_val),
+        now_dt=now_dt)
+    info = training.get(str(sig.get("symbol") or "").upper())
+    if info:
+        plan["training"] = _training_public(info)
+    return plan
 
 
 @app.get("/api/desk/instruments/{symbol}")

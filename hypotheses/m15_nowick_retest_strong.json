@@ -1,0 +1,36 @@
+{
+  "id": "m15_nowick_retest_strong",
+  "title": "M15 свеча без тени: сильный импульс (тело ≥ 1×ATR), цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "no_wick_retest",
+    "window_hours": 24,
+    "max_wick_frac": 0.0,
+    "min_body_atr": 1.0
+  },
+  "stop": {
+    "type": "candle_extreme",
+    "buffer_atr": 1.0
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Вариант «свеча без теней» на M15 только для сильных импульсов: тело свечи ≥ 1×ATR14 на сигнальном баре; лимит на open 24ч, стоп за экстремум свечи + 1×ATR14, цель — прошлый 20-барный экстремум, фильтр тренда EMA50/200.",
+  "registered_at": "2027-01-01"
+}

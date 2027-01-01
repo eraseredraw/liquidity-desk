@@ -1,6 +1,6 @@
 # Реестр заранее объявленных гипотез
 
-36 гипотез в `hypotheses/<id>.json`, зарегистрированных **2027-01-01** до первого
+45 гипотез в `hypotheses/<id>.json`, зарегистрированных **2027-01-01** до первого
 прогона движка. Это единый вход конвейера «Гипотезы»: реестр → детерминированный
 бэктест с издержками → гейты (OOS, bootstrap CI, BH-FDR по всему реестру, DSR,
 PBO, устойчивость по символам и годам) → вердикт `candidate` / `rejected` /
@@ -61,8 +61,22 @@ PBO, устойчивость по символам и годам) → верд�
 - **Крипто-специфичные (3):** `funding_extreme` только по BTCUSD,
   momentum-5 по BTCUSD с фиксированным стопом 5%, RSI(2) mean reversion по
   BTCUSD на H1.
+- **Видео-методы (9):** «свеча без теней» (`no_wick_retest`: импульсная свеча
+  без тени на ведущей стороне, лимит на её open живёт 24ч, стоп
+  `candle_extreme` = экстремум свечи + 1×ATR14) и «возврат к POC»
+  (`poc_retest`: POC фиксированного окна 20 баров строго до сигнала по
+  volume- или TPO-профилю, касание и возврат на ту же сторону, стоп
+  1.5×ATR14, цель `liquidity_extreme` = прошлый 20-барный экстремум).
+  Пять вариантов no-wick: M15 с целью-ликвидностью, M15 с целью 2R, M15
+  только сильные импульсы (тело ≥ 1×ATR14), M15 без фильтров, H1 с
+  целью-ликвидностью; четыре варианта POC: M15/H1 × volume/TPO. Вход
+  лимитный исполняется по цене лимита без улучшения на гэпе, издержки
+  считаются как `market` (консервативно). На FX/DAX `volume=0`, поэтому
+  volume-POC гипотезы торгуют только там, где объём есть (XAUUSD, BTCUSD).
+  Claim-check «почти 9 из 10 возврат к свече за сутки»:
+  `python -m liquidity_desk.desk.hypotheses claim-check`.
 
-Всего 36 гипотез; все имена `id` уникальны и совпадают с именами файлов.
+Всего 45 гипотез; все имена `id` уникальны и совпадают с именами файлов.
 
 ## Таблица гипотез
 
@@ -104,11 +118,21 @@ PBO, устойчивость по символам и годам) → верд�
 | `btc_funding_extreme_d1` | funding | swing | 1d | BTCUSD экстремальный funding, D1, свинг |
 | `btc_momentum_cont5_d1` | momentum | swing | 1d | BTCUSD продолжение импульса 5 дней, D1 |
 | `btc_rsi2_meanrev_h1` | mean_reversion | intraday | 1h | BTCUSD RSI(2) mean reversion, H1, интрадей |
+| `m15_nowick_retest_liquidity` | pullback | intraday | 15m | M15 свеча без тени: лимит на open 24ч, цель — ликвидность |
+| `m15_nowick_retest_2r` | pullback | intraday | 15m | M15 свеча без тени: лимит на open 24ч, цель 2R |
+| `m15_nowick_retest_strong` | pullback | intraday | 15m | M15 свеча без тени, сильный импульс (тело ≥ 1×ATR), цель — ликвидность |
+| `m15_nowick_retest_nofilter` | pullback | intraday | 15m | M15 свеча без тени без фильтров, цель — ликвидность |
+| `h1_nowick_retest_liquidity` | pullback | intraday | 1h | H1 свеча без тени: лимит на open 24ч, цель — ликвидность |
+| `m15_poc_retest_vol` | pullback | intraday | 15m | M15 возврат к POC (volume), цель — ликвидность |
+| `m15_poc_retest_tpo` | pullback | intraday | 15m | M15 возврат к POC (TPO), цель — ликвидность |
+| `h1_poc_retest_vol` | pullback | intraday | 1h | H1 возврат к POC (volume), цель — ликвидность |
+| `h1_poc_retest_tpo` | pullback | intraday | 1h | H1 возврат к POC (TPO), цель — ликвидность |
 
 ## Как запустить
 
 ```bash
 python -m liquidity_desk.desk.hypotheses run
+python -m liquidity_desk.desk.hypotheses claim-check --offline --tf 15m,1h
 ```
 
 Движок читает `hypotheses/*.json`, прогоняет каждую гипотезу на барах 15m/1h/4h/1d

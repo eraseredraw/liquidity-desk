@@ -1,0 +1,37 @@
+{
+  "id": "m15_poc_retest_tpo",
+  "title": "M15 возврат к POC (TPO-профиль): отбой/отторжение, цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "poc_retest",
+    "method": "tpo",
+    "lookback": 20,
+    "bins": 50
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Видео-метод «возврат к POC» на M15 с TPO-профилем (время у цены, без объёма): POC фиксированного окна 20 баров строго до сигнала; вход по закрытию бара, коснувшегося POC и вернувшегося на ту же сторону; стоп 1.5×ATR14, цель — прошлый 20-барный экстремум. Работает на всех символах, включая FX/DAX без объёма.",
+  "registered_at": "2027-01-01"
+}

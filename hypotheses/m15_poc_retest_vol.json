@@ -1,0 +1,37 @@
+{
+  "id": "m15_poc_retest_vol",
+  "title": "M15 возврат к POC (volume-профиль): отбой/отторжение, цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "poc_retest",
+    "method": "volume",
+    "lookback": 20,
+    "bins": 50
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Видео-метод «возврат к POC» на M15: POC строится по volume-профилю фиксированного окна 20 баров строго до сигнала (point-in-time); вход по закрытию бара, который коснулся POC и вернулся на ту же сторону (отбой от поддержки / отторжение от сопротивления), вход market по open следующего бара, стоп 1.5×ATR14, цель — прошлый 20-барный экстремум. На FX/DAX объёма нет — сигналов не будет.",
+  "registered_at": "2027-01-01"
+}

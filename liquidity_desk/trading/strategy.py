@@ -183,42 +183,9 @@ def fetch_candles(yahoo_symbol: str, interval: str, range_: str) -> pd.DataFrame
 
 
 def fetch_candles_yahoo(yahoo_symbol: str, interval: str, range_: str) -> pd.DataFrame:
-    last_exc = None
-    for attempt in range(2):
-        for host in ("query1", "query2"):
-            url = (
-                f"https://{host}.finance.yahoo.com/v8/finance/chart/{yahoo_symbol}"
-                f"?interval={interval}&range={range_}&includePrePost=false"
-            )
-            try:
-                resp = requests.get(url, headers=HEADERS, timeout=12)
-                resp.raise_for_status()
-                data = resp.json()
-                result = (data.get("chart") or {}).get("result") or []
-                if not result:
-                    raise RuntimeError(f"Yahoo: empty result for {interval}/{range_}")
-                result = result[0]
-                timestamps = result["timestamp"]
-                quote = result["indicators"]["quote"][0]
-                df = pd.DataFrame(
-                    {
-                        "ts": pd.to_datetime(timestamps, unit="s", utc=True),
-                        "open": quote["open"],
-                        "high": quote["high"],
-                        "low": quote["low"],
-                        "close": quote["close"],
-                        "volume": quote["volume"],
-                    }
-                )
-                df = df.dropna().set_index("ts")
-                df = df[~df.index.duplicated(keep="last")]
-                from liquidity_desk.data.providers import sanitize_ohlc
-                return sanitize_ohlc(df, interval=interval)
-            except Exception as exc:
-                last_exc = exc
-                continue
-        time.sleep(1 + attempt)
-    raise RuntimeError(f"Yahoo {yahoo_symbol} {interval}/{range_} failed: {last_exc}")
+    """Yahoo chart через data.providers.yahoo: повторы, query1/query2, 429."""
+    from liquidity_desk.data.providers import yahoo as providers_yahoo
+    return providers_yahoo(yahoo_symbol, interval, range_)
 
 
 def ema(series: pd.Series, span: int) -> pd.Series:

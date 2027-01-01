@@ -1,6 +1,13 @@
 """providers.py — источники свечей.
 
-Цепочка: TwelveData/Finnhub (только с настоящими ключами) -> Yahoo -> Kraken.
+Цепочка: TwelveData/Finnhub (только с настоящими ключами) -> Yahoo (query1/query2
+с backoff/джиттером и уважением 429/Retry-After) -> Kraken (бесплатно, без ключа;
+точные FX/крипто-пары и XAUT как proxy золота; при нехватке истории для 15m/1h —
+честно помеченный усечённый диапазон) -> Binance klines (бесплатный фолбэк для
+крипты, пагинация до полной запрошенной истории). Если все источники недоступны
+по сети/лимитам/покрытию, возвращается последний кэш из var/cache/candles с
+пометкой stale (не 500); если кэша нет — RuntimeError.
+
 Ключи-заглушки вида YOUR_... не считаются настроенными: раньше каждая
 стратегия тратила секунды на заведомо мёртвый запрос, а мёртвый Kraken — ещё
 15 с таймаута на каждый вызов. Упавший провайдер теперь пропускается на
@@ -8,9 +15,13 @@
 """
 import json
 import math
+import os
+import random
 import statistics
+import threading
 import time
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -112,6 +123,118 @@ class InvalidCandlesError(ValueError):
 
 class InsufficientHistoryError(ValueError):
     """A provider responded, but cannot cover the requested history range."""
+
+
+class NoSourceError(RuntimeError):
+    """No configured source can serve this symbol/interval (keyless or keyed)."""
+
+
+class ProviderUnavailableError(RuntimeError):
+    """A provider is unreachable or answered with a transport/API error."""
+
+
+class RateLimitError(ProviderUnavailableError):
+    """Provider asked us to slow down (HTTP 429); may carry Retry-After seconds."""
+
+    def __init__(self, message: str, retry_after: float | None = None):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
+AVAILABILITY_ERRORS = (
+    RateLimitError, ProviderUnavailableError, NoSourceError, InsufficientHistoryError,
+)
+
+# Retry/backoff defaults shared by keyless HTTP sources. Full jitter is bounded
+# to [delay/2, delay] so a retry never fires immediately and never doubles the
+# worst-case wait unpredictably.
+HTTP_ATTEMPTS = 3
+HTTP_BACKOFF_BASE = 0.4
+HTTP_BACKOFF_MAX = 4.0
+HTTP_RETRY_AFTER_CAP = 10.0
+HTTP_TIMEOUT = 15
+
+
+def _backoff_delay(attempt: int, base: float = HTTP_BACKOFF_BASE,
+                   cap: float = HTTP_BACKOFF_MAX) -> float:
+    delay = min(cap, base * (2 ** max(0, int(attempt))))
+    return random.uniform(delay / 2.0, delay)
+
+
+def _retry_after_seconds(resp) -> float | None:
+    headers = getattr(resp, "headers", None)
+    if not headers:
+        return None
+    try:
+        raw = headers.get("Retry-After") or headers.get("retry-after")
+    except Exception:
+        return None
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    try:
+        return max(0.0, float(text))
+    except ValueError:
+        pass
+    try:
+        dt = parsedate_to_datetime(text)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, dt.timestamp() - time.time())
+    except Exception:
+        return None
+
+
+def _http_get_json(url: str, *, params: dict | None = None,
+                   headers: dict | None = None, timeout: float = HTTP_TIMEOUT,
+                   label: str = "http", attempts: int = HTTP_ATTEMPTS,
+                   backoff_base: float = HTTP_BACKOFF_BASE,
+                   backoff_max: float = HTTP_BACKOFF_MAX) -> dict:
+    """GET JSON with exponential backoff + jitter and Retry-After respect.
+
+    Only the keyless providers (Kraken/Binance) use this helper; mocks in tests
+    return objects without ``status_code``/``headers`` and are treated as 200.
+    """
+    last_exc: Exception | None = None
+    for attempt in range(max(1, attempts)):
+        try:
+            resp = requests.get(url, params=params, timeout=timeout, headers=headers)
+        except Exception as exc:
+            last_exc = ProviderUnavailableError(
+                f"{label}: {type(exc).__name__}: {str(exc)[:120]}")
+            if attempt + 1 < attempts:
+                time.sleep(_backoff_delay(attempt, backoff_base, backoff_max))
+            continue
+        status = getattr(resp, "status_code", 200)
+        if status == 429:
+            retry_after = _retry_after_seconds(resp)
+            last_exc = RateLimitError(
+                f"{label}: HTTP 429 rate limited"
+                + (f" (Retry-After={retry_after:g}s)" if retry_after is not None else ""),
+                retry_after=retry_after)
+            if attempt + 1 < attempts:
+                if retry_after is not None:
+                    if retry_after > HTTP_RETRY_AFTER_CAP:
+                        raise last_exc  # never retry before the requested cooldown
+                    time.sleep(retry_after)
+                else:
+                    time.sleep(_backoff_delay(attempt, backoff_base, backoff_max))
+            continue
+        if status >= 400:
+            last_exc = ProviderUnavailableError(f"{label}: HTTP {status}")
+            if attempt + 1 < attempts:
+                time.sleep(_backoff_delay(attempt, backoff_base, backoff_max))
+            continue
+        try:
+            payload = resp.json()
+        except Exception as exc:
+            last_exc = ProviderUnavailableError(
+                f"{label}: invalid JSON: {type(exc).__name__}: {str(exc)[:120]}")
+            if attempt + 1 < attempts:
+                time.sleep(_backoff_delay(attempt, backoff_base, backoff_max))
+            continue
+        return payload
+    raise last_exc or ProviderUnavailableError(f"{label}: unavailable")
 
 
 def _real_key(name: str) -> bool:
@@ -262,18 +385,35 @@ def _validate_candles(df: pd.DataFrame, provider: str) -> pd.DataFrame:
 def twelvedata(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     key = load_config()["twelvedata_key"]
     if not key:
-        raise RuntimeError("twelvedata: no API key")
+        raise NoSourceError("twelvedata: no API key")
     td_sym = SYMBOL_MAP.get(symbol, (None, None))[0]
     if not td_sym:
-        raise RuntimeError(f"twelvedata: no mapping for {symbol}")
+        raise NoSourceError(f"twelvedata: no mapping for {symbol}")
     url = ("https://api.twelvedata.com/time_series"
            f"?symbol={td_sym}&interval={TD_INTERVAL[interval]}"
            f"&outputsize={_td_outputsize(interval, range_)}&timezone=UTC")
     # Ключ только в заголовке: в query он утекает в логи прокси/ошибок.
     headers = {**HEADERS, "Authorization": f"apikey {key}"}
-    data = requests.get(url, headers=headers, timeout=15).json()
+    try:
+        resp = requests.get(url, headers=headers, timeout=15)
+    except Exception as exc:
+        raise ProviderUnavailableError(
+            f"twelvedata: {type(exc).__name__}: {str(exc)[:120]}") from exc
+    status = getattr(resp, "status_code", 200)
+    if status == 429:
+        raise RateLimitError("twelvedata: HTTP 429 rate limited",
+                             retry_after=_retry_after_seconds(resp))
+    if status >= 400:
+        raise ProviderUnavailableError(f"twelvedata: HTTP {status}")
+    try:
+        data = resp.json()
+    except Exception as exc:
+        raise ProviderUnavailableError(f"twelvedata: invalid JSON: {exc}") from exc
     if data.get("status") != "ok":
-        raise RuntimeError(f"twelvedata: {data.get('message', data.get('code', 'fail'))}")
+        message = data.get("message", data.get("code", "fail"))
+        if "limit" in str(message).lower() or "429" in str(message):
+            raise RateLimitError(f"twelvedata: {message}")
+        raise ProviderUnavailableError(f"twelvedata: {message}")
     rows = [{
         "ts": r["datetime"], "open": float(r["open"]), "high": float(r["high"]),
         "low": float(r["low"]), "close": float(r["close"]),
@@ -285,10 +425,10 @@ def twelvedata(symbol: str, interval: str, range_: str) -> pd.DataFrame:
 def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     key = load_config()["finnhub_key"]
     if not key:
-        raise RuntimeError("finnhub: no API key")
+        raise NoSourceError("finnhub: no API key")
     fh_sym = SYMBOL_MAP.get(symbol, (None, None))[1]
     if not fh_sym:
-        raise RuntimeError(f"finnhub: no mapping for {symbol}")
+        raise NoSourceError(f"finnhub: no mapping for {symbol}")
     fh_res = {"5m": 5, "15m": 15, "1h": 60, "4h": 240, "1d": "D", "1wk": "W"}[interval]
     fh_days = {"5d": 6, "1mo": 31, "2mo": 62, "3mo": 92, "6mo": 184,
                "1y": 366, "2y": 735}[range_]
@@ -297,9 +437,23 @@ def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     url = (f"https://finnhub.io/api/v1/forex/candle?symbol={fh_sym}"
            f"&resolution={fh_res}&from={frm}&to={to}")
     headers = {**HEADERS, "X-Finnhub-Token": key}
-    data = requests.get(url, headers=headers, timeout=15).json()
+    try:
+        resp = requests.get(url, headers=headers, timeout=15)
+    except Exception as exc:
+        raise ProviderUnavailableError(
+            f"finnhub: {type(exc).__name__}: {str(exc)[:120]}") from exc
+    status = getattr(resp, "status_code", 200)
+    if status == 429:
+        raise RateLimitError("finnhub: HTTP 429 rate limited",
+                             retry_after=_retry_after_seconds(resp))
+    if status >= 400:
+        raise ProviderUnavailableError(f"finnhub: HTTP {status}")
+    try:
+        data = resp.json()
+    except Exception as exc:
+        raise ProviderUnavailableError(f"finnhub: invalid JSON: {exc}") from exc
     if data.get("s") != "ok":
-        raise RuntimeError(f"finnhub: {data.get('s', 'fail')}")
+        raise ProviderUnavailableError(f"finnhub: {data.get('s', 'fail')}")
     rows = [{
         "ts": t, "open": o, "high": h, "low": l, "close": c,
         "volume": v if v is not None else 0,
@@ -345,49 +499,93 @@ KRACKEN_COVERAGE_TOLERANCE = 0.05
 # молчаливая деградация того же рода, от которого мы убегаем.
 KRACKEN_GAP = 1.2
 _kraken_slot = {"at": 0.0}
-_kraken_lock = __import__("threading").Lock()
+_kraken_lock = threading.Lock()
 
 
-def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
-    """OHLC с Kraken. Возвращает DataFrame той же формы, что Yahoo, либо
-    бросает RuntimeError с указанием причины (включая «инструмента нет»)."""
-    pair, fidelity = KRACKEN_MAP.get(symbol, (None, "none"))
-    if not pair:
-        raise RuntimeError(f"kraken: инструмента {symbol} нет ни в одной паре")
+def _kraken_short_range(interval: str, range_: str) -> str | None:
+    """Largest known range strictly shorter than requested that fits the cap.
+
+    Kraken's public OHLC endpoint only returns the last ~720 bars, so a 60d/15m
+    request cannot be served in full. Instead of silently truncating, the
+    provider chain asks for an explicit shorter range and marks the result
+    ``history_truncated`` (see ``fetch``). Returns None when nothing fits.
+    """
     mins = KRACKEN_INTERVAL.get(interval)
     if mins is None:
-        raise RuntimeError(f"kraken: интервал {interval} не поддерживается")
+        return None
     days = KRACKEN_RANGE_DAYS.get(range_, 186)
+    best: tuple[str, int] | None = None
+    for key, cand_days in KRACKEN_RANGE_DAYS.items():
+        if cand_days >= days:
+            continue
+        expected = cand_days * (1440 / mins)
+        if expected * (1 - KRACKEN_COVERAGE_TOLERANCE) > KRACKEN_MAX_BARS:
+            continue
+        if best is None or cand_days > best[1]:
+            best = (key, cand_days)
+    return best[0] if best else None
+
+
+def kraken(symbol: str, interval: str, range_: str, *,
+           allow_short: bool = False) -> pd.DataFrame:
+    """OHLC с Kraken. Возвращает DataFrame той же формы, что Yahoo, либо
+    бросает RuntimeError с указанием причины (включая «инструмента нет»).
+
+    ``allow_short=True`` разрешает явно укороченный диапазон, когда запрошенный
+    не помещается в бесплатный лимит 720 баров (решение и пометка — в fetch).
+    """
+    pair, fidelity = KRACKEN_MAP.get(symbol, (None, "none"))
+    if not pair:
+        raise NoSourceError(f"kraken: инструмента {symbol} нет ни в одной паре")
+    mins = KRACKEN_INTERVAL.get(interval)
+    if mins is None:
+        raise NoSourceError(f"kraken: интервал {interval} не поддерживается")
+    requested_days = KRACKEN_RANGE_DAYS.get(range_, 186)
+    used_range = range_
+    days = requested_days
     expected_bars = days * (1440 / mins)
     need = int(expected_bars) + 5
     min_bars = expected_bars * (1 - KRACKEN_COVERAGE_TOLERANCE)
     if min_bars > KRACKEN_MAX_BARS:
-        raise InsufficientHistoryError(
-            f"kraken: {symbol} {interval}/{range_} needs ~{math.ceil(expected_bars)}"
-            f" bars, free OHLC cap is {KRACKEN_MAX_BARS}")
+        if not allow_short:
+            raise InsufficientHistoryError(
+                f"kraken: {symbol} {interval}/{range_} needs ~{math.ceil(expected_bars)}"
+                f" bars, free OHLC cap is {KRACKEN_MAX_BARS}")
+        short = _kraken_short_range(interval, range_)
+        if short is None:
+            raise InsufficientHistoryError(
+                f"kraken: {symbol} {interval}/{range_} needs ~{math.ceil(expected_bars)}"
+                f" bars, free OHLC cap is {KRACKEN_MAX_BARS}")
+        used_range = short
+        days = KRACKEN_RANGE_DAYS[short]
+        expected_bars = days * (1440 / mins)
+        need = int(expected_bars) + 5
+        min_bars = expected_bars * (1 - KRACKEN_COVERAGE_TOLERANCE)
 
-    import time as _t
-    end = int(_t.time())
+    end = int(time.time())
     since = end - days * 86400
     rows, cursor, guard = [], since, 0
     while True:
         guard += 1
         if guard > 6:
-            raise RuntimeError("kraken: больше 6 страниц подряд — остановлено")
+            raise ProviderUnavailableError("kraken: больше 6 страниц подряд — остановлено")
         with _kraken_lock:
-            gap = KRACKEN_GAP - (_t.time() - _kraken_slot["at"])
+            gap = KRACKEN_GAP - (time.time() - _kraken_slot["at"])
             if gap > 0:
-                _t.sleep(gap)
-            _kraken_slot["at"] = _t.time()
+                time.sleep(gap)
+            _kraken_slot["at"] = time.time()
             q = {"pair": pair, "interval": mins}
             if cursor:
                 q["since"] = cursor
-            resp = requests.get("https://api.kraken.com/0/public/OHLC",
-                                params=q, timeout=15, headers={"User-Agent": "Mozilla/5.0"})
-            resp.raise_for_status()
-            payload = resp.json()
+            payload = _http_get_json(
+                "https://api.kraken.com/0/public/OHLC", params=q, timeout=15,
+                headers={"User-Agent": "Mozilla/5.0"}, label="kraken")
         if payload.get("error"):
-            raise RuntimeError(f"kraken: {payload['error']}")
+            errors = payload["error"]
+            text = "; ".join(str(e) for e in errors) if isinstance(errors, list) else str(errors)
+            if "unknown asset pair" in text.lower() or "unknown asset" in text.lower():
+                raise NoSourceError(f"kraken: {text}")
+            raise ProviderUnavailableError(f"kraken: {text}")
         res = payload.get("result") or {}
         # Kraken резолвит алиасы: запрос XBTUSD возвращает ключ XXBTZUSD.
         # Поэтому берём либо запрошенное имя, либо единственный неслужебный
@@ -398,7 +596,8 @@ def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
             cand = [k for k in res if k != "last"]
             data = res[cand[0]] if len(cand) == 1 else None
         if not data:
-            raise RuntimeError(f"kraken: пустой ответ для {pair} (ключи: {list(res)})")
+            raise ProviderUnavailableError(
+                f"kraken: пустой ответ для {pair} (ключи: {list(res)})")
         rows.extend(data)
         last_ts = int(data[-1][0])
         if len(rows) >= need or last_ts >= end - mins * 60:
@@ -412,10 +611,85 @@ def kraken(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     df = df[~df.index.duplicated(keep="last")]
     if len(df) < min_bars:
         raise InsufficientHistoryError(
-            f"kraken: {interval}/{range_} coverage too short: got {len(df)} bars,"
+            f"kraken: {interval}/{used_range} coverage too short: got {len(df)} bars,"
             f" need at least {math.ceil(min_bars)}")
     df["volume"] = 0.0            # Kraken отдаёт объём строкой, но он не входит
     return df.tail(need).copy()   # в формулы уровня — пороги по объёму не трогаем
+
+
+# ── Binance: бесплатный фолбэк для крипты (klines, пагинация) ───────────────
+# Все пары на Binance котируются в USDT, а не в USD: для BTC/ETH/XRP это
+# прокси-инструмент (помечается fidelity='proxy'), поэтому Kraken (XBTUSD и
+# др. — exact) всегда идёт раньше. Binance умеет отдавать полную историю
+# (1000 баров на страницу), включая 15m/60d и 5m/1mo, где Kraken упирается в
+# лимит 720 баров. Спот-золота и FX-пар (EUR/USD и т.п.) на Binance нет:
+# EURUSDT/GBPUSDT — стейблкоин-пары вне нашего универсума, а GBPUSDT/AUDUSDT
+# в статусе BREAK; поэтому FX/XAU остаются за Kraken (см. отчёт).
+BINANCE_MAP = {
+    "BTC-USD": ("BTCUSDT", "proxy"),
+    "ETH-USD": ("ETHUSDT", "proxy"),
+    "XRP-USD": ("XRPUSDT", "proxy"),
+}
+BINANCE_INTERVAL = {"5m": "5m", "15m": "15m", "1h": "1h", "4h": "4h",
+                    "1d": "1d", "1wk": "1w"}
+BINANCE_RANGE_DAYS = dict(KRACKEN_RANGE_DAYS)
+BINANCE_LIMIT = 1000
+BINANCE_MAX_PAGES = 10
+BINANCE_COVERAGE_TOLERANCE = 0.05
+
+
+def binance_fidelity(symbol: str) -> str:
+    return BINANCE_MAP.get(symbol, (None, "none"))[1]
+
+
+def binance(symbol: str, interval: str, range_: str) -> pd.DataFrame:
+    """OHLCV с Binance klines (бесплатно, без ключа). USDT-пары — proxy."""
+    pair, fidelity = BINANCE_MAP.get(symbol, (None, "none"))
+    if not pair:
+        raise NoSourceError(f"binance: инструмента {symbol} нет в списке пар")
+    bin_interval = BINANCE_INTERVAL.get(interval)
+    if bin_interval is None:
+        raise NoSourceError(f"binance: интервал {interval} не поддерживается")
+    days = BINANCE_RANGE_DAYS.get(range_, 186)
+    expected_bars = days * (1440 / KRACKEN_INTERVAL.get(interval, 1440))
+    need = int(expected_bars) + 5
+    min_bars = expected_bars * (1 - BINANCE_COVERAGE_TOLERANCE)
+    end_ms = int(time.time() * 1000)
+    start_ms = end_ms - days * 86400 * 1000
+    rows: list[list] = []
+    pages = 0
+    while start_ms < end_ms and pages < BINANCE_MAX_PAGES:
+        pages += 1
+        payload = _http_get_json(
+            "https://api.binance.com/api/v3/klines",
+            params={"symbol": pair, "interval": bin_interval,
+                    "startTime": start_ms, "endTime": end_ms,
+                    "limit": BINANCE_LIMIT},
+            headers={"User-Agent": "Mozilla/5.0"}, timeout=15, label="binance")
+        if not isinstance(payload, list):
+            raise ProviderUnavailableError(
+                f"binance: неожиданный ответ ({str(payload)[:120]})")
+        if not payload:
+            break
+        rows.extend(payload)
+        if len(payload) < BINANCE_LIMIT:
+            break
+        last_open = int(payload[-1][0])
+        if last_open < start_ms:
+            break
+        start_ms = last_open + 1
+    if len(rows) < min_bars:
+        raise InsufficientHistoryError(
+            f"binance: {symbol} {interval}/{range_} coverage too short:"
+            f" got {len(rows)} bars, need at least {math.ceil(min_bars)}")
+    df = pd.DataFrame([{
+        "ts": int(r[0]) // 1000, "open": float(r[1]), "high": float(r[2]),
+        "low": float(r[3]), "close": float(r[4]), "volume": float(r[5] or 0.0),
+    } for r in rows])
+    df["ts"] = pd.to_datetime(df["ts"], unit="s", utc=True)
+    df = df.set_index("ts").sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    return df.tail(need).copy()
 
 
 def kraken_fidelity(symbol: str) -> str:
@@ -427,6 +701,9 @@ def source_attribution(symbol: str, provider: str) -> tuple[str | None, str]:
     """Return the configured source ticker and instrument fidelity."""
     if provider == "kraken":
         source_symbol, fidelity = KRACKEN_MAP.get(symbol, (None, "none"))
+        return source_symbol, fidelity
+    if provider == "binance":
+        source_symbol, fidelity = BINANCE_MAP.get(symbol, (None, "none"))
         return source_symbol, fidelity
     if provider == "twelvedata":
         source_symbol = SYMBOL_MAP.get(symbol, (None, None))[0]
@@ -971,69 +1248,465 @@ def provenance_envelope(df) -> dict:
     }
 
 
+# ── Yahoo: повторы, ротация хостов, 429/Retry-After ─────────────────────────
+YAHOO_HOSTS = ("query1.finance.yahoo.com", "query2.finance.yahoo.com")
+YAHOO_ATTEMPTS = 3
+YAHOO_TIMEOUT = 10.0
+YAHOO_BACKOFF_BASE = 0.5
+YAHOO_BACKOFF_MAX = 4.0
+YAHOO_RETRY_AFTER_CAP = 10.0
+YAHOO_MAX_RETRY_AFTER = 300.0
+YAHOO_HEADERS = {
+    "User-Agent": ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                   "AppleWebKit/537.36 (KHTML, like Gecko) "
+                   "Chrome/124.0.0.0 Safari/537.36"),
+    "Accept": "application/json,text/plain,*/*",
+    "Accept-Language": "en-US,en;q=0.9",
+    "Referer": "https://finance.yahoo.com/",
+}
+_yahoo_host_until: dict[str, float] = {}
+_yahoo_cookies: dict[str, str] = {}
+_yahoo_lock = threading.Lock()
+
+
+def reset_yahoo_state() -> None:
+    """Сбросить cooldown хостов и куки (для тестов и ручного сброса)."""
+    with _yahoo_lock:
+        _yahoo_host_until.clear()
+        _yahoo_cookies.clear()
+
+
+def _yahoo_pick_host(attempt: int, hosts: tuple[str, ...], now: float) -> str | None:
+    for offset in range(len(hosts)):
+        host = hosts[(attempt + offset) % len(hosts)]
+        if now >= _yahoo_host_until.get(host, 0.0):
+            return host
+    return None
+
+
+def _yahoo_parse(payload: dict, symbol: str, interval: str, range_: str) -> pd.DataFrame:
+    chart = (payload or {}).get("chart") or {}
+    error = chart.get("error")
+    if error:
+        desc = error.get("description") if isinstance(error, dict) else str(error)
+        raise ProviderUnavailableError(f"Yahoo {symbol}: {desc or error}")
+    result = chart.get("result") or []
+    if not result:
+        raise ProviderUnavailableError(
+            f"Yahoo: empty result for {symbol} {interval}/{range_}")
+    result = result[0]
+    timestamps = result.get("timestamp")
+    quote = ((result.get("indicators") or {}).get("quote") or [{}])[0]
+    if not timestamps or not quote or "open" not in quote:
+        raise ProviderUnavailableError(f"Yahoo: malformed chart for {symbol}")
+    volume = quote.get("volume")
+    if volume is None:
+        volume = [0] * len(timestamps)
+    df = pd.DataFrame({
+        "ts": pd.to_datetime(timestamps, unit="s", utc=True),
+        "open": quote.get("open"), "high": quote.get("high"),
+        "low": quote.get("low"), "close": quote.get("close"),
+        "volume": volume,
+    })
+    df = df.dropna().set_index("ts")
+    df = df[~df.index.duplicated(keep="last")]
+    return sanitize_ohlc(df, interval=interval)
+
+
+def yahoo(symbol: str, interval: str, range_: str) -> pd.DataFrame:
+    """Yahoo chart с повторами, ротацией query1/query2 и уважением 429.
+
+    Экспоненциальный backoff с джиттером; Retry-After (секунды или HTTP-date)
+    задаёт cooldown хоста и паузу перед повтором. Если оба хоста на паузе,
+    вызов падает быстро (RateLimitError с retry_after), чтобы цепочка ушла на
+    бесплатный Kraken/Binance и не вешала обновление десктопа.
+    """
+    last_exc: Exception | None = None
+    hosts = YAHOO_HOSTS
+    for attempt in range(YAHOO_ATTEMPTS):
+        now = time.time()
+        with _yahoo_lock:
+            host = _yahoo_pick_host(attempt, hosts, now)
+            if host is None:
+                soonest = min(_yahoo_host_until.get(h, 0.0) for h in hosts)
+                wait = max(0.0, soonest - now)
+                raise RateLimitError(
+                    f"yahoo: все хосты на паузе после 429 (ещё ~{wait:.1f}s)",
+                    retry_after=wait if wait > 0 else None)
+            cookies = dict(_yahoo_cookies)
+        url = (f"https://{host}/v8/finance/chart/{symbol}"
+               f"?interval={interval}&range={range_}&includePrePost=false")
+        try:
+            resp = requests.get(url, headers=YAHOO_HEADERS,
+                                cookies=cookies or None, timeout=YAHOO_TIMEOUT)
+        except Exception as exc:
+            last_exc = ProviderUnavailableError(
+                f"yahoo {host}: {type(exc).__name__}: {str(exc)[:120]}")
+            if attempt + 1 < YAHOO_ATTEMPTS:
+                time.sleep(_backoff_delay(attempt, YAHOO_BACKOFF_BASE, YAHOO_BACKOFF_MAX))
+            continue
+        resp_cookies = getattr(resp, "cookies", None)
+        if resp_cookies is not None and hasattr(resp_cookies, "get_dict"):
+            try:
+                with _yahoo_lock:
+                    _yahoo_cookies.update(resp_cookies.get_dict())
+            except Exception:
+                pass
+        status = getattr(resp, "status_code", 200)
+        if status == 429:
+            retry_after = _retry_after_seconds(resp)
+            cooldown = (retry_after if retry_after is not None
+                        else _backoff_delay(attempt, YAHOO_BACKOFF_BASE, YAHOO_BACKOFF_MAX))
+            cooldown = min(max(float(cooldown), 0.0), YAHOO_MAX_RETRY_AFTER)
+            with _yahoo_lock:
+                _yahoo_host_until[host] = time.time() + cooldown
+            last_exc = RateLimitError(
+                f"yahoo {host}: HTTP 429"
+                + (f" (Retry-After={retry_after:g}s)" if retry_after is not None else ""),
+                retry_after=retry_after)
+            if attempt + 1 < YAHOO_ATTEMPTS:
+                with _yahoo_lock:
+                    ready = [h for h in hosts if time.time() >= _yahoo_host_until.get(h, 0.0)]
+                    soonest = min(_yahoo_host_until.get(h, 0.0) for h in hosts)
+                if ready:
+                    continue  # rotate immediately to the other host
+                wait = max(0.0, soonest - time.time())
+                if 0 < wait <= YAHOO_RETRY_AFTER_CAP:
+                    time.sleep(wait)
+                    continue
+                break
+            continue
+        if status >= 400:
+            last_exc = ProviderUnavailableError(f"yahoo {host}: HTTP {status}")
+            if attempt + 1 < YAHOO_ATTEMPTS:
+                time.sleep(_backoff_delay(attempt, YAHOO_BACKOFF_BASE, YAHOO_BACKOFF_MAX))
+            continue
+        try:
+            raise_for_status = getattr(resp, "raise_for_status", None)
+            if callable(raise_for_status):
+                raise_for_status()
+            payload = resp.json()
+            df = _yahoo_parse(payload, symbol, interval, range_)
+        except Exception as exc:
+            if isinstance(exc, (RateLimitError, ProviderUnavailableError)):
+                last_exc = exc
+            else:
+                last_exc = ProviderUnavailableError(
+                    f"yahoo {host}: {type(exc).__name__}: {str(exc)[:120]}")
+            if attempt + 1 < YAHOO_ATTEMPTS:
+                time.sleep(_backoff_delay(attempt, YAHOO_BACKOFF_BASE, YAHOO_BACKOFF_MAX))
+            continue
+        with _yahoo_lock:
+            _yahoo_host_until.pop(host, None)
+        return df
+    raise last_exc or ProviderUnavailableError(
+        f"Yahoo {symbol} {interval}/{range_}: недоступен")
+
+
+# ── Кэш свечей: var/cache/candles с TTL и честным stale ─────────────────────
+CACHE_DIR_ENV = "LD_PROVIDER_CACHE_DIR"
+DEFAULT_CANDLE_CACHE_DIR = HERE / "var" / "cache" / "candles"
+CACHE_TTL_SECONDS = {"5m": 120, "15m": 300, "1h": 600, "4h": 1800,
+                     "1d": 3600, "1wk": 86400}
+CACHE_MAX_STALE_SECONDS = 14 * 86400
+
+
+def candle_cache_dir() -> Path:
+    env = os.environ.get(CACHE_DIR_ENV, "").strip()
+    return Path(env) if env else DEFAULT_CANDLE_CACHE_DIR
+
+
+def _candle_cache_path(symbol: str, interval: str, range_: str) -> Path:
+    safe = "".join(ch if (ch.isalnum() or ch in "-_") else "_"
+                   for ch in str(symbol).upper())
+    return candle_cache_dir() / f"{safe}_{interval}_{range_}.json"
+
+
+def _write_candle_cache(df: pd.DataFrame, symbol: str, interval: str,
+                        range_: str) -> None:
+    tmp = None
+    try:
+        attrs = dict(getattr(df, "attrs", {}) or {})
+        bars = [{
+            "time": int(ts.timestamp()),
+            "open": float(row["open"]), "high": float(row["high"]),
+            "low": float(row["low"]), "close": float(row["close"]),
+            "volume": float(row.get("volume", 0.0) or 0.0),
+        } for ts, row in df.iterrows()]
+        payload = {
+            "symbol": symbol, "interval": interval, "range": range_,
+            "bars": bars,
+            "provider": attrs.get("provider"),
+            "source_symbol": attrs.get("source_symbol"),
+            "instrument_fidelity": attrs.get("instrument_fidelity"),
+            "normalized_symbol": attrs.get("normalized_symbol"),
+            "asset_class": attrs.get("asset_class"),
+            "timeframe": attrs.get("timeframe", interval),
+            "interval_seconds": attrs.get("interval_seconds"),
+            "fetched_at": attrs.get("fetched_at"),
+            "history_truncated": bool(attrs.get("history_truncated")),
+            "requested_range": attrs.get("requested_range", range_),
+            "actual_range": attrs.get("actual_range", range_),
+            "ttl_seconds": CACHE_TTL_SECONDS.get(interval),
+        }
+        path = _candle_cache_path(symbol, interval, range_)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = path.with_suffix(f".tmp-{os.getpid()}-{time.time_ns()}")
+        tmp.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+        os.replace(tmp, path)
+        tmp = None
+    except Exception:
+        if tmp is not None:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+
+
+def _read_candle_cache(symbol: str, interval: str,
+                       range_: str) -> pd.DataFrame | None:
+    path = _candle_cache_path(symbol, interval, range_)
+    if not path.is_file():
+        return None
+    try:
+        blob = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(blob, dict):
+        return None
+    bars = blob.get("bars")
+    if not isinstance(bars, list) or not bars:
+        return None
+    try:
+        rows = [{
+            "ts": int(b["time"]), "open": float(b["open"]), "high": float(b["high"]),
+            "low": float(b["low"]), "close": float(b["close"]),
+            "volume": float(b.get("volume", 0.0) or 0.0),
+        } for b in bars]
+    except (KeyError, TypeError, ValueError):
+        return None
+    df = pd.DataFrame(rows)
+    df["ts"] = pd.to_datetime(df["ts"], unit="s", utc=True)
+    df = df.set_index("ts").sort_index()
+    df = df[~df.index.duplicated(keep="last")]
+    for key in ("provider", "source_symbol", "instrument_fidelity",
+                "normalized_symbol", "asset_class", "timeframe",
+                "interval_seconds", "fetched_at", "history_truncated",
+                "requested_range", "actual_range", "ttl_seconds"):
+        if key in blob:
+            df.attrs[key] = blob[key]
+    return df
+
+
+def _decorate(df: pd.DataFrame, *, provider: str, symbol: str, interval: str,
+              range_: str, fetched_at: float | None = None,
+              source: str = "network", stale: bool = False,
+              history_truncated: bool = False, actual_range: str | None = None,
+              extra_attrs: dict | None = None) -> pd.DataFrame:
+    source_symbol, fidelity = source_attribution(symbol, provider)
+    df.attrs["provider"] = provider
+    df.attrs["source_symbol"] = source_symbol
+    df.attrs["instrument_fidelity"] = fidelity
+    df.attrs["normalized_symbol"] = normalized_universe_symbol(symbol)
+    df.attrs["timeframe"] = interval
+    df.attrs["fetched_at"] = time.time() if fetched_at is None else float(fetched_at)
+    df.attrs["interval_seconds"] = INTERVAL_SECONDS.get(interval)
+    df.attrs["asset_class"] = asset_class(symbol)
+    df.attrs["source"] = source
+    df.attrs["stale"] = bool(stale)
+    df.attrs["history_truncated"] = bool(history_truncated)
+    df.attrs["requested_range"] = range_
+    df.attrs["actual_range"] = actual_range or range_
+    if extra_attrs:
+        df.attrs.update(extra_attrs)
+    df.attrs["integrity"] = integrity_report(df, policy="flag")
+    return df
+
+
 def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.DataFrame:
     """Провайдер-цепочка. symbol — Yahoo-тикер (GC=F, GBPUSD=X...).
-    prefer: 'twelvedata' | 'finnhub' | 'yahoo' | 'kraken' | None (порядок по умолчанию).
+    prefer: 'twelvedata' | 'finnhub' | 'yahoo' | 'kraken' | 'binance' | None.
     Провайдер без настоящего ключа не дёргается; упавший — пропускается на
-    PROVIDER_FAIL_TTL секунд; Yahoo идёт раньше медленного бесплатного Kraken."""
+    PROVIDER_FAIL_TTL секунд (или дольше, если 429 принёс Retry-After).
+    Порядок по умолчанию: twelvedata -> finnhub -> yahoo -> kraken (точный
+    инструмент, при нехватке истории — явно усечённый диапазон с пометкой
+    history_truncated) -> binance (крипто-фолбэк, proxy USDT). Если все
+    источники недоступны по сети/лимитам/покрытию — возвращается последний
+    кэш var/cache/candles с attrs stale=True, source='cache-stale'."""
     import sys
     sys.path.insert(0, str(HERE))
-    from liquidity_desk.trading.strategy import fetch_candles_yahoo
+    from liquidity_desk.trading import strategy as _strategy
 
     providers = {
         "twelvedata": twelvedata,
         "finnhub": finnhub,
-        "yahoo": fetch_candles_yahoo,
+        "yahoo": getattr(_strategy, "fetch_candles_yahoo"),
         "kraken": kraken,
+        "binance": binance,
     }
     if prefer:
         order = [prefer] if prefer == "yahoo" else [prefer, "yahoo"]
+        allow_degraded = False
     else:
         order = ["twelvedata", "finnhub", "yahoo", "kraken"]
-    errs = []
-    for name in order:
+        allow_degraded = True
+    errors: list[str] = []
+    typed: list[BaseException] = []
+    state = {"kraken_insufficient": False}
+
+    def accept(df, name: str, *, history_truncated: bool = False,
+               actual_range: str | None = None):
+        if df is not None:
+            df = sanitize_ohlc(df, interval=interval)
+        if df is not None:
+            df = _validate_candles(df, name)
+        if df is None:
+            return None
+        df = _decorate(df, provider=name, symbol=symbol, interval=interval,
+                       range_=range_, history_truncated=history_truncated,
+                       actual_range=actual_range)
+        _write_candle_cache(df, symbol, interval, range_)
+        with _failures_lock:
+            _failures.pop(name, None)
+        return df
+
+    def run(name: str, *, allow_short: bool = False,
+            history_truncated: bool = False, actual_range: str | None = None):
         fn = providers.get(name)
         if not fn:
-            continue
+            return None
         if not _real_key(name):
-            errs.append(f"{name}: ключ не настроен (заглушка)")
-            continue
+            exc = NoSourceError(f"{name}: ключ не настроен (заглушка)")
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
+        if (name == "yahoo"
+                and str(os.environ.get("LD_PROVIDER_DISABLE_YAHOO", "")
+                        ).strip().lower() in ("1", "true", "yes", "on")):
+            exc = ProviderUnavailableError(
+                "yahoo: отключён через LD_PROVIDER_DISABLE_YAHOO")
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
         now = time.time()
         with _failures_lock:
             failed = _failures.get(name)
         if failed and failed[0] is fn and now < failed[1]:
-            errs.append(f"{name}: пропущен после сбоя ({failed[2]})")
-            continue
+            exc = ProviderUnavailableError(
+                f"{name}: пропущен после сбоя ({failed[2]})")
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
         try:
-            df = fn(symbol, interval, range_)
-            if df is not None:
-                df = sanitize_ohlc(df, interval=interval)
-            if df is not None:
-                df = _validate_candles(df, name)
-            if df is not None:
-                source_symbol, fidelity = source_attribution(symbol, name)
-                fetched_at = time.time()
-                df.attrs["provider"] = name
-                df.attrs["source_symbol"] = source_symbol
-                df.attrs["instrument_fidelity"] = fidelity
-                df.attrs["normalized_symbol"] = normalized_universe_symbol(symbol)
-                df.attrs["timeframe"] = interval
-                df.attrs["fetched_at"] = fetched_at
-                df.attrs["interval_seconds"] = INTERVAL_SECONDS.get(interval)
-                df.attrs["asset_class"] = asset_class(symbol)
-                df.attrs["integrity"] = integrity_report(df, policy="flag")
-                with _failures_lock:
-                    _failures.pop(name, None)
-                return df
-            errs.append(f"{name}: пустой ответ")
-        except (InvalidCandlesError, InsufficientHistoryError) as exc:
-            # Bad data or an unsupported history window for one request does
-            # not prove the provider is unreachable for other symbols/ranges.
-            errs.append(str(exc))
+            if allow_short:
+                df = fn(symbol, interval, range_, allow_short=True)
+            else:
+                df = fn(symbol, interval, range_)
+            out = accept(df, name, history_truncated=history_truncated,
+                         actual_range=actual_range)
+            if out is not None:
+                return out
+            exc = ProviderUnavailableError(f"{name}: пустой ответ")
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
+        except InvalidCandlesError as exc:
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
+        except NoSourceError as exc:
+            # Missing mapping for one symbol/interval does not mean the
+            # provider is down for every other symbol: never trip the breaker.
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
+        except InsufficientHistoryError as exc:
+            if name == "kraken":
+                state["kraken_insufficient"] = True
+            errors.append(str(exc))
+            typed.append(exc)
+            return None
         except Exception as exc:
             with _failures_lock:
-                _failures[name] = (fn, time.time() + PROVIDER_FAIL_TTL,
+                ttl = PROVIDER_FAIL_TTL
+                retry_after = getattr(exc, "retry_after", None)
+                if isinstance(retry_after, (int, float)) and retry_after > 0:
+                    ttl = max(ttl, min(float(retry_after), 900.0))
+                _failures[name] = (fn, time.time() + ttl,
                                    f"{type(exc).__name__}: {str(exc)[:120]}")
-            errs.append(f"{name}: {exc}")
+            errors.append(f"{name}: {exc}")
+            typed.append(exc)
+            return None
+
+    for name in order:
+        out = run(name)
+        if out is not None:
+            return out
+        if (name == "kraken" and allow_degraded
+                and state["kraken_insufficient"]
+                and kraken_fidelity(symbol) == "exact"
+                and KRACKEN_MAP.get(symbol, (None,))[0]):
+            short_range = _kraken_short_range(interval, range_)
+            if short_range:
+                out = run("kraken", allow_short=True, history_truncated=True,
+                          actual_range=short_range)
+                if out is not None:
+                    return out
+
+    if allow_degraded:
+        out = run("binance")
+        if out is not None:
+            return out
+        if (state["kraken_insufficient"]
+                and kraken_fidelity(symbol) == "proxy"
+                and KRACKEN_MAP.get(symbol, (None,))[0]):
+            short_range = _kraken_short_range(interval, range_)
+            if short_range:
+                out = run("kraken", allow_short=True, history_truncated=True,
+                          actual_range=short_range)
+                if out is not None:
+                    return out
+
+    if (not prefer and typed
+            and all(isinstance(exc, AVAILABILITY_ERRORS) for exc in typed)):
+        cached = _read_candle_cache(symbol, interval, range_)
+        if cached is not None:
+            cached_attrs = dict(getattr(cached, "attrs", {}) or {})
+            fetched_at = cached_attrs.get("fetched_at")
+            age = None
+            if isinstance(fetched_at, (int, float)):
+                age = max(0.0, time.time() - float(fetched_at))
+            if age is None or age <= CACHE_MAX_STALE_SECONDS:
+                try:
+                    cached = sanitize_ohlc(cached, interval=interval)
+                    interval_s = INTERVAL_SECONDS.get(interval)
+                    if (interval_s and isinstance(fetched_at, (int, float))
+                            and not cached.empty):
+                        # A stale snapshot must not hand a forming bar to a
+                        # consumer that timestamps it as "now": keep only bars
+                        # that had already closed at the original observation.
+                        cutoff = (pd.Timestamp(float(fetched_at), unit="s", tz="UTC")
+                                  - pd.Timedelta(seconds=float(interval_s)))
+                        cached = cached[cached.index <= cutoff]
+                    cached = _validate_candles(
+                        cached, str(cached_attrs.get("provider") or "cache"))
+                except Exception as exc:
+                    errors.append(f"cache: {exc}")
+                else:
+                    provider = str(cached_attrs.get("provider") or "cache")
+                    return _decorate(
+                        cached, provider=provider, symbol=symbol, interval=interval,
+                        range_=range_,
+                        fetched_at=(float(fetched_at) if isinstance(fetched_at, (int, float))
+                                    else time.time()),
+                        source="cache-stale", stale=True,
+                        history_truncated=bool(cached_attrs.get("history_truncated")),
+                        actual_range=cached_attrs.get("actual_range"),
+                        extra_attrs={
+                            "stale_reason": "; ".join(errors)[:400],
+                            "cache_age_sec": None if age is None else round(age, 1),
+                            "cache_ttl_sec": cached_attrs.get("ttl_seconds"),
+                        })
+
     raise RuntimeError(f"все источники {symbol} {interval}/{range_} недоступны: " +
-                       "; ".join(errs[:4]))
+                       "; ".join(errors[:4]))

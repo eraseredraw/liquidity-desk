@@ -75,6 +75,24 @@ python -m liquidity_desk.desk.experiments --tick --offline   # только из
 с базовым правилом в форвард-журнале; при `n<30` — пометка «эксперимент, выборка
 мала». Эксперименты — paper A/B, не сигналы к торговле.
 
+## Форвард: фильтры и очистка
+
+Форвард (и слой экспериментов) применяет тот же фильтр вырожденных сигналов, что и
+backfill: `risk/entry < 0.05%` или `cost_r` (core/costs, days=0) `> 0.5R` — сигнал не
+создаётся и не алертится. Поздние сигналы (`now - close бара > tf`), истёкшие
+(`expires_at_utc <= now`) и устаревшие закрытые бары (рынок закрыт/провайдер отдал
+старый бар) пропускаются; причины считаются в `skipped_reasons` результата тика.
+
+Очистка уже записанных ошибочных forward-сигналов (late 15m, expired, cost_r>0.5R,
+risk<0.05%) и соответствующих записей `alerts` в `var/desk_forward.json`; backtest-
+строки и валидные forward-сигналы не трогаются, перед записью делается резервная
+копия:
+
+```bash
+python -m liquidity_desk.desk.forward --prune-invalid --dry-run
+python -m liquidity_desk.desk.forward --prune-invalid
+```
+
 ## Эксплуатация (автозапуск, watchdog, бэкап, бэкфилл)
 
 Скрипты лежат в `ops/` (подробно — [ops/README.md](ops/README.md)):

@@ -195,7 +195,7 @@ def test_forward_tick_sends_and_persists_message_id(tmp_path, monkeypatch):
     monkeypatch.setattr(forward, "_closed_bar_snapshot",
                         lambda syms, now_dt: {"BTCUSD": {"15m": 1, "1d": 2}})
     monkeypatch.setattr(forward, "_scan_symbol",
-                        lambda symbol, now_dt, run_id: [sig])
+                        lambda symbol, now_dt, run_id, **kw: [sig])
     monkeypatch.setattr(forward.sync_mod, "sync_all", lambda **kw: {"created": 0})
     monkeypatch.setattr(forward.sync_mod, "grade_open",
                         lambda **kw: {"graded": 0})

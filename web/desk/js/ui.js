@@ -182,11 +182,20 @@
     var o = sig && sig.outcome;
     if (!o) return '<div class="hint">Исход ещё не зафиксирован.</div>';
     var reasonMap = { tp: "тейк", sl: "стоп", timeout: "истёк по времени", invalidated: "отменён" };
+    var dl = sig && sig.dollar_lots && typeof sig.dollar_lots === "object" ? sig.dollar_lots : null;
+    var realizedTxt = dl ? LD.usdMapText(dl, "realized_usd", true) : "—";
+    var realizedNote = dl ? LD.usdConversionNote(dl) : "";
+    var usdRow = "";
+    if (realizedTxt !== "—") {
+      usdRow = kv("Профит $ 0.01 / 0.03", LD.usdMapHtml(dl, "realized_usd", true) +
+        ' <span class="dim">реализовано, нетто' + (realizedNote ? " · " + esc(realizedNote) : "") + "</span>");
+    }
     return '<div class="ld-kv-grid">' +
       kv("Исход", esc(reasonMap[o.reason] || o.reason || "—")) +
       kv("Выход", esc(fmtPrice(o.exit_price, precision))) +
       kv("Время выхода", esc(LD.fmtDateTimeMSK(o.exit_at_utc) + " MSK")) +
       kv("R", LD.rHtml(o.r)) +
+      usdRow +
       kv("MFE / MAE", esc(LD.fmtR(o.mfe_r) + " / " + LD.fmtR(o.mae_r))) +
       kv("Баров до исхода", isNum(o.bars_to_target) ? fmtNum(o.bars_to_target, 0) : "—") +
       "</div>";
@@ -208,11 +217,31 @@
       '<div class="ld-brief-meta">' + LD.statusBadge(sig.status) + " " + LD.sourceBadge(sig) + LD.verdictBadges(sig) +
       '<span class="dim">known_at ' + esc(LD.fmtDateTimeMSK(sig.known_at_utc) + " MSK") + "</span></div>" +
       "</div>";
+    var dl = sig.dollar_lots && typeof sig.dollar_lots === "object" ? sig.dollar_lots : null;
+    var usdRows = "";
+    if (dl) {
+      var riskTxt = LD.usdMapText(dl, "risk_usd", false);
+      var profitTxt = LD.usdMapText(dl, "profit_usd", true);
+      var realizedTxt = LD.usdMapText(dl, "realized_usd", true);
+      var dlNote = LD.usdConversionNote(dl);
+      var usdVal = "—";
+      if (realizedTxt !== "—") {
+        usdVal = LD.usdMapHtml(dl, "realized_usd", true) + ' <span class="dim">реализовано</span>';
+      } else if (profitTxt !== "—") {
+        usdVal = LD.usdMapHtml(dl, "profit_usd", true) + ' <span class="dim">к цели</span>';
+      }
+      if (usdVal !== "—") usdRows += kv("Профит $ 0.01 / 0.03", usdVal);
+      if (riskTxt !== "—") {
+        usdRows += kv("Риск $ 0.01 / 0.03", esc(riskTxt) +
+          (dlNote ? ' <span class="dim">' + esc(dlNote) + "</span>" : ""));
+      }
+    }
     html += '<div class="ld-kv-grid">' +
       kv("Вход", esc(fmtPrice(e, precision)) + esc(zone)) +
       kv("Стоп / инвалидация", esc(fmtPrice(s, precision)) + (stopReason ? ' <span class="unit">' + esc(stopReason) + "</span>" : "")) +
       kv("Цели", esc(LD.targetSummary(sig, precision))) +
       kv("R:R", isNum(rr) ? esc(fmtNum(rr, 2)) : "—") +
+      usdRows +
       "</div>";
     var st = LD.statsOf(sig);
     html += '<div class="ld-brief-stats"><span class="ld-sec-label">Статистика (бэктест)</span> ' +

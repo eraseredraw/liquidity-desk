@@ -476,3 +476,144 @@ def margin_required(symbol: str, lots: float, price: float,
         "leverage": lever,
         "measured": False, "source": "assumption", "reason": "",
     }
+
+
+# ── долларовый пересчёт движения цены для лотов 0.01 / 0.03 ──────────────────
+
+LOT_SIZES = (0.01, 0.03)
+
+_QUOTE_CONVERSION = {
+    "JPY": ("USDJPY", lambda p: 1.0 / p),
+    "CHF": ("USDCHF", lambda p: 1.0 / p),
+    "EUR": ("EURUSD", lambda p: p),
+}
+
+
+def _finite(value) -> bool:
+    return (isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(float(value)))
+
+
+def _lot_key(lot: float) -> str:
+    return f"{float(lot):g}"
+
+
+def quote_conversion(symbol: str, prices: dict | None = None) -> dict:
+    """Курс quote-валюты инструмента к USD и его источник.
+
+    USD — фиксированный 1.0 (source="fixed"); JPY/CHF/EUR — по текущей
+    котировке USDJPY/USDCHF/EURUSD (source="estimated", не курс брокера).
+    Без курса — ok=False, ничего не выдумываем.
+    """
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    sym = str(symbol or "").upper()
+    base = {"ok": False, "symbol": sym, "quote": None, "pair": None,
+            "pair_price": None, "rate": None, "source": "unavailable",
+            "reason": ""}
+    spec = SYMBOL_SPECS.get(sym)
+    if not spec:
+        return {**base, "reason": f"unknown symbol: {sym}"}
+    quote = str(spec.get("quote") or "USD")
+    if quote == "USD":
+        return {**base, "ok": True, "quote": "USD", "rate": 1.0, "source": "fixed"}
+    conv = _QUOTE_CONVERSION.get(quote)
+    if conv is None:
+        return {**base, "quote": quote,
+                "reason": f"unsupported quote currency: {quote}"}
+    pair, convert = conv
+    normalized = {str(k).upper(): (v.get("price") if isinstance(v, dict) else v)
+                  for k, v in (prices or {}).items()}
+    raw = normalized.get(pair)
+    if (isinstance(raw, bool) or not isinstance(raw, (int, float))
+            or not math.isfinite(float(raw)) or float(raw) <= 0):
+        return {**base, "quote": quote, "pair": pair,
+                "reason": f"missing {pair} conversion rate"}
+    rate = float(convert(float(raw)))
+    if not math.isfinite(rate) or rate <= 0:
+        return {**base, "quote": quote, "pair": pair,
+                "reason": f"invalid {pair} conversion rate"}
+    return {**base, "ok": True, "quote": quote, "pair": pair,
+            "pair_price": round(float(raw), 6), "rate": round(rate, 8),
+            "source": "estimated"}
+
+
+def _conversion_public(conv: dict) -> dict:
+    out = {k: conv.get(k) for k in ("quote", "pair", "pair_price", "rate",
+                                    "source", "reason")}
+    if conv.get("source") == "estimated":
+        out["note"] = (f"курс {conv['pair']} {conv['pair_price']:g} оценочный "
+                       "(текущая котировка, не курс брокера)")
+    elif conv.get("source") == "fixed":
+        out["note"] = None
+    else:
+        out["note"] = conv.get("reason") or "курс конвертации недоступен"
+    return out
+
+
+def lots_money(symbol: str, *, entry=None, stop=None, target=None,
+               prices: dict | None = None, cost_r=None,
+               lots: tuple[float, ...] = LOT_SIZES) -> dict:
+    """Долларовый риск/профит движения цены для стандартных лотов.
+
+    risk_usd — |entry − stop|, profit_usd — |target − entry| (брутто),
+    profit_net_usd — профит у цели минус cost_r (доля риска в R).
+    Суммы положительные; знак — у realized (lots_move_usd).
+    """
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    sym = str(symbol or "").upper()
+    conv = quote_conversion(sym, prices)
+    spec = SYMBOL_SPECS.get(sym) or {}
+    lot_list = [round(float(x), 2) for x in lots]
+    out = {"symbol": sym, "lots": lot_list, "risk_usd": None,
+           "profit_usd": None, "profit_net_usd": None,
+           "conversion": _conversion_public(conv)}
+    contract = spec.get("contract")
+    if (not conv.get("ok") or not isinstance(contract, (int, float))
+            or isinstance(contract, bool) or float(contract) <= 0):
+        return out
+    unit = float(contract) * float(conv["rate"])
+
+    def _per_lots(diff: float) -> dict:
+        return {_lot_key(l): round(abs(diff) * unit * l, 2) for l in lot_list}
+
+    if _finite(entry) and _finite(stop) and float(entry) != float(stop):
+        out["risk_usd"] = _per_lots(float(entry) - float(stop))
+    if (_finite(entry) and _finite(target)
+            and float(target) != float(entry)):
+        out["profit_usd"] = _per_lots(float(target) - float(entry))
+        if _finite(cost_r) and out["risk_usd"] is not None:
+            out["profit_net_usd"] = {
+                k: round(v - float(cost_r) * out["risk_usd"][k], 2)
+                for k, v in out["profit_usd"].items()
+            }
+    return out
+
+
+def lots_move_usd(symbol: str, price_from, price_to, direction: str,
+                  prices: dict | None = None,
+                  lots: tuple[float, ...] = LOT_SIZES) -> dict:
+    """Знаковый результат движения цены в $ для лотов (long: рост = плюс)."""
+    from liquidity_desk.core.symbols import SYMBOL_SPECS
+    sym = str(symbol or "").upper()
+    conv = quote_conversion(sym, prices)
+    spec = SYMBOL_SPECS.get(sym) or {}
+    lot_list = [round(float(x), 2) for x in lots]
+    out = {"symbol": sym, "lots": lot_list, "usd": None,
+           "conversion": _conversion_public(conv), "reason": ""}
+    side = {"long": 1.0, "buy": 1.0, "short": -1.0, "sell": -1.0}.get(
+        str(direction or "").lower())
+    contract = spec.get("contract")
+    if not conv.get("ok"):
+        return {**out, "reason": conv.get("reason") or "conversion unavailable"}
+    if side is None:
+        return {**out, "reason": "invalid direction"}
+    if (not _finite(price_from) or not _finite(price_to)
+            or float(price_from) <= 0 or float(price_to) <= 0):
+        return {**out, "reason": "invalid prices"}
+    if (not isinstance(contract, (int, float)) or isinstance(contract, bool)
+            or float(contract) <= 0):
+        return {**out, "reason": f"unknown symbol: {sym}"}
+    unit = float(contract) * float(conv["rate"])
+    diff = (float(price_to) - float(price_from)) * side
+    out["usd"] = {_lot_key(l): round(diff * unit * l, 2) for l in lot_list}
+    return out

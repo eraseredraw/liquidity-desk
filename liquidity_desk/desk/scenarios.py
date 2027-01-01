@@ -43,6 +43,7 @@ from fastapi.responses import JSONResponse
 
 from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import models as models_mod
+from liquidity_desk.desk import money as money_mod
 from liquidity_desk.desk.models import (
     finite, iso_utc, parse_iso, symbol_precision, utc_now,
 )
@@ -1737,6 +1738,7 @@ def _scenario_public(sc: dict) -> dict:
         "distance_limit_atr", "distance_limit_pct", "distance_trigger_atr",
         "distance_trigger_pct", "proximity_atr", "state", "now_text",
         "rank_priority", "rank_score", "range_high", "range_low",
+        "dollar_lots",
     )
     out = {k: sc.get(k) for k in keep if k in sc}
     prec = symbol_precision(str(sc.get("symbol") or ""))
@@ -1914,6 +1916,7 @@ def _map_signals(instruments: list[dict], signals: list[dict]) -> list[dict]:
             "tp": sc.get("tp") if sc else None,
             "tp_text": sc.get("tp_text") if sc else None,
             "rr": sc.get("rr") if sc else None,
+            "dollar_lots": sc.get("dollar_lots") if sc else None,
             "now_text": sc.get("now_text") if sc else None,
             "context_text": (
                 f"сценарий {sc['kind']} ({sc['title']}) · {sc.get('now_text')} · "
@@ -1972,6 +1975,7 @@ def signal_context(sig: dict, snapshot: dict | None = None) -> dict | None:
         "limit": sc.get("limit_entry"), "limit_text": sc.get("limit_text"),
         "sl": sc.get("sl"), "sl_text": sc.get("sl_text"),
         "tp": sc.get("tp"), "tp_text": sc.get("tp_text"), "rr": sc.get("rr"),
+        "dollar_lots": sc.get("dollar_lots"),
         "now_text": sc.get("now_text"),
         "context_text": (
             f"сценарий {sc.get('kind')} ({sc.get('title')}) · {sc.get('now_text')} · "
@@ -2065,6 +2069,25 @@ def build_snapshot(now: Any = None, *,
         if created.startswith(today) or (terminal and str(terminal).startswith(today)) \
                 or (sc.get("confirmed_at_utc") and str(sc.get("confirmed_at_utc")).startswith(today)):
             history_today.append(_history_item(sc))
+    price_map = {inst["symbol"]: inst.get("price") for inst in instruments
+                 if finite(inst.get("price"))}
+    conv_prices = money_mod.conversion_prices(price_map, now=now_dt)
+    for inst in instruments:
+        for sc in inst.get("scenarios") or []:
+            dm = money_mod.scenario_money(sc, conv_prices)
+            if dm is not None:
+                sc["dollar_lots"] = dm
+        for tf_entry in (inst.get("tfs") or {}).values():
+            if not isinstance(tf_entry, dict):
+                continue
+            for sc in tf_entry.get("scenarios") or []:
+                dm = money_mod.scenario_money(sc, conv_prices)
+                if dm is not None:
+                    sc["dollar_lots"] = dm
+    for item in history_today:
+        dm = money_mod.history_money(item, conv_prices)
+        if dm is not None:
+            item["dollar_lots"] = dm
     waiting = sum(1 for inst in instruments for s in inst["scenarios"]
                   if s.get("kind") in ("A", "B") and not s.get("expired_now")
                   and s.get("state") in ("triggered", "at_limit", "near", "waiting"))
@@ -2713,6 +2736,11 @@ def history(*, limit: int = 100, symbol: str | None = None,
     events = load_events()
     folded = fold_events(events)
     items = [_history_item(sc) for sc in folded.values()]
+    conv_prices = money_mod.conversion_prices()
+    for item in items:
+        dm = money_mod.history_money(item, conv_prices)
+        if dm is not None:
+            item["dollar_lots"] = dm
     if symbol:
         items = [i for i in items if str(i.get("symbol") or "").upper() == symbol.upper()]
     if kind:

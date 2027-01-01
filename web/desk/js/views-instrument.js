@@ -363,6 +363,23 @@
       { cls: "panel-context", id: "contextPanel" });
   }
 
+  function usdCell(s) {
+    var dl = s && s.dollar_lots && typeof s.dollar_lots === "object" ? s.dollar_lots : null;
+    if (!dl) return '<span class="dim">—</span>';
+    var note = LD.usdConversionNote(dl);
+    var realized = LD.usdMapText(dl, "realized_usd", true);
+    var profit = LD.usdMapText(dl, "profit_usd", true);
+    if (realized !== "—") {
+      return '<span title="' + esc("реализовано, нетто для лота 0.01 / 0.03" + (note ? "; " + note : "")) + '">' +
+        LD.usdMapHtml(dl, "realized_usd", true) + "</span>";
+    }
+    if (profit !== "—") {
+      return '<span title="' + esc("потенциал у цели для лота 0.01 / 0.03" + (note ? "; " + note : "")) + '">' +
+        LD.usdMapHtml(dl, "profit_usd", true) + "</span>";
+    }
+    return '<span class="dim">—</span>';
+  }
+
   function signalsPanelHtml(state) {
     var data = state.data || {};
     var pr = isNum(data.precision) ? Number(data.precision) : LD.defaultPrecision(data.symbol);
@@ -384,10 +401,11 @@
           '<td class="num-cell">' + esc(fmtPrice(LD.entryPrice(s), pr)) + "</td>" +
           "<td>" + (o ? esc(reasonMap[o.reason] || o.reason || "—") : '<span class="dim">—</span>') + "</td>" +
           '<td class="num-cell">' + (r !== null ? LD.rHtml(r) : '<span class="dim">—</span>') + "</td>" +
+          '<td class="num-cell">' + usdCell(s) + "</td>" +
           "<td>" + LD.statusBadge(s.status) + "</td></tr>";
       }).join("");
       body = '<div class="ld-table-wrap"><table class="ld-table ld-table-signals"><thead><tr>' +
-        "<th>Время (MSK)</th><th>Сетап</th><th>Источник</th><th>Направление</th><th>Вход</th><th>Исход</th><th>R</th><th>Состояние</th>" +
+        "<th>Время (MSK)</th><th>Сетап</th><th>Источник</th><th>Направление</th><th>Вход</th><th>Исход</th><th>R</th><th>Профит $ (0.01/0.03)</th><th>Состояние</th>" +
         "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
         '<div class="rail-link"><a href="#/journal">Все в журнале →</a></div>';
     }

@@ -254,9 +254,19 @@
     var netVal = isNum(plan.net_r_at_target) ? LD.fmtR(plan.net_r_at_target) : "—";
     var netSub = (isNum(plan.rr) ? "R:R " + LD.fmtNum(plan.rr, 2) : "R:R —") +
       (isNum(plan.target) ? " · цель " + LD.fmtPrice(plan.target, pr) + (plan.target_label ? " " + plan.target_label : "") : "");
+    var dl = plan.dollar_lots && typeof plan.dollar_lots === "object" ? plan.dollar_lots : null;
+    var convNote = dl ? LD.usdConversionNote(dl) : "";
+    var riskLotsTxt = dl ? LD.usdMapText(dl, "risk_usd", false) : "—";
+    var profitLotsTxt = dl ? LD.usdMapText(dl, "profit_usd", true) : "—";
+    var profitNetTxt = dl ? LD.usdMapText(dl, "profit_net_usd", true) : "—";
+    var riskLotsHtml = riskLotsTxt !== "—" ? esc(riskLotsTxt) : "—";
+    var profitLotsHtml = profitLotsTxt !== "—" ? LD.usdMapHtml(dl, "profit_usd", true) : '<span class="dim">—</span>';
+    var profitLotsSub = "у цели" + (profitNetTxt !== "—" ? " · после издержек " + profitNetTxt : " · до издержек");
     html += '<div class="ld-plan-grid">' +
       planTile("Размер позиции", esc(sizeVal), sizeSub, sizeTone) +
       planTile("Риск в деньгах", "$" + esc(LD.fmtNum(plan.risk_amount, 2)), riskSub) +
+      planTile("Риск $ 0.01/0.03", riskLotsHtml, convNote || "лот 0.01 / 0.03") +
+      planTile("Профит $ 0.01/0.03", profitLotsHtml, profitLotsSub) +
       planTile("1R (до стопа)", esc(distVal), distSub) +
       planTile("Издержки", esc(costVal), costSub) +
       planTile("Безубыточный winrate", esc(beVal), beSub) +
@@ -274,7 +284,10 @@
         }).join("") + "</ul></div>";
     }
     if (opts.diary !== false) html += planDiaryHtml(plan);
-    html += '<div class="hint">Расчёт информационный, не ордер. Минимальный лот 0.01.</div>';
+    html += '<div class="hint">Расчёт информационный, не ордер. Минимальный лот 0.01. ' +
+      (convNote
+        ? "Профит в $ — по контракту инструмента для лота 0.01 и 0.03; " + esc(convNote) + " (не курс брокера)."
+        : "Профит в $ — по контракту инструмента для лота 0.01 и 0.03.") + "</div>";
     return html;
   }
   function planEls(scope, sel) {
@@ -451,7 +464,11 @@
       pnlTone = LD.rTone(pnl);
       pnlHtml = '<span class="tone-' + pnlTone + '">' + esc(LD.fmtR(pnl)) + (LD.arrow(pnl) ? " " + LD.arrow(pnl) : "") + "</span>";
     }
-    var pnlHint = "закрыто сегодня: " + (isNum(summary.closed_today) ? summary.closed_today : "—");
+    var pnlUsdMap = summary.today_realized_usd && typeof summary.today_realized_usd === "object"
+      ? { lots: [0.01, 0.03], today: summary.today_realized_usd } : null;
+    var pnlUsdTxt = pnlUsdMap ? LD.usdMapText(pnlUsdMap, "today", true) : "—";
+    var pnlHint = "закрыто сегодня: " + (isNum(summary.closed_today) ? summary.closed_today : "—") +
+      (pnlUsdTxt !== "—" ? " · $ 0.01/0.03: " + pnlUsdTxt : "");
 
     var ev = summary.next_event;
     var evVal = "нет событий 24 ч", evHint = "календарь пуст", evTone = "mut";
@@ -569,6 +586,24 @@
       "</div></div>";
   }
 
+  function usdProfitCell(sig) {
+    var dl = sig && sig.dollar_lots && typeof sig.dollar_lots === "object" ? sig.dollar_lots : null;
+    if (!dl) return '<span class="dim">—</span>';
+    var note = LD.usdConversionNote(dl);
+    var realized = LD.usdMapText(dl, "realized_usd", true);
+    var profit = LD.usdMapText(dl, "profit_usd", true);
+    var risk = LD.usdMapText(dl, "risk_usd", false);
+    if (realized !== "—") {
+      return '<span title="' + esc("реализовано, нетто" + (note ? "; " + note : "")) + '">' +
+        LD.usdMapHtml(dl, "realized_usd", true) + "</span>";
+    }
+    if (profit !== "—") {
+      return '<span title="' + esc("потенциал у цели" + (risk !== "—" ? "; риск " + risk : "") +
+        (note ? "; " + note : "")) + '">' + LD.usdMapHtml(dl, "profit_usd", true) + "</span>";
+    }
+    return '<span class="dim">—</span>';
+  }
+
   function statsCell(instr, sig) {
     if (!sig) return '<span class="dim">—</span>';
     var st = LD.statsOf(sig);
@@ -612,6 +647,7 @@
       '<td data-label="Вход" class="num-cell">' + (sig ? esc(LD.fmtPrice(LD.entryPrice(sig), pr)) : '<span class="dim">—</span>') + "</td>" +
       '<td data-label="Стоп" class="num-cell">' + (sig ? esc(LD.fmtPrice(LD.stopPrice(sig), pr)) : '<span class="dim">—</span>') + "</td>" +
       '<td data-label="R:R" class="num-cell">' + (isNum(rr) ? esc(LD.fmtNum(rr, 2)) : '<span class="dim">—</span>') + "</td>" +
+      '<td data-label="Профит $ (0.01/0.03)" class="num-cell">' + usdProfitCell(sig) + "</td>" +
       '<td data-label="Статистика (бэктест)" class="num-cell">' + statsCell(instr, sig) + "</td>" +
       "</tr>";
   }
@@ -649,7 +685,8 @@
     var head = "<tr>" + th("Инструмент", "symbol", state) + th("Цена", "price", state, "num-cell") +
       th("Δ%", "change", state, "num-cell") + th("Состояние", "state", state) +
       "<th scope=\"col\">Сетап</th><th scope=\"col\">Направление</th><th scope=\"col\">Вход</th>" +
-      "<th scope=\"col\">Стоп</th>" + th("R:R", "rr", state, "num-cell") + "<th scope=\"col\">Статистика (бэктест)</th></tr>";
+      "<th scope=\"col\">Стоп</th>" + th("R:R", "rr", state, "num-cell") +
+      "<th scope=\"col\">Профит $ (0.01/0.03)</th><th scope=\"col\">Статистика (бэктест)</th></tr>";
     var rows = sorted.map(function (i) { return renderRow(i, state); }).join("");
     return chips + '<div class="ld-table-wrap"><table class="ld-table ld-table-now"><thead>' + head +
       "</thead><tbody>" + rows + "</tbody></table></div>";
@@ -678,10 +715,14 @@
         outcomes = '<ul class="ld-outcomes">' + closed.map(function (s) {
           var pr = LD.precisionOf(s.symbol, instruments);
           var r = s.outcome && isNum(s.outcome.r) ? s.outcome.r : null;
+          var dl = s.dollar_lots && typeof s.dollar_lots === "object" ? s.dollar_lots : null;
+          var usdTxt = dl ? LD.usdMapText(dl, "realized_usd", true) : "—";
           return '<li><a class="sym-link" href="#/instrument/' + encodeURIComponent(s.symbol) + '">' +
             esc(LD.pairLabel(s.symbol)) + "</a> · <span class=\"tone-" +
             (LD.signalDirection(s) === "long" ? "good" : LD.signalDirection(s) === "short" ? "short" : "mut") + '">' +
             esc(LD.dirText(s)) + "</span> · " + LD.statusBadge(s.status) + " · " + LD.rHtml(r) +
+            (usdTxt !== "—" ? ' · <span title="профит $ на лот 0.01 / 0.03">' +
+              LD.usdMapHtml(dl, "realized_usd", true) + "</span>" : "") +
             ' · <span class="dim num">' + esc(LD.fmtTimeMSK(s.outcome && s.outcome.exit_at_utc || s.known_at_utc)) + "</span></li>";
         }).join("") + "</ul>";
       } else {

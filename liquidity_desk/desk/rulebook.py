@@ -72,6 +72,16 @@ RULE_SEEDS = [
         "invalidation_rule": "Общий стоп корзины; gap stress до исходного SL; лимит риска на стопах 1R; event lock.",
         "window_bars": 32, "tf": "15m",
     },
+    {
+        "id": "positive_risk_pyramid", "version": "1",
+        "name": "Positive-risk pyramid-v1 (replay)",
+        "hypothesis": "Перенос стопа в БЕ после +1R и убывающие аддоны 0.5/0.25 на +1R/+2R дают положительный лок и улучшают ожидание корзины при риске на стопах <= 1R.",
+        "mechanism": "Позиционный менеджмент поверх исторических сигналов: BE, ratchet лока +0.25R, трейл после +2R; исполнение только по закрытым барам, next-open fill.",
+        "conditions": "Исторические сигналы (source=backtest) всех правил; replay pyramid-v1; BE/аддоны в paper fail-closed при measured=false.",
+        "target_rule": "Цель базового сигнала; basket R считается по всем ногам корзины.",
+        "invalidation_rule": "Общий стоп корзины; gap stress до исходного SL; риск на плановых стопах <= 1R; таймаут окна сигнала.",
+        "window_bars": 32, "tf": "15m",
+    },
 ]
 
 _RULE_BY_ID = {r["id"]: r for r in RULE_SEEDS}
@@ -87,13 +97,32 @@ def _status_from_verdict(verdict: str | None, has_stats: bool) -> str:
     return "probation"
 
 
-def get_rulebook(signals: list[dict] | None = None, *, now: Any = None) -> dict:
+def get_rulebook(signals: list[dict] | None = None, *, now: Any = None,
+                 ramp_stats: dict | None = None) -> dict:
     agg = aggregate_by_rule(signals or [])
     now_iso = iso_utc(now or datetime.now(timezone.utc))
     rules = []
     for seed in RULE_SEEDS:
-        stats = agg.get(seed["id"])
-        has_stats = bool(stats and stats.get("n"))
+        if seed["id"] == "positive_risk_pyramid":
+            rs = ramp_stats if isinstance(ramp_stats, dict) else {}
+            n = int(rs.get("closed") or 0)
+            if n:
+                stats = {
+                    "n": n,
+                    "hit_rate": rs.get("hit_rate"),
+                    "oos_n": int(rs.get("oos_n") or 0),
+                    "oos_hit_rate": rs.get("oos_hit_rate"),
+                    "avg_r": rs.get("avg_r"),
+                    "verdict": rs.get("verdict") or "insufficient",
+                    "caveat": rs.get("caveat"),
+                }
+                has_stats = True
+            else:
+                stats = None
+                has_stats = False
+        else:
+            stats = agg.get(seed["id"])
+            has_stats = bool(stats and stats.get("n"))
         status = _status_from_verdict(stats.get("verdict") if stats else None, has_stats)
         rule = Rule(
             id=seed["id"], version=seed["version"], name=seed["name"],
@@ -109,7 +138,10 @@ def get_rulebook(signals: list[dict] | None = None, *, now: Any = None) -> dict:
                 "avg_r": stats["avg_r"] if stats else None,
                 "oos_n": stats["oos_n"] if stats else 0,
                 "verdict": stats["verdict"] if stats else "insufficient",
-                "caveat": stats["caveat"] if stats else "нет закрытых сигналов — статистики нет",
+                "caveat": stats["caveat"] if stats else (
+                    "нет данных replay pyramid-v1 — статистики нет"
+                    if seed["id"] == "positive_risk_pyramid"
+                    else "нет закрытых сигналов — статистики нет"),
             },
             updated_at_utc=now_iso,
         )

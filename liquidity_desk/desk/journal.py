@@ -154,6 +154,61 @@ def record_signal(signal: dict, path: str | Path | None = None,
         return {"id": sid, "created": False, "updated": True, "record": rec}
 
 
+def record_many(signals: list[dict], path: str | Path | None = None,
+                now: Any = None, event: str | None = None) -> dict:
+    """Пакетная идемпотентная запись: читает журнал один раз, пишет одним append."""
+    p = journal_path(path)
+    with _LOCK:
+        latest = load_latest(p)
+        lines: list[str] = []
+        created = updated = unchanged = 0
+        for signal in signals or []:
+            if not isinstance(signal, dict):
+                continue
+            normalized = normalize_signal(signal)
+            sid = str(normalized.get("id") or "")
+            if not sid:
+                continue
+            prev = latest.get(sid)
+            if prev is None:
+                rec = dict(normalized)
+                rec["event"] = event or "created"
+                rec["recorded_at_utc"] = iso_utc(now) or iso_utc(time.time())
+                lines.append(json.dumps(rec, ensure_ascii=False, sort_keys=True))
+                latest[sid] = rec
+                created += 1
+                continue
+            if prev.get("status") in CLOSED_STATUSES and prev.get("outcome") is not None:
+                unchanged += 1
+                continue
+            merged = dict(prev)
+            for key in _IMMUTABLE_KEYS:
+                if merged.get(key) is None and normalized.get(key) is not None:
+                    merged[key] = normalized.get(key)
+            changed = False
+            for key in ("status", "outcome", "rulebook_status", "stats", "strength"):
+                new_val = normalized.get(key)
+                if new_val is not None and merged.get(key) != new_val:
+                    merged[key] = new_val
+                    changed = True
+            if not changed:
+                unchanged += 1
+                continue
+            merged = normalize_signal(merged)
+            rec = dict(merged)
+            rec["event"] = event or "transition"
+            rec["recorded_at_utc"] = iso_utc(now) or iso_utc(time.time())
+            lines.append(json.dumps(rec, ensure_ascii=False, sort_keys=True))
+            latest[sid] = rec
+            updated += 1
+        if lines:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            with p.open("a", encoding="utf-8") as fh:
+                fh.write("\n".join(lines) + "\n")
+        return {"created": created, "updated": updated, "unchanged": unchanged,
+                "signals": len(latest)}
+
+
 def append_transition(signal_id: str, status: str, outcome: dict | None = None,
                       path: str | Path | None = None, now: Any = None,
                       extra: dict | None = None) -> dict | None:

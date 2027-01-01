@@ -60,17 +60,36 @@ def configured() -> bool:
     return _credentials() is not None
 
 
-def send(message: str) -> bool:
+def send_with_id(message: str, reply_to: int | None = None) -> tuple[bool, int | None]:
+    """Отправить HTML-сообщение; вернуть (ok, message_id) для follow-up."""
     creds = _credentials()
     if not creds:
-        return False
+        return False, None
     token, chat_id = creds
+    payload = {"chat_id": chat_id, "text": message, "parse_mode": "HTML"}
+    if reply_to is not None:
+        payload["reply_to_message_id"] = int(reply_to)
     try:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        resp = requests.post(url, json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"}, timeout=10)
-        return resp.status_code == 200
+        resp = requests.post(url, json=payload, timeout=10)
+        if resp.status_code != 200:
+            return False, None
+        mid = None
+        try:
+            data = resp.json()
+            if isinstance(data, dict):
+                result = data.get("result")
+                if isinstance(result, dict) and result.get("message_id") is not None:
+                    mid = int(result["message_id"])
+        except Exception:
+            mid = None
+        return True, mid
     except Exception:
-        return False
+        return False, None
+
+
+def send(message: str) -> bool:
+    return send_with_id(message)[0]
 
 
 def send_async(message: str) -> None:

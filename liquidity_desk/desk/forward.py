@@ -19,7 +19,8 @@ from typing import Any
 
 from liquidity_desk.desk import accuracy as accuracy_mod
 from liquidity_desk.desk import context as context_mod
-from liquidity_desk.desk import grader, honesty, journal, settings as settings_mod
+from liquidity_desk.desk import grader, honesty, journal, notify as notify_mod
+from liquidity_desk.desk import settings as settings_mod
 from liquidity_desk.desk import sync as sync_mod
 from liquidity_desk.desk.models import (
     CLOSED_STATUSES, compute_known_at, finite, iso_utc, make_signal_id,
@@ -520,6 +521,12 @@ def tick(now: Any = None, *, allow_network: bool = True,
                     report_date = prev_day
         except Exception as exc:
             errors.append(f"daily {type(exc).__name__}: {exc}")
+        alerts_res = {"sent": 0, "dry_run": 0, "closed": 0, "failed": 0, "skipped": 0}
+        try:
+            alerts_res = notify_mod.process_signals(
+                journal.load_signals(), state, now=now_dt)
+        except Exception as exc:
+            errors.append(f"alerts {type(exc).__name__}: {exc}")
         today = str(now_dt.date())
         if state.get("runs_day") != today:
             state["runs_day"] = today
@@ -543,7 +550,8 @@ def tick(now: Any = None, *, allow_network: bool = True,
             pass
         result = {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
                   "created": created, "graded": graded,
-                  "report_date": report_date, "errors": errors}
+                  "report_date": report_date, "errors": errors,
+                  "alerts": alerts_res}
         if noop:
             result["skipped"] = "no_new_bar"
         return result

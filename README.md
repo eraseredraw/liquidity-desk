@@ -37,6 +37,7 @@ python -m liquidity_desk.desk_app
 | `LD_DESK_BG` | `1` | `0` — отключить фоновый sync/refresh |
 | `LD_DESK_REFRESH_SEC` | `300` | период фонового обновления |
 | `LD_DESK_NETWORK` | `1` | `0` — только кэш, без сети |
+| `LD_DESK_ALERTS` | `1` | `0` — выключить Telegram-алерты форварда |
 
 Заполнить историю прогнозов из свечей (m15-стратегии + D1 breakout, с грейдингом по
 фактическим барам):
@@ -47,6 +48,27 @@ python -m liquidity_desk.desk.backfill --offline   # только из лока�
 ```
 
 Разовый sync/грейдинг без запуска сервера: `python -m liquidity_desk.desk_app --sync`.
+
+## Telegram-алерты
+
+Форвард отправляет сообщение при появлении нового сигнала (`source != "backtest"`,
+статус `triggered`/`active`) и follow-up при его закрытии (`tp`/`sl`/`timeout`/`invalidated`).
+Повторные тики не дублируют сообщения; `message_id` хранится в `var/desk_forward.json`
+(`alerts`). Backtest-сигналы не отправляются никогда.
+
+Токен и chat_id берутся из `config/data_source.json` (`telegram.token`, `telegram.chat_id`)
+или переменных `TELEGRAM_BOT_TOKEN`/`TELEGRAM_CHAT_ID`. Если креды не настроены, работает
+dry-run: текст пишется в `var/alerts/outbox.log`, запросы в сеть не уходят. Выключатель:
+`LD_DESK_ALERTS=0`.
+
+Проверка транспорта без ожидания тика:
+
+```bash
+python -m liquidity_desk.desk_app --notify-test
+```
+
+Команда печатает JSON (`mode: sent|dry_run`, `message_id`) и возвращает код 1, если
+отправка не удалась.
 
 ## Тесты и проверка
 

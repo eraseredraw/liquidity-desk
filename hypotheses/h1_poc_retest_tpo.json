@@ -1,0 +1,37 @@
+{
+  "id": "h1_poc_retest_tpo",
+  "title": "H1 возврат к POC (TPO-профиль): отбой/отторжение, цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "poc_retest",
+    "method": "tpo",
+    "lookback": 20,
+    "bins": 50
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Видео-метод «возврат к POC» на H1 с TPO-профилем окна 20 баров (point-in-time): касание POC и возврат на ту же сторону, вход market по open следующего бара, стоп 1.5×ATR14, цель — прошлый 20-барный экстремум; работает без объёма.",
+  "registered_at": "2027-01-01"
+}

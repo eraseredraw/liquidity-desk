@@ -37,6 +37,8 @@ ENTRY_FAMILY = {
     "rsi_mean_reversion": "mean_reversion",
     "vwap_reclaim": "vwap",
     "funding_extreme": "funding",
+    "no_wick_retest": "pullback",
+    "poc_retest": "pullback",
 }
 
 REQUIRED_KEYS = {
@@ -129,6 +131,18 @@ def _check_entry(entry: dict, tf: str) -> None:
         assert set(entry) == {"type", "window_days", "threshold_pct"}
         _int(entry["window_days"], "entry.window_days", 1, 30)
         _num(entry["threshold_pct"], "entry.threshold_pct", 0.001, 1.0)
+    elif etype == "no_wick_retest":
+        assert set(entry) == {
+            "type", "window_hours", "max_wick_frac", "min_body_atr",
+        }
+        _int(entry["window_hours"], "entry.window_hours", 1, 72)
+        _num(entry["max_wick_frac"], "entry.max_wick_frac", 0.0, 0.5)
+        _num(entry["min_body_atr"], "entry.min_body_atr", 0.0, 5.0)
+    elif etype == "poc_retest":
+        assert set(entry) == {"type", "method", "lookback", "bins"}
+        assert entry["method"] in {"volume", "tpo"}, entry["method"]
+        _int(entry["lookback"], "entry.lookback", 5, 200)
+        _int(entry["bins"], "entry.bins", 10, 200)
     else:  # pragma: no cover - защита от нового типа без теста
         pytest.fail(f"entry.type={etype!r} не описан в тесте")
 
@@ -136,7 +150,7 @@ def _check_entry(entry: dict, tf: str) -> None:
 def _check_stop(stop: dict) -> None:
     assert isinstance(stop, dict), "stop: ожидался объект"
     stype = stop.get("type")
-    assert stype in {"atr_multiple", "swing_extreme", "fixed_pct"}, stype
+    assert stype in {"atr_multiple", "swing_extreme", "fixed_pct", "candle_extreme"}, stype
     if stype == "atr_multiple":
         assert set(stop) == {"type", "k", "atr_period"}
         _num(stop["k"], "stop.k", 0.25, 5.0)
@@ -148,18 +162,24 @@ def _check_stop(stop: dict) -> None:
     elif stype == "fixed_pct":
         assert set(stop) == {"type", "pct"}
         _num(stop["pct"], "stop.pct", 0.0005, 0.2)
+    elif stype == "candle_extreme":
+        assert set(stop) == {"type", "buffer_atr"}
+        _num(stop["buffer_atr"], "stop.buffer_atr", 0.05, 5.0)
 
 
 def _check_target(target: dict) -> None:
     assert isinstance(target, dict), "target: ожидался объект"
     ttype = target.get("type")
-    assert ttype in {"r_multiple", "band_opposite"}, ttype
+    assert ttype in {"r_multiple", "band_opposite", "liquidity_extreme"}, ttype
     if ttype == "r_multiple":
         assert set(target) == {"type", "r"}
         _num(target["r"], "target.r", 0.25, 10.0)
     elif ttype == "band_opposite":
         assert set(target) == {"type", "lookback"}
         _int(target["lookback"], "target.lookback", 3, 200)
+    elif ttype == "liquidity_extreme":
+        assert set(target) == {"type", "lookback"}
+        _int(target["lookback"], "target.lookback", 2, 200)
 
 
 def _check_filters(filters: dict) -> None:
@@ -208,7 +228,7 @@ def _check_symbols(symbols, entry_type: str) -> None:
 # ── общие проверки реестра ──────────────────────────────────────────────────
 def test_registry_size_and_unique_ids():
     files = _load_files()
-    assert 24 <= len(files) <= 36, f"гипотез {len(files)}, нужно 24–36"
+    assert 24 <= len(files) <= 45, f"гипотез {len(files)}, нужно 24–45"
     ids = [data.get("id") for _, data in files]
     assert all(isinstance(x, str) and ID_RE.match(x) for x in ids), ids
     assert len(ids) == len(set(ids)), "дубли id в реестре"
@@ -282,6 +302,13 @@ def test_coverage_families_horizons_tfs_and_execution():
     assert vwap and all(h["tf"] in {"15m", "1h"} for h in vwap)
     funding = [h for h in hyps if h["entry"]["type"] == "funding_extreme"]
     assert funding and all(h["symbols"] == ["BTCUSD"] for h in funding)
+    nowick = [h for h in hyps if h["entry"]["type"] == "no_wick_retest"]
+    assert len(nowick) == 5 and all(h["stop"]["type"] == "candle_extreme" for h in nowick)
+    assert all(h["entry"]["window_hours"] == 24 for h in nowick)
+    poc = [h for h in hyps if h["entry"]["type"] == "poc_retest"]
+    assert len(poc) == 4
+    assert {h["entry"]["method"] for h in poc} == {"volume", "tpo"}
+    assert all(h["target"]["type"] == "liquidity_extreme" for h in poc)
     crypto = [h for h in hyps if h["symbols"] != ["ALL"]]
     assert 2 <= len(crypto) <= 4, f"крипто-специфичных гипотез: {len(crypto)}"
     assert all(all(SYMBOLS[s].get("crypto") for s in h["symbols"]) for h in crypto)

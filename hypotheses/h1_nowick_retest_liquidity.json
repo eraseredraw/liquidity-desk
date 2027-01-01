@@ -1,0 +1,36 @@
+{
+  "id": "h1_nowick_retest_liquidity",
+  "title": "H1 свеча без тени: лимит на open, возврат 24ч, цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "no_wick_retest",
+    "window_hours": 24,
+    "max_wick_frac": 0.0,
+    "min_body_atr": 0.0
+  },
+  "stop": {
+    "type": "candle_extreme",
+    "buffer_atr": 1.0
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Видео-метод «свеча без теней» на H1: лимит на open сигнальной свечи живёт 24ч (24 H1-бара), стоп за экстремум свечи + 1×ATR14, цель — прошлый 20-барный экстремум, фильтр тренда EMA50/200, удержание до 24 H1-баров.",
+  "registered_at": "2027-01-01"
+}

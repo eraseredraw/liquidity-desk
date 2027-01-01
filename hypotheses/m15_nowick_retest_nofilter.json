@@ -1,0 +1,36 @@
+{
+  "id": "m15_nowick_retest_nofilter",
+  "title": "M15 свеча без тени: лимит на open, возврат 24ч, без фильтров",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "no_wick_retest",
+    "window_hours": 24,
+    "max_wick_frac": 0.0,
+    "min_body_atr": 0.0
+  },
+  "stop": {
+    "type": "candle_extreme",
+    "buffer_atr": 1.0
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Базовый вход «свеча без теней» на M15 без фильтра тренда и без порога тела: проверяет, нужен ли фильтр EMA50/200 и сильный импульс вообще; лимит на open 24ч, стоп за экстремум свечи + 1×ATR14, цель — прошлый 20-барный экстремум.",
+  "registered_at": "2027-01-01"
+}

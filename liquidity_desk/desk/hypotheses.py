@@ -4,7 +4,16 @@
 детерминированный и point-in-time: сигнал считается по закрытому бару t
 (индикаторы/фильтры только по барам <= t), вход — по open бара t+1, грейдинг
 stop-first (в одном баре стоп и цель → стоп; гэп за стоп/цель → цена open),
-таймаут hold_bars — выход по close последнего удерживаемого бара. Издержки:
+таймаут hold_bars — выход по close последнего удерживаемого бара. Исключение —
+лимитные входы no_wick_retest: заявка ставится на open сигнального бара и
+живёт window_hours (по умолчанию 24ч); исполнение по цене лимита при касании
+(low <= limit для long, high >= limit для short), без улучшения на гэпе.
+Новые примитивы видео-методов: входы no_wick_retest (свеча без тени на ведущей
+стороне) и poc_retest (возврат к POC фиксированного окна [i-lookback, i-1] по
+volume или TPO), стоп candle_extreme (экстремум сигнальной свечи + buffer_atr),
+цель liquidity_extreme (прошлый экстремум за lookback баров до сигнала).
+Claim-check «9 из 10 возврат к свече за сутки» — nowick_return_stats() /
+claim_check_nowick() и CLI `claim-check`. Издержки:
 execution=market — core.costs.cost_r (через desk.hypothesis_data, если модуль
 есть, иначе core.costs напрямую); execution=maker_both — модель maker_both_v1
 как в desk/experiments.py (0.5*spread + 0.5*commission + swap + slippage).
@@ -36,6 +45,8 @@ var/desk_predictions.jsonl, rulebook, accuracy, Telegram-алерты и дай�
 
 CLI: python -m liquidity_desk.desk.hypotheses run [--registry hypotheses]
      [--symbols EURUSD,BTCUSD] [--json] [--offline] [--refresh]
+     python -m liquidity_desk.desk.hypotheses claim-check [--tf 15m,1h]
+     [--window-hours 24] [--json] [--offline]
      python -m liquidity_desk.desk.hypotheses list|show <id>|promote <id>|tick-forward
 """
 from __future__ import annotations
@@ -84,9 +95,11 @@ DIRECTIONS = ("long", "short", "both")
 EXECUTIONS = ("market", "maker_both")
 ENTRY_TYPES = ("donchian_breakout", "ema_pullback", "momentum_continuation",
                "compression_breakout", "rsi_mean_reversion", "vwap_reclaim",
-               "funding_extreme")
-STOP_TYPES = ("atr_multiple", "swing_extreme", "fixed_pct")
-TARGET_TYPES = ("r_multiple", "band_opposite")
+               "funding_extreme", "no_wick_retest", "poc_retest")
+STOP_TYPES = ("atr_multiple", "swing_extreme", "fixed_pct", "candle_extreme")
+TARGET_TYPES = ("r_multiple", "band_opposite", "liquidity_extreme")
+POC_METHODS = ("volume", "tpo")
+LIMIT_ENTRY_TYPES = ("no_wick_retest",)
 VOL_BUCKETS = ("low", "mid", "high")
 TREND_FILTERS = ("with", "against")
 SESSION_WINDOWS = {
@@ -252,6 +265,26 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
                 errors.append(f"{prefix}.window_days: нужно целое >= 1")
             if not _is_num(th) or float(th) <= 0:
                 errors.append(f"{prefix}.threshold_pct: нужно число > 0")
+        elif etype == "no_wick_retest":
+            wh = spec.get("window_hours", 24)
+            mwf = spec.get("max_wick_frac", 0.0)
+            mba = spec.get("min_body_atr", 0.0)
+            if not _is_int(wh) or not (1 <= wh <= 72):
+                errors.append(f"{prefix}.window_hours: нужно целое 1..72")
+            if not _is_num(mwf) or not (0.0 <= float(mwf) <= 0.5):
+                errors.append(f"{prefix}.max_wick_frac: нужно число в [0, 0.5]")
+            if not _is_num(mba) or not (0.0 <= float(mba) <= 5.0):
+                errors.append(f"{prefix}.min_body_atr: нужно число в [0, 5]")
+        elif etype == "poc_retest":
+            method = spec.get("method", "volume")
+            lb = spec.get("lookback", 20)
+            bins = spec.get("bins", 50)
+            if method not in POC_METHODS:
+                errors.append(f"{prefix}.method: одно из {', '.join(POC_METHODS)}")
+            if not _is_int(lb) or not (5 <= lb <= 200):
+                errors.append(f"{prefix}.lookback: нужно целое 5..200")
+            if not _is_int(bins) or not (10 <= bins <= 200):
+                errors.append(f"{prefix}.bins: нужно целое 10..200")
     elif kind == "stop":
         stype = spec.get("type")
         if stype not in STOP_TYPES:
@@ -275,6 +308,10 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
             pct = spec.get("pct")
             if not _is_num(pct) or not (0 < float(pct) < 1):
                 errors.append(f"{prefix}.pct: нужно число в (0, 1) — доля цены, 0.05 = 5%")
+        elif stype == "candle_extreme":
+            buf = spec.get("buffer_atr", 0.5)
+            if not _is_num(buf) or not (0 < float(buf) <= 5.0):
+                errors.append(f"{prefix}.buffer_atr: нужно число в (0, 5]")
     elif kind == "target":
         ttype = spec.get("type")
         if ttype not in TARGET_TYPES:
@@ -288,6 +325,10 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
             lb = spec.get("lookback")
             if not _is_int(lb) or lb < 2:
                 errors.append(f"{prefix}.lookback: нужно целое >= 2")
+        elif ttype == "liquidity_extreme":
+            lb = spec.get("lookback", 20)
+            if not _is_int(lb) or not (2 <= lb <= 200):
+                errors.append(f"{prefix}.lookback: нужно целое 2..200")
 
 
 def validate_hypothesis(raw: Any, filename: str | None = None) -> list[str]:
@@ -403,6 +444,8 @@ def _normalize_definition(raw: dict) -> dict:
         "rsi_mean_reversion": {"period": 2, "low": 5, "high": 95},
         "vwap_reclaim": {"anchor_utc": "07:00", "min_volume_ratio": 0.8},
         "funding_extreme": {"window_days": 3, "threshold_pct": 0.05},
+        "no_wick_retest": {"window_hours": 24, "max_wick_frac": 0.0, "min_body_atr": 0.0},
+        "poc_retest": {"method": "volume", "lookback": 20, "bins": 50},
     }.get(etype, {})
     for k, v in defaults.items():
         entry.setdefault(k, v)
@@ -411,6 +454,11 @@ def _normalize_definition(raw: dict) -> dict:
         stop.setdefault("atr_period", 14)
     elif stop["type"] == "swing_extreme":
         stop.setdefault("buffer_atr", 0.1)
+    elif stop["type"] == "candle_extreme":
+        stop.setdefault("buffer_atr", 0.5)
+    target = out["target"]
+    if target["type"] == "liquidity_extreme":
+        target.setdefault("lookback", 20)
     return out
 
 
@@ -812,6 +860,224 @@ def _get_vwap(prep: dict, anchor_sec: int) -> tuple[np.ndarray, np.ndarray, np.n
     return _cached(prep, ("vwap", int(anchor_sec)), _calc)
 
 
+def _poc_series(prep: dict, method: str, lookback: int, bins: int = 50) -> np.ndarray:
+    """POC фиксированного окна [i-lookback, i-1] для каждого бара i (point-in-time).
+
+    method="volume" — профиль по объёму (бары с volume<=0 не участвуют; окно без
+    объёма → NaN, без подмены на TPO). method="tpo" — time-price opportunity:
+    каждый бар окна даёт 1 единицу времени, равномерно распределённую по бинам,
+    которые пересекает его диапазон [low, high]. POC — центр бина с максимумом;
+    при равенстве выбирается бин ближе к середине диапазона окна.
+    """
+    method = str(method)
+    lb = int(lookback)
+    nb = int(bins)
+
+    def _calc():
+        n = prep["n"]
+        h = prep["h"]
+        l = prep["l"]
+        v = prep["v"]
+        out = np.full(n, np.nan)
+        for i in range(lb, n):
+            lo = l[i - lb:i]
+            hi = h[i - lb:i]
+            pmin = float(lo.min())
+            pmax = float(hi.max())
+            if not (np.isfinite(pmin) and np.isfinite(pmax) and pmax > pmin):
+                continue
+            if method == "volume":
+                vols = v[i - lb:i]
+                if not np.any(np.isfinite(vols) & (vols > 0)):
+                    continue
+                weights = np.where(np.isfinite(vols) & (vols > 0), vols, 0.0)
+            else:
+                weights = np.ones(lb, dtype=float)
+            width = (pmax - pmin) / nb
+            profile = np.zeros(nb, dtype=float)
+            for k in range(lb):
+                w = float(weights[k])
+                if w <= 0:
+                    continue
+                b0 = int((float(lo[k]) - pmin) / width)
+                b1 = int((float(hi[k]) - pmin) / width)
+                b0 = min(max(b0, 0), nb - 1)
+                b1 = min(max(b1, 0), nb - 1)
+                if b1 < b0:
+                    b0, b1 = b1, b0
+                profile[b0:b1 + 1] += w / (b1 - b0 + 1)
+            mx = float(profile.max())
+            if mx <= 0:
+                continue
+            best = np.flatnonzero(profile >= mx * (1.0 - 1e-12))
+            mid = (nb - 1) / 2.0
+            j = int(best[np.argmin(np.abs(best - mid))])
+            out[i] = pmin + (j + 0.5) * width
+        return out
+
+    return _cached(prep, ("poc", method, lb, nb), _calc)
+
+
+def _nowick_side_at(prep: dict, i: int, max_wick_frac: float = 0.0,
+                    min_body_atr: float = 0.0) -> int:
+    """Свеча без тени на ведущей стороне: +1 бычья (low≈open, close>open),
+    -1 медвежья (high≈open, close<open); иначе 0. Только бар i."""
+    o = prep["o"]
+    h = prep["h"]
+    l = prep["l"]
+    c = prep["c"]
+    rng = float(h[i] - l[i])
+    body = float(c[i] - o[i])
+    if not (np.isfinite(rng) and rng > 0 and np.isfinite(body) and body != 0):
+        return 0
+    if min_body_atr > 0:
+        atr = prep["atr14"][i]
+        if not (np.isfinite(atr) and atr > 0 and abs(body) >= min_body_atr * atr):
+            return 0
+    if body > 0:
+        wick = (float(o[i]) - float(l[i])) / rng
+        return 1 if wick <= max_wick_frac + 1e-9 else 0
+    wick = (float(h[i]) - float(o[i])) / rng
+    return -1 if wick <= max_wick_frac + 1e-9 else 0
+
+
+def _wilson_ci(hits: int, n: int, z: float = 1.959963984540054) -> tuple[float | None, float | None]:
+    """95% доверительный интервал Уилсона для доли hits/n (None при n=0)."""
+    if n <= 0:
+        return None, None
+    p = hits / n
+    den = 1.0 + z * z / n
+    center = (p + z * z / (2.0 * n)) / den
+    half = z * math.sqrt(p * (1.0 - p) / n + z * z / (4.0 * n * n)) / den
+    return max(0.0, center - half), min(1.0, center + half)
+
+
+def nowick_return_stats(prep: dict, *, window_hours: float = 24.0,
+                        max_wick_frac: float = 0.0, min_body_atr: float = 0.0) -> dict:
+    """Claim-check «цена вернулась к свече без теней за window_hours».
+
+    Для каждой свечи без тени на ведущей стороне (та же детекция, что в
+    no_wick_retest) проверяется, коснулась ли цена её open (лимита) в течение
+    window_hours после закрытия сигнального бара. Сигналы с неполным окном
+    (упирающиеся в конец данных) в знаменатель не входят — считаются отдельно
+    как censored, чтобы не занижать долю.
+    """
+    n = prep["n"]
+    tf_sec = int(prep["tf_sec"])
+    window_bars = max(1, int(round(float(window_hours) * 3600.0 / tf_sec)))
+    o = prep["o"]
+    h = prep["h"]
+    l = prep["l"]
+    signals = hits = 0
+    bull = bull_hits = bear = bear_hits = censored = 0
+    base_n = base_hits = 0
+    c = prep["c"]
+    for i in range(1, n):
+        if i + window_bars > n - 1:
+            # сигналы у конца данных не входят в знаменатель; базовая частота
+            # считается по тем же полным окнам, что и сигналы
+            side_c = _nowick_side_at(prep, i, float(max_wick_frac), float(min_body_atr))
+            if side_c != 0:
+                censored += 1
+            continue
+        lim = float(o[i])
+        body = float(c[i] - o[i])
+        if body != 0:
+            base_n += 1
+            if body > 0:
+                base_hit = bool(np.any(l[i + 1:i + window_bars + 1] <= lim))
+            else:
+                base_hit = bool(np.any(h[i + 1:i + window_bars + 1] >= lim))
+            if base_hit:
+                base_hits += 1
+        side = _nowick_side_at(prep, i, float(max_wick_frac), float(min_body_atr))
+        if side == 0:
+            continue
+        signals += 1
+        if side == 1:
+            bull += 1
+            hit = bool(np.any(l[i + 1:i + window_bars + 1] <= lim))
+            if hit:
+                bull_hits += 1
+        else:
+            bear += 1
+            hit = bool(np.any(h[i + 1:i + window_bars + 1] >= lim))
+            if hit:
+                bear_hits += 1
+        if hit:
+            hits += 1
+    lo, hi = _wilson_ci(hits, signals)
+    blo, bhi = _wilson_ci(base_hits, base_n)
+    return {
+        "n": signals,
+        "hits": hits,
+        "hit_rate": round(hits / signals, 4) if signals else None,
+        "ci_low": round(lo, 4) if lo is not None else None,
+        "ci_high": round(hi, 4) if hi is not None else None,
+        "bull_n": bull, "bull_hits": bull_hits,
+        "bear_n": bear, "bear_hits": bear_hits,
+        "censored": censored,
+        "baseline_n": base_n,
+        "baseline_hits": base_hits,
+        "baseline_rate": round(base_hits / base_n, 4) if base_n else None,
+        "baseline_ci_low": round(blo, 4) if blo is not None else None,
+        "baseline_ci_high": round(bhi, 4) if bhi is not None else None,
+        "window_hours": float(window_hours),
+        "window_bars": window_bars,
+        "max_wick_frac": float(max_wick_frac),
+        "min_body_atr": float(min_body_atr),
+    }
+
+
+def claim_check_nowick(bars_provider: Callable[[str, str], list[dict]] | None = None, *,
+                       tf: str = "15m", symbols: list[str] | None = None,
+                       window_hours: float = 24.0, max_wick_frac: float = 0.0,
+                       min_body_atr: float = 0.0, allow_network: bool = False,
+                       refresh: bool = False) -> dict:
+    """Claim-check «9 из 10 возврат к свече за сутки» по символам и пулу."""
+    syms = [str(s).strip().upper() for s in (symbols or ALL_SYMBOLS)]
+    if bars_provider is None:
+        def bars_provider(symbol: str, tf_: str) -> list[dict]:
+            return load_hyp_bars(symbol, tf_, allow_network=allow_network, refresh=refresh)
+    keys = ("n", "hits", "bull_n", "bull_hits", "bear_n", "bear_hits", "censored",
+            "baseline_n", "baseline_hits")
+    per_symbol: dict[str, dict] = {}
+    total = {k: 0 for k in keys}
+    for sym in syms:
+        try:
+            bars = bars_provider(sym, tf) or []
+        except Exception:
+            bars = []
+        prep = prepare_bars(bars, tf)
+        st = nowick_return_stats(prep, window_hours=window_hours,
+                                 max_wick_frac=max_wick_frac, min_body_atr=min_body_atr)
+        per_symbol[sym] = st
+        for k in keys:
+            total[k] += int(st.get(k) or 0)
+    lo, hi = _wilson_ci(total["hits"], total["n"])
+    blo, bhi = _wilson_ci(total["baseline_hits"], total["baseline_n"])
+    pooled = {
+        **total,
+        "hit_rate": round(total["hits"] / total["n"], 4) if total["n"] else None,
+        "ci_low": round(lo, 4) if lo is not None else None,
+        "ci_high": round(hi, 4) if hi is not None else None,
+        "baseline_rate": (round(total["baseline_hits"] / total["baseline_n"], 4)
+                          if total["baseline_n"] else None),
+        "baseline_ci_low": round(blo, 4) if blo is not None else None,
+        "baseline_ci_high": round(bhi, 4) if bhi is not None else None,
+        "window_hours": float(window_hours),
+        "window_bars": per_symbol[syms[0]]["window_bars"] if syms else None,
+    }
+    return {
+        "tf": tf,
+        "window_hours": float(window_hours),
+        "max_wick_frac": float(max_wick_frac),
+        "min_body_atr": float(min_body_atr),
+        "pooled": pooled,
+        "per_symbol": per_symbol,
+    }
+
+
 # ── фильтры и сигналы ────────────────────────────────────────────────────────
 
 def _session_match(name: str, hour: int) -> bool:
@@ -986,6 +1252,20 @@ def signal_at(prep: dict, defn: dict, i: int, *, funding_sums: np.ndarray | None
                 side = -1
             elif s <= -threshold:
                 side = 1
+    elif etype == "no_wick_retest":
+        side = _nowick_side_at(
+            prep, i, float(entry.get("max_wick_frac", 0.0)),
+            float(entry.get("min_body_atr", 0.0)))
+    elif etype == "poc_retest":
+        method = str(entry.get("method", "volume"))
+        poc = _poc_series(prep, method, int(entry.get("lookback", 20)),
+                          int(entry.get("bins", 50)))[i]
+        if np.isfinite(poc) and i >= 1:
+            prev_c = float(c[i - 1])
+            if prev_c > poc and float(l[i]) <= poc and float(c[i]) > poc:
+                side = 1
+            elif prev_c < poc and float(h[i]) >= poc and float(c[i]) < poc:
+                side = -1
     if side == 0:
         return 0
     direction = defn.get("direction", "both")
@@ -1033,6 +1313,15 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
         pct = float(stop_spec["pct"])
         stop = entry * (1.0 - side * pct)
         risk_dist = (entry - stop) * side
+    elif stype == "candle_extreme":
+        buf = float(stop_spec.get("buffer_atr", 0.5))
+        if not (np.isfinite(atr14) and atr14 > 0):
+            return None
+        if side == 1:
+            stop = float(prep["l"][i]) - buf * atr14
+        else:
+            stop = float(prep["h"][i]) + buf * atr14
+        risk_dist = (entry - stop) * side
     else:
         return None
     if not (np.isfinite(stop) and np.isfinite(risk_dist) and risk_dist > 0):
@@ -1050,6 +1339,11 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
         target = _roll_high(prep, lb)[i] if side == 1 else _roll_low(prep, lb)[i]
         if not np.isfinite(target) or (target - entry) * side <= 0:
             return None
+    elif ttype == "liquidity_extreme":
+        lb = int(target_spec.get("lookback", 20))
+        target = _prior_high(prep, lb)[i] if side == 1 else _prior_low(prep, lb)[i]
+        if not np.isfinite(target) or (target - entry) * side <= 0:
+            return None
     else:
         return None
     if not np.isfinite(target):
@@ -1061,13 +1355,24 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
 # ── бэктест: next-open вход, stop-first, таймаут hold_bars ───────────────────
 
 def _simulate_exit(prep: dict, side: int, stop: float, target: float,
-                   entry_idx: int, hold_bars: int) -> dict:
+                   entry_idx: int, hold_bars: int, *, limit_fill: bool = False) -> dict:
     n = prep["n"]
     o, h, l, c = prep["o"], prep["h"], prep["l"], prep["c"]
     last_k = min(entry_idx + hold_bars - 1, n - 1)
     timeout_k = entry_idx + hold_bars - 1
     for k in range(entry_idx, last_k + 1):
         bo, bh, bl, bc = float(o[k]), float(h[k]), float(l[k]), float(c[k])
+        if limit_fill and k == entry_idx:
+            # лимитный вход исполняется внутри бара k: open бара был до входа,
+            # поэтому гэп-логика к нему не применяется, а цель в баре входа не
+            # засчитывается (могла быть до касания лимита) — только стоп и таймаут
+            if side == 1 and bl <= stop:
+                return {"exit_index": k, "exit_price": stop, "reason": "stop"}
+            if side == -1 and bh >= stop:
+                return {"exit_index": k, "exit_price": stop, "reason": "stop"}
+            if k == timeout_k:
+                return {"exit_index": k, "exit_price": bc, "reason": "timeout"}
+            continue
         if side == 1:
             if bo <= stop:
                 return {"exit_index": k, "exit_price": bo, "reason": "gap_stop"}
@@ -1138,10 +1443,10 @@ def _base_trade_fields(defn: dict, symbol: str, prep: dict, sig_idx: int,
 
 
 def _trade_record(defn: dict, symbol: str, prep: dict, sig_idx: int, geo: dict,
-                  ex: dict, *, cost_fn=None) -> dict:
+                  ex: dict, *, cost_fn=None, entry_idx: int | None = None) -> dict:
     tf_sec = prep["tf_sec"]
     times = prep["times"]
-    entry_idx = sig_idx + 1
+    entry_idx = sig_idx + 1 if entry_idx is None else int(entry_idx)
     entry_time = int(times[entry_idx])
     exit_bar_time = int(times[ex["exit_index"]])
     exit_time_close = exit_bar_time + tf_sec
@@ -1178,10 +1483,10 @@ def _trade_record(defn: dict, symbol: str, prep: dict, sig_idx: int, geo: dict,
 
 
 def _open_record(defn: dict, symbol: str, prep: dict, sig_idx: int, geo: dict,
-                 ex: dict) -> dict:
+                 ex: dict, *, entry_idx: int | None = None) -> dict:
     tf_sec = prep["tf_sec"]
     times = prep["times"]
-    entry_idx = sig_idx + 1
+    entry_idx = sig_idx + 1 if entry_idx is None else int(entry_idx)
     entry_time = int(times[entry_idx])
     last_idx = ex["exit_index"]
     rec = _base_trade_fields(defn, symbol, prep, sig_idx, geo["side"], geo)
@@ -1218,6 +1523,7 @@ def run_symbol(defn: dict, symbol: str, prep: dict, *, funding: list[dict] | Non
     trades: list[dict] = []
     open_positions: list[dict] = []
     pending: list[dict] = []
+    is_limit = defn["entry"].get("type") in LIMIT_ENTRY_TYPES
     i = 1
     while i < n:
         side = signal_at(prep, defn, i, funding_sums=funding_sums)
@@ -1231,18 +1537,43 @@ def run_symbol(defn: dict, symbol: str, prep: dict, *, funding: list[dict] | Non
             if allow_last:
                 pending.append(_base_trade_fields(defn, symbol, prep, i, side, None))
             break
-        entry = float(prep["o"][i + 1])
+        if is_limit:
+            limit_price = float(prep["o"][i])
+            window_hours = float(defn["entry"].get("window_hours", 24))
+            window_bars = max(1, int(round(window_hours * 3600.0 / tf_sec)))
+            end_k = min(i + window_bars, n - 1)
+            fill_idx = None
+            for k in range(i + 1, end_k + 1):
+                if side == 1 and float(prep["l"][k]) <= limit_price:
+                    fill_idx = k
+                    break
+                if side == -1 and float(prep["h"][k]) >= limit_price:
+                    fill_idx = k
+                    break
+            if fill_idx is None:
+                if allow_last and (i + window_bars) >= n:
+                    pending.append(_base_trade_fields(defn, symbol, prep, i, side, None))
+                i += 1
+                continue
+            entry_idx = fill_idx
+            entry = limit_price
+        else:
+            entry_idx = i + 1
+            entry = float(prep["o"][entry_idx])
         geo = compute_geometry(prep, defn, i, side, entry)
         if geo is None:
             i += 1
             continue
-        ex = _simulate_exit(prep, geo["side"], geo["stop"], geo["target"], i + 1, hold)
+        ex = _simulate_exit(prep, geo["side"], geo["stop"], geo["target"], entry_idx, hold,
+                            limit_fill=is_limit)
         if ex["reason"] == "open" and close_at_end:
             ex = {**ex, "reason": "end_of_data"}
         if ex["reason"] == "open":
-            open_positions.append(_open_record(defn, symbol, prep, i, geo, ex))
+            open_positions.append(_open_record(defn, symbol, prep, i, geo, ex,
+                                               entry_idx=entry_idx))
             break
-        trades.append(_trade_record(defn, symbol, prep, i, geo, ex, cost_fn=cost_fn))
+        trades.append(_trade_record(defn, symbol, prep, i, geo, ex, cost_fn=cost_fn,
+                                    entry_idx=entry_idx))
         i = ex["exit_index"]
     return {"trades": trades, "open": open_positions, "pending": pending}
 
@@ -2436,6 +2767,17 @@ def main(argv: list[str] | None = None) -> int:
     p_tick.add_argument("--journal", default=None)
     p_tick.add_argument("--json", action="store_true")
 
+    p_claim = sub.add_parser("claim-check", help="проверка «9 из 10 возврат к свече за сутки»")
+    p_claim.add_argument("--tf", default="15m,1h")
+    p_claim.add_argument("--symbols", default="")
+    p_claim.add_argument("--window-hours", type=float, default=24.0)
+    p_claim.add_argument("--max-wick-frac", type=float, default=0.0)
+    p_claim.add_argument("--min-body-atr", type=float, default=0.0)
+    p_claim.add_argument("--offline", action="store_true")
+    p_claim.add_argument("--refresh", action="store_true")
+    p_claim.add_argument("--out", default=None)
+    p_claim.add_argument("--json", action="store_true")
+
     args = parser.parse_args(argv)
     if args.command == "run":
         syms = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
@@ -2453,6 +2795,52 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps(result.get("store") or {}, ensure_ascii=False, indent=2))
         else:
             _print_run_summary(result)
+        return 0
+    if args.command == "claim-check":
+        tfs = [t.strip() for t in str(args.tf).split(",") if t.strip()]
+        syms = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
+        results: dict[str, dict] = {}
+        for tf in tfs:
+            base = claim_check_nowick(
+                tf=tf, symbols=syms, window_hours=args.window_hours,
+                max_wick_frac=args.max_wick_frac, min_body_atr=args.min_body_atr,
+                allow_network=not args.offline, refresh=args.refresh)
+            strong = None
+            if args.min_body_atr <= 0:
+                strong = claim_check_nowick(
+                    tf=tf, symbols=syms, window_hours=args.window_hours,
+                    max_wick_frac=args.max_wick_frac, min_body_atr=1.0,
+                    allow_network=not args.offline, refresh=args.refresh)
+            results[tf] = {"all": base, "strong_1atr": strong}
+        payload = {
+            "window_hours": float(args.window_hours),
+            "max_wick_frac": float(args.max_wick_frac),
+            "min_body_atr": float(args.min_body_atr),
+            "results": results,
+        }
+        if args.out:
+            _atomic_write_json(Path(args.out), payload)
+        if args.json:
+            print(json.dumps(payload, ensure_ascii=False, indent=2))
+            return 0
+        for tf, block in results.items():
+            rows = [("все", block.get("all"))]
+            if block.get("strong_1atr"):
+                rows.append(("strong>=1ATR", block.get("strong_1atr")))
+            for label, res in rows:
+                p = (res or {}).get("pooled") or {}
+                print(f"{tf} {label}: n={p.get('n')} hits={p.get('hits')} "
+                      f"rate={_fmt(p.get('hit_rate'), 3)} "
+                      f"CI=[{_fmt(p.get('ci_low'), 3)},{_fmt(p.get('ci_high'), 3)}] "
+                      f"bull={p.get('bull_hits')}/{p.get('bull_n')} "
+                      f"bear={p.get('bear_hits')}/{p.get('bear_n')} "
+                      f"censored={p.get('censored')} | база={_fmt(p.get('baseline_rate'), 3)} "
+                      f"[{_fmt(p.get('baseline_ci_low'), 3)},{_fmt(p.get('baseline_ci_high'), 3)}] "
+                      f"(n={p.get('baseline_n')})")
+                for sym, st in ((res or {}).get("per_symbol") or {}).items():
+                    print(f"  {sym:<7} n={st.get('n'):>5} hits={st.get('hits'):>5} "
+                          f"rate={_fmt(st.get('hit_rate'), 3)} "
+                          f"CI=[{_fmt(st.get('ci_low'), 3)},{_fmt(st.get('ci_high'), 3)}]")
         return 0
     if args.command == "list":
         store = load_store(args.store)

@@ -23,9 +23,12 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from liquidity_desk.desk import accuracy as accuracy_mod
 from liquidity_desk.desk import context as context_mod
+from liquidity_desk.desk import forward as forward_mod
 from liquidity_desk.desk import honesty as honesty_mod
 from liquidity_desk.desk import journal as journal_mod
 from liquidity_desk.desk import ramp as ramp_mod
+from liquidity_desk.desk import replay_engine as replay_mod
+from liquidity_desk.desk import replay_store as replay_store_mod
 from liquidity_desk.desk import rulebook as rulebook_mod
 from liquidity_desk.desk import settings as settings_mod
 from liquidity_desk.desk import sync as sync_mod
@@ -169,6 +172,24 @@ async def lifespan(app: FastAPI):
                     break
 
         threading.Thread(target=loop, daemon=True, name="desk-refresh").start()
+    fwd_env = os.environ.get("LD_DESK_FORWARD", "1").strip().lower()
+    if bg_env not in ("0", "false", "off", "no") and fwd_env not in ("0", "false", "off", "no"):
+        def fwd_loop():
+            while not stop.is_set():
+                try:
+                    allow_net = os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+                    forward_mod.tick(allow_network=allow_net)
+                except Exception:
+                    pass
+                try:
+                    interval_f = float(
+                        os.environ.get("LD_DESK_FORWARD_INTERVAL_SEC", "60") or 60)
+                except ValueError:
+                    interval_f = 60.0
+                if stop.wait(max(1.0, interval_f)):
+                    break
+
+        threading.Thread(target=fwd_loop, daemon=True, name="desk-forward").start()
     try:
         yield
     finally:
@@ -259,6 +280,7 @@ def api_health():
         "services": [
             {"name": "desk_app", "alive": True},
             {"name": "sentinel", "alive": sentinel_alive},
+            _forward_service(now_dt),
         ],
         "refresh": dict(_REFRESH_STATE),
     }
@@ -282,7 +304,10 @@ def api_now():
         except Exception:
             summary = {
                 "symbol": sym, "name": sym, "precision": 2, "price": None,
-                "change_24h_pct": None, "session": context_mod.session_label(now_dt),
+                "change_24h_pct": None,
+                "session": context_mod.session_short(
+                    context_mod.session_label(now_dt, sym), sym),
+                "session_label": context_mod.session_label(now_dt, sym),
                 "kill_zone": None, "nearest_level_up": None,
                 "nearest_level_down": None, "data_age_sec": None, "stale": True,
             }
@@ -303,6 +328,7 @@ def api_now():
             "price": summary["price"],
             "change_24h_pct": summary["change_24h_pct"],
             "session": summary["session"],
+            "session_label": summary.get("session_label"),
             "kill_zone": summary["kill_zone"],
             "state": state,
             "active_signal_id": active_id,
@@ -484,6 +510,445 @@ async def api_settings_post(request: Request):
         return _error("validation_error", "; ".join(errors), 400)
     saved["server_time_utc"] = _server_now()
     return saved
+
+
+def _forward_service(now_dt) -> dict:
+    try:
+        st = forward_mod.load_state()
+        last = parse_iso(st.get("last_tick_utc"))
+        interval = float(st.get("interval_sec") or 60.0)
+        age = round(max(0.0, now_dt.timestamp() - last.timestamp()), 1) if last else None
+        alive = bool(last and age is not None and age <= max(180.0, 3.0 * interval))
+        return {"name": "forward", "alive": alive,
+                "last_beat_utc": st.get("last_tick_utc"), "age_sec": age}
+    except Exception:
+        return {"name": "forward", "alive": False,
+                "last_beat_utc": None, "age_sec": None}
+
+
+def _replay_error(exc: "replay_mod.ReplayError") -> JSONResponse:
+    return _error(exc.code, str(exc), exc.status_code)
+
+
+async def _json_obj(request: Request) -> dict:
+    raw = await request.body()
+    if not raw:
+        return {}
+    try:
+        data = json.loads(raw)
+    except Exception:
+        raise replay_mod.ReplayError(400, "bad_request", "invalid JSON body")
+    if not isinstance(data, dict):
+        raise replay_mod.ReplayError(400, "bad_request", "body must be object")
+    return data
+
+
+def _replay_allow_network() -> bool:
+    return os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+
+
+def _replay_bars_for(session: dict) -> list[dict]:
+    sym = str(session.get("symbol") or "").upper()
+    tf = str(session.get("tf") or "15m").lower()
+    dh = (session.get("data") or {}).get("data_hash")
+    bars = replay_store_mod.load_bars(sym, tf, dh)
+    if not bars:
+        data = context_mod.load_bars(sym, tf, allow_network=False)
+        bars = data.get("bars") or []
+    return bars
+
+
+def _replay_session_payload(session: dict, bars: list[dict],
+                            *, include_bars: bool) -> dict:
+    cursor = int((session.get("data") or {}).get("cursor") or 0)
+    visible = bars[:cursor + 1] if bars else []
+    lz = (replay_mod.levels_zones(visible) if visible
+          else {"levels": {"up": [], "down": []}, "zones": []})
+    total = len(bars) or int((session.get("data") or {}).get("bars_total") or 0)
+    return {
+        "session": replay_mod.public_session(session),
+        "cursor": cursor,
+        "cursor_bar_utc": (session.get("data") or {}).get("cursor_bar_utc"),
+        "can_step": bool(session.get("status") == "active" and cursor < total - 1),
+        "bars": [replay_mod.fmt_bar(b) for b in visible] if include_bars else None,
+        "levels": lz.get("levels") or {"up": [], "down": []},
+        "zones": lz.get("zones") or [],
+        "bot": session.get("bot") or {},
+        "warnings": [],
+    }
+
+
+def _parse_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value if value is not None else "").strip().lower()
+    if text in ("1", "true", "yes", "on"):
+        return True
+    if text in ("0", "false", "no", "off", ""):
+        return default if text == "" else False
+    return default
+
+
+@app.get("/api/desk/replay/options")
+def api_replay_options():
+    now_dt = utc_now()
+    availability = []
+    for meta in all_symbols():
+        sym = meta["symbol"]
+        for tf in replay_mod.SUPPORTED_TFS:
+            bars = []
+            source = None
+            try:
+                data = context_mod.load_bars(sym, tf, allow_network=False, now=now_dt)
+                bars = data.get("bars") or []
+                if bars:
+                    source = "cache"
+            except Exception:
+                bars = []
+            if not bars:
+                try:
+                    from liquidity_desk.data import bar_archive
+                    arc = bar_archive.load_archive(sym, tf)
+                    rows = arc.get("rows") or []
+                    if rows:
+                        bars = rows
+                        source = "archive"
+                except Exception:
+                    bars = []
+            if bars:
+                availability.append({
+                    "symbol": sym, "tf": tf, "bars": len(bars),
+                    "from_utc": iso_utc(int(bars[0]["time"])),
+                    "to_utc": iso_utc(int(bars[-1]["time"])),
+                    "source": source,
+                })
+    try:
+        book = rulebook_mod.get_rulebook(journal_mod.load_signals())
+        rb = {r["id"]: r for r in book.get("rules") or []}
+    except Exception:
+        rb = {}
+    rules = []
+    for rid in replay_mod.BOT_RULES:
+        entry = rb.get(rid) or {}
+        st = entry.get("stats") or {}
+        rules.append({
+            "id": rid,
+            "name": replay_mod.BOT_RULE_NAMES.get(rid, rid),
+            "tf": list(replay_mod.RULE_TFS.get(rid, ())),
+            "status": entry.get("status") or "probation",
+            "stats": {"n": int(st.get("n") or 0),
+                      "hit_rate": st.get("hit_rate"),
+                      "avg_r": st.get("avg_r"),
+                      "verdict": st.get("verdict") or "insufficient"},
+        })
+    return {
+        "server_time_utc": iso_utc(now_dt),
+        "symbols": all_symbols(),
+        "timeframes": list(replay_mod.SUPPORTED_TFS),
+        "availability": availability,
+        "rules": rules,
+        "defaults": {
+            "warmup_bars": replay_mod.DEFAULT_WARMUP,
+            "min_warmup_bars": replay_mod.MIN_WARMUP,
+            "risk_pct": 0.5,
+            "start_equity": 1000.0,
+            "cost_r_assumption": replay_mod.DEFAULT_COST_R,
+            "bot_rule_id": None,
+        },
+    }
+
+
+@app.post("/api/desk/replay/sessions")
+async def api_replay_session_create(request: Request):
+    now_dt = utc_now()
+    try:
+        body = await _json_obj(request)
+        sym = str(body.get("symbol") or "").upper()
+        tf = str(body.get("tf") or "15m").lower()
+        if not is_known_symbol(sym):
+            raise replay_mod.ReplayError(400, "bad_request", f"неизвестный символ: {sym}")
+        if tf not in replay_mod.SUPPORTED_TFS:
+            raise replay_mod.ReplayError(400, "bad_request",
+                                         f"неподдерживаемый ТФ: {tf}")
+        data = context_mod.load_bars(sym, tf, allow_network=False, now=now_dt)
+        bars = data.get("bars") or []
+        source = "cache"
+        provider = data.get("provider")
+        if not bars and _replay_allow_network():
+            try:
+                data = context_mod.load_bars(sym, tf, allow_network=True, now=now_dt)
+                bars = data.get("bars") or []
+                source = data.get("source") or "network"
+                provider = data.get("provider") or provider
+            except Exception:
+                bars = []
+        if not bars:
+            raise replay_mod.ReplayError(
+                503, "data_unavailable",
+                f"Нет данных по {sym} {tf}: кэш пуст, источник недоступен")
+        session = replay_mod.create_session(
+            sym, tf, bars,
+            start_at_utc=body.get("start_at_utc"),
+            random_start=bool(body.get("random_start")),
+            warmup_bars=body.get("warmup_bars", replay_mod.DEFAULT_WARMUP),
+            start_equity=body.get("start_equity", 1000.0),
+            risk_pct=body.get("risk_pct", 0.5),
+            bot_rule_id=body.get("bot_rule_id"),
+            seed=body.get("seed"),
+            provider=provider, source=source, now=now_dt)
+        replay_store_mod.save_bars(sym, tf, bars, session["data"]["data_hash"])
+        replay_store_mod.upsert_session(session)
+        payload = _replay_session_payload(session, bars, include_bars=True)
+        payload["server_time_utc"] = iso_utc(now_dt)
+        payload["seed"] = (session.get("settings") or {}).get("bot_seed")
+        payload["session"] = replay_mod.session_header(session)
+        return JSONResponse(payload, status_code=201)
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.get("/api/desk/replay/sessions")
+def api_replay_sessions(status: str | None = None, limit: str = "50",
+                        offset: str = "0"):
+    try:
+        lim = int(limit)
+        off = int(offset)
+    except (TypeError, ValueError):
+        return _error("bad_request", "limit/offset должны быть числами", 400)
+    if lim < 1 or lim > 100 or off < 0:
+        return _error("bad_request", "limit 1..100, offset >= 0", 400)
+    store = replay_store_mod.load_store()
+    sessions = list(store.get("sessions") or [])
+    if status:
+        sessions = [x for x in sessions if x.get("status") == status]
+    sessions.sort(key=lambda x: str(x.get("updated_at_utc") or ""), reverse=True)
+    total = len(sessions)
+    items = []
+    for sess in sessions[off:off + lim]:
+        hdr = replay_mod.session_header(sess)
+        items.append({
+            "id": hdr["id"], "created_at_utc": hdr["created_at_utc"],
+            "updated_at_utc": hdr["updated_at_utc"], "status": hdr["status"],
+            "symbol": hdr["symbol"], "tf": hdr["tf"], "cursor": hdr["cursor"],
+            "bars_total": hdr["bars_total"], "stats": hdr["stats"],
+            "revealed": hdr["revealed"], "preliminary": hdr["preliminary"],
+            "peeked": hdr["peeked"], "cursor_bar_utc": hdr["cursor_bar_utc"],
+        })
+    return {"server_time_utc": _server_now(), "items": items, "total": total,
+            "active_session_id": store.get("active_session_id")}
+
+
+@app.get("/api/desk/replay/sessions/{session_id}")
+def api_replay_session_get(session_id: str, bars: str = "0"):
+    session = replay_store_mod.get_session(session_id)
+    if session is None:
+        return _error("not_found", f"сессия не найдена: {session_id}", 404)
+    include_bars = _parse_bool(bars, default=False)
+    session_bars = _replay_bars_for(session)
+    payload = _replay_session_payload(session, session_bars, include_bars=include_bars)
+    payload["server_time_utc"] = _server_now()
+    if not session_bars:
+        payload["warnings"] = ["Данные сессии недоступны (кэш баров пуст)"]
+    return payload
+
+
+@app.post("/api/desk/replay/sessions/{session_id}/step")
+async def api_replay_step(session_id: str, request: Request):
+    now_dt = utc_now()
+    try:
+        session = replay_store_mod.get_session(session_id)
+        if session is None:
+            return _error("not_found", f"сессия не найдена: {session_id}", 404)
+        body = await _json_obj(request)
+        bars = _replay_bars_for(session)
+        if not bars:
+            raise replay_mod.ReplayError(503, "data_unavailable",
+                                         "Данные сессии недоступны")
+        res = replay_mod.step_session(
+            session, bars, count=body.get("count", 1), now=now_dt,
+            expected_cursor=body.get("expected_cursor"))
+        replay_store_mod.upsert_session(session)
+        replay_store_mod.append_closed_trades(session)
+        payload = {"server_time_utc": iso_utc(now_dt), **res,
+                   "session_status": session.get("status")}
+        return payload
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.post("/api/desk/replay/sessions/{session_id}/orders")
+async def api_replay_order(session_id: str, request: Request):
+    now_dt = utc_now()
+    try:
+        session = replay_store_mod.get_session(session_id)
+        if session is None:
+            return _error("not_found", f"сессия не найдена: {session_id}", 404)
+        body = await _json_obj(request)
+        bars = _replay_bars_for(session)
+        if not bars:
+            raise replay_mod.ReplayError(503, "data_unavailable",
+                                         "Данные сессии недоступны")
+        cursor = int((session.get("data") or {}).get("cursor") or 0)
+        visible = bars[:cursor + 1]
+        res = replay_mod.place_order(session, body, visible, now=now_dt)
+        replay_store_mod.upsert_session(session)
+        replay_store_mod.append_closed_trades(session)
+        return {"server_time_utc": iso_utc(now_dt), **res}
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.post("/api/desk/replay/sessions/{session_id}/trades/{trade_id}/modify")
+async def api_replay_modify(session_id: str, trade_id: str, request: Request):
+    now_dt = utc_now()
+    try:
+        session = replay_store_mod.get_session(session_id)
+        if session is None:
+            return _error("not_found", f"сессия не найдена: {session_id}", 404)
+        body = await _json_obj(request)
+        bars = _replay_bars_for(session)
+        if not bars:
+            raise replay_mod.ReplayError(503, "data_unavailable",
+                                         "Данные сессии недоступны")
+        cursor = int((session.get("data") or {}).get("cursor") or 0)
+        visible = bars[:cursor + 1]
+        res = replay_mod.modify_trade(
+            session, trade_id, body.get("action"), visible,
+            stop=body.get("stop"), target=body.get("target"), now=now_dt)
+        replay_store_mod.upsert_session(session)
+        replay_store_mod.append_closed_trades(session)
+        return {"server_time_utc": iso_utc(now_dt), **res}
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.post("/api/desk/replay/sessions/{session_id}/reveal")
+async def api_replay_reveal(session_id: str, request: Request):
+    now_dt = utc_now()
+    try:
+        session = replay_store_mod.get_session(session_id)
+        if session is None:
+            return _error("not_found", f"сессия не найдена: {session_id}", 404)
+        body = await _json_obj(request)
+        bars = _replay_bars_for(session)
+        if not bars:
+            raise replay_mod.ReplayError(503, "data_unavailable",
+                                         "Данные сессии недоступны")
+        res = replay_mod.reveal_session(
+            session, bars, count=body.get("bars", "all"),
+            confirm=bool(body.get("confirm")), now=now_dt)
+        replay_store_mod.upsert_session(session)
+        replay_store_mod.append_closed_trades(session)
+        return {"server_time_utc": iso_utc(now_dt), **res,
+                "session": replay_mod.session_header(session)}
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.post("/api/desk/replay/sessions/{session_id}/finish")
+async def api_replay_finish(session_id: str, request: Request):
+    now_dt = utc_now()
+    try:
+        session = replay_store_mod.get_session(session_id)
+        if session is None:
+            return _error("not_found", f"сессия не найдена: {session_id}", 404)
+        await _json_obj(request)
+        bars = _replay_bars_for(session)
+        res = replay_mod.finish_session(session, bars, now=now_dt)
+        replay_store_mod.upsert_session(session)
+        replay_store_mod.append_closed_trades(session)
+        return {"server_time_utc": iso_utc(now_dt), **res,
+                "session": replay_mod.session_header(session)}
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+
+
+@app.delete("/api/desk/replay/sessions/{session_id}")
+def api_replay_delete(session_id: str):
+    ok = replay_store_mod.delete_session(session_id)
+    if not ok:
+        return _error("not_found", f"сессия не найдена: {session_id}", 404)
+    return {"server_time_utc": _server_now(), "deleted": True,
+            "id": session_id}
+
+
+@app.get("/api/desk/replay/stats")
+def api_replay_stats(period: str = "30d", include_peeked: str = "false",
+                     symbol: str | None = None, tf: str | None = None,
+                     rule_id: str | None = None):
+    p = str(period or "30d").lower()
+    if p not in ("7d", "30d", "all"):
+        return _error("bad_request", "period должен быть 7d|30d|all", 400)
+    days = {"7d": 7, "30d": 30, "all": None}[p]
+    entries = replay_store_mod.load_journal()
+    agg = replay_mod.aggregate_journal(
+        entries, include_peeked=_parse_bool(include_peeked, default=False),
+        symbol=symbol, tf=tf, rule_id=rule_id, period_days=days)
+    store = replay_store_mod.load_store()
+    sessions = list(store.get("sessions") or [])
+    total = len(sessions)
+    peeked = sum(1 for x in sessions
+                 if x.get("revealed") or x.get("peeked"))
+    return {
+        "server_time_utc": _server_now(),
+        "period": p,
+        **agg,
+        "sessions": {"total": total, "clean": total - peeked, "peeked": peeked},
+    }
+
+
+@app.get("/api/desk/replay/journal")
+def api_replay_journal(limit: str = "50", offset: str = "0",
+                       source: str | None = None, clean: str = "false"):
+    try:
+        lim = int(limit)
+        off = int(offset)
+    except (TypeError, ValueError):
+        return _error("bad_request", "limit/offset должны быть числами", 400)
+    if lim < 1 or lim > 500 or off < 0:
+        return _error("bad_request", "limit 1..500, offset >= 0", 400)
+    entries = replay_store_mod.load_journal()
+    if source:
+        src = str(source).lower()
+        if src not in ("user", "bot"):
+            return _error("bad_request", "source должен быть user|bot", 400)
+        entries = [e for e in entries if str(e.get("source") or "") == src]
+    if _parse_bool(clean, default=False):
+        entries = [e for e in entries if not e.get("peeked")]
+    total = len(entries)
+    return {"server_time_utc": _server_now(),
+            "items": entries[off:off + lim], "total": total}
+
+
+@app.get("/api/desk/forward")
+def api_forward(period: str = "30d", symbol: str | None = None,
+                rule_id: str | None = None, include_late: str = "false"):
+    p = str(period or "30d").lower()
+    if p not in ("7d", "30d", "all"):
+        return _error("bad_request", "period должен быть 7d|30d|all", 400)
+    return forward_mod.forward_status(
+        period=p, symbol=symbol, rule_id=rule_id,
+        include_late=_parse_bool(include_late, default=False))
+
+
+@app.post("/api/desk/forward/tick")
+async def api_forward_tick(request: Request):
+    try:
+        await _json_obj(request)
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+    res = forward_mod.tick(allow_network=_replay_allow_network())
+    return {"server_time_utc": _server_now(), **res}
+
+
+@app.get("/api/desk/forward/reports")
+def api_forward_report(date: str | None = None):
+    if not date:
+        return _error("bad_request", "date обязателен (YYYY-MM-DD)", 400)
+    report = forward_mod.get_report(date)
+    if report is None:
+        return _error("not_found", f"отчёт за {date} не найден", 404)
+    return {"server_time_utc": _server_now(), "report": report}
 
 
 @app.get("/vendor_lwc.js")

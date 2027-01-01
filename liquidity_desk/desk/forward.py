@@ -1,0 +1,667 @@
+"""forward.py — форвард (виртуальная торговля ботом в реальном времени).
+
+Идемпотентный тик: refresh → scan (запись до исхода) → grade (единый грейдер)
+→ daily report → heartbeat. Сигналы пишутся в var/desk_predictions.jsonl с
+source='forward', late=false|true, detected_at_utc, snapshot_hash.
+
+CLI: python -m liquidity_desk.desk.forward --tick|--loop|--report-date YYYY-MM-DD
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import time
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from liquidity_desk.desk import accuracy as accuracy_mod
+from liquidity_desk.desk import context as context_mod
+from liquidity_desk.desk import grader, honesty, journal, settings as settings_mod
+from liquidity_desk.desk import sync as sync_mod
+from liquidity_desk.desk.models import (
+    CLOSED_STATUSES, compute_known_at, finite, iso_utc, make_signal_id,
+    normalize_signal, parse_iso, utc_now,
+)
+
+HERE = Path(__file__).resolve().parents[2]
+DEFAULT_STATE = HERE / "var" / "desk_forward.json"
+DEFAULT_DAILY = HERE / "var" / "desk_forward_daily.json"
+ENV_STATE = "LD_DESK_FORWARD_STATE"
+ENV_DAILY = "LD_DESK_FORWARD_DAILY"
+ENV_INTERVAL = "LD_DESK_FORWARD_INTERVAL_SEC"
+ENV_SYMBOLS = "LD_DESK_FORWARD_SYMBOLS"
+DEFAULT_INTERVAL = 60.0
+LATENCY_S = 5
+M15_WINDOW = 32
+D1_WINDOW = 20
+SETUP_NAMES = {"orb_m15": "ORB M15", "d1_breakout": "D1 Donchian-20"}
+MECHANISMS = {
+    "orb_m15": "Пробой opening range после 07:00 UTC снимает ликвидность на открытии Лондона и запускает momentum.",
+    "d1_breakout": "Пробой 20-дневного экстремума выбивает стопы и привлекает momentum-поток.",
+}
+
+
+def state_path(path: str | Path | None = None) -> Path:
+    if path is not None:
+        return Path(path)
+    env = os.environ.get(ENV_STATE, "").strip()
+    return Path(env) if env else DEFAULT_STATE
+
+
+def daily_path(path: str | Path | None = None) -> Path:
+    if path is not None:
+        return Path(path)
+    env = os.environ.get(ENV_DAILY, "").strip()
+    return Path(env) if env else DEFAULT_DAILY
+
+
+def lock_path() -> Path:
+    return state_path().with_suffix(".lock")
+
+
+def _load_json(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return default
+
+
+def _save_json(path: Path, payload: Any) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(f".tmp-{os.getpid()}-{time.time_ns()}")
+    try:
+        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+
+
+def load_state() -> dict:
+    blob = _load_json(state_path(), {})
+    if not isinstance(blob, dict):
+        blob = {}
+    blob.setdefault("started_at_utc", None)
+    blob.setdefault("last_tick_utc", None)
+    blob.setdefault("last_scan_utc", None)
+    blob.setdefault("last_grade_utc", None)
+    blob.setdefault("next_tick_utc", None)
+    blob.setdefault("runs", 0)
+    blob.setdefault("runs_today", 0)
+    blob.setdefault("runs_day", None)
+    blob.setdefault("last_error", None)
+    blob.setdefault("last_report_date", None)
+    blob.setdefault("interval_sec", _interval())
+    blob.setdefault("signals_total", 0)
+    return blob
+
+
+def _interval() -> float:
+    try:
+        val = float(os.environ.get(ENV_INTERVAL, str(DEFAULT_INTERVAL)) or DEFAULT_INTERVAL)
+        return val if val > 0 else DEFAULT_INTERVAL
+    except ValueError:
+        return DEFAULT_INTERVAL
+
+
+def _symbols(override: list[str] | None = None) -> list[str]:
+    if override:
+        return [s.upper() for s in override if s]
+    env = os.environ.get(ENV_SYMBOLS, "").strip()
+    if env:
+        return [s.strip().upper() for s in env.split(",") if s.strip()]
+    watch = settings_mod.load_settings().get("watchlist") or []
+    out = []
+    for item in watch:
+        sym = item.get("symbol") if isinstance(item, dict) else str(item)
+        if sym:
+            out.append(str(sym).upper())
+    return out
+
+
+def _acquire_lock() -> bool:
+    p = lock_path()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if p.is_file() and time.time() - p.stat().st_mtime > 600:
+            p.unlink()
+    except OSError:
+        pass
+    try:
+        fd = os.open(str(p), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return True
+
+
+def _release_lock() -> None:
+    try:
+        lock_path().unlink()
+    except OSError:
+        pass
+
+
+def _closed_m15(bars: list[dict], now_ts: float) -> list[dict]:
+    out = []
+    for b in bars:
+        if int(b["time"]) + 900 <= now_ts - LATENCY_S:
+            out.append({"time": int(b["time"]), "open": float(b["open"]),
+                        "high": float(b["high"]), "low": float(b["low"]),
+                        "close": float(b["close"])})
+    return out
+
+
+def _closed_d1(bars: list[dict], now_ts: float) -> list[dict]:
+    out = []
+    for b in bars:
+        if int(b["time"]) + 86400 <= now_ts - LATENCY_S:
+            out.append(b)
+    return out
+
+
+def _forward_signal(symbol: str, tf: str, rule_id: str, direction: str,
+                    entry: float, stop: float, target: float, tp_r: float,
+                    bar_time: int, window: int, *, now_dt: datetime,
+                    run_id: str, facts: list[dict], rule_summary: str) -> dict:
+    known_at = compute_known_at(bar_time, tf, LATENCY_S)
+    known_dt = parse_iso(known_at)
+    late = bool(known_dt is not None and
+                (now_dt.timestamp() - known_dt.timestamp()) > 2 * (900 if tf == "15m" else 86400))
+    sig = normalize_signal({
+        "id": make_signal_id(known_at, symbol, rule_id, tf),
+        "created_at_utc": iso_utc(now_dt),
+        "known_at_utc": known_at,
+        "expires_at_utc": iso_utc(known_dt.timestamp() + window * (900 if tf == "15m" else 86400))
+        if known_dt else None,
+        "window_bars": window, "tf": tf, "symbol": symbol,
+        "direction": direction, "rule_id": rule_id, "rule_version": "1",
+        "setup_name": SETUP_NAMES.get(rule_id, rule_id),
+        "status": "triggered",
+        "entry": {"price": round(float(entry), 8), "zone": None},
+        "invalidation": {"price": round(float(stop), 8),
+                         "reason": "стоп правила"},
+        "targets": [{"price": round(float(target), 8), "label": "TP1",
+                     "r": round(float(tp_r), 2)}],
+        "rr": round(float(tp_r), 2),
+        "rationale": {
+            "facts": facts,
+            "mechanism": MECHANISMS.get(rule_id),
+            "rule_summary": rule_summary,
+            "invalidation_text": f"касание {round(float(stop), 8)} или истечение {window} баров",
+        },
+        "stats": None,
+        "context": {"late": late, "detected_at_utc": iso_utc(now_dt),
+                    "forward_run_id": run_id},
+        "outcome": None, "source": "forward", "rulebook_status": "probation",
+        "bar_time": int(bar_time), "strategy_version": "1",
+        "forward_run_id": run_id, "detected_at_utc": iso_utc(now_dt),
+        "late": late,
+    })
+    canonical = {k: sig.get(k) for k in (
+        "id", "known_at_utc", "symbol", "tf", "direction", "rule_id",
+        "rule_version", "entry", "invalidation", "targets", "window_bars")}
+    sig["snapshot_hash"] = "sha256:" + hashlib.sha256(
+        json.dumps(canonical, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+    return sig
+
+
+def _scan_symbol(symbol: str, now_dt: datetime, run_id: str) -> list[dict]:
+    out = []
+    now_ts = now_dt.timestamp()
+    bars15 = context_mod.load_bars(symbol, "15m", allow_network=False, now=now_dt).get("bars") or []
+    rows = _closed_m15(bars15, now_ts)
+    if len(rows) >= 60:
+        try:
+            from liquidity_desk.trading import mtf_signals
+            sigs = mtf_signals.signals_from_rows(
+                rows, symbol, "15m", ["orb_m15"], now=now_dt)
+        except Exception:
+            sigs = []
+        for s in sigs:
+            side = 1 if s.get("dir") == "buy" else -1
+            rule_id = str(s.get("model") or "orb_m15")
+            if rule_id not in ("orb_m15",):
+                continue
+            entry = float(s.get("entry") or 0)
+            stop = float(s.get("sl") or 0)
+            target = float(s.get("tp") or 0)
+            risk = (entry - stop) * side
+            if entry <= 0 or risk <= 0 or target <= 0:
+                continue
+            facts = [{"label": "Модель", "value": str(rule_id)},
+                     {"label": "Бар сигнала", "value": iso_utc(int(s["bar_time"]))},
+                     {"label": "Стоп", "value": f"{stop:.6g}"},
+                     {"label": "Цель", "value": f"{target:.6g}"}]
+            out.append(_forward_signal(
+                symbol, "15m", rule_id, "long" if side == 1 else "short",
+                entry, stop, target, float(s.get("rr") or 2.0),
+                int(s["bar_time"]), M15_WINDOW, now_dt=now_dt, run_id=run_id,
+                facts=facts,
+                rule_summary="M15 ORB 07:00 UTC: пробой opening range, стоп за противоположной стороной."))
+    bars1d = context_mod.load_bars(symbol, "1d", allow_network=False, now=now_dt).get("bars") or []
+    closed_d1 = _closed_d1(bars1d, now_ts)
+    if len(closed_d1) >= 25:
+        try:
+            import pandas as pd
+            from liquidity_desk.trading import d1_breakout
+            df = pd.DataFrame([{
+                "ts": pd.to_datetime(int(b["time"]), unit="s", utc=True),
+                "open": float(b["open"]), "high": float(b["high"]),
+                "low": float(b["low"]), "close": float(b["close"]),
+                "volume": float(b.get("volume") or 0.0),
+            } for b in closed_d1]).set_index("ts").sort_index()
+            sig = d1_breakout.compute_signal(df, symbol, now=now_dt)
+        except Exception:
+            sig = None
+        if sig and int(sig.get("bar_time") or 0) == int(closed_d1[-1]["time"]):
+            side = 1 if sig.get("dir") == "buy" else -1
+            entry = float(sig["entry"])
+            stop = float(sig["sl"])
+            target = float(sig["tp"])
+            if entry > 0 and (entry - stop) * side > 0 and target > 0:
+                extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
+                facts = [{"label": "Стратегия", "value": "d1_breakout"},
+                         {"label": "Бар сигнала", "value": iso_utc(int(sig["bar_time"]))},
+                         {"label": "Close", "value": f"{entry:.6g}"}]
+                for key, label in (("prior_high", "20D high"), ("prior_low", "20D low"),
+                                   ("atr", "ATR(14)")):
+                    if finite(extra.get(key)):
+                        facts.append({"label": label, "value": f"{float(extra[key]):.6g}"})
+                out.append(_forward_signal(
+                    symbol, "1d", "d1_breakout", "long" if side == 1 else "short",
+                    entry, stop, target, float(sig.get("rr") or 4.0),
+                    int(sig["bar_time"]), D1_WINDOW, now_dt=now_dt, run_id=run_id,
+                    facts=facts,
+                    rule_summary="D1 Donchian-20: закрытие выше 20D high / ниже 20D low."))
+    return out
+
+
+def _build_daily_report(day: str, signals: list[dict], now_dt: datetime) -> dict:
+    created = []
+    closed = []
+    for sig in signals:
+        if sig.get("source") != "forward":
+            continue
+        known = parse_iso(sig.get("known_at_utc"))
+        created_date = known.strftime("%Y-%m-%d") if known else None
+        if created_date == day:
+            created.append(sig)
+        if sig.get("status") in CLOSED_STATUSES:
+            ex = (sig.get("outcome") or {}).get("exit_at_utc")
+            ex_dt = parse_iso(ex)
+            if ex_dt and ex_dt.strftime("%Y-%m-%d") == day:
+                closed.append(sig)
+    rs = [float((s.get("outcome") or {}).get("r")) for s in closed
+          if finite((s.get("outcome") or {}).get("r"))]
+    hits = sum(1 for s in closed if (s.get("outcome") or {}).get("reason") == "tp")
+    equity = peak = 0.0
+    dd = 0.0
+    for r in rs:
+        equity += r
+        peak = max(peak, equity)
+        dd = min(dd, equity - peak)
+    by_rule = {}
+    for s in created:
+        rid = str(s.get("rule_id") or "")
+        by_rule[rid] = by_rule.get(rid, 0) + 1
+    open_now = sum(1 for s in signals if s.get("source") == "forward"
+                   and s.get("status") not in CLOSED_STATUSES)
+    measured = [bool((s.get("outcome") or {}).get("costs_measured")) for s in closed]
+    return {
+        "date_utc": day,
+        "msk_date": (datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+                     + timedelta(hours=3)).strftime("%Y-%m-%d"),
+        "signals_created": len(created),
+        "closed": len(closed),
+        "hit_rate": round(hits / len(closed), 4) if closed else None,
+        "avg_r": round(sum(rs) / len(rs), 4) if rs else None,
+        "sum_r": round(sum(rs), 4) if rs else None,
+        "open": open_now,
+        "late": sum(1 for s in created if s.get("late")),
+        "max_dd_r": round(dd, 4) if rs else None,
+        "by_rule": by_rule,
+        "costs_measured": bool(measured) and all(measured) if measured else False,
+        "generated_at_utc": iso_utc(now_dt),
+    }
+
+
+def tick(now: Any = None, *, allow_network: bool = True,
+         symbols: list[str] | None = None) -> dict:
+    now_dt = utc_now(now)
+    if not _acquire_lock():
+        return {"ran_at_utc": iso_utc(now_dt), "skipped": "locked",
+                "scanned": 0, "created": 0, "graded": 0,
+                "report_date": None, "errors": []}
+    errors: list[str] = []
+    try:
+        state = load_state()
+        interval = _interval()
+        run_id = f"fwd_{now_dt.strftime('%Y%m%dT%H%M%SZ')}_{int(state.get('runs') or 0) + 1}"
+        if not state.get("started_at_utc"):
+            state["started_at_utc"] = iso_utc(now_dt)
+        syms = _symbols(symbols)
+        if allow_network:
+            for sym in syms:
+                try:
+                    context_mod.refresh_symbol(sym, timeframes=("15m", "1d"), now=now_dt)
+                except Exception as exc:
+                    errors.append(f"{sym}: refresh {type(exc).__name__}: {exc}")
+            try:
+                from liquidity_desk.data import bar_archive
+                bar_archive.archive_from_caches()
+            except Exception:
+                pass
+        scanned = 0
+        created = 0
+        for sym in syms:
+            scanned += 1
+            try:
+                sigs = _scan_symbol(sym, now_dt, run_id)
+            except Exception as exc:
+                errors.append(f"{sym}: scan {type(exc).__name__}: {exc}")
+                continue
+            for sig in sigs:
+                try:
+                    res = journal.record_signal(sig, now=now_dt)
+                    if res.get("created"):
+                        created += 1
+                except Exception as exc:
+                    errors.append(f"{sym}: record {type(exc).__name__}: {exc}")
+        state["last_scan_utc"] = iso_utc(now_dt)
+        graded = 0
+        try:
+            sync_mod.sync_all(now=now_dt)
+            grade_res = sync_mod.grade_open(allow_network=False, now=now_dt)
+            graded = int(grade_res.get("graded") or 0)
+        except Exception as exc:
+            errors.append(f"grade {type(exc).__name__}: {exc}")
+        state["last_grade_utc"] = iso_utc(now_dt)
+        report_date = None
+        try:
+            signals = journal.load_signals()
+            daily = _load_json(daily_path(), {})
+            if not isinstance(daily, dict):
+                daily = {}
+            last_report = state.get("last_report_date")
+            prev_day = (now_dt - timedelta(days=1)).strftime("%Y-%m-%d")
+            if now_dt.hour > 0 or now_dt.minute >= 5:
+                if last_report is None or str(now_dt.date()) > str(last_report):
+                    if prev_day not in daily:
+                        daily[prev_day] = _build_daily_report(prev_day, signals, now_dt)
+                    if len(daily) > 180:
+                        for old in sorted(daily)[:-180]:
+                            daily.pop(old, None)
+                    _save_json(daily_path(), daily)
+                    state["last_report_date"] = str(now_dt.date())
+                    report_date = prev_day
+        except Exception as exc:
+            errors.append(f"daily {type(exc).__name__}: {exc}")
+        today = str(now_dt.date())
+        if state.get("runs_day") != today:
+            state["runs_day"] = today
+            state["runs_today"] = 0
+        state["runs"] = int(state.get("runs") or 0) + 1
+        state["runs_today"] = int(state.get("runs_today") or 0) + 1
+        state["interval_sec"] = interval
+        state["last_tick_utc"] = iso_utc(now_dt)
+        state["next_tick_utc"] = iso_utc(now_dt.timestamp() + interval)
+        state["last_error"] = "; ".join(errors[:3]) if errors else None
+        try:
+            state["signals_total"] = sum(
+                1 for s in journal.load_signals() if s.get("source") == "forward")
+        except Exception:
+            pass
+        _save_json(state_path(), state)
+        try:
+            from liquidity_desk.core import heartbeat
+            heartbeat.beat("forward", interval_s=interval, meta={
+                "last_scan_utc": state.get("last_scan_utc"),
+                "last_grade_utc": state.get("last_grade_utc"),
+                "signals_total": state.get("signals_total"),
+                "last_error": state.get("last_error"),
+            }, now=now_dt.timestamp())
+        except Exception:
+            pass
+        return {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
+                "created": created, "graded": graded,
+                "report_date": report_date, "errors": errors}
+    finally:
+        _release_lock()
+
+
+def _stats_from_signals(signals: list[dict]) -> dict:
+    closed = [s for s in signals if s.get("status") in CLOSED_STATUSES
+              and isinstance(s.get("outcome"), dict)
+              and finite((s.get("outcome") or {}).get("r"))]
+    n = len(closed)
+    if not n:
+        return {"n": 0, "hit_rate": None, "hit_rate_ci": None, "avg_r": None,
+                "expectancy_r": None, "sum_r": None, "max_dd_r": None,
+                "max_losing_streak": 0, "avg_time_to_target_bars": None,
+                "mfe_avg_r": None, "mae_avg_r": None,
+                "costs_measured": False, "costs_source": None}
+    ordered = sorted(closed, key=lambda s: str((s.get("outcome") or {}).get("exit_at_utc") or ""))
+    hits = sum(1 for s in ordered if (s.get("outcome") or {}).get("reason") == "tp")
+    rs = [float((s.get("outcome") or {}).get("r")) for s in ordered]
+    lo, hi = accuracy_mod.wilson(hits, n)
+    equity = peak = 0.0
+    dd = 0.0
+    streak = best = 0
+    for s, r in zip(ordered, rs):
+        equity += r
+        peak = max(peak, equity)
+        dd = min(dd, equity - peak)
+        if (s.get("outcome") or {}).get("reason") == "tp":
+            streak = 0
+        else:
+            streak += 1
+            best = max(best, streak)
+    tt = [float((s.get("outcome") or {}).get("bars_to_target")) for s in ordered
+          if finite((s.get("outcome") or {}).get("bars_to_target"))]
+    mfe = [float((s.get("outcome") or {}).get("mfe_r")) for s in ordered
+           if finite((s.get("outcome") or {}).get("mfe_r"))]
+    mae = [float((s.get("outcome") or {}).get("mae_r")) for s in ordered
+           if finite((s.get("outcome") or {}).get("mae_r"))]
+    measured = [bool((s.get("outcome") or {}).get("costs_measured")) for s in ordered]
+    sources = [(s.get("outcome") or {}).get("costs_source") for s in ordered
+               if (s.get("outcome") or {}).get("costs_source")]
+    avg_r = round(sum(rs) / n, 4)
+    return {
+        "n": n, "hit_rate": round(hits / n, 4),
+        "hit_rate_ci": [round(lo, 4), round(hi, 4)],
+        "avg_r": avg_r, "expectancy_r": avg_r, "sum_r": round(sum(rs), 4),
+        "max_dd_r": round(dd, 4), "max_losing_streak": best,
+        "avg_time_to_target_bars": round(sum(tt) / len(tt), 2) if tt else None,
+        "mfe_avg_r": round(sum(mfe) / len(mfe), 4) if mfe else None,
+        "mae_avg_r": round(sum(mae) / len(mae), 4) if mae else None,
+        "costs_measured": all(measured) if measured else False,
+        "costs_source": sources[0] if sources else None,
+    }
+
+
+def forward_status(*, period: str = "30d", symbol: str | None = None,
+                   rule_id: str | None = None, include_late: bool = False,
+                   now: Any = None) -> dict:
+    now_dt = utc_now(now)
+    state = load_state()
+    interval = float(state.get("interval_sec") or _interval())
+    last_tick = parse_iso(state.get("last_tick_utc"))
+    age_sec = round(max(0.0, now_dt.timestamp() - last_tick.timestamp()), 1) if last_tick else None
+    alive = bool(last_tick and age_sec is not None
+                 and age_sec <= max(180.0, 3.0 * interval))
+    next_tick = iso_utc(last_tick.timestamp() + interval) if last_tick else None
+    period_days = {"7d": 7, "30d": 30, "all": None}.get(str(period or "30d").lower(), 30)
+    signals = [s for s in journal.load_signals() if s.get("source") == "forward"]
+    if symbol:
+        signals = [s for s in signals if str(s.get("symbol") or "").upper() == symbol.upper()]
+    if rule_id:
+        signals = [s for s in signals if str(s.get("rule_id") or "") == rule_id]
+    if period_days:
+        cutoff = now_dt.timestamp() - period_days * 86400
+        signals = [s for s in signals
+                   if (parse_iso(s.get("known_at_utc")) or now_dt).timestamp() >= cutoff]
+    live = [s for s in signals if not s.get("late")]
+    late = [s for s in signals if s.get("late")]
+    pool = signals if include_late else live
+    closed_live = [s for s in pool if s.get("status") in CLOSED_STATUSES]
+    open_sigs = [s for s in pool if s.get("status") not in CLOSED_STATUSES]
+    started = parse_iso(state.get("started_at_utc"))
+    days = max(0, (now_dt.date() - started.date()).days) if started else 0
+    summary = _stats_from_signals(pool)
+    by_rule = []
+    groups: dict[tuple, list[dict]] = {}
+    for s in pool:
+        key = (str(s.get("rule_id") or ""), str(s.get("rule_version") or "1"),
+               str(s.get("symbol") or "").upper(), str(s.get("tf") or "").lower())
+        groups.setdefault(key, []).append(s)
+    for key in sorted(groups):
+        rid, rver, sym, tf = key
+        items = groups[key]
+        closed_items = [x for x in items if x.get("status") in CLOSED_STATUSES]
+        st = accuracy_mod.group_stats(closed_items) if closed_items else None
+        by_rule.append({
+            "rule_id": rid, "rule_version": rver, "symbol": sym, "tf": tf,
+            "n": len(closed_items),
+            "open": sum(1 for x in items if x.get("status") not in CLOSED_STATUSES),
+            "hit_rate": st["hit_rate"] if st else None,
+            "avg_r": st["avg_r"] if st else None,
+            "verdict": st["verdict"] if st else "insufficient",
+            "caveat": (st["caveat"] if st else
+                       f"n={len(closed_items)} < 30 — предварительно"),
+        })
+    open_positions = []
+    for s in open_sigs:
+        bt = s.get("bar_time")
+        tf_s = 900 if s.get("tf") == "15m" else 86400
+        bars_open = int(max(0, (now_dt.timestamp() - float(bt)) // tf_s)) if finite(bt) else None
+        open_positions.append({
+            "id": s.get("id"), "symbol": s.get("symbol"), "tf": s.get("tf"),
+            "rule_id": s.get("rule_id"), "direction": s.get("direction"),
+            "known_at_utc": s.get("known_at_utc"), "entry": s.get("entry"),
+            "invalidation": s.get("invalidation"), "targets": s.get("targets"),
+            "mfe_r": (s.get("outcome") or {}).get("mfe_r") if isinstance(s.get("outcome"), dict) else None,
+            "mae_r": (s.get("outcome") or {}).get("mae_r") if isinstance(s.get("outcome"), dict) else None,
+            "bars_open": bars_open, "source": s.get("source"),
+        })
+    ordered = sorted(closed_live, key=lambda s: str((s.get("outcome") or {}).get("exit_at_utc") or ""))
+    points = []
+    cum = 0.0
+    for s in ordered:
+        r = float((s.get("outcome") or {}).get("r") or 0.0)
+        cum += r
+        points.append({"at_utc": (s.get("outcome") or {}).get("exit_at_utc"),
+                       "signal_id": s.get("id"), "r": round(r, 4),
+                       "cum_r": round(cum, 4)})
+    vs_backtest = []
+    seen_rules = sorted({str(s.get("rule_id") or "") for s in pool if s.get("rule_id")})
+    for rid in seen_rules:
+        grp = [x for x in pool if x.get("rule_id") == rid]
+        fwd = _stats_from_signals(grp)
+        bt = honesty._report_backtest(HERE / "reports", rid)
+        if bt is None:
+            bt_block = {"n": None, "hit_rate": None, "avg_r": None,
+                        "period": None, "source": None}
+            note = "нет отчёта бэктеста"
+        else:
+            bt_block = {"n": bt["trades"], "hit_rate": bt["hit_rate"],
+                        "avg_r": bt["avg_r"], "period": bt.get("period"),
+                        "source": ("reports/d1_validation.json" if rid == "d1_breakout"
+                                   else "reports/mtf_validation.json")}
+            note = (f"выборка форварда {fwd['n']} сделок — сравнение предварительное"
+                    if fwd["n"] < 30 else "сравнение на ограниченной выборке")
+        vs_backtest.append({
+            "rule_id": rid, "symbol": None,
+            "forward": {"n": fwd["n"], "hit_rate": fwd["hit_rate"],
+                        "avg_r": fwd["avg_r"]},
+            "backtest": bt_block, "diff_note": note,
+        })
+    daily = _load_json(daily_path(), {})
+    daily_reports = []
+    if isinstance(daily, dict):
+        for day in sorted(daily, reverse=True)[:14]:
+            if isinstance(daily[day], dict):
+                daily_reports.append(daily[day])
+    n_live_closed = summary["n"]
+    preliminary = bool(n_live_closed < 30 or days < 30)
+    caveats = []
+    if not signals and n_live_closed == 0:
+        caveats.append("Сигналов ещё нет — форвард только запущен")
+    else:
+        caveats.append(f"Выборка форварда {days} дней, n={n_live_closed}; "
+                       "по правилам n<30 — предварительно")
+    caveats.append("Издержки оценочные (measured=false): 0.05R на сделку"
+                   if not summary.get("costs_measured") else "Издержки измерены")
+    if late:
+        if include_late:
+            caveats.append(f"{len(late)} сигналов записаны с опозданием (late) "
+                           "и включены в выборку по запросу include_late=true")
+        else:
+            caveats.append(f"{len(late)} сигналов записаны с опозданием (late) "
+                           "и не входят в живую выборку")
+    caveats.append("Форвард — не доказательство края; выборка мала")
+    return {
+        "server_time_utc": iso_utc(now_dt),
+        "status": {
+            "alive": alive, "last_tick_utc": state.get("last_tick_utc"),
+            "age_sec": age_sec, "next_tick_utc": next_tick,
+            "interval_sec": interval, "last_scan_utc": state.get("last_scan_utc"),
+            "last_grade_utc": state.get("last_grade_utc"),
+            "last_error": state.get("last_error"),
+            "runs_today": int(state.get("runs_today") or 0),
+        },
+        "sample": {
+            "started_at_utc": state.get("started_at_utc"), "days": days,
+            "n_signals": len(signals), "n_open": len(open_sigs),
+            "n_closed": n_live_closed, "n_live": len(live),
+            "n_late": len(late), "n_paper_orders": 0,
+            "rules": sorted({str(s.get("rule_id") or "") for s in signals}),
+        },
+        "summary": summary,
+        "by_rule": by_rule,
+        "open_positions": open_positions,
+        "equity_curve": {"points": points, "max_dd_r": summary["max_dd_r"]},
+        "vs_backtest": vs_backtest,
+        "daily_reports": daily_reports,
+        "preliminary": preliminary,
+        "caveats": caveats,
+    }
+
+
+def get_report(date: str, *, daily_file: str | Path | None = None) -> dict | None:
+    daily = _load_json(daily_path(daily_file), {})
+    if isinstance(daily, dict) and isinstance(daily.get(date), dict):
+        return daily[date]
+    return None
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Desk forward paper bot")
+    parser.add_argument("--tick", action="store_true")
+    parser.add_argument("--loop", action="store_true")
+    parser.add_argument("--report-date", default="")
+    parser.add_argument("--offline", action="store_true")
+    args = parser.parse_args(argv)
+    if args.report_date:
+        print(json.dumps(get_report(args.report_date) or {"error": "not_found"},
+                         ensure_ascii=False, indent=2))
+        return 0
+    allow_net = not args.offline and os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+    while True:
+        res = tick(allow_network=allow_net)
+        print(json.dumps(res, ensure_ascii=False))
+        if not args.loop:
+            return 0
+        time.sleep(_interval())
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

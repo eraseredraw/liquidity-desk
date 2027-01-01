@@ -259,6 +259,25 @@ def session_label(now: Any = None, symbol: str | None = None) -> str:
     return "Азия (поздняя)"
 
 
+def session_short(label: str | None, symbol: str | None = None) -> str:
+    """Короткое имя сессии для UI («Азия», «Лондон», «Нью-Йорк», «24/7»)."""
+    try:
+        from liquidity_desk.core.sessions import is_crypto_symbol
+        if is_crypto_symbol(symbol):
+            return "24/7"
+    except Exception:
+        if str(symbol or "").upper() == "BTCUSD":
+            return "24/7"
+    text = str(label or "")
+    for needle, short in (("Азия", "Азия"), ("Лондон", "Лондон"),
+                          ("Нью-Йорк", "Нью-Йорк"),
+                          ("Тихоокеанский", "Тихий океан"),
+                          ("Крипта", "24/7")):
+        if needle in text:
+            return short
+    return text or "—"
+
+
 def kill_zone_label(symbol: str, now: Any = None) -> str | None:
     sym = str(symbol or "").upper()
     now_dt = utc_now(now)
@@ -281,7 +300,8 @@ def kill_zone_label(symbol: str, now: Any = None) -> str | None:
             if isinstance(val, dict):
                 val = val.get("name") or val.get("label")
             if isinstance(val, str) and val.strip():
-                return val
+                text = val.strip()
+                return None if text.startswith("(") else text
             if val is None:
                 return None
     except Exception:
@@ -618,7 +638,8 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "stale": stale,
         "provider": provider,
     }
-    session = session_label(now_dt, sym)
+    session_full = session_label(now_dt, sym)
+    session = session_short(session_full, sym)
     kz = kill_zone_label(sym, now_dt)
     event = _next_event(sym, now_dt, allow_network=allow_network)
     sigs = [s for s in (signals or []) if str(s.get("symbol") or "").upper() == sym]
@@ -650,6 +671,7 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "server_time_utc": iso_utc(now_dt),
         "freshness": freshness,
         "session": session,
+        "session_label": session_full,
         "kill_zone": kz,
         "regime": {"trend": trend, "atr_pctile": atr_pctile, "volatility": volatility},
         "htf_bias": htf_bias,
@@ -680,7 +702,9 @@ def instrument_summary(symbol: str, *, allow_network: bool = False,
     return {
         "symbol": card["symbol"], "name": card["name"], "precision": card["precision"],
         "price": card["price"], "change_24h_pct": card["change_24h_pct"],
-        "session": card["session"], "kill_zone": card["kill_zone"],
+        "session": card["session"],
+        "session_label": card.get("session_label"),
+        "kill_zone": card["kill_zone"],
         "nearest_level_up": up, "nearest_level_down": down,
         "data_age_sec": card["freshness"]["age_sec"],
         "stale": card["freshness"]["stale"],

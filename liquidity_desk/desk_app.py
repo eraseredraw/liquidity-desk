@@ -24,6 +24,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from liquidity_desk.desk import accuracy as accuracy_mod
 from liquidity_desk.desk import analytics_cache as analytics_mod
 from liquidity_desk.desk import context as context_mod
+from liquidity_desk.desk import diary as diary_mod
 from liquidity_desk.desk import forward as forward_mod
 from liquidity_desk.desk import honesty as honesty_mod
 from liquidity_desk.desk import journal as journal_mod
@@ -1113,6 +1114,73 @@ def api_forward_report(date: str | None = None):
     if report is None:
         return _error("not_found", f"отчёт за {date} не найден", 404)
     return {"server_time_utc": _server_now(), "report": report}
+
+
+@app.get("/api/desk/diary")
+def api_diary(limit: str = "100", period: str = "30d"):
+    p = str(period or "30d").strip().lower()
+    if p not in diary_mod.PERIOD_DAYS:
+        return _error("bad_request", "period должен быть 7d|30d|90d|all", 400)
+    try:
+        lim = int(str(limit).strip() or "100")
+    except ValueError:
+        return _error("bad_request", "limit должен быть целым числом", 400)
+    if lim < 1 or lim > 500:
+        return _error("bad_request", "limit должен быть от 1 до 500", 400)
+    now_dt = utc_now()
+    try:
+        payload = diary_mod.list_entries(period=p, limit=lim, now=now_dt)
+    except ValueError as exc:
+        return _error("bad_request", str(exc), 400)
+    payload["server_time_utc"] = iso_utc(now_dt)
+    return payload
+
+
+@app.post("/api/desk/diary/entry")
+async def api_diary_entry(request: Request):
+    try:
+        body = await _json_obj(request)
+    except replay_mod.ReplayError as exc:
+        return _replay_error(exc)
+    signal_id = body.get("signal_id")
+    if not isinstance(signal_id, str) or not signal_id.strip():
+        return _error("bad_request", "signal_id обязателен", 400)
+    signal_id = signal_id.strip()
+    try:
+        action = diary_mod.validate_action(body.get("action"))
+        note = diary_mod.validate_note(body.get("note"))
+        outcome_r = diary_mod.validate_outcome_r(body.get("outcome_r"))
+    except ValueError as exc:
+        return _error("bad_request", str(exc), 400)
+    if journal_mod.get_signal(signal_id) is None:
+        return _error("not_found", f"signal not found: {signal_id}", 404)
+    now_dt = utc_now()
+    entry = diary_mod.upsert(signal_id, action, note=note,
+                             outcome_r=outcome_r, now=now_dt)
+    return {"server_time_utc": iso_utc(now_dt), "entry": entry}
+
+
+@app.delete("/api/desk/diary/entry/{signal_id}")
+def api_diary_delete(signal_id: str):
+    diary_mod.delete(signal_id)
+    return {"server_time_utc": _server_now(), "ok": True}
+
+
+@app.get("/api/desk/diary/weekly")
+def api_diary_weekly(weeks: str = "8"):
+    try:
+        w = int(str(weeks).strip() or "8")
+    except ValueError:
+        return _error("bad_request", "weeks должен быть целым числом", 400)
+    if w < 1 or w > 52:
+        return _error("bad_request", "weeks должен быть от 1 до 52", 400)
+    now_dt = utc_now()
+    try:
+        payload = diary_mod.weekly(weeks=w, now=now_dt)
+    except ValueError as exc:
+        return _error("bad_request", str(exc), 400)
+    payload["server_time_utc"] = iso_utc(now_dt)
+    return payload
 
 
 @app.get("/vendor_lwc.js")

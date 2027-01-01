@@ -44,6 +44,194 @@
       f.oosOnly === true || (f.period && f.period !== "30d");
   }
 
+  /* --- diary: «взял / пропустил / против системы» + недельная сверка --- */
+  var DIARY_ACTIONS = [
+    { id: "took", label: "Взял" },
+    { id: "skipped", label: "Пропустил" },
+    { id: "against", label: "Против системы" }
+  ];
+  var DIARY_LABELS = { took: "взял", skipped: "пропустил", against: "против" };
+  var DIARY_EMPTY_TITLE = "Пока пусто — отмечай сигналы, и здесь появится сверка";
+
+  function diaryData(state) {
+    var d = state && state.diary && typeof state.diary === "object" ? state.diary : {};
+    var byId = {};
+    var list = Array.isArray(d.entries) ? d.entries : [];
+    list.forEach(function (e) { if (e && e.signal_id) byId[e.signal_id] = e; });
+    if (d.byId && typeof d.byId === "object") {
+      Object.keys(d.byId).forEach(function (k) { if (!byId[k] && d.byId[k]) byId[k] = d.byId[k]; });
+    }
+    return {
+      byId: byId,
+      summary: d.summary && typeof d.summary === "object" ? d.summary : null,
+      weekly: d.weekly && typeof d.weekly === "object" ? d.weekly : null,
+      error: d.error || null,
+      loading: d.loading === true
+    };
+  }
+
+  function diaryBadge(entry) {
+    if (!entry || !entry.action) return "";
+    var lbl = DIARY_LABELS[entry.action] || entry.action;
+    var tip = lbl;
+    if (entry.note) tip += " · " + entry.note;
+    if (isNum(entry.outcome_r)) tip += " · " + LD.fmtR(entry.outcome_r);
+    return ' <span class="ld-diary-mark" data-diary-mark="' + esc(entry.action) +
+      '" title="' + esc(tip) + '">' + esc(lbl) + "</span>";
+  }
+
+  function diaryDraftOf(state, sid) {
+    var drafts = state && state.diaryDraft && typeof state.diaryDraft === "object" ? state.diaryDraft : {};
+    return drafts[sid] && typeof drafts[sid] === "object" ? drafts[sid] : {};
+  }
+
+  function diaryControlsHtml(sig, state) {
+    var sid = sig && sig.id;
+    if (!sid) return "";
+    var entry = diaryData(state).byId[sid] || null;
+    var draft = diaryDraftOf(state, sid);
+    var active = entry ? entry.action : "";
+    var noteVal = draft.note !== undefined ? draft.note : (entry && entry.note != null ? entry.note : "");
+    var rVal = draft.outcome_r !== undefined ? draft.outcome_r : (entry && entry.outcome_r != null ? String(entry.outcome_r) : "");
+    var saving = !!(state && state.diarySaving === sid);
+    var err = state && state.diaryError && state.diaryError.sid === sid ? String(state.diaryError.message || "") : "";
+    var btns = DIARY_ACTIONS.map(function (a) {
+      var on = active === a.id;
+      return '<button class="ld-chip ld-diary-chip' + (on ? " on" : "") + '" type="button" data-action="diary-action" data-id="' +
+        esc(sid) + '" data-diary-action="' + esc(a.id) + '" aria-pressed="' + (on ? "true" : "false") + '"' +
+        (saving ? " disabled" : "") + ">" + esc(a.label) + "</button>";
+    }).join("");
+    var extra = "";
+    if (entry) {
+      extra = '<button class="btn" type="button" data-action="diary-save" data-id="' + esc(sid) + '"' +
+        (saving ? " disabled" : "") + ">Сохранить</button>" +
+        '<button class="btn btn-ghost" type="button" data-action="diary-reset" data-id="' + esc(sid) + '"' +
+        (saving ? " disabled" : "") + ">Сбросить</button>";
+    }
+    var resultField = active === "skipped" ? "" :
+      '<label class="ld-diary-field">Результат, R <input class="ld-input ld-diary-input num" type="number" step="0.01" inputmode="decimal" data-diary-r="' +
+      esc(sid) + '" value="' + esc(rVal) + '" placeholder="напр. 1.5" /></label>';
+    return '<div class="ld-diary" data-diary-signal="' + esc(sid) + '">' +
+      '<div class="ld-diary-head"><span class="ld-sec-label">Дневник</span>' +
+      '<span class="ld-diary-actions">' + btns + extra + "</span>" +
+      (saving ? '<span class="ld-diary-state dim">Сохранение…</span>' : "") + "</div>" +
+      '<div class="ld-diary-fields">' +
+      '<label class="ld-diary-field">Заметка <input class="ld-input ld-diary-input" type="text" maxlength="2000" data-diary-note="' +
+      esc(sid) + '" value="' + esc(noteVal) + '" placeholder="что сделал и почему" /></label>' +
+      resultField + "</div>" +
+      (err ? '<div class="ld-diary-error" role="alert">' + esc(err) + "</div>" : "") +
+      '<div class="hint">Отметка относится к этому сигналу. Для «Взял» можно указать свой результат в R; если не указать — берётся R сигнала из журнала. Для «Против системы» учитывается только указанный результат.</div>' +
+      "</div>";
+  }
+
+  function diarySummaryHtml(state) {
+    var dd = diaryData(state);
+    if (dd.error && !dd.summary) {
+      return U().panel("Дневник: система vs ты", U().banner({
+        kind: "error",
+        text: "Не удалось загрузить дневник: " + (dd.error.message || "ошибка сети"),
+        action: "diary-retry"
+      }), { cls: "panel-diary", id: "diaryPanel" });
+    }
+    if (dd.loading && !dd.summary) {
+      return U().panel("Дневник: система vs ты",
+        U().skeleton({ kind: "kpi", count: 4 }) + U().skeleton({ kind: "rows", rows: 3 }),
+        { cls: "panel-diary", id: "diaryPanel" });
+    }
+    var s = dd.summary || {};
+    var weeks = dd.weekly && Array.isArray(dd.weekly.weeks) ? dd.weekly.weeks : [];
+    var tookN = isNum(s.took_n) ? Number(s.took_n) : 0;
+    var skippedN = isNum(s.skipped_n) ? Number(s.skipped_n) : 0;
+    var againstN = isNum(s.against_n) ? Number(s.against_n) : 0;
+    var marked = isNum(s.marked_n) ? Number(s.marked_n) : (tookN + skippedN + againstN);
+    var totalSignals = isNum(s.total_signals) ? Number(s.total_signals) : 0;
+    var hasEntries = marked > 0 || weeks.some(function (w) { return w && isNum(w.marked_n) && Number(w.marked_n) > 0; });
+    if (!hasEntries) {
+      var hint = "Отмечай сигналы в раскрытии строки: «Взял», «Пропустил» или «Против системы». Здесь появится сверка по неделям: где ты разошёлся с системой и сколько это стоило.";
+      if (totalSignals > 0) hint += " Сигналов в журнале за период: " + LD.fmtNum(totalSignals, 0) + ".";
+      return U().panel("Дневник: система vs ты", U().empty({
+        title: DIARY_EMPTY_TITLE,
+        hint: hint
+      }), { cls: "panel-diary", id: "diaryPanel" });
+    }
+    var rCell = function (v) {
+      return v === null || v === undefined ? '<span class="dim">—</span>' : LD.rHtml(v);
+    };
+    var cards = '<div class="ld-kpi-strip ld-kpi-strip-4 ld-diary-kpis">' +
+      U().kpiTile({
+        label: "Ты, R",
+        html: rCell(s.you_r),
+        hint: s.you_r == null ? "нет реализованного R" : "сумма по «взял» и «против»"
+      }) +
+      U().kpiTile({
+        label: "Система, R",
+        html: rCell(s.system_r),
+        hint: "все закрытые сигналы периода"
+      }) +
+      U().kpiTile({
+        label: "Упущено, R",
+        html: rCell(s.missed_r),
+        hint: "r_net пропущенных закрытых сигналов"
+      }) +
+      U().kpiTile({
+        label: "Разница (ты − система), R",
+        html: rCell(s.delta_r),
+        hint: s.delta_r == null ? "не заполнено" : "ты минус система"
+      }) +
+      "</div>";
+    var share = isNum(s.discipline_share) ? Number(s.discipline_share) : null;
+    var shareDef = s.discipline_share_def || "доля сигналов с отметкой среди всех сигналов периода";
+    var counters = '<div class="ld-diary-counters">' +
+      '<span class="ld-diary-counter">взял <b class="num">' + esc(LD.fmtNum(tookN, 0)) + "</b></span>" +
+      '<span class="ld-diary-counter">пропустил <b class="num">' + esc(LD.fmtNum(skippedN, 0)) + "</b></span>" +
+      '<span class="ld-diary-counter">против <b class="num">' + esc(LD.fmtNum(againstN, 0)) + "</b></span>" +
+      '<span class="ld-diary-counter">отмечено <b class="num">' + esc(LD.fmtNum(marked, 0)) + "</b> из <b class=\"num\">" +
+      esc(LD.fmtNum(totalSignals, 0)) + '</b> сигналов периода · доля с отметкой <b class="num">' +
+      esc(share != null ? LD.fmtRate(share, share > 0 && share < 0.1 ? 1 : 0) : "—") + "</b></span>" +
+      '<span class="dim">(' + esc(shareDef) + ")</span>" +
+      (isNum(s.unspecified_n) && Number(s.unspecified_n) > 0
+        ? '<span class="ld-diary-warn">без своего результата: ' + esc(LD.fmtNum(s.unspecified_n, 0)) + "</span>"
+        : "") +
+      "</div>";
+    var weeklyHtml;
+    if (weeks.length) {
+      var rows = weeks.map(function (w) {
+        if (!w) return "";
+        var sysR = isNum(w.system_r) ? w.system_r : null;
+        var missedR = isNum(w.missed_r) ? w.missed_r : null;
+        var againstR = isNum(w.against_r) ? w.against_r : null;
+        return "<tr>" +
+          '<td class="num-cell">' + esc(w.week_start || "—") + "</td>" +
+          '<td class="num-cell">' + rCell(sysR) + "</td>" +
+          '<td class="num-cell">' + rCell(w.you_r) + "</td>" +
+          '<td class="num-cell">' + rCell(w.delta_r) + "</td>" +
+          '<td class="num-cell">' + esc(LD.fmtNum(w.took_n || 0, 0)) + "</td>" +
+          '<td class="num-cell">' + esc(LD.fmtNum(w.skipped_n || 0, 0)) + "</td>" +
+          '<td class="num-cell">' + esc(LD.fmtNum(w.against_n || 0, 0)) + "</td>" +
+          '<td class="num-cell">' + rCell(againstR) + "</td>" +
+          '<td class="num-cell">' + rCell(missedR) + "</td>" +
+          "</tr>";
+      }).join("");
+      weeklyHtml = '<div class="ld-table-wrap ld-diary-weekly"><table class="ld-table ld-table-diary"><thead><tr>' +
+        '<th class="num-cell">Неделя (пн, UTC)</th><th class="num-cell">Система R</th><th class="num-cell">Ты R</th>' +
+        '<th class="num-cell">Разница</th><th class="num-cell">Взял</th><th class="num-cell">Пропустил</th>' +
+        '<th class="num-cell">Против</th><th class="num-cell">Против R</th><th class="num-cell">Упущено R</th>' +
+        "</tr></thead><tbody>" + rows + "</tbody></table></div>";
+    } else {
+      weeklyHtml = '<div class="hint">Закрытых сигналов и отметок за последние недели пока нет.</div>';
+    }
+    var note = dd.weekly && dd.weekly.note
+      ? '<div class="hint ld-diary-note">' + esc(dd.weekly.note) + "</div>" : "";
+    var errBanner = dd.error ? U().banner({
+      kind: "error",
+      text: "Не удалось обновить дневник: " + (dd.error.message || "ошибка сети"),
+      action: "diary-retry"
+    }) : "";
+    return U().panel("Дневник: система vs ты",
+      cards + counters + errBanner + weeklyHtml + note,
+      { cls: "panel-diary", id: "diaryPanel", aside: "по неделям, UTC" });
+  }
+
   function csvCell(v) {
     var s = v === null || v === undefined ? "" : String(v);
     if (/[",\n\r;]/.test(s)) return '"' + s.replace(/"/g, '""') + '"';
@@ -127,6 +315,7 @@
     var oosCell = sig.oos === undefined ? '<span class="dim">—</span>' : (sig.oos ? "да" : "нет");
     var exitTime = o && o.exit_at_utc ? LD.fmtTimeMSK(o.exit_at_utc) : "—";
     var bars = o && isNum(o.bars_to_target) ? o.bars_to_target + " бар." : "—";
+    var diaryEntry = diaryData(state).byId[sig.id] || null;
     var main = '<tr class="ld-row-expandable' + (expanded ? " is-open" : "") + '" data-signal-id="' + esc(sig.id) + '">' +
       '<td class="num-cell"><button class="ld-expand-btn" type="button" data-action="toggle-signal" data-id="' + esc(sig.id) +
       '" aria-expanded="' + (expanded ? "true" : "false") + '">' + (expanded ? "▾" : "▸") + " " +
@@ -139,7 +328,7 @@
       '<td class="num-cell">' + esc(fmtPrice(LD.entryPrice(sig), pr)) + "</td>" +
       '<td class="num-cell">' + esc(fmtPrice(LD.stopPrice(sig), pr)) + "</td>" +
       '<td class="num-cell">' + (t1 ? esc(fmtPrice(t1.price, pr)) : '<span class="dim">—</span>') + "</td>" +
-      "<td>" + LD.statusBadge(sig.status) + " " + compactVerdictBadge(sig) + "</td>" +
+      "<td>" + LD.statusBadge(sig.status) + " " + compactVerdictBadge(sig) + diaryBadge(diaryEntry) + "</td>" +
       "<td>" + (o ? esc(reasonMap[o.reason] || o.reason || "—") : '<span class="dim">—</span>') + "</td>" +
       '<td class="num-cell">' + (r !== null ? LD.rHtml(r) : '<span class="dim">—</span>') + "</td>" +
       '<td class="num-cell" title="' + esc(exitTime + " MSK") + '">' + esc(bars) + "</td>" +
@@ -148,7 +337,7 @@
     if (expanded) {
       detail = '<tr class="ld-detail-row"><td colspan="' + (showOos ? 13 : 12) + '">' + U().briefHtml(sig, {
         precision: pr, expandable: true, outcome: true, immutable: true
-      }) + "</td></tr>";
+      }) + diaryControlsHtml(sig, state) + "</td></tr>";
     }
     return main + detail;
   }
@@ -201,6 +390,7 @@
       more = '<div class="ld-journal-more"><span class="ld-count num">загружено ' + items.length + " из " + total + "</span>" + btn + "</div>" +
         (state.errorMore ? U().banner({ kind: "error", text: "Не удалось загрузить следующую порцию: " + (state.errorMore.message || "ошибка сети") + ".", action: "journal-more", actionLabel: "Повторить" }) : "");
     }
+    parts.push(diarySummaryHtml(state));
     parts.push(U().panel("", filterBarHtml(state, items, filtered.length, total) +
       (filtered.length
         ? '<div class="ld-table-wrap ld-table-scroll"><table class="ld-table ld-table-journal"><thead><tr>' +
@@ -221,10 +411,15 @@
   LD.views = LD.views || {};
   LD.views.journal = {
     PERIODS: PERIODS,
+    DIARY_ACTIONS: DIARY_ACTIONS,
+    DIARY_EMPTY_TITLE: DIARY_EMPTY_TITLE,
     defaultFilters: defaultFilters,
     filterItems: filterItems,
     filtersActive: filtersActive,
     toCSV: toCSV,
+    diaryData: diaryData,
+    diaryControlsHtml: diaryControlsHtml,
+    diarySummaryHtml: diarySummaryHtml,
     render: render
   };
 })();

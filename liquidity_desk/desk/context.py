@@ -128,6 +128,45 @@ def stale_for(last_bar_time: int | None, age_sec: float | None, *,
     return age_sec > STALE_AFTER_BARS * step
 
 
+LAST_PRICE_FALLBACK_ENV = "LD_LAST_PRICE_FALLBACK"
+
+
+def _fallback_enabled() -> bool:
+    return os.environ.get(LAST_PRICE_FALLBACK_ENV, "1").strip().lower() not in (
+        "0", "false", "off", "no")
+
+
+def _last_price_fallback(symbol: str, *, allow_network: bool, now_dt,
+                         cutoff_ts: float | None = None,
+                         price: float | None = None, stale: bool = True,
+                         closed: bool = False) -> dict | None:
+    """LAST-RESORT последняя цена из веба — только для отображения/health.
+
+    Никогда не вызывается для бара/сигналов/бэктеста: только карточка/сводка
+    инструмента и health. В training-режиме (cutoff_ts) отключён, чтобы не
+    подглядывать будущую цену.
+    """
+    if cutoff_ts is not None or not _fallback_enabled():
+        return None
+    need = price is None or (bool(stale) and not bool(closed))
+    if not need:
+        return None
+    try:
+        from liquidity_desk.data import last_price_fallback as lpf
+        res = lpf.fetch_last_price(symbol, allow_network=bool(allow_network),
+                                   now=now_dt)
+    except Exception:
+        return None
+    if not isinstance(res, dict):
+        return None
+    try:
+        if float(res.get("price") or 0) <= 0:
+            return None
+    except (TypeError, ValueError):
+        return None
+    return res
+
+
 def instrument_freshness(symbol: str, *, allow_network: bool = False,
                          now: Any = None, cache_base: Path | None = None) -> dict:
     sym = str(symbol or "").upper()
@@ -139,13 +178,19 @@ def instrument_freshness(symbol: str, *, allow_network: bool = False,
     age = _age_sec(last_bar, now_dt, "15m")
     closed = market_closed(sym, now_dt)
     status = market_status(sym, now_dt)
+    stale = stale_for(last_bar, age, market_closed_flag=closed, tf="15m")
+    price = float(bars[-1]["close"]) if bars else None
+    fb = _last_price_fallback(sym, allow_network=allow_network, now_dt=now_dt,
+                              price=price, stale=stale, closed=closed)
     return {
         "last_bar_utc": iso_utc(last_bar) if last_bar else None,
         "age_sec": age,
-        "stale": stale_for(last_bar, age, market_closed_flag=closed, tf="15m"),
+        "stale": stale,
         "market_closed": closed,
         "market_closed_reason": status.get("reason"),
         "provider": data.get("provider"),
+        "price_source": fb["source"] if fb else (data.get("provider") if price is not None else None),
+        "last_price_fallback": fb,
     }
 
 
@@ -391,6 +436,23 @@ def refresh_symbol(symbol: str, *, timeframes=("15m", "1d"), fetcher=None,
             out[tf] = bool(res)
         finally:
             lock.release()
+    if fetcher is None and cache_base is None and _fallback_enabled():
+        try:
+            tfs = [str(t or "15m").lower() for t in timeframes] or ["15m"]
+            check_tf = "15m" if "15m" in tfs else tfs[0]
+            cached = _read_cache(sym, check_tf, cache_base)
+            bars = cached.get("bars") if cached else []
+            price = float(bars[-1]["close"]) if bars else None
+            last_bar = bars[-1]["time"] if bars else None
+            age = _age_sec(last_bar, now_dt, check_tf)
+            closed = market_closed(sym, now_dt)
+            stale = (cached is None) or stale_for(
+                last_bar, age, market_closed_flag=closed, tf=check_tf)
+            if price is None or (stale and not closed):
+                from liquidity_desk.data import last_price_fallback as lpf
+                lpf.fetch_last_price(sym, allow_network=True, now=now_dt)
+        except Exception:
+            pass
     return out
 
 
@@ -824,6 +886,13 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
     if cutoff_ts is None and m15.get("source") == "none":
         stale = True
     provider = m15.get("provider") or d1.get("provider")
+    fb = _last_price_fallback(sym, allow_network=allow_network, now_dt=now_dt,
+                              cutoff_ts=cutoff_ts, price=price, stale=stale,
+                              closed=closed)
+    if fb is not None:
+        price = float(fb["price"])
+    price_source = (fb["source"] if fb is not None
+                    else ("bars" if price is not None else None))
     freshness = {
         "last_bar_utc": iso_utc(last_bar_time) if last_bar_time else None,
         "age_sec": age_sec,
@@ -831,6 +900,9 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "market_closed": closed,
         "market_closed_reason": mstat.get("reason"),
         "provider": provider,
+        "price_source": price_source,
+        "price_delayed": bool(fb.get("delayed")) if fb is not None else False,
+        "last_price_fallback": fb,
     }
     session_full = session_label(now_dt, sym)
     session = session_short(session_full, sym)
@@ -854,6 +926,8 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         notes.append("funding/OI: данных нет (кэш crypto_context пуст)")
     if stale:
         notes.append("Данные устарели или отсутствуют (stale)")
+    if fb is not None:
+        notes.append(fb.get("caveat") or "цена из веб-источника, возможна задержка")
     if event:
         notes.append(f"Ближайшее событие: {event['title']} ({event['time_utc']})")
     return {
@@ -861,6 +935,8 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "name": symbol_name(sym),
         "precision": symbol_precision(sym),
         "price": round(price, 6) if price is not None else None,
+        "price_source": price_source,
+        "last_price_fallback": fb,
         "change_24h_pct": change_24h_pct,
         "server_time_utc": iso_utc(now_dt),
         "freshness": freshness,
@@ -898,7 +974,9 @@ def instrument_summary(symbol: str, *, allow_network: bool = False,
     down = card["levels"]["down"][0] if card["levels"]["down"] else None
     return {
         "symbol": card["symbol"], "name": card["name"], "precision": card["precision"],
-        "price": card["price"], "change_24h_pct": card["change_24h_pct"],
+        "price": card["price"], "price_source": card.get("price_source"),
+        "last_price_fallback": card.get("last_price_fallback"),
+        "change_24h_pct": card["change_24h_pct"],
         "session": card["session"],
         "session_label": card.get("session_label"),
         "market_closed": card.get("market_closed", False),

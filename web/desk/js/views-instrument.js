@@ -315,7 +315,7 @@
       var st = LD.statsOf(sig);
       if (st) {
         body += '<div class="ld-why-base"><span class="ld-sec-label">База</span> <span class="num">' + esc(LD.statsLine(st)) + "</span> · " +
-          '<a href="#statsPanel">к статистике ↑</a></div>';
+          '<a href="#statsPanel" data-scroll-to="statsPanel">к статистике ↑</a></div>';
       }
     }
     return U().panel("Почему", body, { cls: "panel-why", id: "whyPanel" });
@@ -439,6 +439,25 @@
     }
     return parts.join("");
   }
+
+  function bindScrollLinks() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    if (root.__ldScrollLinksBound) return;
+    root.__ldScrollLinksBound = true;
+    document.addEventListener("click", function (ev) {
+      var t = ev.target;
+      var link = t && t.closest ? t.closest("[data-scroll-to]") : null;
+      if (!link) return;
+      ev.preventDefault();
+      var id = link.getAttribute("data-scroll-to");
+      var el = id && document.getElementById ? document.getElementById(id) : null;
+      if (el && typeof el.scrollIntoView === "function") {
+        try { el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) { el.scrollIntoView(); }
+      }
+    });
+  }
+
+  bindScrollLinks();
 
   LD.views = LD.views || {};
   LD.views.instrument = {

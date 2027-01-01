@@ -41,10 +41,21 @@ def test_wilson_interval_bounds():
 def test_verdict_rules():
     assert accuracy.verdict_for(0, 0, None, None, None) == "insufficient"
     assert accuracy.verdict_for(29, 9, 0.5, 0.6, 0.6) == "insufficient"
-    assert accuracy.verdict_for(30, 9, 0.5, 0.6, 0.6) == "probation"
+    assert accuracy.verdict_for(30, 9, 0.5, 0.6, 0.6) == "insufficient"
+    assert accuracy.verdict_for(30, 10, 0.5, 0.6, 0.6) == "probation"
     assert accuracy.verdict_for(40, 12, 0.0, 0.6, 0.6) == "no_edge"
-    assert accuracy.verdict_for(40, 12, 0.2, 0.6, 0.2) == "no_edge"
-    assert accuracy.verdict_for(40, 12, 0.2, 0.6, 0.5) == "active"
+    assert accuracy.verdict_for(40, 12, -0.1, 0.6, 0.2) == "no_edge"
+    assert accuracy.verdict_for(
+        40, 12, 0.2, 0.6, 0.5, oos_avg_r=0.1, avg_r_ci_low=0.05) == "active"
+    # hit_rate=0, OOS<=0 или CI<=0 не дают active
+    assert accuracy.verdict_for(
+        40, 12, 0.2, 0.0, 0.5, oos_avg_r=0.1, avg_r_ci_low=0.05) == "probation"
+    assert accuracy.verdict_for(
+        40, 12, 0.2, 0.6, 0.5, oos_avg_r=0.0, avg_r_ci_low=0.05) == "probation"
+    assert accuracy.verdict_for(
+        40, 12, 0.2, 0.6, 0.5, oos_avg_r=0.1, avg_r_ci_low=0.0) == "probation"
+    assert accuracy.verdict_for(
+        40, 12, 0.2, 0.6, 0.5, oos_avg_r=0.1, avg_r_ci_low=None) == "probation"
 
 
 def test_build_accuracy_insufficient_for_small_sample():
@@ -83,7 +94,7 @@ def test_oos_is_chronological_tail():
     assert g["n"] == 40 and g["oos_n"] == 12
     assert g["hit_rate"] == 0.7
     assert g["oos_hit_rate"] == 0.0
-    assert g["verdict"] == "no_edge"
+    assert g["verdict"] == "probation"
     assert g["max_losing_streak"] == 12
 
 

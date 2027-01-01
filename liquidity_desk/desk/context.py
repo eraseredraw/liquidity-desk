@@ -40,9 +40,119 @@ def _cache_file(symbol: str, tf: str, base: Path | None = None) -> Path:
     return cache_dir(base) / f"{str(symbol).upper()}_{tf}.json"
 
 
-def _filter_rows(rows: list[dict]) -> list[dict]:
+DEFAULT_MARKET_CALENDAR = HERE / "config" / "market_calendar.json"
+_ASSET_CLASS_BY_SYMBOL = {"BTCUSD": "crypto", "XAUUSD": "metal", "DAX": "index"}
+
+
+def _calendar() -> dict:
+    try:
+        from liquidity_desk.data import market_calendar as mc
+        env = os.environ.get(mc.ENV_CALENDAR, "").strip()
+        if env:
+            return mc.load_calendar()
+        if DEFAULT_MARKET_CALENDAR.is_file():
+            return mc.load_calendar(DEFAULT_MARKET_CALENDAR)
+    except Exception:
+        return {}
+    return {}
+
+
+def asset_class_for(symbol: str) -> str:
+    sym = str(symbol or "").upper()
+    if sym in _ASSET_CLASS_BY_SYMBOL:
+        return _ASSET_CLASS_BY_SYMBOL[sym]
+    if sym.startswith("BTC") or sym.startswith("ETH"):
+        return "crypto"
+    return "forex"
+
+
+def market_status(symbol: str, now: Any = None) -> dict:
+    """Статус рынка по config/market_calendar.json (full/early/late closures)."""
+    now_dt = utc_now(now)
+    cal = _calendar()
+    cls = asset_class_for(symbol)
+    base = {"market_closed": False, "reason": None, "asset_class": cls,
+            "calendar_configured": bool(cal)}
+    if cls == "crypto":
+        return base
+    try:
+        from liquidity_desk.data import market_calendar as mc
+        classes = cal.get("asset_classes") or {}
+        use_class = cls
+        if use_class not in classes and "forex" in classes:
+            use_class = "forex"
+        if use_class not in classes:
+            return base
+        state = mc.closure_state(now_dt.timestamp(), use_class, cal)
+        base["market_closed"] = bool(state.get("closed"))
+        base["reason"] = state.get("reason")
+        return base
+    except Exception:
+        return base
+
+
+def market_closed(symbol: str, now: Any = None) -> bool:
+    return bool(market_status(symbol, now).get("market_closed"))
+
+
+def is_synthetic_bar(bar: dict, tf: str | None = None) -> bool:
+    try:
+        o, h, l, c = (float(bar["open"]), float(bar["high"]),
+                      float(bar["low"]), float(bar["close"]))
+        t = int(bar["time"])
+    except (KeyError, TypeError, ValueError):
+        return True
+    if o == h == l == c:
+        return True
+    if tf and str(tf).lower() != "1d":
+        step = tf_seconds(tf)
+        if step and t % step != 0:
+            return True
+    return False
+
+
+def _age_sec(last_bar_time: int | None, now_dt, tf: str = "15m") -> float | None:
+    if last_bar_time is None:
+        return None
+    return round(max(0.0, now_dt.timestamp() - (int(last_bar_time) + tf_seconds(tf))), 1)
+
+
+def stale_for(last_bar_time: int | None, age_sec: float | None, *,
+              market_closed_flag: bool, tf: str = "15m") -> bool:
+    """Единое правило stale для /now и /health."""
+    if last_bar_time is None or age_sec is None:
+        return True
+    step = tf_seconds(tf)
+    if market_closed_flag:
+        return age_sec > step
+    return age_sec > STALE_AFTER_BARS * step
+
+
+def instrument_freshness(symbol: str, *, allow_network: bool = False,
+                         now: Any = None, cache_base: Path | None = None) -> dict:
+    sym = str(symbol or "").upper()
+    now_dt = utc_now(now)
+    data = load_bars(sym, "15m", allow_network=allow_network, now=now_dt,
+                     cache_base=cache_base)
+    bars = data.get("bars") or []
+    last_bar = bars[-1]["time"] if bars else None
+    age = _age_sec(last_bar, now_dt, "15m")
+    closed = market_closed(sym, now_dt)
+    status = market_status(sym, now_dt)
+    return {
+        "last_bar_utc": iso_utc(last_bar) if last_bar else None,
+        "age_sec": age,
+        "stale": stale_for(last_bar, age, market_closed_flag=closed, tf="15m"),
+        "market_closed": closed,
+        "market_closed_reason": status.get("reason"),
+        "provider": data.get("provider"),
+    }
+
+
+def _filter_rows(rows: list[dict], tf: str | None = None) -> list[dict]:
     out = []
     seen = set()
+    step = tf_seconds(tf) if tf and str(tf).lower() != "1d" else 0
     for row in rows:
         try:
             t_raw = row.get("time")
@@ -66,6 +176,10 @@ def _filter_rows(rows: list[dict]) -> list[dict]:
         if not math.isfinite(v) or v < 0:
             v = 0.0
         if t in seen:
+            continue
+        if o == h == l == c:
+            continue
+        if step and t % step != 0:
             continue
         seen.add(t)
         out.append({"time": t, "open": o, "high": h, "low": l, "close": c, "volume": v})
@@ -123,7 +237,7 @@ def _read_cache(symbol: str, tf: str, base: Path | None = None) -> dict | None:
         return None
     if not isinstance(blob, dict):
         return None
-    bars = _filter_rows(blob.get("bars") if isinstance(blob.get("bars"), list) else [])
+    bars = _filter_rows(blob.get("bars") if isinstance(blob.get("bars"), list) else [], tf)
     result = None
     if bars:
         result = {
@@ -180,7 +294,7 @@ def fetch_bars(symbol: str, tf: str = "15m", *, fetcher=None,
         provider = getattr(df, "attrs", {}).get("provider") if df is not None else None
     except Exception:
         provider = None
-    rows = _filter_rows(_df_to_rows(df))
+    rows = _filter_rows(_df_to_rows(df), tf)
     if not rows:
         return None
     payload = {
@@ -284,6 +398,8 @@ def refresh_symbol(symbol: str, *, timeframes=("15m", "1d"), fetcher=None,
 
 def session_label(now: Any = None, symbol: str | None = None) -> str:
     now_dt = utc_now(now)
+    if symbol and market_closed(symbol, now_dt):
+        return "Рынок закрыт"
     try:
         from liquidity_desk.core import sessions as sess
         for name in ("session_label", "current_session", "session_for", "session"):
@@ -337,7 +453,8 @@ def session_short(label: str | None, symbol: str | None = None) -> str:
         if str(symbol or "").upper() == "BTCUSD":
             return "24/7"
     text = str(label or "")
-    for needle, short in (("Азия", "Азия"), ("Лондон", "Лондон"),
+    for needle, short in (("Рынок закрыт", "Рынок закрыт"),
+                          ("Азия", "Азия"), ("Лондон", "Лондон"),
                           ("Нью-Йорк", "Нью-Йорк"),
                           ("Тихоокеанский", "Тихий океан"),
                           ("Крипта", "24/7")):
@@ -349,6 +466,8 @@ def session_short(label: str | None, symbol: str | None = None) -> str:
 def kill_zone_label(symbol: str, now: Any = None) -> str | None:
     sym = str(symbol or "").upper()
     now_dt = utc_now(now)
+    if market_closed(sym, now_dt):
+        return None
     try:
         from liquidity_desk.core import sessions as sess
         for name in ("kill_zone", "in_kill_zone", "kill_zone_for"):
@@ -614,7 +733,8 @@ def _fmt_candle(bar: dict) -> dict:
 
 def build_instrument(symbol: str, *, signals: list[dict] | None = None,
                      allow_network: bool = False, fetcher=None,
-                     now: Any = None, cache_base: Path | None = None) -> dict:
+                     now: Any = None, cache_base: Path | None = None,
+                     cutoff_ts: float | None = None) -> dict:
     """Полная карточка инструмента по контракту. KeyError на неизвестный символ."""
     sym = str(symbol or "").upper()
     known = {s["symbol"] for s in all_symbols()}
@@ -627,6 +747,9 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
                    now=now_dt, cache_base=cache_base)
     bars = m15.get("bars") or []
     daily = d1.get("bars") or []
+    if cutoff_ts is not None:
+        bars = [b for b in bars if int(b["time"]) <= int(cutoff_ts)]
+        daily = [b for b in daily if int(b["time"]) <= int(cutoff_ts)]
     price = float(bars[-1]["close"]) if bars else (
         float(daily[-1]["close"]) if daily else None)
     change_24h_pct = None
@@ -694,16 +817,19 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
     crypto_ctx = _crypto_context(sym, allow_network, now=now_dt, cache_base=cache_base)
 
     last_bar_time = bars[-1]["time"] if bars else (daily[-1]["time"] if daily else None)
-    tfs = tf_seconds("15m")
-    age_sec = (round(max(0.0, now_dt.timestamp() - (last_bar_time + tfs)), 1)
-               if last_bar_time is not None else None)
-    stale = bool(m15.get("stale") or not bars or
-                 (age_sec is not None and age_sec > STALE_AFTER_BARS * tfs))
+    age_sec = _age_sec(last_bar_time, now_dt, "15m")
+    mstat = market_status(sym, now_dt)
+    closed = bool(mstat.get("market_closed"))
+    stale = stale_for(last_bar_time, age_sec, market_closed_flag=closed, tf="15m")
+    if cutoff_ts is None and m15.get("source") == "none":
+        stale = True
     provider = m15.get("provider") or d1.get("provider")
     freshness = {
         "last_bar_utc": iso_utc(last_bar_time) if last_bar_time else None,
         "age_sec": age_sec,
         "stale": stale,
+        "market_closed": closed,
+        "market_closed_reason": mstat.get("reason"),
         "provider": provider,
     }
     session_full = session_label(now_dt, sym)
@@ -740,6 +866,7 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "freshness": freshness,
         "session": session,
         "session_label": session_full,
+        "market_closed": closed,
         "kill_zone": kz,
         "regime": {"trend": trend, "atr_pctile": atr_pctile, "volatility": volatility},
         "htf_bias": htf_bias,
@@ -761,10 +888,12 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
 
 def instrument_summary(symbol: str, *, allow_network: bool = False,
                        fetcher=None, now: Any = None,
-                       cache_base: Path | None = None) -> dict:
+                       cache_base: Path | None = None,
+                       cutoff_ts: float | None = None) -> dict:
     """Короткая сводка для /now (без полного списка свечей/сигналов)."""
     card = build_instrument(symbol, signals=[], allow_network=allow_network,
-                            fetcher=fetcher, now=now, cache_base=cache_base)
+                            fetcher=fetcher, now=now, cache_base=cache_base,
+                            cutoff_ts=cutoff_ts)
     up = card["levels"]["up"][0] if card["levels"]["up"] else None
     down = card["levels"]["down"][0] if card["levels"]["down"] else None
     return {
@@ -772,6 +901,7 @@ def instrument_summary(symbol: str, *, allow_network: bool = False,
         "price": card["price"], "change_24h_pct": card["change_24h_pct"],
         "session": card["session"],
         "session_label": card.get("session_label"),
+        "market_closed": card.get("market_closed", False),
         "kill_zone": card["kill_zone"],
         "nearest_level_up": up, "nearest_level_down": down,
         "data_age_sec": card["freshness"]["age_sec"],

@@ -178,24 +178,53 @@ def _volume_ratio(bars: list[dict], idx: int) -> float | None:
     return None
 
 
+def _degenerate_reason(symbol: str, entry: float, stop: float,
+                       risk: float) -> str | None:
+    """Фильтр вырожденных сигналов (контракт v1.2): слишком узкий риск или
+    издержки съедают > 0.5R."""
+    if not finite(entry) or entry <= 0:
+        return "invalid_entry"
+    if not finite(risk) or risk <= 0:
+        return "invalid_risk"
+    if risk / entry < 0.0005:
+        return "risk_distance_below_0.05pct"
+    try:
+        from liquidity_desk.core import costs as costs_mod
+        cost = float(costs_mod.cost_r(symbol, entry, stop).get("cost_r") or 0.0)
+        if cost > 0.5:
+            return f"cost_r_above_0.5R ({cost:.2f}R)"
+    except Exception:
+        pass
+    return None
+
+
 def _m15_signal(ev: dict, bars: list[dict], symbol: str, rule_id: str,
-                atr_vals: list | None = None) -> dict | None:
+                atr_vals: list | None = None,
+                reasons: list | None = None) -> dict | None:
+    def skip(reason: str) -> None:
+        if reasons is not None:
+            reasons.append(reason)
+        return None
+
     side = ev.get("side")
     if side not in (1, -1):
-        return None
+        return skip("invalid_side")
     try:
         signal_bar = int(ev["signal_bar"])
         entry_bar = int(ev["entry_bar"])
         stop = float(ev["stop"])
         tp_r = float(ev.get("tp_r") or 2.0)
     except (KeyError, TypeError, ValueError):
-        return None
+        return skip("invalid_geometry")
     if signal_bar < 0 or entry_bar >= len(bars) or entry_bar <= signal_bar:
-        return None
+        return skip("invalid_geometry")
     entry = float(bars[entry_bar]["open"])
     risk = (entry - stop) * side
     if not finite(risk) or risk <= 0 or tp_r <= 0:
-        return None
+        return skip("invalid_geometry")
+    deg = _degenerate_reason(symbol, entry, stop, risk)
+    if deg:
+        return skip(deg)
     target = entry + side * tp_r * risk
     bar_time = int(bars[signal_bar]["time"])
     direction = "long" if side == 1 else "short"
@@ -245,7 +274,8 @@ def _m15_signal(ev: dict, bars: list[dict], symbol: str, rule_id: str,
 
 
 def generate_m15_signals(symbol: str, bars: list[dict],
-                         rules: tuple[str, ...] = M15_RULES) -> tuple[list[dict], int]:
+                         rules: tuple[str, ...] = M15_RULES,
+                         skip_reasons: list | None = None) -> tuple[list[dict], int]:
     """Сигналы M15 по существующим детекторам. -> (сигналы, пропущено)."""
     from liquidity_desk.research import m15_strategies as m15
     if len(bars) < 30:
@@ -278,9 +308,13 @@ def generate_m15_signals(symbol: str, bars: list[dict],
         except Exception:
             continue
         for ev in events:
-            sig = _m15_signal(ev, bars, symbol, rule_id, atr_vals=atr_vals)
+            reasons: list = []
+            sig = _m15_signal(ev, bars, symbol, rule_id, atr_vals=atr_vals,
+                              reasons=reasons)
             if sig is None:
                 skipped += 1
+                if skip_reasons is not None:
+                    skip_reasons.extend(reasons or ["invalid_geometry"])
             else:
                 out.append(sig)
     return out, skipped
@@ -298,7 +332,8 @@ def _bars_to_df(bars: list[dict]):
     return df.set_index("ts").sort_index()
 
 
-def generate_d1_signals(symbol: str, bars: list[dict]) -> tuple[list[dict], int]:
+def generate_d1_signals(symbol: str, bars: list[dict],
+                        skip_reasons: list | None = None) -> tuple[list[dict], int]:
     """Исторические D1 Donchian-20 сигналы через d1_breakout.compute_signal."""
     from liquidity_desk.trading import d1_breakout
     if len(bars) < d1_breakout.DEFAULTS["lookback"] + d1_breakout.DEFAULTS["atr_period"] + 4:
@@ -326,6 +361,14 @@ def generate_d1_signals(symbol: str, bars: list[dict]) -> tuple[list[dict], int]
         tp_r = float(sig.get("rr") or d1_breakout.DEFAULTS["target_r"])
         if not finite(risk) or risk <= 0 or tp_r <= 0:
             skipped += 1
+            if skip_reasons is not None:
+                skip_reasons.append("invalid_geometry")
+            continue
+        deg = _degenerate_reason(symbol, entry, stop, risk)
+        if deg:
+            skipped += 1
+            if skip_reasons is not None:
+                skip_reasons.append(deg)
             continue
         target = entry + side * tp_r * risk
         direction = "long" if side == 1 else "short"
@@ -424,10 +467,14 @@ def backfill_signals(*, symbols: list[str] | None = None,
             if not bars:
                 skipped_symbols[f"{sym}:{tf}"] = "нет исторических свечей"
                 continue
+            reasons: list[str] = []
             if tf == "15m":
-                sigs, skipped = generate_m15_signals(sym, bars, tuple(r for r in rules if r in M15_RULES))
+                sigs, skipped = generate_m15_signals(
+                    sym, bars, tuple(r for r in rules if r in M15_RULES),
+                    skip_reasons=reasons)
             else:
-                sigs, skipped = generate_d1_signals(sym, bars) if "d1_breakout" in rules else ([], 0)
+                sigs, skipped = (generate_d1_signals(sym, bars, skip_reasons=reasons)
+                                 if "d1_breakout" in rules else ([], 0))
             graded_batch = []
             per_rule: dict[str, int] = {}
             import bisect
@@ -460,7 +507,11 @@ def backfill_signals(*, symbols: list[str] | None = None,
                     elif batch_res.get("updated"):
                         bucket["updated"] += cnt
             if skipped:
-                skipped_symbols[f"{sym}:{tf}:skipped_signals"] = skipped
+                reason_counts: dict[str, int] = {}
+                for reason in reasons:
+                    reason_counts[reason] = reason_counts.get(reason, 0) + 1
+                skipped_symbols[f"{sym}:{tf}:skipped_signals"] = {
+                    "count": skipped, "reasons": reason_counts}
     return {
         "created": total_created,
         "updated": total_updated,

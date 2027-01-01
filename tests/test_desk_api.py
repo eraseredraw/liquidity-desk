@@ -196,7 +196,7 @@ def desk_env(tmp_path, monkeypatch):
             "targets": [{"price": 1.08, "label": "TP1", "r": 2.0}],
             "rr": 2.0, "rationale": {"facts": [], "mechanism": "m",
                                      "rule_summary": "r", "invalidation_text": "i"},
-            "stats": None, "context": None, "source": "live",
+            "stats": None, "context": None, "source": "backtest",
             "outcome": {"exit_price": 1.11, "exit_at_utc": "2026-12-30T03:00:00Z",
                         "r": -1.05, "mfe_r": 0.1, "mae_r": -1.0,
                         "bars_to_target": None, "reason": "sl", "gross_r": -1.0,
@@ -290,7 +290,9 @@ def test_signals_list_filters_and_pagination(client):
     assert body["items"][0]["id"] == "sig_active_btc"  # новые сверху
     for item in body["items"]:
         assert "stats" in item and "rulebook_status" in item
-    assert body["items"][0]["stats"]["n"] >= 1
+    backtest_item = next(i for i in body["items"] if i["id"] == "sig_sl_eur")
+    assert backtest_item["stats"]["n"] >= 1
+    assert body["items"][0]["stats"]["n"] == 0  # live-сигнал не в backtest-статистике
     filtered = client.get("/api/desk/signals?status=closed_tp,closed_sl").json()
     assert filtered["total"] == 2
     assert {i["id"] for i in filtered["items"]} == {"sig_tp_btc", "sig_sl_eur"}
@@ -362,13 +364,23 @@ def test_accuracy_and_rulebook(client):
     g = body["groups"][0]
     for key in ("rule_id", "rule_version", "setup_name", "symbol", "tf", "n",
                 "hit_rate", "hit_rate_ci", "oos_n", "oos_hit_rate", "avg_r",
+                "avg_r_ci95", "oos_avg_r", "max_dd_r", "source",
                 "avg_time_to_target_bars", "false_rate", "max_losing_streak",
                 "verdict", "caveat"):
         assert key in g
+    assert body["source"] == "backtest"
+    assert g["source"] == "backtest"
     assert g["verdict"] == "insufficient"
     assert g["caveat"]
+    assert len(g["avg_r_ci95"]) == 2
+    assert g["max_dd_r"] <= 0
     filtered = client.get("/api/desk/accuracy?symbol=EURUSD").json()
     assert all(x["symbol"] == "EURUSD" for x in filtered["groups"])
+    fwd = client.get("/api/desk/accuracy?source=forward").json()
+    assert fwd["source"] == "forward"
+    assert all(g["source"] == "forward" for g in fwd["groups"])
+    assert all(g["symbol"] != "EURUSD" for g in fwd["groups"])  # backtest скрыт
+    assert client.get("/api/desk/accuracy?source=bogus").status_code == 400
 
     rb = client.get("/api/desk/rulebook").json()
     assert rb["rules"]
@@ -445,7 +457,9 @@ def test_risk_endpoint(client):
     assert body["today"]["realized_r"] == pytest.approx(1.95)
     assert body["today"]["open_risk_r"] == 1.0
     assert body["today"]["trades_closed"] == 1
-    assert body["today"]["remaining_daily_r"] == 4.0
+    assert body["today"]["daily_limit_r"] == 4.0
+    assert body["today"]["used_r"] == 1.0  # открытый риск 1R; прибыль не увеличивает использование
+    assert body["today"]["remaining_daily_r"] == 3.0
 
 
 def test_settings_get_includes_available_symbols(client):

@@ -798,8 +798,14 @@ def finish_session(session: dict, bars: list[dict], *, now: Any = None) -> dict:
             "session_status": session["status"]}
 
 
+def _public_data(session: dict) -> dict:
+    data = dict(session.get("data") or {})
+    data.pop("last_bar_utc", None)
+    return data
+
+
 def session_header(session: dict) -> dict:
-    data = session.get("data") or {}
+    data = _public_data(session)
     stats = session.get("stats") or compute_stats(session.get("trades", []),
                                                  session.get("settings", {}))
     return {
@@ -819,6 +825,8 @@ def session_header(session: dict) -> dict:
 
 def public_session(session: dict) -> dict:
     out = {k: v for k, v in session.items() if not k.startswith("_")}
+    if isinstance(out.get("data"), dict):
+        out["data"] = _public_data(session)
     return out
 
 

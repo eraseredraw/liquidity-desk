@@ -921,7 +921,10 @@ def ramp_stats_from_signals(signals: list[dict], bars_by_key: dict | None = None
     oos_avg_r = round(sum(oos_rs) / len(oos_rs), 4) if oos_rs else None
     hit_rate = metrics.get("hit_rate")
     avg_r = metrics.get("avg_r")
-    verdict = accuracy_mod.verdict_for(n, oos_n, avg_r, hit_rate, oos_hit_rate)
+    ci_low = accuracy_mod.bootstrap_ci(rs)[0] if rs else None
+    verdict = accuracy_mod.verdict_for(n, oos_n, avg_r, hit_rate, oos_hit_rate,
+                                       oos_avg_r=oos_avg_r,
+                                       avg_r_ci_low=ci_low)
     caveats = []
     if n < 30:
         caveats.append(f"выборка n={n} < 30 — недостаточно для решения")

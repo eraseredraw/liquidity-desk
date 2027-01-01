@@ -292,7 +292,7 @@
       ? '<span class="num tone-' + LD.rTone(change) + (stale ? " is-stale" : "") + '">' + LD.arrow(change) + " " + esc(LD.fmtPct(change, 2)) + "</span>"
       : '<span class="dim">—</span>';
     var ageTitle = isNum(instr.data_age_sec) ? "обновлено " + LD.fmtShortAge(instr.data_age_sec) + " назад" : "нет данных о свежести";
-    return '<tr data-symbol="' + esc(instr.symbol) + '"' + (stale ? ' data-stale="1"' : "") + ">" +
+    return '<tr class="ld-row-clickable" data-symbol="' + esc(instr.symbol) + '" data-open-instrument="1" tabindex="0" role="link" aria-label="Открыть инструмент ' + esc(LD.pairLabel(instr.symbol)) + '"' + (stale ? ' data-stale="1"' : "") + ">" +
       '<td data-label="Инструмент"><a class="sym-link" href="#/instrument/' + encodeURIComponent(instr.symbol) + '">' +
       esc(LD.pairLabel(instr.symbol)) + '</a> <span class="sym-class">' + esc(LD.instrumentClass(instr.symbol)) + "</span></td>" +
       '<td data-label="Цена" class="num-cell" title="' + esc(ageTitle) + '">' + priceHtml + "</td>" +
@@ -471,6 +471,48 @@
     return parts.join("");
   }
 
+  function instrumentHref(symbol) {
+    return "#/instrument/" + encodeURIComponent(symbol);
+  }
+
+  function openInstrument(symbol) {
+    if (!symbol) return;
+    try { root.location.hash = instrumentHref(symbol); } catch (e) {}
+  }
+
+  function isRowControl(target, row) {
+    var el = target && target.closest
+      ? target.closest("a,button,input,select,textarea,label,summary,[data-action]")
+      : null;
+    return !!(el && row && row.contains && row.contains(el));
+  }
+
+  function bindRowActivation() {
+    if (typeof document === "undefined" || !document.addEventListener) return;
+    if (root.__ldNowRowsBound) return;
+    root.__ldNowRowsBound = true;
+    document.addEventListener("click", function (ev) {
+      if (ev.defaultPrevented) return;
+      if (isNum(ev.button) && Number(ev.button) !== 0) return;
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+      var t = ev.target;
+      var row = t && t.closest ? t.closest("tr[data-symbol]") : null;
+      if (!row) return;
+      if (isRowControl(t, row)) return;
+      openInstrument(row.getAttribute("data-symbol"));
+    });
+    document.addEventListener("keydown", function (ev) {
+      var key = ev.key;
+      if (key !== "Enter" && key !== " " && key !== "Spacebar") return;
+      var t = ev.target;
+      if (!t || !t.matches || !t.matches("tr[data-symbol]")) return;
+      ev.preventDefault();
+      openInstrument(t.getAttribute("data-symbol"));
+    });
+  }
+
+  bindRowActivation();
+
   LD.views = LD.views || {};
   LD.views.now = {
     FILTERS: FILTERS,
@@ -482,6 +524,7 @@
     openSignals: openSignals,
     renderKpi: renderKpi,
     forwardTile: forwardTile,
-    renderVerdict: renderVerdict
+    renderVerdict: renderVerdict,
+    instrumentHref: instrumentHref
   };
 })();

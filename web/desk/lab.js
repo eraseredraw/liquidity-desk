@@ -1356,6 +1356,7 @@
   }
 
   function render(tab) {
+    if (tab !== state.tab) return;
     var view = document.getElementById("labSection");
     if (!view) return;
     var nav = document.getElementById("labTabs");
@@ -1583,6 +1584,12 @@
   }
 
   function onHash() {
+    var raw = String(root.location && root.location.hash || "").replace(/^#\/?/, "");
+    if (raw === "labSection") {
+      var sec = document.getElementById("labSection");
+      if (sec && typeof sec.focus === "function") sec.focus();
+      return;
+    }
     var tab = tabFromHash();
     state.tab = tab;
     if (typeof document !== "undefined") document.title = tabTitle(tab) + " — Лаборатория — LIQUIDITY DESK";
@@ -1622,6 +1629,14 @@
       var btn = ev.target && ev.target.closest ? ev.target.closest('[data-action="retry"]') : null;
       if (btn) loadTab(state.tab);
     });
+    if (document.addEventListener) {
+      document.addEventListener("click", function (ev) {
+        var skip = ev.target && ev.target.closest ? ev.target.closest("a.ld-skip") : null;
+        if (!skip) return;
+        ev.preventDefault();
+        if (view && typeof view.focus === "function") view.focus();
+      });
+    }
     var refresh = document.getElementById("labRefresh");
     if (refresh) refresh.addEventListener("click", function () { loadTab(state.tab); });
     root.addEventListener("hashchange", onHash);

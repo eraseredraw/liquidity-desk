@@ -1,0 +1,38 @@
+{
+  "id": "m15_choch_fvg_fade_2r",
+  "title": "M15 CHoCH + FVG fade: смена характера и лимит на ретест FVG",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "choch_fvg_fade",
+    "pivot_left": 2,
+    "pivot_right": 2,
+    "max_wait_bars": 8,
+    "window_hours": 12
+  },
+  "stop": {
+    "type": "swing_extreme",
+    "lookback": 10,
+    "buffer_atr": 0.1
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "ICT/SMC point-in-time: swing-пивоты fractal 2/2 подтверждаются через 2 бара; CHoCH — пробой последнего подтверждённого swing high/low; после CHoCH ищем первый FVG (low[i]>high[i-2] для long, high[i]<low[i-2] для short) в ту же сторону и ставим лимит на ближнюю границу гэпа на 12ч; стоп за swing (10 баров + 0.1×ATR14), цель 2R, удержание 32 бара M15, все 10 символов.",
+  "registered_at": "2027-01-02"
+}

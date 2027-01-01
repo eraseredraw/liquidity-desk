@@ -1,7 +1,8 @@
 # Реестр заранее объявленных гипотез
 
-50 гипотез в `hypotheses/<id>.json`, зарегистрированных **2027-01-01** до первого
-прогона движка. Это единый вход конвейера «Гипотезы»: реестр → детерминированный
+58 гипотез в `hypotheses/<id>.json`: 50 зарегистрированы **2027-01-01** до
+первого прогона движка, ещё 8 MQL/ICT-логик — **2027-01-02** до их первого
+прогона. Это единый вход конвейера «Гипотезы»: реестр → детерминированный
 бэктест с издержками → гейты (OOS, bootstrap CI, BH-FDR по всему реестру, DSR,
 PBO, устойчивость по символам и годам) → вердикт `candidate` / `rejected` /
 `insufficient`.
@@ -82,7 +83,25 @@ PBO, устойчивость по символам и годам) → верд�
   правила проверяются старый стоп и цель (консервативно). Это отдельные
   гипотезы, старые no-wick остаются в реестре без изменений.
 
-Всего 50 гипотез; все имена `id` уникальны и совпадают с именами файлов.
+- **MQL/ICT-логики (8, registered_at 2027-01-02):**
+  - *Gold-style H1 breakout (2):* `donchian_breakout`-20 по тренду EMA50/200
+    на XAUUSD H1 (стоп 1.5×ATR14, цель 2R, hold 48) и его вариант с лимитным
+    входом на ретесте границы диапазона (`breakout_retest`, окно 12ч).
+  - *ORB NR4/NR7 (3):* `orb_breakout` — opening range из первых 4 баров M15
+    после открытия Лондона 07:00 UTC (NR4 → 2R; NR7 → 3R) и Нью-Йорка
+    13:30 UTC (NR4 → 2R); стоп 1×ATR14, hold 32 бара, все 10 символов.
+    NR4/NR7 считается по завершённым UTC-дням из M15-баров (point-in-time).
+  - *CHoCH + FVG fade (1):* `choch_fvg_fade` — swing-пивоты fractal 2/2
+    (подтверждение через 2 бара), CHoCH = пробой последнего подтверждённого
+    swing-экстремума, затем первый FVG в ту же сторону и лимит на ближнюю
+    границу гэпа (окно 12ч); стоп `swing_extreme` (10 баров + 0.1×ATR14),
+    цель 2R, hold 32 бара, M15, все символы.
+  - *Sweep continuation (2):* `sweep_continuation` — снятие экстремума
+    Asia range (00:00–07:00 UTC) или прошлого торгового дня и закрытие за
+    ним в сторону снятия; вход по open следующего бара, стоп 1×ATR14,
+    цель 2R, hold 32 бара, M15, все символы.
+
+Всего 58 гипотез; все имена `id` уникальны и совпадают с именами файлов.
 
 ## Таблица гипотез
 
@@ -138,6 +157,14 @@ PBO, устойчивость по символам и годам) → верд�
 | `m15_nowick_retest_strong_be05` | pullback | intraday | 15m | M15 свеча без тени (сильный импульс) + безубыток при +0.5R |
 | `m15_nowick_retest_nofilter_be05` | pullback | intraday | 15m | M15 свеча без тени без фильтров + безубыток при +0.5R |
 | `h1_nowick_retest_liquidity_be05` | pullback | intraday | 1h | H1 свеча без тени + безубыток при +0.5R, цель — ликвидность |
+| `h1_xau_gold_breakout` | breakout | intraday | 1h | XAUUSD H1 пробой 20-барного диапазона по тренду EMA50/200, стоп 1.5×ATR, цель 2R |
+| `h1_xau_gold_breakout_retest` | breakout | intraday | 1h | XAUUSD H1 пробой 20-барного диапазона + лимит на ретесте границы (12ч) |
+| `m15_orb_nr4_london_2r` | breakout | intraday | 15m | M15 ORB NR4 от 07:00 UTC, ORB 4 бара, стоп 1×ATR, цель 2R |
+| `m15_orb_nr7_london_3r` | breakout | intraday | 15m | M15 ORB NR7 от 07:00 UTC, ORB 4 бара, стоп 1×ATR, цель 3R |
+| `m15_orb_nr4_ny_2r` | breakout | intraday | 15m | M15 ORB NR4 от 13:30 UTC, ORB 4 бара, стоп 1×ATR, цель 2R |
+| `m15_choch_fvg_fade_2r` | pullback | intraday | 15m | M15 CHoCH + FVG fade: фрактал 2/2, лимит на ретест FVG, стоп за swing, цель 2R |
+| `m15_sweep_asia_cont_2r` | breakout | intraday | 15m | M15 sweep continuation: снятие Asia range и закрытие за ним, цель 2R |
+| `m15_sweep_pd_cont_2r` | breakout | intraday | 15m | M15 sweep continuation: снятие экстремума прошлого дня, цель 2R |
 
 ## Как запустить
 

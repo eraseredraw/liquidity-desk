@@ -1,0 +1,37 @@
+{
+  "id": "m15_sweep_pd_cont_2r",
+  "title": "M15 sweep continuation: снятие экстремума прошлого дня и продолжение",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "sweep_continuation",
+    "ref": "prior_day",
+    "asia_start": "00:00",
+    "asia_end": "07:00"
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Sweep continuation от экстремума прошлого торгового дня: первый бар дня, который снимает prior day high/low и закрывается за уровнем в сторону снятия, даёт вход по open следующего бара; стоп 1×ATR14, цель 2R, удержание 32 бара M15, все 10 символов.",
+  "registered_at": "2027-01-02"
+}

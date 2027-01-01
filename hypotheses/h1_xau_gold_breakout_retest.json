@@ -1,0 +1,36 @@
+{
+  "id": "h1_xau_gold_breakout_retest",
+  "title": "XAUUSD H1 пробой 20-барного диапазона + ретест границы лимитом",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "XAUUSD"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "breakout_retest",
+    "lookback": 20,
+    "window_hours": 12
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 48,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Вариант Gold Reaper-логики с входом на откате: после закрытия H1-бара за 20-барным экстремумом ставится лимит на границу диапазона (prior high/low), заявка живёт 12ч, стоп 1.5×ATR14, цель 2R, удержание 48 H1-баров; тренд EMA50/200.",
+  "registered_at": "2027-01-02"
+}

@@ -1,0 +1,35 @@
+{
+  "id": "h1_xau_gold_breakout",
+  "title": "XAUUSD H1 пробой 20-барного диапазона по тренду EMA50/200 (Gold Reaper-тип)",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "XAUUSD"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 48,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Аналог логики Gold Reaper без сетки/мартингейла: пробой диапазона последних 20 H1-баров в сторону тренда EMA50/200, стоп 1.5×ATR14, цель 2R, удержание до 48 H1-баров. Только XAUUSD, параметры из публичного описания логики, не из результата.",
+  "registered_at": "2027-01-02"
+}

@@ -1,0 +1,41 @@
+{
+  "id": "m15_ema_pullback_london",
+  "title": "M15 откат EMA50/200, только Лондон, интрадей",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "ema_pullback",
+    "fast": 50,
+    "slow": 200,
+    "rsi_period": 2,
+    "rsi_max": 10,
+    "touch_ema": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": [
+      "london"
+    ],
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Трендовый откат к EMA50/200 с RSI(2) только в окне Лондона 07:00–10:00 UTC; стоп 1.5×ATR14, цель 1.5R.",
+  "registered_at": "2027-01-01"
+}

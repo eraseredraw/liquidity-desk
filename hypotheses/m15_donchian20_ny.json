@@ -1,0 +1,37 @@
+{
+  "id": "m15_donchian20_ny",
+  "title": "M15 Donchian-20, только Нью-Йорк, интрадей",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": [
+      "ny"
+    ],
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Фильтр сессии: вход только в окне Нью-Йорка 15:00–17:00 UTC (core/sessions). Отдельная гипотеза, учитывается в общем FDR.",
+  "registered_at": "2027-01-01"
+}

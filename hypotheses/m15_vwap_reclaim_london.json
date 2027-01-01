@@ -1,0 +1,38 @@
+{
+  "id": "m15_vwap_reclaim_london",
+  "title": "M15 возврат к VWAP, только Лондон, интрадей",
+  "family": "vwap",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "vwap_reclaim",
+    "anchor_utc": "07:00",
+    "min_volume_ratio": 0.8
+  },
+  "stop": {
+    "type": "swing_extreme",
+    "lookback": 8,
+    "buffer_atr": 0.1
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": [
+      "london"
+    ],
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Возврат к сессионному VWAP только в окне Лондона 07:00–10:00 UTC; стоп за экстремумом 8 баров + 0.1×ATR14, цель 1.5R.",
+  "registered_at": "2027-01-01"
+}

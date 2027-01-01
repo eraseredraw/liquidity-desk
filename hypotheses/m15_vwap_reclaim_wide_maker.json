@@ -1,0 +1,36 @@
+{
+  "id": "m15_vwap_reclaim_wide_maker",
+  "title": "M15 возврат к VWAP, широкий стоп ×3, maker-исполнение",
+  "family": "vwap",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "vwap_reclaim",
+    "anchor_utc": "07:00",
+    "min_volume_ratio": 0.8
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 3.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 24,
+  "execution": "maker_both",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Возврат к сессионному VWAP с широким стопом 3×ATR14 и maker_both_v1; проверяем, переживает ли VWAP-возврат издержки при дешёвом исполнении.",
+  "registered_at": "2027-01-01"
+}

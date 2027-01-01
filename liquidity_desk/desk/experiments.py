@@ -568,7 +568,8 @@ def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
     """Найти сигналы вариантов на последнем закрытом M15-баре символа."""
     out: list[dict] = []
     skipped = {"rule_no_signal": 0, "next_open_missing": 0,
-               "fill_not_touched": 0, "invalid_geometry": 0, "duplicate": 0}
+               "fill_not_touched": 0, "invalid_geometry": 0, "duplicate": 0,
+               "late_skip": 0, "expired": 0}
     latest = latest if latest is not None else {}
     now_ts = now_dt.timestamp()
     bars = context_mod.load_bars(symbol, TF, allow_network=False,
@@ -577,8 +578,12 @@ def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
     if len(rows) < MIN_WARMUP_BARS:
         return out, skipped
     bar_time = int(rows[-1]["time"])
+    if now_ts - (bar_time + TF_SEC) > TF_SEC:
+        skipped["late_skip"] += len(VARIANTS)
+        return out, skipped
     next_bar = _next_bar(bars, bar_time)
     from liquidity_desk.desk import replay_engine as replay_mod
+    from liquidity_desk.desk.forward import _freshness_reason, _signal_filter_reason
     for variant in VARIANTS:
         if next_bar is None:
             skipped["next_open_missing"] += 1
@@ -594,6 +599,10 @@ def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
         stop_base = float(sig.get("stop") or 0.0)
         tp_r = float(sig.get("tp_r") or 2.0)
         window = int(sig.get("window_bars") or M15_WINDOW)
+        fresh = _freshness_reason(bar_time, TF, window, now_dt)
+        if fresh:
+            skipped[fresh] = skipped.get(fresh, 0) + 1
+            continue
         try:
             limit = float(next_bar.get("open"))
             nb_low = float(next_bar.get("low"))
@@ -612,6 +621,12 @@ def scan_symbol(symbol: str, now_dt: datetime, run_id: str,
                                 window, bar_time, now_dt, run_id)
         if exp_sig is None:
             skipped["invalid_geometry"] += 1
+            continue
+        filt = _signal_filter_reason(
+            symbol, float(exp_sig["entry"]["price"]),
+            float(exp_sig["invalidation"]["price"]), float(exp_sig["risk"]))
+        if filt:
+            skipped[filt] = skipped.get(filt, 0) + 1
             continue
         if exp_sig["id"] in latest:
             skipped["duplicate"] += 1

@@ -1,0 +1,35 @@
+{
+  "id": "h1_donchian20_vol_mid",
+  "title": "H1 Donchian-20, средняя волатильность, интрадей",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": "mid",
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Фильтр волатильности: только средняя треть ATR(14)/price по трейлинг-окну 252 бара на H1.",
+  "registered_at": "2027-01-01"
+}

@@ -1,0 +1,37 @@
+{
+  "id": "h4_rsi2_meanrev_trend_swing",
+  "title": "H4 RSI(2) mean reversion по тренду, свинг 1–5 дней",
+  "family": "mean_reversion",
+  "horizon": "swing",
+  "tf": "4h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "rsi_mean_reversion",
+    "period": 2,
+    "low": 5,
+    "high": 95
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "band_opposite",
+    "lookback": 20
+  },
+  "hold_bars": 30,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "RSI(2) только в сторону тренда EMA50/EMA200: покупка перепроданности в аптренде, продажа перекупленности в даунтренде; цель — противоположная граница 20-барного канала, стоп 1.5×ATR14, удержание до 5 дней.",
+  "registered_at": "2027-01-01"
+}

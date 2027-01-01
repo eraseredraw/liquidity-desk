@@ -1,0 +1,35 @@
+{
+  "id": "d1_donchian10_swing",
+  "title": "D1 Donchian-10 пробой, свинг 1–5 дней",
+  "family": "breakout",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 10
+  },
+  "stop": {
+    "type": "swing_extreme",
+    "lookback": 10,
+    "buffer_atr": 0.1
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Дневной пробой 10-барного экстремума; стоп за противоположным экстремумом канала + 0.1×ATR14, цель 2R, удержание до 5 дней. Отличается от HOME-28 A2 типом стопа (swing_extreme вместо 1.5×ATR14).",
+  "registered_at": "2027-01-01"
+}

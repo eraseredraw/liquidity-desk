@@ -12,6 +12,7 @@ import argparse
 import hashlib
 import json
 import os
+import shutil
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -37,6 +38,8 @@ ENV_INTERVAL = "LD_DESK_FORWARD_INTERVAL_SEC"
 ENV_SYMBOLS = "LD_DESK_FORWARD_SYMBOLS"
 DEFAULT_INTERVAL = 300.0
 LATENCY_S = 5
+MIN_RISK_FRACTION = 0.0005
+MAX_COST_R = 0.5
 M15_WINDOW = 32
 D1_WINDOW = 20
 M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
@@ -151,8 +154,14 @@ def _symbols(override: list[str] | None = None) -> list[str]:
     return out
 
 
-def _acquire_lock() -> bool:
-    p = lock_path()
+def _lock_for(state_file: str | Path | None = None) -> Path:
+    if state_file is not None:
+        return Path(state_file).with_suffix(".lock")
+    return lock_path()
+
+
+def _acquire_lock(state_file: str | Path | None = None) -> bool:
+    p = _lock_for(state_file)
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
         if p.is_file() and time.time() - p.stat().st_mtime > 600:
@@ -170,9 +179,9 @@ def _acquire_lock() -> bool:
         return True
 
 
-def _release_lock() -> None:
+def _release_lock(state_file: str | Path | None = None) -> None:
     try:
-        lock_path().unlink()
+        _lock_for(state_file).unlink()
     except OSError:
         pass
 
@@ -194,6 +203,42 @@ def _closed_d1(bars: list[dict], now_ts: float) -> list[dict]:
         if int(b["time"]) + 86400 <= now_ts - LATENCY_S:
             out.append(b)
     return out
+
+
+def _signal_filter_reason(symbol: str, entry: float, stop: float,
+                          risk: float) -> str | None:
+    """Тот же фильтр, что в backfill._degenerate_reason: риск < 0.05% цены
+    или cost_r (core.costs.cost_r, days=0) > 0.5R — сигнал вырожденный."""
+    if not finite(entry) or entry <= 0:
+        return "invalid_entry"
+    if not finite(risk) or risk <= 0:
+        return "invalid_risk"
+    if risk / entry < MIN_RISK_FRACTION:
+        return "risk_distance_below_0.05pct"
+    try:
+        from liquidity_desk.core import costs as costs_mod
+        cost = float(costs_mod.cost_r(symbol, entry, stop).get("cost_r") or 0.0)
+        if cost > MAX_COST_R:
+            return "cost_r_above_0.5R"
+    except Exception:
+        pass
+    return None
+
+
+def _freshness_reason(bar_time: int, tf: str, window: int,
+                      now_dt: datetime) -> str | None:
+    """late_skip, если now - bar_close > tf; expired, если срок сигнала истёк."""
+    tf_sec = tf_seconds(tf)
+    bar_close_ts = float(bar_time) + tf_sec
+    now_ts = now_dt.timestamp()
+    if now_ts - bar_close_ts > tf_sec:
+        return "late_skip"
+    known_dt = parse_iso(compute_known_at(bar_time, tf, LATENCY_S))
+    if known_dt is not None and int(window or 0) > 0:
+        expires_ts = known_dt.timestamp() + int(window) * tf_sec
+        if expires_ts <= now_ts:
+            return "expired"
+    return None
 
 
 def _forward_signal(symbol: str, tf: str, rule_id: str, direction: str,
@@ -260,82 +305,114 @@ def _next_open(bars: list[dict], bar_time: int, tf: str,
     return float(fallback)
 
 
-def _scan_symbol(symbol: str, now_dt: datetime, run_id: str) -> list[dict]:
+def _scan_symbol(symbol: str, now_dt: datetime, run_id: str, *,
+                 reasons: list[str] | None = None) -> list[dict]:
+    def skip(reason: str) -> None:
+        if reasons is not None:
+            reasons.append(reason)
+
     out = []
     now_ts = now_dt.timestamp()
     bars15 = context_mod.load_bars(symbol, "15m", allow_network=False,
                                    now=now_dt).get("bars") or []
     rows = _closed_m15(bars15, now_ts)
     if len(rows) >= 60:
-        from liquidity_desk.desk import replay_engine as replay_mod
         bar_time = int(rows[-1]["time"])
-        for rule_id in M15_RULES:
-            try:
-                sig = replay_mod.bot_signal(rule_id, rows, symbol, "15m")
-            except Exception:
-                sig = None
-            if not sig:
-                continue
-            side = 1 if sig.get("side") == "long" else -1
-            stop = float(sig.get("stop") or 0)
-            tp_r = float(sig.get("tp_r") or 2.0)
-            close = float(sig.get("entry") or 0)
-            entry = _next_open(bars15, bar_time, "15m", close)
-            risk = (entry - stop) * side
-            if entry <= 0 or risk <= 0 or tp_r <= 0:
-                continue
-            target = entry + side * tp_r * risk
-            facts = [{"label": "Модель", "value": rule_id},
-                     {"label": "Бар сигнала", "value": iso_utc(bar_time)},
-                     {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"},
-                     {"label": "Стоп", "value": f"{stop:.6g}"},
-                     {"label": "Цель", "value": f"{target:.6g}"}]
-            out.append(_forward_signal(
-                symbol, "15m", rule_id, "long" if side == 1 else "short",
-                entry, stop, target, tp_r, bar_time,
-                int(sig.get("window_bars") or M15_WINDOW),
-                now_dt=now_dt, run_id=run_id, facts=facts,
-                rule_summary=RULE_SUMMARIES.get(rule_id, rule_id)))
+        if now_ts - (bar_time + 900) > 900:
+            skip("late_skip")
+        else:
+            from liquidity_desk.desk import replay_engine as replay_mod
+            for rule_id in M15_RULES:
+                try:
+                    sig = replay_mod.bot_signal(rule_id, rows, symbol, "15m")
+                except Exception:
+                    sig = None
+                if not sig:
+                    continue
+                side = 1 if sig.get("side") == "long" else -1
+                stop = float(sig.get("stop") or 0)
+                tp_r = float(sig.get("tp_r") or 2.0)
+                close = float(sig.get("entry") or 0)
+                entry = _next_open(bars15, bar_time, "15m", close)
+                risk = (entry - stop) * side
+                if entry <= 0 or risk <= 0 or tp_r <= 0:
+                    skip("invalid_geometry")
+                    continue
+                window = int(sig.get("window_bars") or M15_WINDOW)
+                fresh = _freshness_reason(bar_time, "15m", window, now_dt)
+                if fresh:
+                    skip(fresh)
+                    continue
+                filt = _signal_filter_reason(symbol, entry, stop, risk)
+                if filt:
+                    skip(filt)
+                    continue
+                target = entry + side * tp_r * risk
+                facts = [{"label": "Модель", "value": rule_id},
+                         {"label": "Бар сигнала", "value": iso_utc(bar_time)},
+                         {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"},
+                         {"label": "Стоп", "value": f"{stop:.6g}"},
+                         {"label": "Цель", "value": f"{target:.6g}"}]
+                out.append(_forward_signal(
+                    symbol, "15m", rule_id, "long" if side == 1 else "short",
+                    entry, stop, target, tp_r, bar_time, window,
+                    now_dt=now_dt, run_id=run_id, facts=facts,
+                    rule_summary=RULE_SUMMARIES.get(rule_id, rule_id)))
     bars1d = context_mod.load_bars(symbol, "1d", allow_network=False,
                                    now=now_dt).get("bars") or []
     closed_d1 = _closed_d1(bars1d, now_ts)
     if len(closed_d1) >= 25:
-        try:
-            import pandas as pd
-            from liquidity_desk.trading import d1_breakout
-            df = pd.DataFrame([{
-                "ts": pd.to_datetime(int(b["time"]), unit="s", utc=True),
-                "open": float(b["open"]), "high": float(b["high"]),
-                "low": float(b["low"]), "close": float(b["close"]),
-                "volume": float(b.get("volume") or 0.0),
-            } for b in closed_d1]).set_index("ts").sort_index()
-            sig = d1_breakout.compute_signal(df, symbol, now=now_dt)
-        except Exception:
-            sig = None
-        if sig and int(sig.get("bar_time") or 0) == int(closed_d1[-1]["time"]):
-            side = 1 if sig.get("dir") == "buy" else -1
-            bar_time = int(sig["bar_time"])
-            close = float(sig["entry"])
-            stop = float(sig["sl"])
-            tp_r = float(sig.get("rr") or 4.0)
-            entry = _next_open(bars1d, bar_time, "1d", close)
-            risk = (entry - stop) * side
-            if entry > 0 and risk > 0 and tp_r > 0:
-                target = entry + side * tp_r * risk
-                extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
-                facts = [{"label": "Стратегия", "value": "d1_breakout"},
-                         {"label": "Бар сигнала", "value": iso_utc(bar_time)},
-                         {"label": "Close сигнала", "value": f"{close:.6g}"},
-                         {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"}]
-                for key, label in (("prior_high", "20D high"), ("prior_low", "20D low"),
-                                   ("atr", "ATR(14)")):
-                    if finite(extra.get(key)):
-                        facts.append({"label": label, "value": f"{float(extra[key]):.6g}"})
-                out.append(_forward_signal(
-                    symbol, "1d", "d1_breakout", "long" if side == 1 else "short",
-                    entry, stop, target, tp_r, bar_time, D1_WINDOW,
-                    now_dt=now_dt, run_id=run_id, facts=facts,
-                    rule_summary=RULE_SUMMARIES["d1_breakout"]))
+        last_d1_time = int(closed_d1[-1]["time"])
+        if now_ts - (last_d1_time + 86400) > 86400:
+            skip("late_skip")
+        else:
+            try:
+                import pandas as pd
+                from liquidity_desk.trading import d1_breakout
+                df = pd.DataFrame([{
+                    "ts": pd.to_datetime(int(b["time"]), unit="s", utc=True),
+                    "open": float(b["open"]), "high": float(b["high"]),
+                    "low": float(b["low"]), "close": float(b["close"]),
+                    "volume": float(b.get("volume") or 0.0),
+                } for b in closed_d1]).set_index("ts").sort_index()
+                sig = d1_breakout.compute_signal(df, symbol, now=now_dt)
+            except Exception:
+                sig = None
+            if sig and int(sig.get("bar_time") or 0) == last_d1_time:
+                side = 1 if sig.get("dir") == "buy" else -1
+                bar_time = int(sig["bar_time"])
+                close = float(sig["entry"])
+                stop = float(sig["sl"])
+                tp_r = float(sig.get("rr") or 4.0)
+                entry = _next_open(bars1d, bar_time, "1d", close)
+                risk = (entry - stop) * side
+                if entry > 0 and risk > 0 and tp_r > 0:
+                    fresh = _freshness_reason(bar_time, "1d", D1_WINDOW, now_dt)
+                    if fresh:
+                        skip(fresh)
+                    else:
+                        filt = _signal_filter_reason(symbol, entry, stop, risk)
+                        if filt:
+                            skip(filt)
+                        else:
+                            target = entry + side * tp_r * risk
+                            extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
+                            facts = [{"label": "Стратегия", "value": "d1_breakout"},
+                                     {"label": "Бар сигнала", "value": iso_utc(bar_time)},
+                                     {"label": "Close сигнала", "value": f"{close:.6g}"},
+                                     {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"}]
+                            for key, label in (("prior_high", "20D high"),
+                                               ("prior_low", "20D low"),
+                                               ("atr", "ATR(14)")):
+                                if finite(extra.get(key)):
+                                    facts.append({"label": label,
+                                                  "value": f"{float(extra[key]):.6g}"})
+                            out.append(_forward_signal(
+                                symbol, "1d", "d1_breakout",
+                                "long" if side == 1 else "short",
+                                entry, stop, target, tp_r, bar_time, D1_WINDOW,
+                                now_dt=now_dt, run_id=run_id, facts=facts,
+                                rule_summary=RULE_SUMMARIES["d1_breakout"]))
     return out
 
 
@@ -437,7 +514,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
     if not _acquire_lock():
         return {"ran_at_utc": iso_utc(now_dt), "skipped": "locked",
                 "scanned": 0, "created": 0, "graded": 0,
-                "report_date": None, "errors": []}
+                "report_date": None, "errors": [], "skipped_reasons": {}}
     errors: list[str] = []
     try:
         state = load_state()
@@ -477,17 +554,21 @@ def tick(now: Any = None, *, allow_network: bool = True,
         scanned = 0
         created = 0
         graded = 0
+        skipped_reasons: dict[str, int] = {}
         experiments_res: dict = {"scanned": 0, "created": 0, "graded": 0,
                                  "open": 0, "skipped_reasons": {}, "errors": []}
         noop = not first_or_changed
         if not noop:
             for sym in syms:
                 scanned += 1
+                reasons: list[str] = []
                 try:
-                    sigs = _scan_symbol(sym, now_dt, run_id)
+                    sigs = _scan_symbol(sym, now_dt, run_id, reasons=reasons)
                 except Exception as exc:
                     errors.append(f"{sym}: scan {type(exc).__name__}: {exc}")
                     continue
+                for reason in reasons:
+                    skipped_reasons[reason] = skipped_reasons.get(reason, 0) + 1
                 for sig in sigs:
                     try:
                         res = journal.record_signal(sig, now=now_dt)
@@ -571,6 +652,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
         result = {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
                   "created": created, "graded": graded,
                   "report_date": report_date, "errors": errors,
+                  "skipped_reasons": skipped_reasons,
                   "alerts": alerts_res, "experiments": experiments_res}
         if noop:
             result["skipped"] = "no_new_bar"
@@ -778,6 +860,150 @@ def forward_status(*, period: str = "30d", symbol: str | None = None,
     }
 
 
+def _prune_signal_reason(sig: dict, now_dt: datetime) -> str | None:
+    """Причина удаления ошибочного forward-сигнала (None = валиден).
+
+    late-сигналы 15m удаляются; late 1d остаётся, пока не истёк expires
+    (дневной сигнал может быть записан после рестарта/выходного и остаётся
+    валидным по окну). cost_r/risk — тот же фильтр, что в backfill.
+    """
+    tf = str(sig.get("tf") or "15m").lower()
+    symbol = str(sig.get("symbol") or "").upper()
+    direction = str(sig.get("direction") or "").lower()
+    entry_raw = sig.get("entry")
+    inv_raw = sig.get("invalidation")
+    entry = entry_raw.get("price") if isinstance(entry_raw, dict) else entry_raw
+    stop = inv_raw.get("price") if isinstance(inv_raw, dict) else inv_raw
+    if direction not in ("long", "short") or not finite(entry) or not finite(stop):
+        return "invalid_geometry"
+    side = 1 if direction == "long" else -1
+    risk = (float(entry) - float(stop)) * side
+    if risk <= 0:
+        return "invalid_geometry"
+    late = sig.get("late")
+    if late is None:
+        bar_time = sig.get("bar_time")
+        created = parse_iso(sig.get("detected_at_utc") or sig.get("created_at_utc"))
+        if finite(bar_time) and created is not None:
+            tf_sec = tf_seconds(tf)
+            late = (created.timestamp() - (float(bar_time) + tf_sec)) > tf_sec
+    if late and tf != "1d":
+        return "late_skip"
+    exp_dt = parse_iso(sig.get("expires_at_utc"))
+    if exp_dt is None:
+        known_dt = parse_iso(sig.get("known_at_utc"))
+        window = sig.get("window_bars")
+        if known_dt is not None and finite(window):
+            exp_dt = known_dt + timedelta(seconds=int(window) * tf_seconds(tf))
+    if exp_dt is not None and exp_dt.timestamp() <= now_dt.timestamp():
+        return "expired"
+    return _signal_filter_reason(symbol, float(entry), float(stop), risk)
+
+
+def prune_invalid(*, dry_run: bool = False, now: Any = None,
+                  journal_file: str | Path | None = None,
+                  state_file: str | Path | None = None) -> dict:
+    """Удалить из append-only журнала ошибочные forward-сигналы и их alerts.
+
+    Backtest-строки и остальные forward-сигналы не трогаются (строки
+    сохраняются байт-в-байт). Перед изменением — резервная копия журнала и
+    состояния. dry_run=True только показывает, что было бы удалено.
+    """
+    now_dt = utc_now(now)
+    jpath = journal.journal_path(journal_file)
+    spath = Path(state_file) if state_file is not None else state_path()
+    if not _acquire_lock(state_file):
+        return {"skipped": "locked", "dry_run": bool(dry_run),
+                "removed": [], "removed_n": 0, "alerts_removed": []}
+    try:
+        lines: list[str] = []
+        if jpath.is_file():
+            with jpath.open("r", encoding="utf-8") as fh:
+                lines = fh.readlines()
+        remove_reasons: dict[str, str] = {}
+        if jpath.is_file():
+            latest_all = journal.load_latest(jpath)
+            for sid, sig in latest_all.items():
+                if str(sig.get("source") or "") != "forward":
+                    continue
+                reason = _prune_signal_reason(sig, now_dt)
+                if reason:
+                    remove_reasons[str(sid)] = reason
+        kept_lines: list[str] = []
+        kept_forward_ids: set[str] = set()
+        kept_backtest_lines = 0
+        removed_lines = 0
+        for line in lines:
+            text = line.strip()
+            if not text:
+                kept_lines.append(line)
+                continue
+            try:
+                obj = json.loads(text)
+            except (ValueError, TypeError):
+                kept_lines.append(line)
+                continue
+            sid = str(obj.get("id") or "")
+            source = str(obj.get("source") or "")
+            if source == "forward" and sid in remove_reasons:
+                removed_lines += 1
+                continue
+            kept_lines.append(line)
+            if source == "forward" and sid:
+                kept_forward_ids.add(sid)
+            elif source == "backtest":
+                kept_backtest_lines += 1
+        alerts_removed: list[str] = []
+        state_blob = _load_json(spath, {}) if spath.is_file() else {}
+        state_changed = False
+        if isinstance(state_blob, dict):
+            alerts = state_blob.get("alerts")
+            if isinstance(alerts, dict):
+                for sid in list(alerts):
+                    if sid in remove_reasons:
+                        alerts_removed.append(sid)
+                        alerts.pop(sid, None)
+                        state_changed = True
+            if state_blob.get("signals_total") is not None:
+                if int(state_blob.get("signals_total") or 0) != len(kept_forward_ids):
+                    state_blob["signals_total"] = len(kept_forward_ids)
+                    state_changed = True
+        result = {
+            "dry_run": bool(dry_run),
+            "now_utc": iso_utc(now_dt),
+            "journal": str(jpath),
+            "state": str(spath),
+            "lines_before": len(lines),
+            "lines_after": len(kept_lines),
+            "removed_lines": removed_lines,
+            "removed": [{"id": sid, "reason": reason}
+                        for sid, reason in sorted(remove_reasons.items())],
+            "removed_n": len(remove_reasons),
+            "kept_forward": len(kept_forward_ids),
+            "kept_backtest_lines": kept_backtest_lines,
+            "alerts_removed": sorted(alerts_removed),
+            "backup": None,
+            "state_backup": None,
+        }
+        if not dry_run and (remove_reasons or state_changed):
+            stamp = now_dt.strftime("%Y%m%dT%H%M%SZ")
+            if jpath.is_file():
+                backup_j = jpath.with_name(f"{jpath.name}.pre_prune-{stamp}")
+                shutil.copy2(jpath, backup_j)
+                result["backup"] = str(backup_j)
+                tmp = jpath.with_suffix(f".tmp-prune-{os.getpid()}-{time.time_ns()}")
+                tmp.write_text("".join(kept_lines), encoding="utf-8")
+                os.replace(tmp, jpath)
+            if state_changed and spath.is_file():
+                backup_s = spath.with_name(f"{spath.name}.pre_prune-{stamp}")
+                shutil.copy2(spath, backup_s)
+                result["state_backup"] = str(backup_s)
+                _save_json(spath, state_blob)
+        return result
+    finally:
+        _release_lock(state_file)
+
+
 def get_report(date: str, *, daily_file: str | Path | None = None) -> dict | None:
     daily = _load_json(daily_path(daily_file), {})
     if isinstance(daily, dict) and isinstance(daily.get(date), dict):
@@ -791,7 +1017,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--loop", action="store_true")
     parser.add_argument("--report-date", default="")
     parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--prune-invalid", action="store_true")
+    parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
+    if args.prune_invalid:
+        res = prune_invalid(dry_run=args.dry_run)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0
     if args.report_date:
         print(json.dumps(get_report(args.report_date) or {"error": "not_found"},
                          ensure_ascii=False, indent=2))

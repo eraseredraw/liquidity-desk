@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -400,16 +401,61 @@ def collect_signals(paths: dict | None = None, now: Any = None) -> dict:
     return out
 
 
+_SYNC_CACHE: dict[str, dict] = {}
+_GRADE_CACHE: dict[str, dict] = {}
+_STATE_LOCK = threading.RLock()
+
+
+def _source_sigs(paths: dict | None = None) -> list:
+    p = {k: source_path(k, (paths or {}).get(k)) for k in DEFAULT_PATHS}
+    out = []
+    for kind in ("d1", "mtf", "signals_log", "paper"):
+        try:
+            st = p[kind].stat()
+            out.append([kind, str(p[kind]), int(st.st_mtime_ns), int(st.st_size)])
+        except OSError:
+            out.append([kind, str(p[kind]), 0, 0])
+    return out
+
+
 def sync_all(*, journal_path: str | Path | None = None, paths: dict | None = None,
              now: Any = None) -> dict:
-    """Идемпотентно дописать все источники в журнал. -> счётчики по источникам."""
+    """Идемпотентно дописать все источники в журнал. -> счётчики по источникам.
+
+    Если mtime/size исходников не изменились, повторный вызов — дешёвый no-op
+    без чтения/парсинга источников и без прохода по тысячам сигналов.
+    """
+    jpath = journal_mod.journal_path(journal_path)
+    src_sig = _source_sigs(paths)
+    cache_key = str(jpath)
+    with _STATE_LOCK:
+        prev = _SYNC_CACHE.get(cache_key)
+    if prev is not None and prev.get("sig") == src_sig:
+        try:
+            has_journal = jpath.is_file() and jpath.stat().st_size > 0
+        except OSError:
+            has_journal = False
+        if has_journal:
+            seen = prev.get("seen") or {}
+            counts = {}
+            for kind in ("d1", "mtf", "signals_log", "paper"):
+                n = int(seen.get(kind) or 0)
+                counts[kind] = {"seen": n, "created": 0, "updated": 0,
+                                "unchanged": n}
+            return {
+                "sources": counts, "created": 0, "updated": 0,
+                "journal_signals": len(journal_mod.load_latest(jpath)),
+                "journal_lines": journal_mod.count_lines(jpath),
+                "generated_at_utc": iso_utc(now or datetime.now(timezone.utc)),
+                "skipped": "sources_unchanged",
+            }
     collected = collect_signals(paths, now=now)
     counts = {}
     total_created = total_updated = 0
     for kind in ("d1", "mtf", "signals_log", "paper"):
         created = updated = unchanged = 0
         for sig in collected[kind]:
-            res = journal_mod.record_signal(sig, path=journal_path, now=now)
+            res = journal_mod.record_signal(sig, path=jpath, now=now)
             if res.get("created"):
                 created += 1
             elif res.get("updated"):
@@ -420,12 +466,17 @@ def sync_all(*, journal_path: str | Path | None = None, paths: dict | None = Non
                         "updated": updated, "unchanged": unchanged}
         total_created += created
         total_updated += updated
+    with _STATE_LOCK:
+        _SYNC_CACHE[cache_key] = {
+            "sig": src_sig,
+            "seen": {k: len(collected[k]) for k in ("d1", "mtf", "signals_log", "paper")},
+        }
     return {
         "sources": counts,
         "created": total_created,
         "updated": total_updated,
-        "journal_signals": len(journal_mod.load_latest(journal_path)),
-        "journal_lines": journal_mod.count_lines(journal_path),
+        "journal_signals": len(journal_mod.load_latest(jpath)),
+        "journal_lines": journal_mod.count_lines(jpath),
         "generated_at_utc": iso_utc(now or datetime.now(timezone.utc)),
     }
 
@@ -433,35 +484,62 @@ def sync_all(*, journal_path: str | Path | None = None, paths: dict | None = Non
 def grade_open(*, journal_path: str | Path | None = None,
                bars_by_key: dict | None = None, allow_network: bool = False,
                fetcher=None, now: Any = None) -> dict:
-    """Перегрейдить открытые сигналы журнала единым грейдером по свечам."""
-    signals = journal_mod.load_signals(journal_path)
+    """Перегрейдить только открытые сигналы журнала единым грейдером по свечам.
+
+    При неизменном журнале и неизменных файлах свечей повторный вызов — no-op.
+    """
+    jpath = journal_mod.journal_path(journal_path)
+    signals = journal_mod.load_signals(jpath)
     open_sigs = [s for s in signals if s.get("status") not in
                  ("closed_tp", "closed_sl", "closed_timeout", "closed_invalidated")]
+    now_iso = iso_utc(now or datetime.now(timezone.utc))
+    if not open_sigs:
+        return {"checked": 0, "graded": 0, "written": 0, "pending": 0,
+                "generated_at_utc": now_iso, "skipped": "no_open"}
+    from liquidity_desk.desk import context as ctx
+    keys = sorted({(str(s.get("symbol") or "").upper(),
+                    str(s.get("tf") or "15m").lower()) for s in open_sigs})
+    cache_key = str(jpath)
+    bars_sig = None
     if bars_by_key is None:
-        bars_by_key = {}
-        for sig in open_sigs:
-            sym = str(sig.get("symbol") or "").upper()
-            tf = str(sig.get("tf") or "15m").lower()
-            key = (sym, tf)
-            if key in bars_by_key:
-                continue
+        bars_sig = []
+        for sym, tf in keys:
+            path = ctx._cache_file(sym, tf)
             try:
-                from liquidity_desk.desk import context as ctx
+                st = path.stat()
+                bars_sig.append([sym, tf, str(path), int(st.st_mtime_ns), int(st.st_size)])
+            except OSError:
+                bars_sig.append([sym, tf, str(path), 0, 0])
+        sig = [journal_mod.journal_version(jpath), bars_sig]
+        with _STATE_LOCK:
+            prev = _GRADE_CACHE.get(cache_key)
+        if prev is not None and prev.get("key") == sig:
+            return {"checked": len(open_sigs), "graded": 0, "written": 0,
+                    "pending": len(open_sigs), "generated_at_utc": now_iso,
+                    "skipped": "unchanged"}
+        bars_by_key = {}
+        for sym, tf in keys:
+            try:
                 bars = ctx.get_bars_for_grading(
                     sym, tf, allow_network=allow_network, fetcher=fetcher, now=now)
             except Exception:
                 bars = None
-            bars_by_key[key] = bars
+            bars_by_key[(sym, tf)] = bars
     updated, changed = grade_signals(open_sigs, bars_by_key, now=now)
     written = 0
     for sig in updated:
-        res = journal_mod.record_signal(sig, path=journal_path, now=now, event="graded")
+        res = journal_mod.record_signal(sig, path=jpath, now=now, event="graded")
         if res.get("updated"):
             written += 1
+    if bars_sig is not None:
+        with _STATE_LOCK:
+            _GRADE_CACHE[cache_key] = {
+                "key": [journal_mod.journal_version(jpath), bars_sig],
+            }
     return {
         "checked": len(open_sigs),
         "graded": changed,
         "written": written,
         "pending": len(open_sigs) - changed,
-        "generated_at_utc": iso_utc(now or datetime.now(timezone.utc)),
+        "generated_at_utc": now_iso,
     }

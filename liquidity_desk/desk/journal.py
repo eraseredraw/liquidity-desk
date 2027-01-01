@@ -61,6 +61,7 @@ def _read_lines(path: Path) -> list[dict]:
 
 
 _LATEST_CACHE: dict[str, tuple[tuple[int, int], dict[str, dict]]] = {}
+_LINE_COUNT_CACHE: dict[str, tuple[tuple[int, int], int]] = {}
 
 
 def _stat_sig(p: Path) -> tuple[int, int]:
@@ -103,8 +104,16 @@ def _merge_rows(rows: list[dict]) -> dict[str, dict]:
     return latest
 
 
-def _cache_store(p: Path, latest: dict[str, dict]) -> None:
-    _LATEST_CACHE[str(p)] = (_stat_sig(p), latest)
+def _cache_store(p: Path, latest: dict[str, dict], *, added_lines: int = 0) -> None:
+    sig = _stat_sig(p)
+    key = str(p)
+    _LATEST_CACHE[key] = (sig, latest)
+    if added_lines:
+        prev = _LINE_COUNT_CACHE.get(key)
+        if prev is not None:
+            _LINE_COUNT_CACHE[key] = (sig, prev[1] + added_lines)
+        else:
+            _LINE_COUNT_CACHE.pop(key, None)
 
 
 def load_latest(path: str | Path | None = None) -> dict[str, dict]:
@@ -161,7 +170,7 @@ def _append(path: Path, event: str, signal: dict, now: Any = None) -> dict:
         if entry is not None and record.get("id"):
             latest = dict(entry[1])
             latest[str(record["id"])] = record
-            _cache_store(path, latest)
+            _cache_store(path, latest, added_lines=1)
         else:
             _LATEST_CACHE.pop(key, None)
     return record
@@ -256,7 +265,7 @@ def record_many(signals: list[dict], path: str | Path | None = None,
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a", encoding="utf-8") as fh:
                 fh.write("\n".join(lines) + "\n")
-            _cache_store(p, latest)
+            _cache_store(p, latest, added_lines=len(lines))
         return {"created": created, "updated": updated, "unchanged": unchanged,
                 "signals": len(latest)}
 
@@ -291,13 +300,22 @@ def get_signal(signal_id: str, path: str | Path | None = None) -> dict | None:
 
 def count_lines(path: str | Path | None = None) -> int:
     p = journal_path(path)
-    if not p.is_file():
-        return 0
-    try:
-        with p.open("r", encoding="utf-8") as fh:
-            return sum(1 for line in fh if line.strip())
-    except OSError:
-        return 0
+    key = str(p)
+    with _LOCK:
+        if not p.is_file():
+            _LINE_COUNT_CACHE.pop(key, None)
+            return 0
+        sig = _stat_sig(p)
+        entry = _LINE_COUNT_CACHE.get(key)
+        if entry is not None and entry[0] == sig:
+            return entry[1]
+        try:
+            with p.open("r", encoding="utf-8") as fh:
+                count = sum(1 for line in fh if line.strip())
+        except OSError:
+            return 0
+        _LINE_COUNT_CACHE[key] = (sig, count)
+        return count
 
 
 def today_bounds_utc(now: Any = None) -> tuple[float, float]:

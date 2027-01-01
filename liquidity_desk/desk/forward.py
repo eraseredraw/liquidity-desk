@@ -33,7 +33,7 @@ ENV_STATE = "LD_DESK_FORWARD_STATE"
 ENV_DAILY = "LD_DESK_FORWARD_DAILY"
 ENV_INTERVAL = "LD_DESK_FORWARD_INTERVAL_SEC"
 ENV_SYMBOLS = "LD_DESK_FORWARD_SYMBOLS"
-DEFAULT_INTERVAL = 60.0
+DEFAULT_INTERVAL = 300.0
 LATENCY_S = 5
 M15_WINDOW = 32
 D1_WINDOW = 20
@@ -334,6 +334,49 @@ def _build_daily_report(day: str, signals: list[dict], now_dt: datetime) -> dict
     }
 
 
+def _closed_bar_snapshot(syms: list[str], now_dt: datetime) -> dict:
+    now_ts = now_dt.timestamp()
+    out: dict[str, dict] = {}
+    for sym in syms:
+        bars15 = context_mod.load_bars(sym, "15m", allow_network=False,
+                                       now=now_dt).get("bars") or []
+        bars1d = context_mod.load_bars(sym, "1d", allow_network=False,
+                                       now=now_dt).get("bars") or []
+        c15 = _closed_m15(bars15, now_ts)
+        c1d = _closed_d1(bars1d, now_ts)
+        out[sym] = {
+            "15m": int(c15[-1]["time"]) if c15 else None,
+            "1d": int(c1d[-1]["time"]) if c1d else None,
+        }
+    return out
+
+
+def _new_bar_possible(snap: dict, now_ts: float) -> bool:
+    for vals in (snap or {}).values():
+        for tf, t in vals.items():
+            if t is None:
+                return True
+            step = 900 if tf == "15m" else 86400
+            if now_ts >= int(t) + 2 * step + LATENCY_S:
+                return True
+    return False
+
+
+def _sources_sig() -> list:
+    out = []
+    try:
+        for kind in ("d1", "mtf", "signals_log", "paper"):
+            path = sync_mod.source_path(kind)
+            try:
+                st = path.stat()
+                out.append([kind, str(path), int(st.st_mtime_ns), int(st.st_size)])
+            except OSError:
+                out.append([kind, str(path), 0, 0])
+    except Exception:
+        return []
+    return out
+
+
 def tick(now: Any = None, *, allow_network: bool = True,
          symbols: list[str] | None = None) -> dict:
     now_dt = utc_now(now)
@@ -349,7 +392,21 @@ def tick(now: Any = None, *, allow_network: bool = True,
         if not state.get("started_at_utc"):
             state["started_at_utc"] = iso_utc(now_dt)
         syms = _symbols(symbols)
-        if allow_network:
+        now_ts = now_dt.timestamp()
+        sources_sig = _sources_sig()
+        sources_changed = state.get("sources_sig") != sources_sig
+        snap = _closed_bar_snapshot(syms, now_dt)
+        prev_snap = state.get("last_closed_bars")
+        last_scan = parse_iso(state.get("last_scan_utc"))
+        next_check = parse_iso(state.get("next_bar_check_utc"))
+        first_or_changed = (prev_snap != snap or sources_changed
+                            or not state.get("last_scan_utc"))
+        due_refresh = bool(
+            allow_network and (
+                not prev_snap or sources_changed or first_or_changed
+                or (next_check is not None and now_ts >= next_check.timestamp())
+                or _new_bar_possible(snap, now_ts)))
+        if due_refresh:
             for sym in syms:
                 try:
                     context_mod.refresh_symbol(sym, timeframes=("15m", "1d"), now=now_dt)
@@ -360,34 +417,50 @@ def tick(now: Any = None, *, allow_network: bool = True,
                 bar_archive.archive_from_caches()
             except Exception:
                 pass
+            snap = _closed_bar_snapshot(syms, now_dt)
+            first_or_changed = (prev_snap != snap or sources_changed
+                                or not state.get("last_scan_utc"))
         scanned = 0
         created = 0
-        for sym in syms:
-            scanned += 1
-            try:
-                sigs = _scan_symbol(sym, now_dt, run_id)
-            except Exception as exc:
-                errors.append(f"{sym}: scan {type(exc).__name__}: {exc}")
-                continue
-            for sig in sigs:
-                try:
-                    res = journal.record_signal(sig, now=now_dt)
-                    if res.get("created"):
-                        created += 1
-                except Exception as exc:
-                    errors.append(f"{sym}: record {type(exc).__name__}: {exc}")
-        state["last_scan_utc"] = iso_utc(now_dt)
         graded = 0
-        try:
-            sync_mod.sync_all(now=now_dt)
-            grade_res = sync_mod.grade_open(allow_network=False, now=now_dt)
-            graded = int(grade_res.get("graded") or 0)
-        except Exception as exc:
-            errors.append(f"grade {type(exc).__name__}: {exc}")
-        state["last_grade_utc"] = iso_utc(now_dt)
+        noop = not first_or_changed
+        if not noop:
+            for sym in syms:
+                scanned += 1
+                try:
+                    sigs = _scan_symbol(sym, now_dt, run_id)
+                except Exception as exc:
+                    errors.append(f"{sym}: scan {type(exc).__name__}: {exc}")
+                    continue
+                for sig in sigs:
+                    try:
+                        res = journal.record_signal(sig, now=now_dt)
+                        if res.get("created"):
+                            created += 1
+                    except Exception as exc:
+                        errors.append(f"{sym}: record {type(exc).__name__}: {exc}")
+            state["last_scan_utc"] = iso_utc(now_dt)
+            try:
+                sync_mod.sync_all(now=now_dt)
+                grade_res = sync_mod.grade_open(allow_network=False, now=now_dt)
+                graded = int(grade_res.get("graded") or 0)
+            except Exception as exc:
+                errors.append(f"grade {type(exc).__name__}: {exc}")
+            state["last_grade_utc"] = iso_utc(now_dt)
+            state["last_closed_bars"] = snap
+            state["sources_sig"] = sources_sig
+            state["next_bar_check_utc"] = None
+            try:
+                state["signals_total"] = sum(
+                    1 for s in journal.load_signals()
+                    if s.get("source") == "forward")
+            except Exception:
+                pass
+        else:
+            if next_check is None or now_ts >= next_check.timestamp():
+                state["next_bar_check_utc"] = iso_utc(now_ts + 900.0)
         report_date = None
         try:
-            signals = journal.load_signals()
             daily = _load_json(daily_path(), {})
             if not isinstance(daily, dict):
                 daily = {}
@@ -395,6 +468,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
             prev_day = (now_dt - timedelta(days=1)).strftime("%Y-%m-%d")
             if now_dt.hour > 0 or now_dt.minute >= 5:
                 if last_report is None or str(now_dt.date()) > str(last_report):
+                    signals = journal.load_signals()
                     if prev_day not in daily:
                         daily[prev_day] = _build_daily_report(prev_day, signals, now_dt)
                     if len(daily) > 180:
@@ -415,11 +489,6 @@ def tick(now: Any = None, *, allow_network: bool = True,
         state["last_tick_utc"] = iso_utc(now_dt)
         state["next_tick_utc"] = iso_utc(now_dt.timestamp() + interval)
         state["last_error"] = "; ".join(errors[:3]) if errors else None
-        try:
-            state["signals_total"] = sum(
-                1 for s in journal.load_signals() if s.get("source") == "forward")
-        except Exception:
-            pass
         _save_json(state_path(), state)
         try:
             from liquidity_desk.core import heartbeat
@@ -431,9 +500,12 @@ def tick(now: Any = None, *, allow_network: bool = True,
             }, now=now_dt.timestamp())
         except Exception:
             pass
-        return {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
-                "created": created, "graded": graded,
-                "report_date": report_date, "errors": errors}
+        result = {"ran_at_utc": iso_utc(now_dt), "scanned": scanned,
+                  "created": created, "graded": graded,
+                  "report_date": report_date, "errors": errors}
+        if noop:
+            result["skipped"] = "no_new_bar"
+        return result
     finally:
         _release_lock()
 

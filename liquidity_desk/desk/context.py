@@ -228,12 +228,55 @@ def get_bars_for_grading(symbol: str, tf: str, *, allow_network: bool = False,
     return data.get("bars") or []
 
 
+_REFRESH_LOCKS: dict[tuple[str, str, str], threading.Lock] = {}
+_REFRESH_LOCKS_GUARD = threading.Lock()
+
+
+def _refresh_lock(sym: str, tf: str, base: Path | None) -> threading.Lock:
+    key = (str(cache_dir(base)), sym, tf)
+    with _REFRESH_LOCKS_GUARD:
+        lock = _REFRESH_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _REFRESH_LOCKS[key] = lock
+        return lock
+
+
 def refresh_symbol(symbol: str, *, timeframes=("15m", "1d"), fetcher=None,
-                   now: Any = None, cache_base: Path | None = None) -> dict:
+                   now: Any = None, cache_base: Path | None = None,
+                   force: bool = False) -> dict:
+    """Обновить свечи с сетью только если кэш старше TTL (или force).
+
+    Свежий кэш — no-op без сети. Параллельные refresh одного (symbol, tf)
+    не дублируют сетевой запрос; блокировка не удерживается во время
+    чтения кэша API-запросами.
+    """
+    sym = str(symbol or "").upper()
+    now_dt = utc_now(now)
+    now_ts = now_dt.timestamp()
     out = {}
     for tf in timeframes:
-        res = fetch_bars(symbol, tf, fetcher=fetcher, now=now, cache_base=cache_base)
-        out[tf] = bool(res)
+        tf = str(tf or "15m").lower()
+        ttl = TTL_SECONDS.get(tf, 300)
+        cached = _read_cache(sym, tf, cache_base)
+        fresh = bool(cached and now_ts - float(cached.get("fetched_at") or 0.0) <= ttl)
+        if fresh and not force:
+            out[tf] = True
+            continue
+        lock = _refresh_lock(sym, tf, cache_base)
+        if not lock.acquire(blocking=False):
+            out[tf] = bool(cached)
+            continue
+        try:
+            cached = _read_cache(sym, tf, cache_base)
+            if not force and cached and now_ts - float(cached.get("fetched_at") or 0.0) <= ttl:
+                out[tf] = True
+                continue
+            res = fetch_bars(sym, tf, fetcher=fetcher, now=now_dt,
+                             cache_base=cache_base)
+            out[tf] = bool(res)
+        finally:
+            lock.release()
     return out
 
 

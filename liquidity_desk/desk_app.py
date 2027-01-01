@@ -191,9 +191,9 @@ async def lifespan(app: FastAPI):
                     pass
                 try:
                     interval_f = float(
-                        os.environ.get("LD_DESK_FORWARD_INTERVAL_SEC", "60") or 60)
+                        os.environ.get("LD_DESK_FORWARD_INTERVAL_SEC", "300") or 300)
                 except ValueError:
-                    interval_f = 60.0
+                    interval_f = 300.0
                 if stop.wait(max(1.0, interval_f)):
                     break
 
@@ -551,7 +551,7 @@ def _forward_service(now_dt) -> dict:
     try:
         st = forward_mod.load_state()
         last = parse_iso(st.get("last_tick_utc"))
-        interval = float(st.get("interval_sec") or 60.0)
+        interval = float(st.get("interval_sec") or 300.0)
         age = round(max(0.0, now_dt.timestamp() - last.timestamp()), 1) if last else None
         alive = bool(last and age is not None and age <= max(180.0, 3.0 * interval))
         return {"name": "forward", "alive": alive,

@@ -39,6 +39,10 @@ ENTRY_FAMILY = {
     "funding_extreme": "funding",
     "no_wick_retest": "pullback",
     "poc_retest": "pullback",
+    "breakout_retest": "breakout",
+    "orb_breakout": "breakout",
+    "choch_fvg_fade": "pullback",
+    "sweep_continuation": "breakout",
 }
 
 REQUIRED_KEYS = {
@@ -143,6 +147,33 @@ def _check_entry(entry: dict, tf: str) -> None:
         assert entry["method"] in {"volume", "tpo"}, entry["method"]
         _int(entry["lookback"], "entry.lookback", 5, 200)
         _int(entry["bins"], "entry.bins", 10, 200)
+    elif etype == "breakout_retest":
+        assert set(entry) == {"type", "lookback", "window_hours"}
+        _int(entry["lookback"], "entry.lookback", 2, 120)
+        _int(entry["window_hours"], "entry.window_hours", 1, 72)
+    elif etype == "orb_breakout":
+        assert set(entry) == {"type", "session_open_utc", "or_bars", "nr_days"}
+        assert tf == "15m", "orb_breakout допустим только на 15m"
+        anchor = entry["session_open_utc"]
+        assert isinstance(anchor, str) and re.fullmatch(r"\d{2}:\d{2}", anchor)
+        _int(entry["or_bars"], "entry.or_bars", 2, 12)
+        nr = _int(entry["nr_days"], "entry.nr_days", 0, 30)
+        assert nr == 0 or nr >= 2, "entry.nr_days: 0 или >= 2"
+    elif etype == "choch_fvg_fade":
+        assert set(entry) == {
+            "type", "pivot_left", "pivot_right", "max_wait_bars", "window_hours",
+        }
+        assert tf in {"15m", "1h"}, "choch_fvg_fade только 15m/1h"
+        _int(entry["pivot_left"], "entry.pivot_left", 1, 10)
+        _int(entry["pivot_right"], "entry.pivot_right", 1, 10)
+        _int(entry["max_wait_bars"], "entry.max_wait_bars", 1, 50)
+        _int(entry["window_hours"], "entry.window_hours", 1, 72)
+    elif etype == "sweep_continuation":
+        assert set(entry) == {"type", "ref", "asia_start", "asia_end"}
+        assert tf in {"15m", "1h"}, "sweep_continuation только 15m/1h"
+        assert entry["ref"] in {"asia_range", "prior_day"}, entry["ref"]
+        for key in ("asia_start", "asia_end"):
+            assert re.fullmatch(r"\d{2}:\d{2}", str(entry[key])), entry[key]
     else:  # pragma: no cover - защита от нового типа без теста
         pytest.fail(f"entry.type={etype!r} не описан в тесте")
 
@@ -228,7 +259,7 @@ def _check_symbols(symbols, entry_type: str) -> None:
 # ── общие проверки реестра ──────────────────────────────────────────────────
 def test_registry_size_and_unique_ids():
     files = _load_files()
-    assert 24 <= len(files) <= 50, f"гипотез {len(files)}, нужно 24–50"
+    assert 24 <= len(files) <= 60, f"гипотез {len(files)}, нужно 24–60"
     ids = [data.get("id") for _, data in files]
     assert all(isinstance(x, str) and ID_RE.match(x) for x in ids), ids
     assert len(ids) == len(set(ids)), "дубли id в реестре"
@@ -318,9 +349,11 @@ def test_coverage_families_horizons_tfs_and_execution():
     assert len(poc) == 4
     assert {h["entry"]["method"] for h in poc} == {"volume", "tpo"}
     assert all(h["target"]["type"] == "liquidity_extreme" for h in poc)
-    crypto = [h for h in hyps if h["symbols"] != ["ALL"]]
+    specific = [h for h in hyps if h["symbols"] != ["ALL"]]
+    assert all(all(s in SYMBOLS for s in h["symbols"]) for h in specific)
+    crypto = [h for h in specific
+              if all(SYMBOLS[s].get("crypto") for s in h["symbols"])]
     assert 2 <= len(crypto) <= 4, f"крипто-специфичных гипотез: {len(crypto)}"
-    assert all(all(SYMBOLS[s].get("crypto") for s in h["symbols"]) for h in crypto)
 
 
 def test_filter_variants_cover_session_vol_and_trend():

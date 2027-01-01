@@ -95,11 +95,14 @@ DIRECTIONS = ("long", "short", "both")
 EXECUTIONS = ("market", "maker_both")
 ENTRY_TYPES = ("donchian_breakout", "ema_pullback", "momentum_continuation",
                "compression_breakout", "rsi_mean_reversion", "vwap_reclaim",
-               "funding_extreme", "no_wick_retest", "poc_retest")
+               "funding_extreme", "no_wick_retest", "poc_retest",
+               "breakout_retest", "orb_breakout", "choch_fvg_fade",
+               "sweep_continuation")
 STOP_TYPES = ("atr_multiple", "swing_extreme", "fixed_pct", "candle_extreme")
 TARGET_TYPES = ("r_multiple", "band_opposite", "liquidity_extreme")
 POC_METHODS = ("volume", "tpo")
-LIMIT_ENTRY_TYPES = ("no_wick_retest",)
+SWEEP_REFS = ("asia_range", "prior_day")
+LIMIT_ENTRY_TYPES = ("no_wick_retest", "breakout_retest", "choch_fvg_fade")
 VOL_BUCKETS = ("low", "mid", "high")
 TREND_FILTERS = ("with", "against")
 SESSION_WINDOWS = {
@@ -285,6 +288,52 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
                 errors.append(f"{prefix}.lookback: нужно целое 5..200")
             if not _is_int(bins) or not (10 <= bins <= 200):
                 errors.append(f"{prefix}.bins: нужно целое 10..200")
+        elif etype == "breakout_retest":
+            lb = spec.get("lookback")
+            wh = spec.get("window_hours", 12)
+            if not _is_int(lb) or lb < 2:
+                errors.append(f"{prefix}.lookback: нужно целое >= 2")
+            if not _is_int(wh) or not (1 <= wh <= 72):
+                errors.append(f"{prefix}.window_hours: нужно целое 1..72")
+        elif etype == "orb_breakout":
+            so = spec.get("session_open_utc", "07:00")
+            or_bars = spec.get("or_bars", 4)
+            nr_days = spec.get("nr_days", 4)
+            if not isinstance(so, str) or not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", so):
+                errors.append(f"{prefix}.session_open_utc: нужен формат HH:MM")
+            if not _is_int(or_bars) or not (2 <= or_bars <= 12):
+                errors.append(f"{prefix}.or_bars: нужно целое 2..12")
+            if not _is_int(nr_days) or not (nr_days == 0 or 2 <= nr_days <= 30):
+                errors.append(f"{prefix}.nr_days: нужно целое 0 или 2..30")
+            if tf is not None and tf != "15m":
+                errors.append(f"{prefix}: orb_breakout поддерживается только для tf 15m")
+        elif etype == "choch_fvg_fade":
+            pl = spec.get("pivot_left", 2)
+            pr = spec.get("pivot_right", 2)
+            mw = spec.get("max_wait_bars", 8)
+            wh = spec.get("window_hours", 12)
+            for name, val, lo, hi in (("pivot_left", pl, 1, 10), ("pivot_right", pr, 1, 10),
+                                      ("max_wait_bars", mw, 1, 50), ("window_hours", wh, 1, 72)):
+                if not _is_int(val) or not (lo <= val <= hi):
+                    errors.append(f"{prefix}.{name}: нужно целое {lo}..{hi}")
+            if tf is not None and tf not in ("15m", "1h"):
+                errors.append(f"{prefix}: choch_fvg_fade поддерживается только для tf 15m/1h")
+        elif etype == "sweep_continuation":
+            ref = spec.get("ref", "asia_range")
+            a_start = spec.get("asia_start", "00:00")
+            a_end = spec.get("asia_end", "07:00")
+            if ref not in SWEEP_REFS:
+                errors.append(f"{prefix}.ref: одно из {', '.join(SWEEP_REFS)}")
+            for name, val in (("asia_start", a_start), ("asia_end", a_end)):
+                if not isinstance(val, str) or not re.match(r"^([01]\d|2[0-3]):[0-5]\d$", val):
+                    errors.append(f"{prefix}.{name}: нужен формат HH:MM")
+            if isinstance(a_start, str) and isinstance(a_end, str) \
+                    and re.match(r"^([01]\d|2[0-3]):[0-5]\d$", a_start) \
+                    and re.match(r"^([01]\d|2[0-3]):[0-5]\d$", a_end) \
+                    and _parse_hhmm(a_start) >= _parse_hhmm(a_end):
+                errors.append(f"{prefix}: asia_start должен быть меньше asia_end")
+            if tf is not None and tf not in ("15m", "1h"):
+                errors.append(f"{prefix}: sweep_continuation поддерживается только для tf 15m/1h")
     elif kind == "stop":
         stype = spec.get("type")
         if stype not in STOP_TYPES:
@@ -463,6 +512,12 @@ def _normalize_definition(raw: dict) -> dict:
         "funding_extreme": {"window_days": 3, "threshold_pct": 0.05},
         "no_wick_retest": {"window_hours": 24, "max_wick_frac": 0.0, "min_body_atr": 0.0},
         "poc_retest": {"method": "volume", "lookback": 20, "bins": 50},
+        "breakout_retest": {"lookback": 20, "window_hours": 12},
+        "orb_breakout": {"session_open_utc": "07:00", "or_bars": 4, "nr_days": 4},
+        "choch_fvg_fade": {"pivot_left": 2, "pivot_right": 2,
+                           "max_wait_bars": 8, "window_hours": 12},
+        "sweep_continuation": {"ref": "asia_range", "asia_start": "00:00",
+                               "asia_end": "07:00"},
     }.get(etype, {})
     for k, v in defaults.items():
         entry.setdefault(k, v)
@@ -935,6 +990,229 @@ def _poc_series(prep: dict, method: str, lookback: int, bins: int = 50) -> np.nd
     return _cached(prep, ("poc", method, lb, nb), _calc)
 
 
+# ── MQL/ICT-примитивы: дневные диапазоны, ORB, CHoCH+FVG, sweep ─────────────
+
+def _day_range_map(prep: dict) -> dict[int, tuple[float, float, float]]:
+    """Дневные high/low/range по UTC-дням (используются только завершённые дни)."""
+    def _calc():
+        times = prep["times"]
+        h = prep["h"]
+        l = prep["l"]
+        out: dict[int, tuple[float, float, float]] = {}
+        for i in range(prep["n"]):
+            d = int(times[i]) // 86400
+            hi = float(h[i])
+            lo = float(l[i])
+            if d not in out:
+                out[d] = (hi, lo, hi - lo)
+            else:
+                ph, pl, _ = out[d]
+                nh = hi if hi > ph else ph
+                nl = lo if lo < pl else pl
+                out[d] = (nh, nl, nh - nl)
+        return out
+    return _cached(prep, ("day_range_map",), _calc)
+
+
+def _prior_day_ids(prep: dict, day: int, count: int) -> list[int]:
+    days = sorted(d for d in _day_range_map(prep) if d < day)
+    return days[-count:] if count > 0 else []
+
+
+def _nr_day_ok(prep: dict, day: int, nr_days: int) -> bool:
+    """NR-N: диапазон предыдущего торгового дня — минимальный из последних N."""
+    if nr_days <= 1:
+        return True
+    days = _prior_day_ids(prep, day, nr_days)
+    if len(days) < nr_days:
+        return False
+    ranges = _day_range_map(prep)
+    last = ranges[days[-1]][2]
+    others = [ranges[d][2] for d in days[:-1]]
+    return last <= min(others)
+
+
+def _orb_signal_arrays(prep: dict, entry: dict) -> np.ndarray:
+    """ORB M15: opening range = первые or_bars баров после session_open_utc;
+    первый close за границей ORB даёт сигнал (с фильтром NR-N по прошлым дням)."""
+    def _calc():
+        n = prep["n"]
+        times = prep["times"]
+        h = prep["h"]
+        l = prep["l"]
+        c = prep["c"]
+        side = np.zeros(n, dtype=int)
+        tf_sec = int(prep["tf_sec"])
+        if n == 0 or tf_sec <= 0:
+            return side
+        open_sec = _parse_hhmm(entry.get("session_open_utc", "07:00"))
+        or_bars = int(entry.get("or_bars", 4))
+        nr_days = int(entry.get("nr_days", 0))
+        time_to_idx = {int(times[i]): i for i in range(n)}
+        for d in sorted(_day_range_map(prep)):
+            if not _nr_day_ok(prep, d, nr_days):
+                continue
+            s_time = d * 86400 + open_sec
+            s = time_to_idx.get(s_time)
+            if s is None:
+                continue
+            ok = True
+            for k in range(or_bars):
+                if s + k >= n or int(times[s + k]) != s_time + k * tf_sec:
+                    ok = False
+                    break
+            if not ok:
+                continue
+            or_high = float(np.max(h[s:s + or_bars]))
+            or_low = float(np.min(l[s:s + or_bars]))
+            for j in range(s + or_bars, n):
+                if int(times[j]) // 86400 != d:
+                    break
+                if float(c[j]) > or_high:
+                    side[j] = 1
+                    break
+                if float(c[j]) < or_low:
+                    side[j] = -1
+                    break
+        return side
+    key = ("orb", str(entry.get("session_open_utc", "07:00")),
+           int(entry.get("or_bars", 4)), int(entry.get("nr_days", 0)))
+    return _cached(prep, key, _calc)
+
+
+def _sweep_signal_arrays(prep: dict, entry: dict) -> np.ndarray:
+    """Sweep continuation: снятие экстремума (Asia range или прошлый день) и
+    закрытие за ним в сторону снятия; первый такой бар дня."""
+    def _calc():
+        n = prep["n"]
+        times = prep["times"]
+        h = prep["h"]
+        l = prep["l"]
+        c = prep["c"]
+        side = np.zeros(n, dtype=int)
+        ref = str(entry.get("ref", "asia_range"))
+        asia_start = _parse_hhmm(entry.get("asia_start", "00:00"))
+        asia_end = _parse_hhmm(entry.get("asia_end", "07:00"))
+        ranges = _day_range_map(prep)
+        days = sorted(ranges)
+        asia_cache: dict[int, tuple[float, float] | None] = {}
+        fired: set[int] = set()
+        for i in range(n):
+            if i < 1:
+                continue
+            d = int(times[i]) // 86400
+            t_sec = int(times[i]) % 86400
+            if d in fired:
+                continue
+            if ref == "asia_range":
+                if t_sec < asia_end:
+                    continue
+                if d not in asia_cache:
+                    hi = -np.inf
+                    lo = np.inf
+                    found = False
+                    for j in range(i - 1, -1, -1):
+                        if int(times[j]) // 86400 != d:
+                            break
+                        ts = int(times[j]) % 86400
+                        if ts < asia_start:
+                            break
+                        if ts < asia_end:
+                            hi = max(hi, float(h[j]))
+                            lo = min(lo, float(l[j]))
+                            found = True
+                    asia_cache[d] = (hi, lo) if found else None
+                val = asia_cache[d]
+                if val is None:
+                    continue
+                ref_high, ref_low = val
+            else:
+                prev = [x for x in days if x < d]
+                if not prev:
+                    continue
+                ref_high, ref_low, _ = ranges[prev[-1]]
+            prev_c = float(c[i - 1])
+            if float(h[i]) > ref_high and float(c[i]) > ref_high and prev_c <= ref_high:
+                side[i] = 1
+                fired.add(d)
+            elif float(l[i]) < ref_low and float(c[i]) < ref_low and prev_c >= ref_low:
+                side[i] = -1
+                fired.add(d)
+        return side
+    key = ("sweep", str(entry.get("ref", "asia_range")),
+           str(entry.get("asia_start", "00:00")), str(entry.get("asia_end", "07:00")))
+    return _cached(prep, key, _calc)
+
+
+def _choch_fvg_arrays(prep: dict, entry: dict) -> tuple[np.ndarray, np.ndarray]:
+    """CHoCH + FVG fade (point-in-time): swing-пивоты fractal pl/pr
+    подтверждаются через pr баров; CHoCH — пробой последнего подтверждённого
+    swing-экстремума; после CHoCH ищем первый FVG в ту же сторону и ставим
+    лимит на ближнюю к цене границу гэпа (low[f] для long, high[f] для short)."""
+    def _calc():
+        n = prep["n"]
+        h = prep["h"]
+        l = prep["l"]
+        c = prep["c"]
+        side = np.zeros(n, dtype=int)
+        limit = np.full(n, np.nan)
+        pl = int(entry.get("pivot_left", 2))
+        pr = int(entry.get("pivot_right", 2))
+        max_wait = int(entry.get("max_wait_bars", 8))
+        last_sh = float("nan")
+        last_sl = float("nan")
+        bias = 0
+        choch_bar = -10**9
+        fvg_done = False
+        for i in range(n):
+            if i >= 1 and np.isfinite(last_sh) and c[i] > last_sh and c[i - 1] <= last_sh:
+                bias = 1
+                choch_bar = i
+                fvg_done = False
+            elif i >= 1 and np.isfinite(last_sl) and c[i] < last_sl and c[i - 1] >= last_sl:
+                bias = -1
+                choch_bar = i
+                fvg_done = False
+            if bias != 0 and not fvg_done and (i - choch_bar) <= max_wait and i >= 2:
+                if bias == 1 and l[i] > h[i - 2]:
+                    side[i] = 1
+                    limit[i] = float(l[i])
+                    fvg_done = True
+                elif bias == -1 and h[i] < l[i - 2]:
+                    side[i] = -1
+                    limit[i] = float(h[i])
+                    fvg_done = True
+            j = i - pr
+            if j >= pl:
+                hi_ok = all(h[j] > h[j - k] for k in range(1, pl + 1)) and \
+                    all(h[j] > h[j + k] for k in range(1, pr + 1))
+                if hi_ok:
+                    last_sh = float(h[j])
+                lo_ok = all(l[j] < l[j - k] for k in range(1, pl + 1)) and \
+                    all(l[j] < l[j + k] for k in range(1, pr + 1))
+                if lo_ok:
+                    last_sl = float(l[j])
+        return side, limit
+    key = ("choch_fvg", int(entry.get("pivot_left", 2)),
+           int(entry.get("pivot_right", 2)), int(entry.get("max_wait_bars", 8)))
+    return _cached(prep, key, _calc)
+
+
+def _limit_price_at(prep: dict, defn: dict, i: int, side: int) -> float | None:
+    """Цена лимитной заявки для limit-входов (известна на закрытии бара i)."""
+    entry = defn["entry"]
+    etype = entry.get("type")
+    if etype == "breakout_retest":
+        lb = int(entry["lookback"])
+        val = _prior_high(prep, lb)[i] if side == 1 else _prior_low(prep, lb)[i]
+        return float(val) if np.isfinite(val) else None
+    if etype == "choch_fvg_fade":
+        _, lim = _choch_fvg_arrays(prep, entry)
+        val = lim[i]
+        return float(val) if np.isfinite(val) else None
+    return float(prep["o"][i])
+
+
 def _nowick_side_at(prep: dict, i: int, max_wick_frac: float = 0.0,
                     min_body_atr: float = 0.0) -> int:
     """Свеча без тени на ведущей стороне: +1 бычья (low≈open, close>open),
@@ -1283,6 +1561,20 @@ def signal_at(prep: dict, defn: dict, i: int, *, funding_sums: np.ndarray | None
                 side = 1
             elif prev_c < poc and float(h[i]) >= poc and float(c[i]) < poc:
                 side = -1
+    elif etype == "breakout_retest":
+        lb = int(entry["lookback"])
+        ph = _prior_high(prep, lb)[i]
+        pl = _prior_low(prep, lb)[i]
+        if np.isfinite(ph) and c[i] > ph:
+            side = 1
+        elif np.isfinite(pl) and c[i] < pl:
+            side = -1
+    elif etype == "orb_breakout":
+        side = int(_orb_signal_arrays(prep, entry)[i])
+    elif etype == "choch_fvg_fade":
+        side = int(_choch_fvg_arrays(prep, entry)[0][i])
+    elif etype == "sweep_continuation":
+        side = int(_sweep_signal_arrays(prep, entry)[i])
     if side == 0:
         return 0
     direction = defn.get("direction", "both")
@@ -1579,7 +1871,10 @@ def run_symbol(defn: dict, symbol: str, prep: dict, *, funding: list[dict] | Non
                 pending.append(_base_trade_fields(defn, symbol, prep, i, side, None))
             break
         if is_limit:
-            limit_price = float(prep["o"][i])
+            limit_price = _limit_price_at(prep, defn, i, side)
+            if limit_price is None:
+                i += 1
+                continue
             window_hours = float(defn["entry"].get("window_hours", 24))
             window_bars = max(1, int(round(window_hours * 3600.0 / tf_sec)))
             end_k = min(i + window_bars, n - 1)

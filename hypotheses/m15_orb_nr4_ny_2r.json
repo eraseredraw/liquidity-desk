@@ -1,0 +1,37 @@
+{
+  "id": "m15_orb_nr4_ny_2r",
+  "title": "M15 ORB NR4: пробой opening range Нью-Йорка 13:30 UTC, цель 2R",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "orb_breakout",
+    "session_open_utc": "13:30",
+    "or_bars": 4,
+    "nr_days": 4
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "ORB NR4 от открытия Нью-Йорка 13:30 UTC: opening range = первые 4 бара M15 (13:30–14:15), пробой close за границей, фильтр NR4 по предыдущему дню, стоп 1×ATR14, цель 2R, удержание 32 бара M15, все 10 символов.",
+  "registered_at": "2027-01-02"
+}

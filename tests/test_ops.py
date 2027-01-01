@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import fcntl
 import gzip
+import importlib.util
+import json
 import os
 import socket
 import subprocess
@@ -10,6 +12,7 @@ import sys
 import threading
 import time
 from contextlib import contextmanager
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -22,6 +25,7 @@ MAIN_SCRIPTS = (
     "run_desk.sh",
     "watchdog.sh",
     "watchdog_loop.sh",
+    "scheduler_loop.sh",
     "backup_journal.sh",
     "backfill_weekly.sh",
     "install.sh",
@@ -226,6 +230,7 @@ def test_ops_scripts_exist_executable_and_strict():
     lib = OPS / "lib.sh"
     assert lib.is_file()
     assert "is_our_desk_pid" in lib.read_text(encoding="utf-8")
+    assert (OPS / "scheduler.py").is_file()
 
 
 def test_ops_bash_syntax_ok():
@@ -674,9 +679,10 @@ def test_install_print_status_and_help(tmp_path):
     assert res.returncode == 0, res.stderr
     out = res.stdout
     assert "systemd" in out
-    assert "watchdog_loop.sh" in out
+    assert "scheduler_loop.sh" in out
     assert "backup_journal.sh" in out
     assert "backfill_weekly.sh" in out
+    assert "ops_schedule.json" in out
     assert "ops/README.md" in out
 
     res_status = _run([str(OPS / "install.sh"), "status"], env)
@@ -685,6 +691,8 @@ def test_install_print_status_and_help(tmp_path):
     assert "недоступен" in res_status.stdout
     assert "health:" in res_status.stdout
     assert "desk_app: не запущен" in res_status.stdout
+    assert "планировщик: не запущен" in res_status.stdout
+    assert "расписание:" in res_status.stdout
 
     res_help = _run([str(OPS / "install.sh"), "help"], env)
     assert res_help.returncode == 0
@@ -694,47 +702,57 @@ def test_install_print_status_and_help(tmp_path):
     assert res_bad.returncode == 2
 
 
-def test_install_fallback_loop_start_idempotent_and_uninstall(tmp_path):
+def test_install_fallback_scheduler_start_idempotent_and_uninstall(tmp_path):
     root = tmp_path
     var = root / "var"
     var.mkdir()
     calls = tmp_path / "calls.log"
-    _write_stub(root / "ops" / "watchdog.sh", (
-        "#!/usr/bin/env bash\n"
-        "echo tick >> \"$LOOP_CALLS\"\n"
-    ))
-    for name in ("watchdog_loop.sh", "lib.sh"):
+    _make_scheduler_stubs(root)
+    for name in ("scheduler_loop.sh", "scheduler.py", "lib.sh"):
         target = root / "ops" / name
         target.write_text((OPS / name).read_text(encoding="utf-8"), encoding="utf-8")
         target.chmod(0o755)
+    now = datetime.now(timezone.utc)
+    mod = _load_scheduler()
+    (var / "ops_schedule.json").write_text(json.dumps({
+        "last_backup_date": now.date().isoformat(),
+        "last_backfill_week": mod.iso_week_key(now),
+    }), encoding="utf-8")
     port = _free_port()
     env = _clean_env(
         LD_REPO_ROOT=root, LD_VAR_DIR=var, LD_DESK_PORT=str(port),
-        LD_FORCE_SYSTEMD="0", LD_WATCHDOG_INTERVAL_SEC="1",
-        LOOP_CALLS=str(calls),
+        LD_FORCE_SYSTEMD="0", LD_SCHEDULER_INTERVAL_SEC="1",
+        LD_WATCHDOG_INTERVAL_SEC="1", LD_PYTHON=sys.executable,
+        SCHED_CALLS=str(calls),
+        LD_SCHEDULER_WATCHDOG_CMD=str(root / "ops" / "watchdog.sh"),
+        LD_SCHEDULER_BACKUP_CMD=str(root / "ops" / "backup_journal.sh"),
+        LD_SCHEDULER_BACKFILL_CMD=str(root / "ops" / "backfill_weekly.sh"),
     )
-    pid_file = var / "watchdog_loop.pid"
+    pid_file = var / "scheduler_loop.pid"
     loop_pid = None
     try:
         res = _run([str(OPS / "install.sh"), "install"], env)
         assert res.returncode == 0, res.stderr
-        deadline = time.time() + 5
-        while time.time() < deadline and not pid_file.exists():
-            time.sleep(0.05)
-        assert pid_file.exists(), res.stdout + res.stderr
+        assert _wait_for(lambda: pid_file.exists(), timeout=5), res.stdout + res.stderr
         loop_pid = int(pid_file.read_text(encoding="utf-8").strip())
         assert _pid_alive(loop_pid)
+        assert _wait_for(
+            lambda: calls.exists() and "watchdog" in calls.read_text(encoding="utf-8"),
+            timeout=5)
+        assert calls.read_text(encoding="utf-8").splitlines().count("backup") == 0
+        assert calls.read_text(encoding="utf-8").splitlines().count("backfill") == 0
 
         res2 = _run([str(OPS / "install.sh"), "install"], env)
         assert res2.returncode == 0, res2.stderr
-        assert "уже запущена" in res2.stdout
+        assert "уже запущен" in res2.stdout
+
+        res_status = _run([str(OPS / "install.sh"), "status"], env)
+        assert res_status.returncode == 0, res_status.stderr
+        assert "планировщик: работает" in res_status.stdout
 
         res_un = _run([str(OPS / "install.sh"), "uninstall"], env)
         assert res_un.returncode == 0, res_un.stderr
-        deadline = time.time() + 3
-        while time.time() < deadline and _pid_alive(loop_pid):
-            time.sleep(0.05)
-        assert not _pid_alive(loop_pid)
+        assert _wait_for(lambda: not _pid_alive(loop_pid), timeout=3)
         assert not pid_file.exists()
     finally:
         if loop_pid and _pid_alive(loop_pid):
@@ -744,12 +762,312 @@ def test_install_fallback_loop_start_idempotent_and_uninstall(tmp_path):
                 pass
 
 
+def test_install_fallback_replaces_legacy_watchdog_loop(tmp_path):
+    root = tmp_path
+    var = root / "var"
+    var.mkdir()
+    _make_scheduler_stubs(root)
+    for name in ("scheduler_loop.sh", "scheduler.py", "lib.sh"):
+        target = root / "ops" / name
+        target.write_text((OPS / name).read_text(encoding="utf-8"), encoding="utf-8")
+        target.chmod(0o755)
+    now = datetime.now(timezone.utc)
+    mod = _load_scheduler()
+    (var / "ops_schedule.json").write_text(json.dumps({
+        "last_backup_date": now.date().isoformat(),
+        "last_backfill_week": mod.iso_week_key(now),
+    }), encoding="utf-8")
+    legacy = subprocess.Popen(
+        [sys.executable, "-c", "import time; time.sleep(120)", "watchdog_loop.sh"],
+        cwd=str(root), env=_clean_env(),
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    (var / "watchdog_loop.pid").write_text(f"{legacy.pid}\n", encoding="utf-8")
+    calls = tmp_path / "calls.log"
+    port = _free_port()
+    env = _clean_env(
+        LD_REPO_ROOT=root, LD_VAR_DIR=var, LD_DESK_PORT=str(port),
+        LD_FORCE_SYSTEMD="0", LD_SCHEDULER_INTERVAL_SEC="1",
+        LD_PYTHON=sys.executable, SCHED_CALLS=str(calls),
+        LD_SCHEDULER_WATCHDOG_CMD=str(root / "ops" / "watchdog.sh"),
+        LD_SCHEDULER_BACKUP_CMD=str(root / "ops" / "backup_journal.sh"),
+        LD_SCHEDULER_BACKFILL_CMD=str(root / "ops" / "backfill_weekly.sh"),
+    )
+    try:
+        res = _run([str(OPS / "install.sh"), "install"], env)
+        assert res.returncode == 0, res.stderr
+        assert "старая watchdog-петля" in res.stdout
+        assert _wait_for(lambda: not _pid_alive(legacy.pid), timeout=3)
+        assert not (var / "watchdog_loop.pid").exists()
+        assert _wait_for(lambda: (var / "scheduler_loop.pid").exists(), timeout=5)
+        sched_pid = int((var / "scheduler_loop.pid").read_text(encoding="utf-8").strip())
+        assert _pid_alive(sched_pid)
+    finally:
+        _stop_proc(legacy)
+        _kill_pidfile(var / "scheduler_loop.pid")
+
+
+def _load_scheduler():
+    spec = importlib.util.spec_from_file_location(
+        "ld_ops_scheduler", OPS / "scheduler.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _dt(year, month, day, hour=0, minute=0):
+    return datetime(year, month, day, hour, minute, tzinfo=timezone.utc)
+
+
+def _make_action_stub(path: Path, name: str, rc_env: str | None = None) -> Path:
+    lines = [
+        "#!/usr/bin/env bash",
+        f"echo {name} >> \"$SCHED_CALLS\"",
+        f"exit \"${{{rc_env}:-0}}\"" if rc_env else "exit 0",
+    ]
+    return _write_stub(path, "\n".join(lines) + "\n")
+
+
+def _make_scheduler_stubs(root: Path):
+    _make_action_stub(root / "ops" / "watchdog.sh", "watchdog")
+    _make_action_stub(root / "ops" / "backup_journal.sh", "backup",
+                      rc_env="STUB_BACKUP_RC")
+    _make_action_stub(root / "ops" / "backfill_weekly.sh", "backfill",
+                      rc_env="STUB_BACKFILL_RC")
+
+
+def _sched_env(root: Path, var: Path, calls: Path, **extra):
+    base = dict(
+        LD_REPO_ROOT=str(root),
+        LD_VAR_DIR=str(var),
+        LD_SCHEDULER_WATCHDOG_CMD=str(root / "ops" / "watchdog.sh"),
+        LD_SCHEDULER_BACKUP_CMD=str(root / "ops" / "backup_journal.sh"),
+        LD_SCHEDULER_BACKFILL_CMD=str(root / "ops" / "backfill_weekly.sh"),
+        SCHED_CALLS=str(calls),
+        LD_SCHEDULER_RETRY_SEC="1800",
+        LD_BACKUP_AT_UTC="03:15",
+        LD_BACKFILL_AT_UTC="04:30",
+    )
+    base.update(extra)
+    return _clean_env(**base)
+
+
+def test_scheduler_backup_slot_and_retry():
+    mod = _load_scheduler()
+    assert not mod.backup_due({}, _dt(2027, 1, 1, 3, 14), "03:15", 1800)
+    assert mod.backup_due({}, _dt(2027, 1, 1, 3, 15), "03:15", 1800)
+    assert not mod.backup_due(
+        {"last_backup_date": "2027-01-01"}, _dt(2027, 1, 1, 12, 0), "03:15", 1800)
+    assert not mod.backup_due(
+        {"last_backup_date": "2027-01-01"}, _dt(2027, 1, 2, 3, 14), "03:15", 1800)
+    assert mod.backup_due(
+        {"last_backup_date": "2027-01-01"}, _dt(2027, 1, 2, 3, 15), "03:15", 1800)
+    failed = {"last_backup_attempt_utc": "2027-01-02T03:15:00Z"}
+    assert not mod.backup_due(failed, _dt(2027, 1, 2, 3, 20), "03:15", 1800)
+    assert mod.backup_due(failed, _dt(2027, 1, 2, 3, 45), "03:15", 1800)
+    assert mod.parse_hhmm("25:99", "03:15").strftime("%H:%M") == "03:15"
+
+
+def test_scheduler_backfill_week_logic():
+    mod = _load_scheduler()
+    sunday = _dt(2027, 1, 3, 4, 30)
+    assert sunday.weekday() == 6
+    week = mod.iso_week_key(sunday)
+    assert not mod.backfill_due({}, _dt(2027, 1, 3, 4, 29), "04:30", 1800)
+    assert mod.backfill_due({}, sunday, "04:30", 1800)
+    assert not mod.backfill_due(
+        {"last_backfill_week": week}, _dt(2027, 1, 3, 12, 0), "04:30", 1800)
+    after_sun = {
+        "last_backfill_week": week,
+        "last_backfill_utc": "2027-01-03T04:30:00Z",
+    }
+    assert not mod.backfill_due(after_sun, _dt(2027, 1, 4, 5, 0), "04:30", 1800)
+    assert not mod.backfill_due(after_sun, _dt(2027, 1, 9, 23, 0), "04:30", 1800)
+    assert mod.backfill_due(after_sun, _dt(2027, 1, 10, 4, 30), "04:30", 1800)
+    missed = {
+        "last_backfill_week": mod.iso_week_key(_dt(2026, 12, 27, 4, 30)),
+        "last_backfill_utc": "2026-12-27T04:30:00Z",
+    }
+    assert mod.backfill_due(missed, _dt(2027, 1, 4, 5, 0), "04:30", 1800)
+    assert not mod.backfill_due({}, _dt(2027, 1, 1, 12, 0), "04:30", 1800)
+    failed = {"last_backfill_attempt_utc": "2027-01-03T04:30:00Z"}
+    assert not mod.backfill_due(failed, _dt(2027, 1, 3, 4, 40), "04:30", 1800)
+    assert mod.backfill_due(failed, _dt(2027, 1, 3, 5, 1), "04:30", 1800)
+
+
+def test_scheduler_state_atomic_and_corrupt(tmp_path):
+    mod = _load_scheduler()
+    path = tmp_path / "sub" / "ops_schedule.json"
+    state = mod.load_state(path)
+    assert state["last_backup_date"] is None
+    assert state["last_tick_utc"] is None
+    state["last_backup_date"] = "2027-01-01"
+    state["last_backup_utc"] = "2027-01-01T03:15:00Z"
+    mod.save_state(path, state)
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    assert raw["last_backup_date"] == "2027-01-01"
+    assert not list(path.parent.glob("*.tmp-*"))
+    path.write_text("{broken", encoding="utf-8")
+    assert mod.load_state(path)["last_backup_date"] is None
+
+
+def test_scheduler_tick_slots_no_duplicates(tmp_path):
+    root = tmp_path
+    var = root / "var"
+    var.mkdir()
+    _make_scheduler_stubs(root)
+    calls = tmp_path / "calls.log"
+    env = _sched_env(root, var, calls)
+    now = "2027-01-03T04:30:00Z"
+    r1 = _run([sys.executable, str(OPS / "scheduler.py"), "tick", "--now", now], env)
+    assert r1.returncode == 0, r1.stderr
+    out1 = json.loads(r1.stdout)
+    assert out1["watchdog"] == "ok"
+    assert out1["backup"] == "ok"
+    assert out1["backfill"] == "ok"
+    assert calls.read_text(encoding="utf-8").splitlines() == [
+        "watchdog", "backup", "backfill"]
+    state = json.loads((var / "ops_schedule.json").read_text(encoding="utf-8"))
+    assert state["last_backup_date"] == "2027-01-03"
+    assert state["last_backup_utc"] == now
+    assert state["last_backfill_utc"] == now
+    assert state["last_tick_utc"] == now
+    mod = _load_scheduler()
+    assert state["last_backfill_week"] == mod.iso_week_key(_dt(2027, 1, 3, 4, 30))
+
+    r2 = _run([sys.executable, str(OPS / "scheduler.py"), "tick", "--now", now], env)
+    assert r2.returncode == 0, r2.stderr
+    out2 = json.loads(r2.stdout)
+    assert out2["watchdog"] == "ok"
+    assert out2["backup"] == "skipped"
+    assert out2["backfill"] == "skipped"
+    assert calls.read_text(encoding="utf-8").splitlines() == [
+        "watchdog", "backup", "backfill", "watchdog"]
+
+    r3 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-04T03:14:00Z"], env)
+    assert json.loads(r3.stdout)["backup"] == "skipped"
+    r4 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-04T03:15:00Z"], env)
+    out4 = json.loads(r4.stdout)
+    assert out4["backup"] == "ok"
+    assert out4["backfill"] == "skipped"
+    lines = calls.read_text(encoding="utf-8").splitlines()
+    assert lines.count("watchdog") == 4
+    assert lines.count("backup") == 2
+    assert lines.count("backfill") == 1
+
+
+def test_scheduler_tick_failure_logs_and_retries(tmp_path):
+    root = tmp_path
+    var = root / "var"
+    var.mkdir()
+    _make_scheduler_stubs(root)
+    calls = tmp_path / "calls.log"
+    env = _sched_env(root, var, calls, STUB_BACKUP_RC="2")
+    r1 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-03T04:30:00Z"], env)
+    assert r1.returncode == 0, r1.stderr
+    out1 = json.loads(r1.stdout)
+    assert out1["backup"] == "error"
+    assert out1["backfill"] == "ok"
+    state = json.loads((var / "ops_schedule.json").read_text(encoding="utf-8"))
+    assert state["last_backup_date"] is None
+    assert state["last_backup_attempt_utc"] == "2027-01-03T04:30:00Z"
+    log = (var / "logs" / "ops_scheduler.log").read_text(encoding="utf-8")
+    assert "бэкап не удался" in log
+
+    r2 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-03T04:40:00Z"], env)
+    assert json.loads(r2.stdout)["backup"] == "skipped"
+    assert calls.read_text(encoding="utf-8").splitlines().count("backup") == 1
+
+    env_ok = dict(env, STUB_BACKUP_RC="0")
+    r3 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-03T05:01:00Z"], env_ok)
+    assert json.loads(r3.stdout)["backup"] == "ok"
+    state = json.loads((var / "ops_schedule.json").read_text(encoding="utf-8"))
+    assert state["last_backup_date"] == "2027-01-03"
+    assert calls.read_text(encoding="utf-8").splitlines().count("backup") == 2
+
+    r4 = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+               "--now", "2027-01-03T12:00:00Z"], env_ok)
+    assert json.loads(r4.stdout)["backup"] == "skipped"
+
+
+def test_scheduler_dry_run_does_not_execute_or_write_state(tmp_path):
+    root = tmp_path
+    var = root / "var"
+    var.mkdir()
+    _make_scheduler_stubs(root)
+    calls = tmp_path / "calls.log"
+    env = _sched_env(root, var, calls)
+    r = _run([sys.executable, str(OPS / "scheduler.py"), "tick",
+              "--now", "2027-01-03T04:30:00Z", "--dry-run"], env)
+    assert r.returncode == 0, r.stderr
+    out = json.loads(r.stdout)
+    assert out["actions"] == ["backup", "backfill"]
+    assert out["watchdog"] == "dry_run"
+    assert out["backup"] == "dry_run"
+    assert out["backfill"] == "dry_run"
+    assert not calls.exists()
+    assert not (var / "ops_schedule.json").exists()
+
+
+def test_scheduler_loop_runs_watchdog_and_stops_cleanly(tmp_path):
+    root = tmp_path
+    var = root / "var"
+    var.mkdir()
+    _make_scheduler_stubs(root)
+    calls = tmp_path / "calls.log"
+    now = datetime.now(timezone.utc)
+    mod = _load_scheduler()
+    (var / "ops_schedule.json").write_text(json.dumps({
+        "last_backup_date": now.date().isoformat(),
+        "last_backfill_week": mod.iso_week_key(now),
+    }), encoding="utf-8")
+    env = _clean_env(
+        LD_REPO_ROOT=root, LD_VAR_DIR=var, LD_DESK_PORT=str(_free_port()),
+        LD_SCHEDULER_INTERVAL_SEC="0.2", LD_PYTHON=sys.executable,
+        SCHED_CALLS=str(calls),
+        LD_SCHEDULER_WATCHDOG_CMD=str(root / "ops" / "watchdog.sh"),
+        LD_SCHEDULER_BACKUP_CMD=str(root / "ops" / "backup_journal.sh"),
+        LD_SCHEDULER_BACKFILL_CMD=str(root / "ops" / "backfill_weekly.sh"),
+        LD_SCHEDULER_RETRY_SEC="1800",
+    )
+    proc = subprocess.Popen(
+        [str(OPS / "scheduler_loop.sh")], env=env,
+        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        assert _wait_for(
+            lambda: calls.exists()
+            and calls.read_text(encoding="utf-8").splitlines().count("watchdog") >= 2,
+            timeout=6)
+        lines = calls.read_text(encoding="utf-8").splitlines()
+        assert lines.count("watchdog") >= 2
+        assert lines.count("backup") == 0
+        assert lines.count("backfill") == 0
+        pid_file = var / "scheduler_loop.pid"
+        assert pid_file.is_file()
+        assert int(pid_file.read_text(encoding="utf-8").strip()) == proc.pid
+        proc.terminate()
+        proc.wait(timeout=5)
+        assert not pid_file.exists()
+        log = (var / "logs" / "ops_scheduler.log").read_text(encoding="utf-8")
+        assert "scheduler-loop" in log
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait(timeout=5)
+
+
 def test_ops_docs_cover_scripts_and_units():
     readme = (OPS / "README.md").read_text(encoding="utf-8")
     for token in (
         "run_desk.sh", "watchdog.sh", "backup_journal.sh", "backfill_weekly.sh",
         "install.sh", "liquidity-desk.service", "watchdog.timer", "backup.timer",
         "backfill.timer", "LD_DESK_PORT", "systemd", "watchdog_loop.sh",
+        "scheduler_loop.sh", "scheduler.py", "ops_schedule.json",
+        "LD_BACKUP_AT_UTC", "LD_BACKFILL_AT_UTC", "ops_scheduler.log",
     ):
         assert token in readme, token
     assert "честност" not in readme.lower()
@@ -757,3 +1075,4 @@ def test_ops_docs_cover_scripts_and_units():
     assert "ops/README.md" in root_readme
     assert "ops/watchdog.sh" in root_readme
     assert "ops/backup_journal.sh" in root_readme
+    assert "ops/scheduler_loop.sh" in root_readme

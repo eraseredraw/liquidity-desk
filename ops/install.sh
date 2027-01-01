@@ -2,7 +2,8 @@
 # ops/install.sh — установка/печать инструкций по эксплуатации liquidity-desk.
 # Режимы: status (по умолчанию — печать инструкций), install, uninstall, help.
 # systemd определяется по /run/systemd/system и systemctl is-system-running;
-# если его нет — включается fallback: watchdog-петля через nohup + cron-строки.
+# если его нет — включается fallback-планировщик scheduler_loop.sh через nohup
+# (watchdog каждый тик + ежедневный бэкап + недельный бэкфилл).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -49,11 +50,6 @@ systemd_state() {
   esac
 }
 
-print_cron_lines() {
-  printf '15 3 * * * %s/ops/backup_journal.sh >> %s/backup.log 2>&1\n' "$ROOT" "$LOG_DIR"
-  printf '30 4 * * 0 %s/ops/backfill_weekly.sh >> %s/backfill.log 2>&1\n' "$ROOT" "$LOG_DIR"
-}
-
 print_instructions() {
   local state=""
   state="$(systemd_state || true)"
@@ -82,10 +78,15 @@ systemd:  $(if systemd_state >/dev/null; then printf 'доступен (%s)' "$s
 
 --- Если systemd недоступен (fallback) ---
   $ROOT/ops/install.sh install
-  # вручную:
-  setsid nohup $ROOT/ops/watchdog_loop.sh >> $LOG_DIR/watchdog.log 2>&1 < /dev/null &
-  # бэкап и бэкфилл — через cron (или вручную):
-$(print_cron_lines)
+  # вручную (один планировщик на всё):
+  setsid nohup $ROOT/ops/scheduler_loop.sh >> $LOG_DIR/ops_scheduler.log 2>&1 < /dev/null &
+  # планировщик сам вызывает:
+  #   watchdog.sh — каждый тик (LD_WATCHDOG_INTERVAL_SEC, 120 с);
+  #   backup_journal.sh — раз в сутки после LD_BACKUP_AT_UTC (03:15 UTC);
+  #   backfill_weekly.sh — по воскресеньям после LD_BACKFILL_AT_UTC (04:30 UTC),
+  #     плюс догон, если с прошлого бэкфилла прошло >= 7 дней.
+  # состояние слотов: $VAR_DIR/ops_schedule.json, лог: $LOG_DIR/ops_scheduler.log
+  # watchdog_loop.sh остаётся для ручного запуска одного watchdog.
 
 Отключение:
   $ROOT/ops/install.sh uninstall
@@ -100,51 +101,57 @@ render_unit() {
   mv -f "$dest.tmp.$$" "$dest"
 }
 
-loop_pid_alive() {
-  local pid=""
-  [[ -f "$VAR_DIR/watchdog_loop.pid" ]] || return 1
-  pid="$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)"
+process_pid_alive() {
+  local pid_file="$1" pattern="$2" pid="" cmdline
+  [[ -f "$pid_file" ]] || return 1
+  pid="$(tr -dc '0-9' < "$pid_file" 2>/dev/null || true)"
   [[ -n "$pid" ]] || return 1
   pid_alive "$pid" || return 1
-  local cmdline
   cmdline="$({ tr '\0' ' ' < "/proc/$pid/cmdline"; } 2>/dev/null || true)"
-  [[ "$cmdline" == *"watchdog_loop.sh"* ]]
+  [[ "$cmdline" == *"$pattern"* ]]
 }
 
-start_fallback_loop() {
-  mkdir -p "$VAR_DIR" "$LOG_DIR"
-  if loop_pid_alive; then
-    printf 'watchdog-петля уже запущена pid=%s\n' \
-      "$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)"
+scheduler_loop_pid_alive() {
+  process_pid_alive "$VAR_DIR/scheduler_loop.pid" "scheduler_loop.sh"
+}
+
+watchdog_loop_pid_alive() {
+  process_pid_alive "$VAR_DIR/watchdog_loop.pid" "watchdog_loop.sh"
+}
+
+stop_loop_process() {
+  local pid_file="$1" pattern="$2" label="$3" pid=""
+  if ! process_pid_alive "$pid_file" "$pattern"; then
+    printf '%s не запущена\n' "$label"
     return 0
   fi
-  setsid nohup "$ROOT/ops/watchdog_loop.sh" >> "$LOG_DIR/watchdog.log" 2>&1 < /dev/null &
+  pid="$(tr -dc '0-9' < "$pid_file" 2>/dev/null || true)"
+  kill -TERM "$pid" 2>/dev/null || true
   sleep 0.5
-  if loop_pid_alive; then
-    printf 'watchdog-петля запущена pid=%s (лог: %s/watchdog.log)\n' \
-      "$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)" "$LOG_DIR"
-  else
-    printf 'watchdog-петля не подтвердилась; проверьте %s/watchdog.log\n' "$LOG_DIR"
-  fi
+  if process_pid_alive "$pid_file" "$pattern"; then kill -KILL "$pid" 2>/dev/null || true; fi
+  rm -f "$pid_file"
+  printf '%s остановлена pid=%s\n' "$label" "$pid"
 }
 
-install_cron() {
-  local current=""
-  if command -v crontab >/dev/null 2>&1; then
-    current="$(crontab -l 2>/dev/null || true)"
-    if [[ "$current" != *"# liquidity-desk ops"* ]]; then
-      {
-        if [[ -n "$current" ]]; then printf '%s\n' "$current"; fi
-        printf '# liquidity-desk ops\n'
-        print_cron_lines
-      } | crontab -
-      printf 'cron: задачи добавлены\n'
-    else
-      printf 'cron: задачи уже установлены\n'
-    fi
+start_scheduler_loop() {
+  mkdir -p "$VAR_DIR" "$LOG_DIR"
+  if watchdog_loop_pid_alive; then
+    stop_loop_process "$VAR_DIR/watchdog_loop.pid" "watchdog_loop.sh" \
+      "старая watchdog-петля"
+    printf 'заменена планировщиком (watchdog + бэкап + бэкфилл)\n'
+  fi
+  if scheduler_loop_pid_alive; then
+    printf 'планировщик уже запущен pid=%s\n' \
+      "$(tr -dc '0-9' < "$VAR_DIR/scheduler_loop.pid" 2>/dev/null || true)"
+    return 0
+  fi
+  setsid nohup "$ROOT/ops/scheduler_loop.sh" >> "$LOG_DIR/ops_scheduler.log" 2>&1 < /dev/null &
+  sleep 0.5
+  if scheduler_loop_pid_alive; then
+    printf 'планировщик запущен pid=%s (лог: %s/ops_scheduler.log)\n' \
+      "$(tr -dc '0-9' < "$VAR_DIR/scheduler_loop.pid" 2>/dev/null || true)" "$LOG_DIR"
   else
-    printf 'cron недоступен (нет crontab); добавьте строки вручную:\n'
-    print_cron_lines
+    printf 'планировщик не подтвердился; проверьте %s/ops_scheduler.log\n' "$LOG_DIR"
   fi
 }
 
@@ -170,9 +177,8 @@ install_systemd() {
 install_fallback() {
   local state=""
   state="$(systemd_state || true)"
-  printf 'systemd недоступен (%s); включаю fallback-режим\n' "$state"
-  start_fallback_loop
-  install_cron
+  printf 'systemd недоступен (%s); включаю fallback-планировщик\n' "$state"
+  start_scheduler_loop
   printf 'проверка: %s/ops/install.sh status\n' "$ROOT"
 }
 
@@ -197,19 +203,18 @@ do_uninstall() {
       printf 'нужны права root: sudo %s/ops/install.sh uninstall\n' "$ROOT"
     fi
   fi
-  if loop_pid_alive; then
-    local pid
-    pid="$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)"
-    kill -TERM "$pid" 2>/dev/null || true
-    sleep 0.5
-    if loop_pid_alive; then kill -KILL "$pid" 2>/dev/null || true; fi
-    rm -f "$VAR_DIR/watchdog_loop.pid"
-    printf 'watchdog-петля остановлена pid=%s\n' "$pid"
-  else
-    printf 'watchdog-петля не запущена\n'
-  fi
-  printf 'cron-строки (если ставили) удалите вручную: crontab -e (блок «# liquidity-desk ops»)\n'
+  stop_loop_process "$VAR_DIR/scheduler_loop.pid" "scheduler_loop.sh" "планировщик"
+  stop_loop_process "$VAR_DIR/watchdog_loop.pid" "watchdog_loop.sh" "watchdog-петля"
+  printf 'состояние слотов оставлено: %s/ops_schedule.json\n' "$VAR_DIR"
   printf 'сам desk_app не останавливается — при необходимости остановите его вручную\n'
+}
+
+schedule_value() {
+  local key="$1" file="$VAR_DIR/ops_schedule.json" val=""
+  if [[ -f "$file" ]]; then
+    val="$(sed -n "s/.*\"$key\": *\"\\([^\"]*\\)\".*/\\1/p" "$file" 2>/dev/null | head -n1 || true)"
+  fi
+  printf '%s' "${val:-—}"
 }
 
 do_status() {
@@ -226,7 +231,7 @@ do_status() {
     printf '  backup.timer: %s\n' "$(systemctl is-active liquidity-desk-backup.timer 2>/dev/null || true)"
     printf '  backfill.timer: %s\n' "$(systemctl is-active liquidity-desk-backfill.timer 2>/dev/null || true)"
   else
-    printf 'systemd:  недоступен (%s) — используется fallback-петля\n' "$state"
+    printf 'systemd:  недоступен (%s) — используется fallback-планировщик\n' "$state"
   fi
   body="$(curl -m 3 -fsS "http://127.0.0.1:$PORT/api/desk/health" 2>/dev/null || true)"
   if [[ "${body// /}" == *'"ok":true'* ]]; then
@@ -240,12 +245,18 @@ do_status() {
   else
     printf 'desk_app: не запущен (в этом checkout/порту)\n'
   fi
-  if loop_pid_alive; then
-    printf 'watchdog-петля: работает pid=%s\n' \
-      "$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)"
+  if scheduler_loop_pid_alive; then
+    printf 'планировщик: работает pid=%s (лог %s/ops_scheduler.log)\n' \
+      "$(tr -dc '0-9' < "$VAR_DIR/scheduler_loop.pid" 2>/dev/null || true)" "$LOG_DIR"
   else
-    printf 'watchdog-петля: не запущена\n'
+    printf 'планировщик: не запущен\n'
   fi
+  if watchdog_loop_pid_alive; then
+    printf 'watchdog-петля (устаревшая): работает pid=%s — ops/install.sh install заменит её планировщиком\n' \
+      "$(tr -dc '0-9' < "$VAR_DIR/watchdog_loop.pid" 2>/dev/null || true)"
+  fi
+  printf 'расписание: бэкап=%s, бэкфилл=%s (%s/ops_schedule.json)\n' \
+    "$(schedule_value last_backup_date)" "$(schedule_value last_backfill_week)" "$VAR_DIR"
   exit 0
 }
 
@@ -259,8 +270,8 @@ case "$ACTION" in
 Использование: ops/install.sh [status|print|install|uninstall|help]
   status     — показать состояние desk_app/health/systemd/fallback-петли (по умолчанию ничего не меняет)
   print      — напечатать инструкции по включению (режим по умолчанию)
-  install    — установить systemd-юниты или включить fallback-петлю + cron
-  uninstall  — остановить и удалить юниты/петлю
+  install    — установить systemd-юниты или включить fallback-планировщик (scheduler_loop.sh)
+  uninstall  — остановить и удалить юниты/планировщик/старую watchdog-петлю
 EOF
     ;;
   *)

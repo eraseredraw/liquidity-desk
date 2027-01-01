@@ -59,7 +59,8 @@ python -m liquidity_desk.desk.backfill --offline   # только из лока�
 - `ops/watchdog.sh` — проверка `/api/desk/health`, перезапуск после 3 неудач подряд или смерти процесса;
 - `ops/backup_journal.sh` — ежедневный gzip-бэкап журнала, состояния forward/replay и `config/costs*.json` в `var/backups/<дата>/` (14 дней, без секретов);
 - `ops/backfill_weekly.sh` — недельный `python -m liquidity_desk.desk.backfill` с логом `var/logs/backfill.log` и копией журнала перед прогоном;
-- `ops/install.sh` — `status` / `print` (инструкции) / `install` / `uninstall`: systemd-юниты `ops/liquidity-desk*.service|timer` либо fallback-петля через `nohup` + cron, если systemd недоступен.
+- `ops/scheduler_loop.sh` + `ops/scheduler.py` — fallback-планировщик без systemd и cron: watchdog каждый тик, бэкап после `LD_BACKUP_AT_UTC` (03:15 UTC), бэкфилл по воскресеньям после `LD_BACKFILL_AT_UTC` (04:30 UTC) с догоном ≥7 дней; состояние `var/ops_schedule.json`, лог `var/logs/ops_scheduler.log`.
+- `ops/install.sh` — `status` / `print` (инструкции) / `install` / `uninstall`: systemd-юниты `ops/liquidity-desk*.service|timer` либо fallback-планировщик через `nohup`, если systemd недоступен.
 
 ```bash
 ops/install.sh status   # что где и что сейчас работает

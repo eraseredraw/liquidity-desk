@@ -1,0 +1,35 @@
+{
+  "id": "m15_donchian20_trend_with",
+  "title": "M15 Donchian-20, только по тренду EMA50/200, интрадей",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Трендовый фильтр: только пробои в сторону EMA50/EMA200 на M15. Проверяем, отсекают ли пробои против тренда ложные входы.",
+  "registered_at": "2027-01-01"
+}

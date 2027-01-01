@@ -1,0 +1,35 @@
+{
+  "id": "d1_momentum_cont5_swing",
+  "title": "D1 продолжение импульса 5 дней, свинг 1–5 дней",
+  "family": "momentum",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "momentum_continuation",
+    "lookback": 5
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Недельный моментум-пробой на D1 (5-дневный экстремум) без трендового фильтра; проверяем, есть ли у моментума край без EMA-фильтра HOME-28 C1. Стоп 1.5×ATR14, цель 2R, удержание до 5 дней.",
+  "registered_at": "2027-01-01"
+}

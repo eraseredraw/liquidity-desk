@@ -1,0 +1,35 @@
+{
+  "id": "h4_donchian20_maker",
+  "title": "H4 Donchian-20, maker-исполнение, свинг 1–5 дней",
+  "family": "breakout",
+  "horizon": "swing",
+  "tf": "4h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 2.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 30,
+  "execution": "maker_both",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Свинговая проверка исполнения: тот же H4 Donchian-20, что в h4_donchian20_swing, но вход и цель лимитом (maker_both_v1). Парная гипотеза об издержках, не подгонка параметров.",
+  "registered_at": "2027-01-01"
+}

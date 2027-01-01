@@ -1,0 +1,37 @@
+{
+  "id": "btc_rsi2_meanrev_h1",
+  "title": "BTCUSD RSI(2) mean reversion, H1, интрадей",
+  "family": "mean_reversion",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "BTCUSD"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "rsi_mean_reversion",
+    "period": 2,
+    "low": 5,
+    "high": 95
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "band_opposite",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Крипто-mean-reversion только по BTCUSD на H1: RSI(2) ≤5/≥95, цель — противоположная граница 20-барного канала, стоп 1.5×ATR14, удержание до 24 H1-баров.",
+  "registered_at": "2027-01-01"
+}

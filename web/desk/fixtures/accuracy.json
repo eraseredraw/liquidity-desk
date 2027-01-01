@@ -1,0 +1,110 @@
+{
+  "generated_at_utc": "2027-01-01T09:55:00Z",
+  "groups": [
+    {
+      "rule_id": "orb_m15",
+      "rule_version": "1",
+      "setup_name": "ORB M15",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "n": 120,
+      "hit_rate": 0.58,
+      "hit_rate_ci": [
+        0.49,
+        0.66
+      ],
+      "oos_n": 40,
+      "oos_hit_rate": 0.55,
+      "avg_r": 0.21,
+      "avg_time_to_target_bars": 6,
+      "false_rate": 0.42,
+      "max_losing_streak": 4,
+      "verdict": "active",
+      "caveat": "выборка 120, OOS 40"
+    },
+    {
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "symbol": "SOLUSD",
+      "tf": "15m",
+      "n": 64,
+      "hit_rate": 0.55,
+      "hit_rate_ci": [
+        0.43,
+        0.67
+      ],
+      "oos_n": 21,
+      "oos_hit_rate": 0.52,
+      "avg_r": 0.18,
+      "avg_time_to_target_bars": 5,
+      "false_rate": 0.45,
+      "max_losing_streak": 3,
+      "verdict": "active",
+      "caveat": "выборка 64, OOS 21"
+    },
+    {
+      "rule_id": "sweep_reclaim_m15",
+      "rule_version": "2",
+      "setup_name": "Sweep+Reclaim",
+      "symbol": "XAUUSD",
+      "tf": "15m",
+      "n": 18,
+      "hit_rate": 0.5,
+      "hit_rate_ci": [
+        0.29,
+        0.71
+      ],
+      "oos_n": 0,
+      "oos_hit_rate": null,
+      "avg_r": 0.08,
+      "avg_time_to_target_bars": 5,
+      "false_rate": 0.5,
+      "max_losing_streak": 3,
+      "verdict": "probation",
+      "caveat": "выборка 18 < 30, OOS нет"
+    },
+    {
+      "rule_id": "fvg_retest_m15",
+      "rule_version": "1",
+      "setup_name": "FVG Retest",
+      "symbol": "ETHUSD",
+      "tf": "15m",
+      "n": 38,
+      "hit_rate": 0.39,
+      "hit_rate_ci": [
+        0.25,
+        0.55
+      ],
+      "oos_n": 14,
+      "oos_hit_rate": 0.33,
+      "avg_r": -0.04,
+      "avg_time_to_target_bars": 7,
+      "false_rate": 0.61,
+      "max_losing_streak": 5,
+      "verdict": "no_edge",
+      "caveat": "expectancy −0.04R после издержек (n=38)"
+    },
+    {
+      "rule_id": "d1_breakout",
+      "rule_version": "1",
+      "setup_name": "D1 Breakout",
+      "symbol": "EURUSD",
+      "tf": "1h",
+      "n": 210,
+      "hit_rate": 0.47,
+      "hit_rate_ci": [
+        0.4,
+        0.54
+      ],
+      "oos_n": 62,
+      "oos_hit_rate": 0.45,
+      "avg_r": 0.12,
+      "avg_time_to_target_bars": 11,
+      "false_rate": 0.53,
+      "max_losing_streak": 6,
+      "verdict": "active",
+      "caveat": "выборка 210, OOS 62"
+    }
+  ]
+}

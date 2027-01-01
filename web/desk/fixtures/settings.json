@@ -1,0 +1,85 @@
+{
+  "watchlist": [
+    {
+      "symbol": "BTCUSD",
+      "name": "Bitcoin",
+      "precision": 2
+    },
+    {
+      "symbol": "SOLUSD",
+      "name": "Solana",
+      "precision": 2
+    },
+    {
+      "symbol": "XAUUSD",
+      "name": "Золото",
+      "precision": 2
+    },
+    {
+      "symbol": "EURUSD",
+      "name": "EUR/USD",
+      "precision": 5
+    },
+    {
+      "symbol": "ETHUSD",
+      "name": "Ethereum",
+      "precision": 2
+    }
+  ],
+  "available_symbols": [
+    {
+      "symbol": "BTCUSD",
+      "name": "Bitcoin",
+      "precision": 2
+    },
+    {
+      "symbol": "SOLUSD",
+      "name": "Solana",
+      "precision": 2
+    },
+    {
+      "symbol": "XAUUSD",
+      "name": "Золото",
+      "precision": 2
+    },
+    {
+      "symbol": "EURUSD",
+      "name": "EUR/USD",
+      "precision": 5
+    },
+    {
+      "symbol": "ETHUSD",
+      "name": "Ethereum",
+      "precision": 2
+    },
+    {
+      "symbol": "USDJPY",
+      "name": "USD/JPY",
+      "precision": 3
+    },
+    {
+      "symbol": "GBPUSD",
+      "name": "GBP/USD",
+      "precision": 5
+    },
+    {
+      "symbol": "ADAUSD",
+      "name": "Cardano",
+      "precision": 2
+    }
+  ],
+  "timeframes": [
+    "15m",
+    "1h",
+    "1d"
+  ],
+  "alert_channels": [
+    "telegram"
+  ],
+  "locale": "ru",
+  "risk": {
+    "risk_per_trade_pct": 0.5,
+    "daily_loss_limit_pct": 2,
+    "max_open_positions": 3
+  }
+}

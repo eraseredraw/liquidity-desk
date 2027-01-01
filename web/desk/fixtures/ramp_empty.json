@@ -1,0 +1,14 @@
+{
+  "summary": {
+    "chains_active": 0,
+    "positive_risk_chains": 0,
+    "locked_r_total": 0,
+    "worst_case_r": 0
+  },
+  "chains": [],
+  "rules": {
+    "mechanism": "Разгон — добавление к прибыльной позиции с переносом стопа в безубыток; положительный риск = locked_r ≥ |worst_case_r|.",
+    "be_rules": "Безубыток fail-closed: перенос только по подтверждённым данным (measured=true)."
+  },
+  "note": "Активных цепочек разгона нет. Кандидаты появятся после первого сигнала цепочки."
+}

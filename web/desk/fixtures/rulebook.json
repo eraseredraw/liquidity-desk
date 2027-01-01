@@ -1,0 +1,84 @@
+{
+  "rules": [
+    {
+      "id": "orb_m15",
+      "version": "1",
+      "name": "ORB M15",
+      "hypothesis": "Пробой диапазона первых 30 минут сессии с ретестом продолжает движение в сторону пробоя.",
+      "mechanism": "За границей диапазона накоплены стопы и лимитники; пробой запускает цепочку исполнений.",
+      "conditions": "09:00–09:30 UTC диапазон; закрытие M15 выше максимума с ретестом зоны входа",
+      "target_rule": "TP1 = 1R, TP2 = 2R",
+      "invalidation_rule": "закрытие 15m ниже зоны",
+      "window_bars": 32,
+      "tf": "15m",
+      "status": "active",
+      "stats": {
+        "n": 120,
+        "hit_rate": 0.58,
+        "oos_hit_rate": 0.55,
+        "avg_r": 0.21
+      },
+      "updated_at_utc": "2027-01-01T09:55:00Z"
+    },
+    {
+      "id": "sweep_reclaim_m15",
+      "version": "2",
+      "name": "Sweep+Reclaim",
+      "hypothesis": "Снятие равных хаёв/лоёв с возвратом за уровень разворачивает цену.",
+      "mechanism": "Снятие уровня собирает стопы; возврат за уровень оставляет пробойных в убытке.",
+      "conditions": "Снятие равного хая/лоя H1 + закрытие M15 обратно за уровень",
+      "target_rule": "TP1 = ближайший противоположный уровень",
+      "invalidation_rule": "закрытие 15m за снятым экстремумом",
+      "window_bars": 32,
+      "tf": "15m",
+      "status": "active",
+      "stats": {
+        "n": 82,
+        "hit_rate": 0.54,
+        "oos_hit_rate": 0.52,
+        "avg_r": 0.15
+      },
+      "updated_at_utc": "2027-01-01T09:55:00Z"
+    },
+    {
+      "id": "fvg_retest_m15",
+      "version": "1",
+      "name": "FVG Retest",
+      "hypothesis": "Возврат к незакрытому дисбалансу M15 даёт отскок.",
+      "mechanism": "Дисбаланс цены тянет аукцион обратно к центру зоны.",
+      "conditions": "FVG M15 + касание зоны",
+      "target_rule": "TP1 = 1.4R",
+      "invalidation_rule": "закрытие 15m за зоной",
+      "window_bars": 32,
+      "tf": "15m",
+      "status": "retired",
+      "stats": {
+        "n": 38,
+        "hit_rate": 0.39,
+        "oos_hit_rate": 0.33,
+        "avg_r": -0.04
+      },
+      "updated_at_utc": "2027-01-01T09:55:00Z"
+    },
+    {
+      "id": "d1_breakout",
+      "version": "1",
+      "name": "D1 Breakout",
+      "hypothesis": "Закрытие выше Donchian-20 продолжает тренд на следующий день.",
+      "mechanism": "Пробой дневного диапазона привлекает трендовый поток.",
+      "conditions": "Закрытие D1 выше Donchian-20",
+      "target_rule": "TP1 = 1.7R, TP2 = 2.9R",
+      "invalidation_rule": "закрытие дня ниже 1.0790",
+      "window_bars": 24,
+      "tf": "1h",
+      "status": "active",
+      "stats": {
+        "n": 210,
+        "hit_rate": 0.47,
+        "oos_hit_rate": 0.45,
+        "avg_r": 0.12
+      },
+      "updated_at_utc": "2027-01-01T09:55:00Z"
+    }
+  ]
+}

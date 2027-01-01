@@ -1,0 +1,15 @@
+{
+  "account": {
+    "equity": 1000,
+    "currency": "USD",
+    "risk_per_trade_pct": 0.5,
+    "daily_loss_limit_pct": 2,
+    "max_open_positions": 3
+  },
+  "today": {
+    "realized_r": 0,
+    "open_risk_r": 1,
+    "remaining_daily_r": 2,
+    "trades_closed": 0
+  }
+}

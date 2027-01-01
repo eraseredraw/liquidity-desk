@@ -1,0 +1,46 @@
+{
+  "summary": {
+    "chains_active": 1,
+    "positive_risk_chains": 0,
+    "locked_r_total": 0.5,
+    "worst_case_r": -1
+  },
+  "chains": [
+    {
+      "id": "chain_20270101T083000Z_SOLUSD",
+      "symbol": "SOLUSD",
+      "state": "active",
+      "positive_risk": false,
+      "locked_r": 0.5,
+      "worst_case_r": -1,
+      "legs": [
+        {
+          "leg": 1,
+          "entry": 182.4,
+          "stop": 184.6,
+          "size": 0.5,
+          "locked_r": 0,
+          "status": "open"
+        },
+        {
+          "leg": 2,
+          "entry": 180,
+          "stop": 181.2,
+          "size": 0.25,
+          "locked_r": 0.5,
+          "status": "open"
+        }
+      ],
+      "limits": {
+        "max_depth": 10,
+        "growth_cap": 1.25,
+        "margin_reserve": 0.25
+      },
+      "note": "Цепочка активна: база 1R, добавка 0.25R; замок 0.5R, худший случай −1.0R."
+    }
+  ],
+  "rules": {
+    "mechanism": "Разгон — добавление к прибыльной позиции с переносом стопа в безубыток; положительный риск = locked_r ≥ |worst_case_r|.",
+    "be_rules": "Безубыток fail-closed: перенос только по подтверждённым данным (measured=true)."
+  }
+}

@@ -60,11 +60,25 @@ def _read_lines(path: Path) -> list[dict]:
     return out
 
 
-def load_latest(path: str | Path | None = None) -> dict[str, dict]:
-    """id -> последний снимок сигнала (свёртка append-only лога)."""
+_LATEST_CACHE: dict[str, tuple[tuple[int, int], dict[str, dict]]] = {}
+
+
+def _stat_sig(p: Path) -> tuple[int, int]:
+    try:
+        st = p.stat()
+        return (int(st.st_mtime_ns), int(st.st_size))
+    except OSError:
+        return (0, 0)
+
+
+def journal_version(path: str | Path | None = None) -> list:
+    """Дешёвая версия журнала для ключей кэшей: [path, mtime_ns, size]."""
     p = journal_path(path)
-    with _LOCK:
-        rows = _read_lines(p)
+    sig = _stat_sig(p)
+    return [str(p), sig[0], sig[1]]
+
+
+def _merge_rows(rows: list[dict]) -> dict[str, dict]:
     latest: dict[str, dict] = {}
     for row in rows:
         sid = str(row.get("id"))
@@ -89,9 +103,38 @@ def load_latest(path: str | Path | None = None) -> dict[str, dict]:
     return latest
 
 
+def _cache_store(p: Path, latest: dict[str, dict]) -> None:
+    _LATEST_CACHE[str(p)] = (_stat_sig(p), latest)
+
+
+def load_latest(path: str | Path | None = None) -> dict[str, dict]:
+    """id -> последний снимок сигнала (свёртка append-only лога).
+
+    Парсинг JSONL кэшируется в памяти по (path, mtime_ns, size): повторные
+    запросы не читают и не парсят 13+MB файл. Запись через record_* обновляет
+    кэш на месте; внешние изменения ловятся по stat.
+    """
+    p = journal_path(path)
+    key = str(p)
+    with _LOCK:
+        if not p.is_file():
+            _LATEST_CACHE.pop(key, None)
+            return {}
+        sig = _stat_sig(p)
+        entry = _LATEST_CACHE.get(key)
+        if entry is not None and entry[0] == sig:
+            return entry[1]
+        latest = _merge_rows(_read_lines(p))
+        _LATEST_CACHE[key] = (sig, latest)
+        return latest
+
+
 def load_signals(path: str | Path | None = None) -> list[dict]:
     """Все сигналы журнала, новые сверху (по known_at/created_at)."""
-    signals = list(load_latest(path).values())
+    p = journal_path(path)
+    with _LOCK:
+        latest = load_latest(p)
+        signals = list(latest.values())
     signals.sort(key=lambda s: (
         str(s.get("known_at_utc") or s.get("created_at_utc") or ""),
         str(s.get("id") or ""),
@@ -113,6 +156,14 @@ def _append(path: Path, event: str, signal: dict, now: Any = None) -> dict:
     with _LOCK:
         with path.open("a", encoding="utf-8") as fh:
             fh.write(line)
+        key = str(path)
+        entry = _LATEST_CACHE.get(key)
+        if entry is not None and record.get("id"):
+            latest = dict(entry[1])
+            latest[str(record["id"])] = record
+            _cache_store(path, latest)
+        else:
+            _LATEST_CACHE.pop(key, None)
     return record
 
 
@@ -159,7 +210,7 @@ def record_many(signals: list[dict], path: str | Path | None = None,
     """Пакетная идемпотентная запись: читает журнал один раз, пишет одним append."""
     p = journal_path(path)
     with _LOCK:
-        latest = load_latest(p)
+        latest = dict(load_latest(p))
         lines: list[str] = []
         created = updated = unchanged = 0
         for signal in signals or []:
@@ -205,6 +256,7 @@ def record_many(signals: list[dict], path: str | Path | None = None,
             p.parent.mkdir(parents=True, exist_ok=True)
             with p.open("a", encoding="utf-8") as fh:
                 fh.write("\n".join(lines) + "\n")
+            _cache_store(p, latest)
         return {"created": created, "updated": updated, "unchanged": unchanged,
                 "signals": len(latest)}
 

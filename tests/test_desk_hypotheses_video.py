@@ -23,8 +23,8 @@ def _bar(t, o, h, l, c, v=100.0):
 
 def _defn(hid="h_video", *, entry, stop=None, target=None, hold=24, direction="both",
           tf="15m", symbols=None, filters=None, execution="market", family="pullback",
-          horizon="intraday", notes="test"):
-    return {
+          horizon="intraday", notes="test", breakeven=None):
+    out = {
         "id": hid,
         "title": hid,
         "family": family,
@@ -41,6 +41,9 @@ def _defn(hid="h_video", *, entry, stop=None, target=None, hold=24, direction="b
         "notes": notes,
         "registered_at": "2027-01-01",
     }
+    if breakeven is not None:
+        out["breakeven"] = breakeven
+    return out
 
 
 def _cost_fn(symbol, entry, stop, days, execution):
@@ -89,6 +92,15 @@ def test_validation_and_defaults_for_new_primitives():
     bad_target = _defn("h_badt", entry={"type": "no_wick_retest"},
                        target={"type": "liquidity_extreme", "lookback": 1})
     assert any("lookback" in e for e in hyp.validate_hypothesis(bad_target))
+
+    be_ok = _defn("h_be", entry={"type": "no_wick_retest"},
+                  breakeven={"at_r": 0.5, "offset_r": 0.0})
+    assert hyp.validate_hypothesis(be_ok) == []
+    assert hyp._normalize_definition(be_ok)["breakeven"] == {"at_r": 0.5, "offset_r": 0.0}
+    be_bad = _defn("h_beb", entry={"type": "no_wick_retest"},
+                   breakeven={"at_r": 0.0, "offset_r": 0.5, "x": 1})
+    errs = "\n".join(hyp.validate_hypothesis(be_bad))
+    assert "breakeven" in errs and "at_r" in errs and "offset_r" in errs
 
 
 # ── 2. свеча без теней ──────────────────────────────────────────────────────
@@ -270,6 +282,101 @@ def test_no_wick_limit_stop_first_on_fill_bar_and_gap_conservative():
     atr_t = float(prep_t["atr14"][20])
     assert tr_t["gross_r"] == pytest.approx(4.0 / atr_t, rel=1e-3)
 
+
+
+# ── 3b. правило положительного риска (безубыток при +0.5R) ──────────────────
+
+def test_breakeven_stop_moves_to_entry_after_half_r():
+    bars = _limit_setup() + [
+        (101, 101.5, 99.5, 101),       # 21: касание лимита 100 → вход
+        (101, 102, 100.5, 101.5),      # 22: +0.5R = 101 достигнуто → BE со след. бара
+        (100.8, 101, 99.8, 100.2),     # 23: возврат к entry 100 → be_stop
+    ]
+    prep = hyp.prepare_bars(_series_15m(bars), "15m")
+    d = _defn(entry={"type": "no_wick_retest", "window_hours": 24,
+                     "max_wick_frac": 0.0, "min_body_atr": 0.0},
+              hold=10, breakeven={"at_r": 0.5, "offset_r": 0.0})
+    res = hyp.run_symbol(d, "XAUUSD", prep, cost_fn=_cost_fn)
+    tr = res["trades"][0]
+    assert tr["entry_bar_time"] == int(prep["times"][21])
+    assert tr["exit_bar_time"] == int(prep["times"][23])
+    assert tr["exit_reason"] == "be_stop"
+    assert tr["exit_price"] == pytest.approx(100.0)
+    assert tr["gross_r"] == pytest.approx(0.0, abs=1e-6)
+    assert tr["bars_held"] == 3
+
+    # без правила тот же вход доходит до стопа −1R
+    d_no = _defn(entry={"type": "no_wick_retest", "window_hours": 24,
+                        "max_wick_frac": 0.0, "min_body_atr": 0.0}, hold=10)
+    bars_stop = _limit_setup() + [
+        (101, 101.5, 99.5, 101),
+        (101, 102, 100.5, 101.5),
+        (100.8, 101, 97, 99),
+    ]
+    prep_s = hyp.prepare_bars(_series_15m(bars_stop), "15m")
+    tr_no = hyp.run_symbol(d_no, "XAUUSD", prep_s, cost_fn=_cost_fn)["trades"][0]
+    tr_be = hyp.run_symbol(d, "XAUUSD", prep_s, cost_fn=_cost_fn)["trades"][0]
+    assert tr_no["exit_reason"] == "stop" and tr_no["gross_r"] == pytest.approx(-1.0, abs=1e-3)
+    assert tr_be["exit_reason"] == "be_stop" and tr_be["gross_r"] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_breakeven_same_bar_trigger_and_stop_is_conservative():
+    bars = _limit_setup() + [
+        (101, 101.5, 99.5, 101),       # 21: вход по лимиту 100
+        (101, 102, 97, 99),            # 22: +0.5R и стоп 98 в одном баре → стоп
+    ]
+    prep = hyp.prepare_bars(_series_15m(bars), "15m")
+    d = _defn(entry={"type": "no_wick_retest", "window_hours": 24,
+                     "max_wick_frac": 0.0, "min_body_atr": 0.0},
+              hold=10, breakeven={"at_r": 0.5, "offset_r": 0.0})
+    tr = hyp.run_symbol(d, "XAUUSD", prep, cost_fn=_cost_fn)["trades"][0]
+    assert tr["exit_reason"] == "stop"
+    assert tr["exit_price"] == pytest.approx(tr["stop"])
+    assert tr["gross_r"] == pytest.approx(-1.0, abs=1e-3)
+
+
+def test_breakeven_offset_and_target_after_trigger():
+    bars = _limit_setup() + [
+        (101, 101.5, 99.5, 101),
+        (101, 102, 100.5, 101.5),      # триггер +0.5R
+        (101, 101.2, 100.2, 100.8),    # возврат к 100.5 → be_stop с offset 0.25R
+    ]
+    prep = hyp.prepare_bars(_series_15m(bars), "15m")
+    d_off = _defn(entry={"type": "no_wick_retest", "window_hours": 24,
+                         "max_wick_frac": 0.0, "min_body_atr": 0.0},
+                  hold=10, breakeven={"at_r": 0.5, "offset_r": 0.25})
+    atr = float(prep["atr14"][20])
+    tr = hyp.run_symbol(d_off, "XAUUSD", prep, cost_fn=_cost_fn)["trades"][0]
+    assert tr["exit_reason"] == "be_stop"
+    assert tr["exit_price"] == pytest.approx(100.0 + 0.25 * atr)
+    assert tr["gross_r"] == pytest.approx(0.25, abs=1e-6)
+
+    bars_t = _limit_setup() + [
+        (101, 101.5, 99.5, 101),
+        (101, 102, 100.5, 101.5),      # триггер +0.5R
+        (101, 106, 100.8, 105.5),      # цель 105 → target
+    ]
+    prep_t = hyp.prepare_bars(_series_15m(bars_t), "15m")
+    d_be = _defn(entry={"type": "no_wick_retest", "window_hours": 24,
+                        "max_wick_frac": 0.0, "min_body_atr": 0.0},
+                 hold=10, breakeven={"at_r": 0.5, "offset_r": 0.0})
+    tr_t = hyp.run_symbol(d_be, "XAUUSD", prep_t, cost_fn=_cost_fn)["trades"][0]
+    assert tr_t["exit_reason"] == "target"
+    assert tr_t["exit_price"] == pytest.approx(105.0)
+
+
+def test_breakeven_short_side_moves_stop_to_entry():
+    prep = hyp.prepare_bars(_series_15m([
+        (100, 100.5, 99.5, 100),
+        (100, 100.5, 99, 100),         # шорт от 100, +0.5R = 99 достигнуто
+        (100, 100.5, 99.5, 100),       # возврат к entry 100 → be_stop
+        (100, 100.5, 99.5, 100),
+    ]), "15m")
+    ex = hyp._simulate_exit(prep, -1, 102.0, 95.0, 1, 3, entry=100.0,
+                            breakeven={"at_r": 0.5, "offset_r": 0.0})
+    assert ex["reason"] == "be_stop"
+    assert ex["exit_index"] == 2
+    assert ex["exit_price"] == pytest.approx(100.0)
 
 # ── 4. POC / TPO ────────────────────────────────────────────────────────────
 

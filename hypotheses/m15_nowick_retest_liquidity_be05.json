@@ -1,0 +1,40 @@
+{
+  "id": "m15_nowick_retest_liquidity_be05",
+  "title": "M15 свеча без тени + безубыток при +0.5R, цель — ликвидность",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "no_wick_retest",
+    "window_hours": 24,
+    "max_wick_frac": 0.0,
+    "min_body_atr": 0.0
+  },
+  "stop": {
+    "type": "candle_extreme",
+    "buffer_atr": 1.0
+  },
+  "target": {
+    "type": "liquidity_extreme",
+    "lookback": 20
+  },
+  "hold_bars": 24,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "M15-вход «свеча без теней» (лимит на open 24ч, фильтр EMA50/200, цель — прошлый 20-барный экстремум) с правилом положительного риска: при достижении +0.5R стоп переносится в безубыток (entry) со следующего бара; в баре срабатывания правила стоп/цель проверяются по старому стопу (консервативно).",
+  "registered_at": "2027-01-01",
+  "breakeven": {
+    "at_r": 0.5,
+    "offset_r": 0.0
+  }
+}

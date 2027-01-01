@@ -38,6 +38,8 @@ python -m liquidity_desk.desk_app
 | `LD_DESK_REFRESH_SEC` | `300` | период фонового обновления |
 | `LD_DESK_NETWORK` | `1` | `0` — только кэш, без сети |
 | `LD_DESK_ALERTS` | `1` | `0` — выключить Telegram-алерты форварда |
+| `LD_DESK_FORWARD` | `1` | `0` — выключить фоновый форвард внутри `desk_app` |
+| `LD_DESK_FORWARD_INTERVAL_SEC` | `300` | период фонового форварда, сек |
 
 Заполнить историю прогнозов из свечей (m15-стратегии + D1 breakout, с грейдингом по
 фактическим барам):
@@ -48,6 +50,21 @@ python -m liquidity_desk.desk.backfill --offline   # только из лока�
 ```
 
 Разовый sync/грейдинг без запуска сервера: `python -m liquidity_desk.desk_app --sync`.
+
+## Эксплуатация (автозапуск, watchdog, бэкап, бэкфилл)
+
+Скрипты лежат в `ops/` (подробно — [ops/README.md](ops/README.md)):
+
+- `ops/run_desk.sh` — запуск `desk_app` из checkout (лог `var/desk_app.log`, pid `var/desk_app.pid`);
+- `ops/watchdog.sh` — проверка `/api/desk/health`, перезапуск после 3 неудач подряд или смерти процесса;
+- `ops/backup_journal.sh` — ежедневный gzip-бэкап журнала, состояния forward/replay и `config/costs*.json` в `var/backups/<дата>/` (14 дней, без секретов);
+- `ops/backfill_weekly.sh` — недельный `python -m liquidity_desk.desk.backfill` с логом `var/logs/backfill.log` и копией журнала перед прогоном;
+- `ops/install.sh` — `status` / `print` (инструкции) / `install` / `uninstall`: systemd-юниты `ops/liquidity-desk*.service|timer` либо fallback-петля через `nohup` + cron, если systemd недоступен.
+
+```bash
+ops/install.sh status   # что где и что сейчас работает
+ops/install.sh          # инструкции по включению
+```
 
 ## Telegram-алерты
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Liquidity Desk weekly backfill
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/capy/eraseredraw/liquidity-desk
+Environment=LD_DESK_NETWORK=1
+ExecStart=/root/capy/eraseredraw/liquidity-desk/ops/backfill_weekly.sh
+StandardOutput=append:/root/capy/eraseredraw/liquidity-desk/var/logs/backfill.log
+StandardError=append:/root/capy/eraseredraw/liquidity-desk/var/logs/backfill.log
+TimeoutStartSec=3600

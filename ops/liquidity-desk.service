@@ -1,0 +1,24 @@
+[Unit]
+Description=Liquidity Desk (desk_app) on 127.0.0.1:8000
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/capy/eraseredraw/liquidity-desk
+Environment=LD_DESK_FOREGROUND=1
+Environment=LD_DESK_HOST=127.0.0.1
+Environment=LD_DESK_PORT=8000
+Environment=LD_DESK_BG=1
+Environment=LD_DESK_NETWORK=1
+Environment=LD_DESK_ALERTS=1
+Environment=LD_DESK_FORWARD=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/root/capy/eraseredraw/liquidity-desk/ops/run_desk.sh
+Restart=always
+RestartSec=5
+StandardOutput=append:/root/capy/eraseredraw/liquidity-desk/var/desk_app.log
+StandardError=append:/root/capy/eraseredraw/liquidity-desk/var/desk_app.log
+
+[Install]
+WantedBy=multi-user.target

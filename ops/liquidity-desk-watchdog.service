@@ -1,0 +1,14 @@
+[Unit]
+Description=Liquidity Desk watchdog (health check and restart)
+After=network-online.target liquidity-desk.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/capy/eraseredraw/liquidity-desk
+Environment=LD_DESK_HOST=127.0.0.1
+Environment=LD_DESK_PORT=8000
+Environment=LD_WATCHDOG_FAILS=3
+ExecStart=/root/capy/eraseredraw/liquidity-desk/ops/watchdog.sh
+StandardOutput=append:/root/capy/eraseredraw/liquidity-desk/var/logs/watchdog.log
+StandardError=append:/root/capy/eraseredraw/liquidity-desk/var/logs/watchdog.log

@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from liquidity_desk.core import costs as costs_mod
 from liquidity_desk.desk import lab
 from liquidity_desk.desk_app import app
 
@@ -94,6 +95,8 @@ def _env(tmp_path, monkeypatch):
     monkeypatch.setenv("LD_DESK_FORWARD_DAILY", str(tmp_path / "daily.json"))
     monkeypatch.setenv("LD_DESK_SETTINGS", str(tmp_path / "settings.json"))
     monkeypatch.delenv("LD_MEASURED_COSTS", raising=False)
+    monkeypatch.setattr(costs_mod, "MEASURED_COSTS_PATH",
+                        tmp_path / "no_costs_measured.json")
     monkeypatch.setenv("LD_DESK_NETWORK", "0")
     lab.clear_caches()
     yield tmp_path

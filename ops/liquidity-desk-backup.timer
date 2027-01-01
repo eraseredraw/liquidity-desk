@@ -1,0 +1,11 @@
+[Unit]
+Description=Liquidity Desk daily backup
+
+[Timer]
+OnCalendar=*-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=120
+Unit=liquidity-desk-backup.service
+
+[Install]
+WantedBy=timers.target

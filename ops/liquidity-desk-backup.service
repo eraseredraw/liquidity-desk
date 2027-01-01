@@ -1,0 +1,9 @@
+[Unit]
+Description=Liquidity Desk daily journal backup
+
+[Service]
+Type=oneshot
+WorkingDirectory=/root/capy/eraseredraw/liquidity-desk
+ExecStart=/root/capy/eraseredraw/liquidity-desk/ops/backup_journal.sh
+StandardOutput=append:/root/capy/eraseredraw/liquidity-desk/var/logs/backup.log
+StandardError=append:/root/capy/eraseredraw/liquidity-desk/var/logs/backup.log

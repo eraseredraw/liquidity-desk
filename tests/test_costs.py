@@ -14,7 +14,17 @@ sys.path.insert(0, str(HERE))
 import liquidity_desk.core.costs as costs
 
 
-def test_defaults_cover_every_symbol_and_are_marked_unmeasured():
+@pytest.fixture
+def assumption_costs(tmp_path, monkeypatch):
+    monkeypatch.delenv(costs.MEASURED_COSTS_ENV, raising=False)
+    monkeypatch.setattr(costs, "MEASURED_COSTS_PATH",
+                        tmp_path / "absent_costs_measured.json")
+    costs._measured_cache = None
+    yield
+    costs._measured_cache = None
+
+
+def test_defaults_cover_every_symbol_and_are_marked_unmeasured(assumption_costs):
     for sym in ("EURUSD", "GBPUSD", "AUDUSD", "USDCHF", "USDJPY",
                 "EURJPY", "GBPJPY", "XAUUSD", "DAX", "BTCUSD"):
         c = costs.symbol_costs(sym)
@@ -94,3 +104,117 @@ def test_costs_json_is_documented_assumption():
     assert data["_meta"]["measured"] is False
     assert data["_meta"]["source"] == "assumption"
     assert "EURUSD" in data["symbols"]
+
+
+def test_auto_pickup_of_config_costs_measured_json(tmp_path, monkeypatch):
+    import json
+    row = {"spread_pct": 0.00003, "commission_pct": 0.002,
+           "swap_pct_per_day": 0.0, "slippage_pct": 0.0}
+    assumption_row = {"spread_pct": 0.00007, "commission_pct": 0.00005,
+                      "swap_pct_per_day": 0.00002, "slippage_pct": 0.0}
+    auto = tmp_path / "costs_measured.json"
+    auto.write_text(json.dumps({
+        "_meta": {"measured": True, "source": "public-venues-kraken-binance",
+                  "date": "2027-01-01"},
+        "defaults": {"spread_pct": 0.0001, "commission_pct": 0.00005,
+                     "swap_pct_per_day": 0.00002},
+        "symbols": {
+            "BTCUSD": {**row, "measured": True,
+                       "source": "kraken-spread+binance_spot",
+                       "fetched_at": "2027-01-01T10:00:00Z"},
+            "EURUSD": {**assumption_row, "measured": False,
+                       "source": "assumption",
+                       "fetched_at": "2027-01-01T10:00:00Z"},
+        },
+    }), encoding="utf-8")
+    monkeypatch.delenv(costs.MEASURED_COSTS_ENV, raising=False)
+    monkeypatch.setattr(costs, "MEASURED_COSTS_PATH", auto)
+    costs._measured_cache = None
+    data = costs.load_costs()
+    assert data["_meta"]["coverage"]["measured_symbols"] == ["BTCUSD"]
+    assert "EURUSD" in data["_meta"]["coverage"]["assumption_symbols"]
+    assert data["_meta"]["measured"] is False  # partial coverage is honest
+    btc = costs.symbol_costs("BTCUSD")
+    assert btc["measured"] is True
+    assert btc["source"] == "kraken-spread+binance_spot"
+    assert btc["commission_pct"] == pytest.approx(0.002)
+    assert btc["spread_pct"] == pytest.approx(0.00003)
+    eur = costs.symbol_costs("EURUSD")
+    assert eur["measured"] is False and eur["source"] == "assumption"
+    assert eur["spread_pct"] == pytest.approx(0.00007)
+    assert eur["commission_pct"] == pytest.approx(0.00005)
+    costs._measured_cache = None
+
+
+def test_env_measured_costs_override_auto_file(tmp_path, monkeypatch):
+    import json
+    auto = tmp_path / "auto.json"
+    auto.write_text(json.dumps({
+        "_meta": {"measured": True, "source": "public", "date": "2027-01-01"},
+        "defaults": {"spread_pct": 0.0001, "commission_pct": 0.00005,
+                     "swap_pct_per_day": 0.00002},
+        "symbols": {"BTCUSD": {
+            "spread_pct": 0.00003, "commission_pct": 0.002,
+            "swap_pct_per_day": 0.0, "measured": True, "source": "public",
+            "fetched_at": "2027-01-01T10:00:00Z"}},
+    }), encoding="utf-8")
+    explicit = tmp_path / "explicit.json"
+    explicit.write_text(json.dumps({
+        "_meta": {"measured": True, "source": "mt5_export", "date": "2027-01-01"},
+        "defaults": {"spread_pct": 0.0001, "commission_pct": 0.00005,
+                     "swap_pct_per_day": 0.00002},
+        "symbols": {"EURUSD": {
+            "spread_pct": 0.00006, "commission_pct": 0.00004,
+            "swap_pct_per_day": 0.00001}},
+    }), encoding="utf-8")
+    monkeypatch.setattr(costs, "MEASURED_COSTS_PATH", auto)
+    monkeypatch.setenv(costs.MEASURED_COSTS_ENV, str(explicit))
+    costs._measured_cache = None
+    assert costs.symbol_costs("EURUSD")["measured"] is True
+    assert costs.symbol_costs("BTCUSD")["measured"] is False
+    costs._measured_cache = None
+
+
+def test_invalid_auto_measured_file_fails_loudly(tmp_path, monkeypatch):
+    import json
+    bad = tmp_path / "bad.json"
+    bad.write_text(json.dumps({
+        "_meta": {"measured": False, "source": "assumption"},
+        "defaults": {"spread_pct": 0.0001, "commission_pct": 0.00005,
+                     "swap_pct_per_day": 0.00002},
+        "symbols": {"EURUSD": {"spread_pct": 0.00007,
+                               "commission_pct": 0.00005,
+                               "swap_pct_per_day": 0.00002}},
+    }), encoding="utf-8")
+    monkeypatch.delenv(costs.MEASURED_COSTS_ENV, raising=False)
+    monkeypatch.setattr(costs, "MEASURED_COSTS_PATH", bad)
+    costs._measured_cache = None
+    with pytest.raises(ValueError, match="measured must be true"):
+        costs.load_costs()
+    costs._measured_cache = None
+
+
+def test_repo_costs_measured_file_is_valid_and_partial():
+    import json
+    path = HERE / "config" / "costs_measured.json"
+    if not path.is_file():
+        pytest.skip("config/costs_measured.json отсутствует")
+    from liquidity_desk.data.validate_costs import validate_costs
+    assert validate_costs(path) == (True, [])
+    data = json.loads(path.read_text(encoding="utf-8"))
+    assert data["_meta"]["measured"] is True
+    assert data["_meta"]["source"] != "assumption"
+    assert data["_meta"]["date"]
+    btc = data["symbols"]["BTCUSD"]
+    assert btc["measured"] is True
+    assert btc["source"] != "assumption"
+    assert btc["fetched_at"]
+    assert btc["spread_pct"] > 0
+    assert btc["commission_pct"] > 0
+    assert btc["swap_pct_per_day"] == 0.0
+    for sym, row in data["symbols"].items():
+        if sym == "BTCUSD":
+            continue
+        assert row["measured"] is False
+        assert row["source"] == "assumption"
+        assert row["fetched_at"]

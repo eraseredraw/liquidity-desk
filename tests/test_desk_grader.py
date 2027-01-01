@@ -9,7 +9,7 @@ from liquidity_desk.desk.models import compute_expires_at, compute_known_at
 
 def _signal(**over):
     sig = {
-        "id": "sig_test_1", "symbol": "BTCUSD", "tf": "15m", "direction": "long",
+        "id": "sig_test_1", "symbol": "EURUSD", "tf": "15m", "direction": "long",
         "rule_id": "orb_m15", "status": "triggered",
         "entry": {"price": 100.0, "zone": None},
         "invalidation": {"price": 90.0, "reason": "stop"},
@@ -129,6 +129,6 @@ def test_validate_bars_filters_bad_geometry():
 def test_grade_signals_batch_accepts_dataframe_like_and_symbol_keys():
     sig = _signal()
     bars = _bars((100, 105, 99, 104), (104, 122, 103, 118))
-    updated, changed = grader.grade_signals([sig], {("BTCUSD", "15m"): bars})
+    updated, changed = grader.grade_signals([sig], {("EURUSD", "15m"): bars})
     assert changed == 1
     assert updated[0]["status"] == "closed_tp"

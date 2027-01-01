@@ -43,7 +43,8 @@ def test_create_session_defaults_and_validation():
     assert sess["status"] == "active"
     assert sess["stats"]["preliminary"] is True
     assert "bars" not in sess
-    assert sess["settings"]["costs_measured"] is False
+    from liquidity_desk.core.costs import symbol_costs
+    assert sess["settings"]["costs_measured"] is symbol_costs("BTCUSD")["measured"]
 
     with pytest.raises(ReplayError) as e:
         replay.create_session("BTCUSD", "5m", bars, warmup_bars=50)

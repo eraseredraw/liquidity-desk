@@ -16,7 +16,6 @@
 """
 from __future__ import annotations
 
-import bisect
 import json
 import math
 import os
@@ -42,9 +41,9 @@ from liquidity_desk.desk.models import (
 
 router = APIRouter(prefix="/api/desk/lab", tags=["lab"])
 
-SESSION_VALUES = ("asia", "london", "ny", "off")
-VOL_VALUES = ("low", "mid", "high")
-REGIME_VALUES = ("trend_up", "trend_down", "range")
+SESSION_VALUES = tuple(accuracy_mod.SESSION_KEYS)
+VOL_VALUES = tuple(accuracy_mod.VOLATILITY_KEYS)
+REGIME_VALUES = tuple(accuracy_mod.REGIME_KEYS)
 SOURCE_VALUES = ("all", "backtest", "forward")
 MULTIPLE_TESTING_NOTE = (
     "Это гипотеза, а не доказательство: перебор фильтров увеличивает шанс "
@@ -143,81 +142,36 @@ def _journal_signals() -> list[dict]:
         return []
 
 
-def _entry_dt(sig: dict) -> datetime | None:
-    for key in ("known_at_utc", "created_at_utc"):
-        dt = parse_iso(sig.get(key))
-        if dt is not None:
-            return dt
-    bar = sig.get("bar_time")
-    if finite(bar):
-        return datetime.fromtimestamp(float(bar), timezone.utc)
-    return None
+def _vol_map(records: list[dict]) -> dict[int, str]:
+    """id(signal) -> low/mid/high по тертилям ATR/цена внутри (rule, symbol, tf).
 
-
-def _session_bucket(dt: datetime | None) -> str | None:
-    """Сессии UTC по core/sessions.py: Азия 0–7, Лондон 7–13, NY 13–21, off 21–24."""
-    if dt is None:
-        return None
-    hour = dt.hour
-    if 0 <= hour < 7:
-        return "asia"
-    if 7 <= hour < 13:
-        return "london"
-    if 13 <= hour < 21:
-        return "ny"
-    return "off"
-
-
-def _vol_bucket(pctile: float | None) -> str | None:
-    if pctile is None:
-        return None
-    if pctile < 33:
-        return "low"
-    if pctile >= 66:
-        return "high"
-    return "mid"
-
-
-def _context_of(sig: dict) -> dict:
-    ctx = sig.get("context")
-    return ctx if isinstance(ctx, dict) else {}
+    Определения совпадают с accuracy.build_slices: ATR/price в %, границы —
+    тертили значений группы; при <3 значениях группа целиком в mid.
+    """
+    groups: dict[tuple[str, str, str], list[tuple[int, float]]] = {}
+    for sig in records:
+        val = accuracy_mod._atr_pct(sig)
+        if val is None:
+            continue
+        key = (str(sig.get("rule_id") or ""),
+               str(sig.get("symbol") or "").upper(),
+               str(sig.get("tf") or "").lower())
+        groups.setdefault(key, []).append((id(sig), val))
+    out: dict[int, str] = {}
+    for items in groups.values():
+        ordered = sorted(v for _, v in items)
+        cut_low = cut_high = None
+        if len(ordered) >= 3:
+            third = len(ordered) // 3
+            cut_low = ordered[third - 1]
+            cut_high = ordered[len(ordered) - third - 1]
+        for sid, val in items:
+            out[sid] = accuracy_mod._vol_bucket(val, cut_low, cut_high)
+    return out
 
 
 def _regime_of(sig: dict) -> str | None:
-    ctx = _context_of(sig)
-    raw = ctx.get("regime") if ctx.get("regime") is not None else ctx.get("trend")
-    text = str(raw or "").strip().lower()
-    mapping = {
-        "up": "trend_up", "trend_up": "trend_up", "bull": "trend_up",
-        "bullish": "trend_up",
-        "down": "trend_down", "trend_down": "trend_down", "bear": "trend_down",
-        "bearish": "trend_down",
-        "range": "range", "flat": "range", "sideways": "range",
-    }
-    return mapping.get(text)
-
-
-def _atr_percentiles(signals: list[dict]) -> dict[int, float]:
-    """id(signal) -> ATR-перцентиль 0..100 внутри (symbol, tf) журнала."""
-    groups: dict[tuple[str, str], list[float]] = {}
-    values: dict[int, tuple[tuple[str, str], float]] = {}
-    for sig in signals:
-        atr = _context_of(sig).get("atr")
-        if not finite(atr) or float(atr) <= 0:
-            continue
-        key = (str(sig.get("symbol") or "").upper(),
-               str(sig.get("tf") or "").lower())
-        val = float(atr)
-        groups.setdefault(key, []).append(val)
-        values[id(sig)] = (key, val)
-    for vals in groups.values():
-        vals.sort()
-    out: dict[int, float] = {}
-    for sid, (key, val) in values.items():
-        vals = groups[key]
-        pct = round(100.0 * bisect.bisect_right(vals, val) / len(vals), 2)
-        out[sid] = pct
-    return out
+    return accuracy_mod._regime_of(sig)
 
 
 def _closed_pool(signals: list[dict], source: str) -> list[dict]:
@@ -453,13 +407,10 @@ def build_whatif(signals: list[dict], *, rule: str | None = None,
                  tf: str | None = None, source: str = "all") -> dict:
     src = _normalize_source(source)
     pool = _closed_pool(signals, src)
-    atr_pct = _atr_percentiles(signals)
+    vol_of = _vol_map(pool)
 
     def _session_of(sig: dict) -> str | None:
-        return _session_bucket(_entry_dt(sig))
-
-    def _vol_of(sig: dict) -> str | None:
-        return _vol_bucket(atr_pct.get(id(sig)))
+        return accuracy_mod._session_of(sig)
 
     def _uniq(values) -> list[str]:
         return sorted({v for v in values if v})
@@ -468,10 +419,17 @@ def build_whatif(signals: list[dict], *, rule: str | None = None,
         "rules": _uniq(str(s.get("rule_id") or "") for s in pool),
         "symbols": _uniq(str(s.get("symbol") or "").upper() for s in pool),
         "sessions": _uniq(_session_of(s) for s in pool),
-        "vol": _uniq(_vol_of(s) for s in pool),
+        "vol": _uniq(vol_of.get(id(s)) for s in pool),
         "regimes": _uniq(_regime_of(s) for s in pool),
         "tfs": _uniq(str(s.get("tf") or "").lower() for s in pool),
     }
+    omitted = []
+    if not available["regimes"]:
+        omitted.append("regime")
+    if not available["vol"]:
+        omitted.append("vol")
+    if omitted:
+        available["omitted"] = omitted
 
     rule_f = str(rule).strip() if rule and str(rule).strip() else None
     symbol_f = str(symbol).strip().upper() if symbol and str(symbol).strip() else None
@@ -485,6 +443,17 @@ def build_whatif(signals: list[dict], *, rule: str | None = None,
         raise LabError(f"vol должен быть одним из: {', '.join(VOL_VALUES)}")
     if regime_f and regime_f not in REGIME_VALUES:
         raise LabError(f"regime должен быть одним из: {', '.join(REGIME_VALUES)}")
+    if regime_f and not available["regimes"]:
+        raise LabError(
+            "срез по режиму недоступен: в журнале нет поля режима "
+            "(context.regime/trend/htf_bias) — режим не записан при создании "
+            "сигналов; доступны срезы: rule, symbol, session, vol, tf, source",
+            status_code=400, code="regime_unavailable")
+    if vol_f and not available["vol"]:
+        raise LabError(
+            "срез по волатильности недоступен: в журнале нет context.atr и "
+            "entry.price для расчёта ATR/цены",
+            status_code=400, code="vol_unavailable")
 
     filters = {
         "rule": rule_f, "symbol": symbol_f, "session": session_f,
@@ -496,38 +465,44 @@ def build_whatif(signals: list[dict], *, rule: str | None = None,
                 available["vol"], available["regimes"], available["tfs"]):
         combos *= max(1, len(dim))
 
-    matched_records: list[dict] | None = []
-    note = None
-    if regime_f and not available["regimes"]:
-        matched_records = None
-        note = ("срез по режиму недоступен: в журнале нет поля context.regime/"
-                "trend — режим не записан при создании сигналов")
-    elif vol_f and not available["vol"]:
-        matched_records = None
-        note = ("срез по волатильности недоступен: в журнале нет context.atr")
-    else:
-        for sig in pool:
-            if rule_f and str(sig.get("rule_id") or "") != rule_f:
-                continue
-            if symbol_f and str(sig.get("symbol") or "").upper() != symbol_f:
-                continue
-            if tf_f and str(sig.get("tf") or "").lower() != tf_f:
-                continue
-            if session_f and _session_of(sig) != session_f:
-                continue
-            if vol_f and _vol_of(sig) != vol_f:
-                continue
-            if regime_f and _regime_of(sig) != regime_f:
-                continue
-            matched_records.append(sig)
+    matched_records: list[dict] = []
+    for sig in pool:
+        if rule_f and str(sig.get("rule_id") or "") != rule_f:
+            continue
+        if symbol_f and str(sig.get("symbol") or "").upper() != symbol_f:
+            continue
+        if tf_f and str(sig.get("tf") or "").lower() != tf_f:
+            continue
+        if session_f and _session_of(sig) != session_f:
+            continue
+        if vol_f and vol_of.get(id(sig)) != vol_f:
+            continue
+        if regime_f and _regime_of(sig) != regime_f:
+            continue
+        matched_records.append(sig)
 
-    matched = None
-    equity: list[dict] = []
-    if matched_records is not None:
-        matched = _matched_payload(matched_records, source=src)
-        equity = _equity_curve(matched_records)
+    matched = _matched_payload(matched_records, source=src)
+    equity = _equity_curve(matched_records)
 
-    payload = {
+    note_parts = [
+        "Срез по закрытым сигналам журнала (status closed_*, outcome.r).",
+        "Вердикт и 95% CI — по тем же гейтам, что desk/accuracy.py "
+        "(active: n≥30, oos_n≥10, avg_r_net>0, oos_avg_r_net>0, hit>0, "
+        "нижняя граница bootstrap CI>0; probation при avg_r>0; no_edge "
+        "при avg_r≤0; insufficient при малой выборке).",
+        "Сессии UTC — как в core/sessions.py (asia 0–7, london 7–13, "
+        "ny 13–21, off 21–24).",
+        "vol — тертили ATR/цена в % внутри (rule, symbol, tf), как в "
+        "accuracy.build_slices: low ≤ cut_low, high > cut_high, иначе mid "
+        "(<3 значений в группе → mid).",
+        "regime — context.regime/trend/htf_bias; если в журнале его нет, "
+        "срез не считается и regime-фильтр отклоняется (400).",
+        "hit — доля целей (reason=tp), 0..1; max_dd_r — максимальная "
+        "просадка накопленного net R (≤0).",
+    ]
+    if omitted:
+        note_parts.append("Недоступные срезы: " + ", ".join(omitted) + ".")
+    return {
         "filters": filters,
         "available": available,
         "total_in_journal": len(signals),
@@ -536,20 +511,8 @@ def build_whatif(signals: list[dict], *, rule: str | None = None,
         "combos_tested": combos,
         "multiple_testing_note": MULTIPLE_TESTING_NOTE,
         "equity": equity,
-        "note": (
-            "Срез по закрытым сигналам журнала (status closed_*, outcome.r). "
-            "Вердикт и 95% CI — по тем же гейтам, что desk/accuracy.py "
-            "(active: n≥30, oos_n≥10, avg_r_net>0, oos_avg_r_net>0, hit>0, "
-            "нижняя граница bootstrap CI>0; probation при avg_r>0; no_edge "
-            "при avg_r≤0; insufficient при малой выборке). "
-            "Сессии UTC: asia 0–7, london 7–13, ny 13–21, off 21–24. "
-            "vol — ATR-перцентиль на входе внутри (symbol, tf) журнала: "
-            "low <33, high ≥66, mid между. hit — доля целей (reason=tp), 0..1. "
-            "max_dd_r — максимальная просадка накопленного net R (≤0)."
-            + (f" {note}" if note else "")
-        ),
+        "note": " ".join(note_parts),
     }
-    return payload
 
 
 @router.get("/whatif")
@@ -594,7 +557,7 @@ def build_heatmap(signals: list[dict], *, rule: str | None = None,
     hours: dict[int, list[float]] = {h: [] for h in range(24)}
     dows: dict[int, list[float]] = {d: [] for d in range(1, 8)}
     for sig in pool:
-        dt = _entry_dt(sig)
+        dt = accuracy_mod._entry_dt(sig)
         outcome = sig.get("outcome") if isinstance(sig.get("outcome"), dict) else {}
         r_val = outcome.get("r")
         if dt is None or not finite(r_val):
@@ -1413,6 +1376,58 @@ def api_lab_forward_curve():
 
 # ── 7. Диагностика ─────────────────────────────────────────────────────────
 
+def _diag_costs() -> dict:
+    """Сводка издержек: measured=all_measured, плюс честное покрытие по символам."""
+    try:
+        data = costs_mod.load_costs()
+    except Exception as exc:
+        return {
+            "measured": False,
+            "measured_any": False,
+            "symbols_measured": [],
+            "symbols_assumption": [],
+            "source": "assumption",
+            "note": f"load_costs недоступен: {type(exc).__name__}: {exc}",
+            "coverage_note": "данные об издержках недоступны",
+            "symbol_sources": {},
+        }
+    meta = data.get("_meta") or {}
+    coverage = meta.get("coverage") or {}
+    symbols = sorted(data.get("symbols") or {})
+    measured_symbols = list(
+        coverage.get("measured_symbols") or data.get("_measured_symbols") or [])
+    assumption_symbols = list(coverage.get("assumption_symbols") or [])
+    if not assumption_symbols:
+        assumption_symbols = sorted(set(symbols) - set(measured_symbols))
+    all_measured = bool(meta.get("measured"))
+    measured_any = bool(measured_symbols)
+    sources_map = dict(data.get("_measured_sources") or {})
+    symbol_sources = {
+        sym: str(sources_map.get(sym) or "assumption") for sym in symbols
+    }
+    source = str(meta.get("source") or "assumption")
+    if measured_any and not all_measured:
+        coverage_note = (
+            "измерено для: " + ", ".join(measured_symbols)
+            + "; остальные — допущение (assumption): "
+            + ", ".join(assumption_symbols))
+    elif all_measured:
+        coverage_note = "измерено для всех инструментов: " + ", ".join(measured_symbols)
+    else:
+        coverage_note = ("измеренных символов нет — все издержки оценка "
+                         "(assumption)")
+    return {
+        "measured": all_measured,
+        "measured_any": measured_any,
+        "symbols_measured": measured_symbols,
+        "symbols_assumption": assumption_symbols,
+        "source": source,
+        "note": str(meta.get("note") or ""),
+        "coverage_note": coverage_note,
+        "symbol_sources": symbol_sources,
+    }
+
+
 def build_diag(*, now: Any = None) -> dict:
     now_dt = utc_now(now)
     forward_info = {"alive": False, "last_tick_utc": None, "interval_sec": None}
@@ -1447,25 +1462,7 @@ def build_diag(*, now: Any = None) -> dict:
             sources.append({"symbol": sym, "provider": None, "stale": True,
                             "age_sec": None})
 
-    costs_info = {"measured": False, "symbols_measured": [], "source": "assumption"}
-    try:
-        data = costs_mod.load_costs()
-        meta = data.get("_meta") or {}
-        coverage = meta.get("coverage") or {}
-        measured = bool(meta.get("measured"))
-        measured_symbols = list(
-            coverage.get("measured_symbols")
-            or data.get("_measured_symbols")
-            or [])
-        if measured and not measured_symbols:
-            measured_symbols = sorted(data.get("symbols") or {})
-        costs_info = {
-            "measured": measured,
-            "symbols_measured": measured_symbols,
-            "source": str(meta.get("source") or "assumption"),
-        }
-    except Exception:
-        pass
+    costs_info = _diag_costs()
 
     notify_configured = False
     try:

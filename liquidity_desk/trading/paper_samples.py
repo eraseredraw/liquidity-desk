@@ -166,8 +166,9 @@ def summary(*, path: Path | str | None = None) -> dict:
     repeated per-tick ledger snapshots never inflate counts.
     """
     target = Path(path) if path is not None else DEFAULT_PATH
+    exists = target.is_file()
     out = {
-        "path": str(target), "ticks": 0,
+        "path": str(target), "exists": exists, "ticks": 0,
         "first_ticked_at": None, "last_ticked_at": None,
         "quality_ok": 0, "quality_rejected": 0,
         "auto_attempts": 0, "auto_wait": 0, "auto_blocked_by_quality": 0,
@@ -178,7 +179,8 @@ def summary(*, path: Path | str | None = None) -> dict:
         "signals": {}, "orders": {}, "closed_trades": 0,
         "net_pnl_usd": 0.0, "equity_first": None, "equity_last": None,
         "equity_min": None, "equity_max": None,
-        "integrity": {"ok": True, "seq_ok": True, "issues": [], "issue_count": 0},
+        "integrity": {"ok": True, "seq_ok": True, "missing": not exists,
+                      "issues": [], "issue_count": 0},
         "note": ("Виртуальный paper-журнал, издержки measured=false; "
                  "малая выборка не является статистическим доказательством."),
     }
@@ -307,6 +309,8 @@ def summary(*, path: Path | str | None = None) -> dict:
                         if order.get("status") == "closed" and _finite_number(
                                 order.get("pnl_usd")):
                             closed_pnl[order["id"]] = float(order["pnl_usd"])
+    except FileNotFoundError:
+        out["integrity"]["missing"] = True
     except (OSError, ValueError, TypeError, AttributeError) as exc:
         issues.append(f"read error: {type(exc).__name__}: {exc}")
     issue_count = len(issues)

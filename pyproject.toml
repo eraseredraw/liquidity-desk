@@ -3,6 +3,16 @@ name = "liquidity-desk"
 version = "0.0.0"
 description = "Liquidity Desk trading analysis and monitoring toolkit"
 requires-python = ">=3.11"
+dependencies = [
+  "pandas>=2.0",
+  "numpy>=1.26",
+  "requests>=2.31",
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
+
+[project.optional-dependencies]
+charts = ["matplotlib>=3.8"]
 
 [tool.pytest.ini_options]
 markers = [

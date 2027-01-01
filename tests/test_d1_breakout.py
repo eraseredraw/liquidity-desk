@@ -97,7 +97,7 @@ def test_d1_alert_format(monkeypatch):
     )
     assert ok is True
     assert "D1 BREAKOUT LONG DAX" in sent[0]
-    assert "SL: 95.0000 | TP: 120.0000" in sent[0]
+    assert "SL: 95.0 | TP: 120.0" in sent[0]
     assert "не исполненная сделка" in sent[0]
 
 

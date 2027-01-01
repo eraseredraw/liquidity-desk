@@ -55,20 +55,14 @@ def _atr(df: pd.DataFrame, period: int) -> pd.Series:
 
 
 def closed_daily(df: pd.DataFrame, now: dt.datetime | None = None) -> pd.DataFrame:
-    """Drop the currently forming UTC daily bar so a signal uses closed data only."""
+    """Drop the forming daily bar and malformed/zero bars (e.g. yesterday 0/0/0)."""
     if df is None or len(df) == 0:
         return df
     now = now or dt.datetime.now(dt.timezone.utc)
     if now.tzinfo is None:
         now = now.replace(tzinfo=dt.timezone.utc)
-    last = df.index[-1]
-    if getattr(last, "tzinfo", None) is None:
-        last = last.replace(tzinfo=dt.timezone.utc)
-    else:
-        last = last.astimezone(dt.timezone.utc)
-    if last.date() >= now.astimezone(dt.timezone.utc).date():
-        return df.iloc[:-1]
-    return df
+    from liquidity_desk.data.providers import sanitize_ohlc
+    return sanitize_ohlc(df, interval="1d", now=now.timestamp())
 
 
 def compute_signal(

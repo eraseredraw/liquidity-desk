@@ -23,22 +23,17 @@ MTF_GROUPS = [
     ("global", [("1wk", "2y")]),
 ]
 
-KILL_ZONES_UTC = {
-    "london_setup": (2, 5),    # 02:00-05:00 — сбор ликвидности
-    "london":       (7, 10),   # 07:00-10:00 — основные движения
-    "ny_overlap":   (12, 15),  # 12:00-15:00 — Нью-Йорк оверлап
-    "ny":           (15, 17),  # 15:00-17:00 — NY продолжение
-}
+from liquidity_desk.core import sessions as _sessions  # noqa: E402
+
+KILL_ZONES_UTC = _sessions.KILL_ZONES_UTC
 
 
-def in_kill_zone(now_utc=None) -> tuple:
-    """(True/False, название зоны или None). Вне KZ — шум, ~70% движений фейк."""
-    from datetime import datetime, timezone
-    h = (now_utc or datetime.now(timezone.utc)).hour
-    for name, (start, end) in KILL_ZONES_UTC.items():
-        if start <= h < end:
-            return True, name
-    return False, None
+def in_kill_zone(now_utc=None, symbol: str = None) -> tuple:
+    """(True/False, название зоны или None). Вне KZ — шум, ~70% движений фейк.
+
+    Таблица и правила — в liquidity_desk/core/sessions.py (единый источник).
+    """
+    return _sessions.kill_zone(now_utc, symbol)
 
 
 def m5_break_of_structure(yahoo_symbol: str, direction: str, zone_price: float = None,
@@ -217,7 +212,8 @@ def fetch_candles_yahoo(yahoo_symbol: str, interval: str, range_: str) -> pd.Dat
                 )
                 df = df.dropna().set_index("ts")
                 df = df[~df.index.duplicated(keep="last")]
-                return df
+                from liquidity_desk.data.providers import sanitize_ohlc
+                return sanitize_ohlc(df, interval=interval)
             except Exception as exc:
                 last_exc = exc
                 continue
@@ -339,8 +335,9 @@ def analyze_symbol(name: str, yahoo_symbol: str, fetcher=None) -> dict:
     else:
         tradable = False
     get_candles = fetcher or fetch_candles
-    d1 = get_candles(yahoo_symbol, "1d", "6mo")
-    h1 = get_candles(yahoo_symbol, "1h", "2mo")
+    from liquidity_desk.data.providers import sanitize_ohlc
+    d1 = sanitize_ohlc(get_candles(yahoo_symbol, "1d", "6mo"), interval="1d")
+    h1 = sanitize_ohlc(get_candles(yahoo_symbol, "1h", "2mo"), interval="1h")
     h4 = h1.resample("4h").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"}
     ).dropna()

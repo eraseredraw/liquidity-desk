@@ -135,6 +135,19 @@ def pick_source():
             3, _fidelity)
 
 
+def pick_source_code() -> str:
+    """Machine-readable provider code ('twelvedata'|'yahoo'|'kraken')."""
+    label = pick_source()[1]
+    low = str(label or "").lower()
+    if low.startswith("twelvedata"):
+        return "twelvedata"
+    if low.startswith("yahoo"):
+        return "yahoo"
+    if low.startswith("kraken"):
+        return "kraken"
+    return "unknown"
+
+
 def _fidelity(yahoo_symbol: str) -> str:
     import liquidity_desk.data.providers as providers
     return providers.kraken_fidelity(yahoo_symbol)

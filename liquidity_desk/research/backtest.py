@@ -5,9 +5,12 @@ Entry on next day open, exit at SL below buy-liquidity pool or TP at
 nearest resistance. No lookahead — every day sees only bars up to itself.
 H4 trend comes from real 4h candles (not a daily proxy). Trades where
 SL/TP are invalid against the actual entry price are skipped (fixes the
-old "win with negative R" garbage). Results saved to backtest_stats.json.
+old "win with negative R" garbage). By default writes a draft under
+reports/_draft/; the canonical reports/backtest_stats.json requires --write
+and --force to overwrite.
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -22,7 +25,7 @@ HERE = Path(__file__).resolve().parents[2]
 
 
 def build_h4_ema50(yahoo: str, ref_index: pd.Index) -> pd.Series:
-    """H4 EMA50, РІС‹СЂРѕРІРЅРµРЅРЅС‹Р№ ffill РЅР° РґРЅРµРІРЅРѕР№ РёРЅРґРµРєСЃ Р±СЌРєС‚РµСЃС‚Р°."""
+    """H4 EMA50, выровненный ffill на дневной индекс бэктеста."""
     h4 = fetch_candles(yahoo, "4h", "2y")
     h4d = h4.resample("1D").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last"}
@@ -31,8 +34,8 @@ def build_h4_ema50(yahoo: str, ref_index: pd.Index) -> pd.Series:
 
 
 def build_w_ema50(yahoo: str, ref_index: pd.Index) -> pd.Series:
-    """РќРµРґРµР»СЊРЅС‹Р№ EMA50 (СЃРІРµС‡Рё W-FRI), ffill РЅР° РґРЅРµРІРЅРѕР№ РёРЅРґРµРєСЃ вЂ” Р±РµР· Р·Р°РіР»СЏРґС‹РІР°РЅРёСЏ:
-    РґР»СЏ РґРЅСЏ D Р±РµСЂС‘С‚СЃСЏ EMA РїРѕСЃР»РµРґРЅРµР№ Р·Р°РІРµСЂС€С‘РЅРЅРѕР№ РЅРµРґРµР»Рё."""
+    """Недельный EMA50 (свечи W-FRI), ffill на дневной индекс — без заглядывания:
+    для дня D берётся EMA последней завершённой недели."""
     d1 = fetch_candles(yahoo, "1d", "2y")
     w = d1.resample("W-FRI").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last"}
@@ -41,7 +44,7 @@ def build_w_ema50(yahoo: str, ref_index: pd.Index) -> pd.Series:
 
 
 def build_h1_ema200(yahoo: str, ref_index: pd.Index) -> pd.Series:
-    """H1 EMA200 вЂ” С‚РѕС‚ Р¶Рµ С‚СЂРµРЅРґРѕРІС‹Р№ С„РёР»СЊС‚СЂ, С‡С‚Рѕ РІ Р»Р°Р№РІРµ, РІС‹СЂРѕРІРЅРµРЅ РЅР° РґРЅРµРІРЅРѕР№ РёРЅРґРµРєСЃ."""
+    """H1 EMA200 — тот же трендовый фильтр, что в лайве, выровнен на дневной индекс."""
     h1 = fetch_candles(yahoo, "1h", "2y")
     h1d = h1.resample("1D").agg(
         {"open": "first", "high": "max", "low": "min", "close": "last"}
@@ -167,7 +170,27 @@ def summarize(result: dict) -> dict:
     }
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        description="Daily-bar backtest of the liquidity strategy (no network on --help).")
+    ap.add_argument("--out", help="output path (default: reports/_draft/backtest_stats.json)")
+    ap.add_argument("--write", action="store_true",
+                    help="write canonical reports/backtest_stats.json (requires --force to overwrite)")
+    ap.add_argument("--dry-run", action="store_true", help="compute but do not write any file")
+    ap.add_argument("--force", action="store_true", help="allow overwriting an existing canonical report")
+    return ap
+
+
+def resolve_output(args) -> Path:
+    if args.out:
+        return Path(args.out)
+    if args.write:
+        return HERE / "reports" / "backtest_stats.json"
+    return HERE / "reports" / "_draft" / "backtest_stats.json"
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     results, errors = [], []
     for name, yahoo in YAHOO_SYMBOLS.items():
         try:
@@ -182,18 +205,27 @@ def main() -> int:
         except Exception as exc:
             errors.append(f"{name}: {exc}")
     out = {"generated": pd.Timestamp.now(tz="UTC").isoformat(), "symbols": results, "errors": errors}
-    (HERE / "reports" / "backtest_stats.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    target = resolve_output(args)
+    canonical = {(HERE / "reports" / "backtest_stats.json").resolve(),
+                 (HERE / "reports" / "backtest_grid.json").resolve()}
     for s in results:
         if s.get("disabled"):
-            print(f"{s['symbol']:8s} disabled (СЂРµС€РµС‚РєР° РїРѕРєР°Р·Р°Р»Р° РїРµСЂРµРѕР±СѓС‡РµРЅРёРµ)")
+            print(f"{s['symbol']:8s} disabled (решётка показала переобучение)")
             continue
         print(f"{s['symbol']:8s} trades={s['trades_closed']:4d} winrate={s['winrate']:5.1f}% "
               f"exp={s['expectancy_r']:+.3f}R total={s['total_r']:+.1f}R maxDD={s['max_drawdown_r']:.1f}R")
     if errors:
         print("ERRORS:", "; ".join(errors))
-    print("Saved:", HERE / "reports" / "backtest_stats.json")
+    if args.dry_run:
+        print("Dry run: report not written")
+        return 0
+    if target.resolve() in canonical and target.exists() and not args.force:
+        print(f"Refusing to overwrite existing canonical report {target}; pass --force",
+              file=sys.stderr)
+        return 2
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Saved:", target)
     return 0
 
 

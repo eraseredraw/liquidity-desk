@@ -7,6 +7,7 @@
 4. Записать в data_source.json: {"telegram": {"token": "...", "chat_id": "..."}}
 """
 
+import html
 import json
 import os
 import re
@@ -93,20 +94,20 @@ def _side(value: str) -> str:
 def alert_zone(symbol: str, price: float, zone: str, signal: str, score: int) -> bool:
     emoji = "🚀" if signal == "buy" else "🔻" if signal == "sell" else "👀"
     return send(
-        f"{emoji} <b>{symbol}</b> в зоне\n"
-        f"Цена: <b>{price:.4f}</b>\n"
-        f"Зона: {zone}\n"
-        f"Сигнал: <b>{_side(signal)}</b>\n"
-        f"Скор: <b>{score}/100</b>"
+        f"{emoji} <b>{_esc(symbol)}</b> в зоне\n"
+        f"Цена: <b>{_price(symbol, price)}</b>\n"
+        f"Зона: {_esc(zone)}\n"
+        f"Сигнал: <b>{_esc(_side(signal))}</b>\n"
+        f"Скор: <b>{_esc(score)}/100</b>"
     )
 
 
 def alert_signal_change(symbol: str, old_signal: str, new_signal: str, price: float) -> bool:
     emoji = "🚀" if new_signal == "buy" else "🔻" if new_signal == "sell" else "➡️"
     return send(
-        f"{emoji} <b>{symbol}</b> сигнал изменился\n"
-        f"{_side(old_signal)} → <b>{_side(new_signal)}</b>\n"
-        f"Цена: {price:.4f}"
+        f"{emoji} <b>{_esc(symbol)}</b> сигнал изменился\n"
+        f"{_esc(_side(old_signal))} → <b>{_esc(_side(new_signal))}</b>\n"
+        f"Цена: {_price(symbol, price)}"
     )
 
 
@@ -128,6 +129,32 @@ def _num(value, digits: int = 4) -> str:
         return f"{float(value):.{digits}f}"
     except (TypeError, ValueError):
         return "—"
+
+
+def _decimals(symbol: str) -> int:
+    """Price precision from the canonical symbol table (core/symbols.py)."""
+    try:
+        from liquidity_desk.core.symbols import SYMBOLS
+        sym = str(symbol or "").upper()
+        meta = SYMBOLS.get(sym)
+        if meta is None:
+            for name, info in SYMBOLS.items():
+                if str(info.get("yahoo") or "").upper() == sym:
+                    meta = info
+                    break
+        if meta is not None and isinstance(meta.get("decimals"), int):
+            return int(meta["decimals"])
+    except Exception:
+        pass
+    return 4
+
+
+def _price(symbol: str, value) -> str:
+    return _num(value, _decimals(symbol))
+
+
+def _esc(value) -> str:
+    return html.escape(str(value if value is not None else ""), quote=False)
 
 
 def send_alert(alert_type: str, **kw) -> bool:
@@ -155,11 +182,11 @@ def alert_d1_entry(symbol: str, direction: str, entry, sl, tp, rr, bar_date: str
     emoji = "🟢" if direction == "buy" else "🔴"
     side = "LONG" if direction == "buy" else "SHORT"
     return send(
-        f"{emoji} <b>D1 BREAKOUT {side} {symbol}</b>\n"
-        f"Бар: {bar_date or 'last closed 1D'}\n"
-        f"Вход: <b>{_num(entry)}</b>\n"
-        f"SL: {_num(sl)} | TP: {_num(tp)}\n"
-        f"RR: <b>{rr}</b> · Donchian 20 · 1D\n"
+        f"{emoji} <b>D1 BREAKOUT {side} {_esc(symbol)}</b>\n"
+        f"Бар: {_esc(bar_date or 'last closed 1D')}\n"
+        f"Вход: <b>{_price(symbol, entry)}</b>\n"
+        f"SL: {_price(symbol, sl)} | TP: {_price(symbol, tp)}\n"
+        f"RR: <b>{_num(rr, 2)}</b> · Donchian 20 · 1D\n"
         f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
     )
 
@@ -167,9 +194,9 @@ def alert_d1_entry(symbol: str, direction: str, entry, sl, tp, rr, bar_date: str
 def alert_m5_entry(symbol: str, direction: str, entry, sl, tp, rr, kz_tag: str) -> bool:
     emoji = "🟢" if direction == "buy" else "🔴"
     return send(
-        f"{emoji} <b>SNIPER ENTRY {symbol}</b> {kz_tag}\n"
-        f"Вход: <b>{_side(direction)} @ {_num(entry)}</b>\n"
-        f"SL: {_num(sl)} | TP: {_num(tp)}\n"
-        f"RR: <b>{rr}</b>\n"
+        f"{emoji} <b>SNIPER ENTRY {_esc(symbol)}</b> {_esc(kz_tag)}\n"
+        f"Вход: <b>{_esc(_side(direction))} @ {_price(symbol, entry)}</b>\n"
+        f"SL: {_price(symbol, sl)} | TP: {_price(symbol, tp)}\n"
+        f"RR: <b>{_num(rr, 2)}</b>\n"
         f"Входить только при живом пробое и свежей свече!"
     )

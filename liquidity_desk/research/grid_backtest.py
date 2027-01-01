@@ -3,10 +3,12 @@
 Uses the SAME signal logic as live/backtest (signal.py). Precomputes
 liquidity levels once per bar, then simulates grid: zone buffer, SL
 buffer, TP buffer, hold, swing-k, trend filter. Picks best config per
-symbol by expectancy (>=10 closed trades), reports 1y OOS. Saved to
-backtest_grid.json.
+symbol by expectancy (>=10 closed trades), reports 1y OOS. By default writes a
+draft under reports/_draft/; the canonical reports/backtest_grid.json requires
+--write and --force to overwrite.
 """
 
+import argparse
 import json
 import sys
 from pathlib import Path
@@ -130,7 +132,27 @@ def simulate(levels: list, zone: float, sl_buf: float, tp_buf: float, hold: int,
     }
 
 
-def main() -> int:
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(
+        description="Per-symbol parameter grid search (no network on --help).")
+    ap.add_argument("--out", help="output path (default: reports/_draft/backtest_grid.json)")
+    ap.add_argument("--write", action="store_true",
+                    help="write canonical reports/backtest_grid.json (requires --force to overwrite)")
+    ap.add_argument("--dry-run", action="store_true", help="compute but do not write any file")
+    ap.add_argument("--force", action="store_true", help="allow overwriting an existing canonical report")
+    return ap
+
+
+def resolve_output(args) -> Path:
+    if args.out:
+        return Path(args.out)
+    if args.write:
+        return HERE / "reports" / "backtest_grid.json"
+    return HERE / "reports" / "_draft" / "backtest_grid.json"
+
+
+def main(argv=None) -> int:
+    args = build_parser().parse_args(argv)
     out = {"generated": pd.Timestamp.now(tz="UTC").isoformat(), "symbols": {}}
     for name, yahoo in YAHOO_SYMBOLS.items():
         try:
@@ -161,7 +183,7 @@ def main() -> int:
             default_r = simulate(levels_cache[2], **DEFAULT)
             results.sort(key=lambda x: x["exp"], reverse=True)
             last_date = levels_cache[2][-1]["date"]
-            # DEV+IS: РІСЃС‘ РєСЂРѕРјРµ РїРѕСЃР»РµРґРЅРёС… 180 РґРЅРµР№; OOS: 180-365 РґРЅРµР№ РЅР°Р·Р°Рґ; HOLD_OUT: РїРѕСЃР»РµРґРЅРёРµ 180 РґРЅРµР№
+            # DEV+IS: всё кроме последних 180 дней; OOS: 180-365 дней назад; HOLD_OUT: последние 180 дней
             holdout_start = last_date - pd.Timedelta(days=180)
             oos_start = last_date - pd.Timedelta(days=365)
             train_lv = [lv for lv in levels_cache[2] if lv["date"] < oos_start]
@@ -203,9 +225,19 @@ def main() -> int:
         except Exception as exc:
             out["symbols"][name] = {"error": str(exc)}
             print(f"{name:8s} ERROR: {exc}")
-    (HERE / "reports" / "backtest_grid.json").write_text(
-        json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
-    print("Saved:", HERE / "reports" / "backtest_grid.json")
+    target = resolve_output(args)
+    canonical = {(HERE / "reports" / "backtest_grid.json").resolve(),
+                 (HERE / "reports" / "backtest_stats.json").resolve()}
+    if args.dry_run:
+        print("Dry run: report not written")
+        return 0
+    if target.resolve() in canonical and target.exists() and not args.force:
+        print(f"Refusing to overwrite existing canonical report {target}; pass --force",
+              file=sys.stderr)
+        return 2
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
+    print("Saved:", target)
     return 0
 
 

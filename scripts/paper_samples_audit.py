@@ -23,8 +23,12 @@ def main() -> int:
     path = Path(sys.argv[1]) if len(sys.argv) > 1 else paper_samples.DEFAULT_PATH
     summary = paper_samples.summary(path=path)
     print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if summary.get("exists") is False:
+        print("Журнал ещё не создан (файла нет) — появится после первого paper-тика.")
+        return 0
     if not summary["integrity"]["ok"]:
-        print("AUDIT FAILED: sample journal integrity issues", file=sys.stderr)
+        issues = summary["integrity"].get("issue_count", 0)
+        print(f"AUDIT FAILED: sample journal integrity issues ({issues})", file=sys.stderr)
         return 1
     return 0
 

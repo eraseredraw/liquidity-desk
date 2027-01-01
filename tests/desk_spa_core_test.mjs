@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const JS = ["core.js", "ui.js", "views-now.js", "views-instrument.js", "views-journal.js",
-  "views-check.js", "views-risk.js", "views-settings.js"];
+  "views-trainer.js", "views-check.js", "views-risk.js", "views-settings.js"];
 
 const sandbox = { console, Date, Math, JSON, Number, String, isFinite, setTimeout, clearTimeout };
 sandbox.window = sandbox;
@@ -174,6 +174,26 @@ chk(rInst.name === "instrument" && rInst.params.symbol === "BTCUSD", "route inst
 chk(LD.routeHash("instrument", { symbol: "ethusd" }) === "#/instrument/ETHUSD", "routeHash instrument");
 chk(LD.routeHash("journal") === "#/journal", "routeHash journal");
 chk(LD.parseRoute("#/bogus").name === "now" && LD.parseRoute("#/bogus").unknown === "bogus", "unknown route falls back to now");
+chk(LD.parseRoute("#/trainer").name === "trainer", "route trainer");
+chk(LD.routeHash("trainer") === "#/trainer", "routeHash trainer");
+
+// ---------- forward status ----------
+let fs = LD.forwardStatus({ status: { alive: true, age_sec: 180 }, sample: { n_signals: 37 } });
+chk(fs.tone === "good" && fs.alive === true && fs.started === true && fs.label === "жив", "forwardStatus alive: " + JSON.stringify(fs));
+fs = LD.forwardStatus({ status: { alive: false, age_sec: 7200 }, sample: { n_signals: 37 } });
+chk(fs.tone === "short" && fs.alive === false && /мёртв/.test(fs.label) && /2 ч/.test(fs.label), "forwardStatus dead: " + JSON.stringify(fs));
+fs = LD.forwardStatus({ status: { alive: true, age_sec: 60 }, sample: { n_signals: 0 } });
+chk(fs.tone === "mut" && fs.alive === false && fs.started === false && /не запущен/.test(fs.label), "forwardStatus not started: " + JSON.stringify(fs));
+fs = LD.forwardStatus(null);
+chk(fs.tone === "mut" && /нет данных/.test(fs.label), "forwardStatus null: " + JSON.stringify(fs));
+
+// ---------- 7 tabs in index.html ----------
+const indexHtml = readFileSync(path.join(ROOT, "web", "desk", "index.html"), "utf8");
+const navKeys = [...indexHtml.matchAll(/data-nav="([a-z]+)"/g)].map((m) => m[1]);
+chk(navKeys.join(",") === "now,instrument,journal,trainer,check,risk,settings", "index.html: 7 tabs in order: " + navKeys.join(","));
+chk(indexHtml.includes('href="#/trainer"') && indexHtml.includes("Тренажёр"), "index.html: trainer tab link/label");
+chk(indexHtml.includes("/js/views-trainer.js"), "index.html: loads views-trainer.js");
+chk(!/честн/i.test(indexHtml), "index.html: no word «честность»");
 
 // ---------- position sizing ----------
 let ps = LD.positionSize({ equity: 1000, riskPct: 0.5, entry: 100, stop: 90, target: 120 });

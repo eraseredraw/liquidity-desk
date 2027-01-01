@@ -1,0 +1,149 @@
+{
+  "server_time_utc": "2027-01-01T05:30:00Z",
+  "symbols": [
+    {
+      "symbol": "BTCUSD",
+      "name": "Bitcoin",
+      "precision": 0
+    },
+    {
+      "symbol": "XAUUSD",
+      "name": "Золото",
+      "precision": 0
+    },
+    {
+      "symbol": "SOLUSD",
+      "name": "Solana",
+      "precision": 2
+    }
+  ],
+  "timeframes": [
+    "15m",
+    "1h",
+    "4h",
+    "1d"
+  ],
+  "availability": [
+    {
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "bars": 5000,
+      "from_utc": "2026-11-02T00:00:00Z",
+      "to_utc": "2026-12-31T23:45:00Z",
+      "source": "cache"
+    },
+    {
+      "symbol": "BTCUSD",
+      "tf": "1h",
+      "bars": 3000,
+      "from_utc": "2026-08-01T00:00:00Z",
+      "to_utc": "2026-12-31T23:00:00Z",
+      "source": "cache"
+    },
+    {
+      "symbol": "BTCUSD",
+      "tf": "4h",
+      "bars": 1500,
+      "from_utc": "2026-04-01T00:00:00Z",
+      "to_utc": "2026-12-31T20:00:00Z",
+      "source": "archive"
+    },
+    {
+      "symbol": "BTCUSD",
+      "tf": "1d",
+      "bars": 800,
+      "from_utc": "2024-10-01T00:00:00Z",
+      "to_utc": "2026-12-31T00:00:00Z",
+      "source": "archive"
+    },
+    {
+      "symbol": "XAUUSD",
+      "tf": "15m",
+      "bars": 4200,
+      "from_utc": "2026-11-10T00:00:00Z",
+      "to_utc": "2026-12-31T23:45:00Z",
+      "source": "cache"
+    },
+    {
+      "symbol": "XAUUSD",
+      "tf": "1h",
+      "bars": 2400,
+      "from_utc": "2026-09-01T00:00:00Z",
+      "to_utc": "2026-12-31T23:00:00Z",
+      "source": "cache"
+    },
+    {
+      "symbol": "SOLUSD",
+      "tf": "15m",
+      "bars": 180,
+      "from_utc": "2026-12-29T00:00:00Z",
+      "to_utc": "2026-12-31T23:45:00Z",
+      "source": "cache"
+    }
+  ],
+  "rules": [
+    {
+      "id": "orb_m15",
+      "name": "ORB M15",
+      "tf": [
+        "15m"
+      ],
+      "status": "probation",
+      "stats": {
+        "n": 0
+      }
+    },
+    {
+      "id": "liquidity_sweep_m15",
+      "name": "Liquidity Sweep M15",
+      "tf": [
+        "15m"
+      ],
+      "status": "probation",
+      "stats": {
+        "n": 0
+      }
+    },
+    {
+      "id": "bos_fvg_retest_m15",
+      "name": "BOS + FVG Retest M15",
+      "tf": [
+        "15m"
+      ],
+      "status": "probation",
+      "stats": {
+        "n": 0
+      }
+    },
+    {
+      "id": "ema_pullback_m15",
+      "name": "EMA Pullback M15",
+      "tf": [
+        "15m"
+      ],
+      "status": "probation",
+      "stats": {
+        "n": 0
+      }
+    },
+    {
+      "id": "d1_breakout",
+      "name": "D1 Breakout",
+      "tf": [
+        "1d"
+      ],
+      "status": "probation",
+      "stats": {
+        "n": 0
+      }
+    }
+  ],
+  "defaults": {
+    "warmup_bars": 200,
+    "min_warmup_bars": 50,
+    "risk_pct": 0.5,
+    "start_equity": 1000,
+    "cost_r_assumption": 0.05,
+    "bot_rule_id": null
+  }
+}

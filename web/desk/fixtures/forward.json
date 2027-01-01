@@ -1,0 +1,295 @@
+{
+  "server_time_utc": "2027-01-01T05:30:00Z",
+  "status": {
+    "alive": true,
+    "last_tick_utc": "2027-01-01T05:29:40Z",
+    "age_sec": 20,
+    "next_tick_utc": "2027-01-01T05:30:40Z",
+    "interval_sec": 60,
+    "last_scan_utc": "2027-01-01T05:29:41Z",
+    "last_grade_utc": "2027-01-01T05:29:42Z",
+    "last_error": null,
+    "runs_today": 24
+  },
+  "sample": {
+    "started_at_utc": "2026-12-20T05:00:00Z",
+    "days": 12,
+    "n_signals": 37,
+    "n_open": 3,
+    "n_closed": 34,
+    "n_live": 30,
+    "n_late": 7,
+    "n_paper_orders": 12,
+    "rules": [
+      "d1_breakout",
+      "orb_m15"
+    ]
+  },
+  "summary": {
+    "n": 34,
+    "hit_rate": 0.41,
+    "hit_rate_ci": [
+      0.26,
+      0.58
+    ],
+    "avg_r": 0.08,
+    "expectancy_r": 0.08,
+    "sum_r": 2.72,
+    "max_dd_r": -2.1,
+    "max_losing_streak": 4,
+    "avg_time_to_target_bars": 7,
+    "mfe_avg_r": 0.9,
+    "mae_avg_r": -0.5,
+    "costs_measured": false,
+    "costs_source": "assumption-fallback"
+  },
+  "by_rule": [
+    {
+      "rule_id": "orb_m15",
+      "rule_version": "1",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "n": 12,
+      "open": 1,
+      "hit_rate": 0.42,
+      "avg_r": 0.05,
+      "verdict": "insufficient",
+      "caveat": "n=12 < 30 — предварительно"
+    },
+    {
+      "rule_id": "d1_breakout",
+      "rule_version": "1",
+      "symbol": "BTCUSD",
+      "tf": "1d",
+      "n": 22,
+      "open": 2,
+      "hit_rate": 0.41,
+      "avg_r": 0.1,
+      "verdict": "probation",
+      "caveat": "n=22 < 30 — предварительно"
+    },
+    {
+      "rule_id": "ema_pullback_m15",
+      "rule_version": "1",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "n": 8,
+      "open": 0,
+      "hit_rate": 0.25,
+      "avg_r": -0.06,
+      "verdict": "no_edge",
+      "caveat": "expectancy −0.06R после издержек (n=8)"
+    }
+  ],
+  "open_positions": [
+    {
+      "id": "sig_20261231T144500Z_BTCUSD_orb_m15",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "rule_id": "orb_m15",
+      "direction": "long",
+      "known_at_utc": "2026-12-31T14:45:05Z",
+      "entry": {
+        "price": 49210
+      },
+      "invalidation": {
+        "price": 49050
+      },
+      "targets": [
+        {
+          "price": 49530,
+          "r": 2
+        }
+      ],
+      "mfe_r": 0.6,
+      "mae_r": -0.1,
+      "bars_open": 3,
+      "source": "forward"
+    },
+    {
+      "id": "sig_20261231T000000Z_BTCUSD_d1_breakout",
+      "symbol": "BTCUSD",
+      "tf": "1d",
+      "rule_id": "d1_breakout",
+      "direction": "long",
+      "known_at_utc": "2026-12-31T00:00:05Z",
+      "entry": {
+        "price": 48100
+      },
+      "invalidation": {
+        "price": 47200
+      },
+      "targets": [
+        {
+          "price": 49900,
+          "r": 2
+        }
+      ],
+      "mfe_r": 1.1,
+      "mae_r": -0.2,
+      "bars_open": 1,
+      "source": "forward"
+    },
+    {
+      "id": "sig_20261230T210000Z_BTCUSD_d1_breakout",
+      "symbol": "BTCUSD",
+      "tf": "1d",
+      "rule_id": "d1_breakout",
+      "direction": "short",
+      "known_at_utc": "2026-12-30T21:00:05Z",
+      "entry": {
+        "price": 48900
+      },
+      "invalidation": {
+        "price": 49750
+      },
+      "targets": [
+        {
+          "price": 47200,
+          "r": 2
+        }
+      ],
+      "mfe_r": 0.4,
+      "mae_r": -0.5,
+      "bars_open": 2,
+      "source": "forward"
+    }
+  ],
+  "equity_curve": {
+    "points": [
+      {
+        "at_utc": "2026-12-21T00:00:00Z",
+        "signal_id": "sig_a1",
+        "r": 1,
+        "cum_r": 1
+      },
+      {
+        "at_utc": "2026-12-22T00:00:00Z",
+        "signal_id": "sig_a2",
+        "r": -1,
+        "cum_r": 0
+      },
+      {
+        "at_utc": "2026-12-23T00:00:00Z",
+        "signal_id": "sig_a3",
+        "r": -1.05,
+        "cum_r": -1.05
+      },
+      {
+        "at_utc": "2026-12-24T00:00:00Z",
+        "signal_id": "sig_a4",
+        "r": 1.9,
+        "cum_r": 0.85
+      },
+      {
+        "at_utc": "2026-12-26T00:00:00Z",
+        "signal_id": "sig_a5",
+        "r": 1.95,
+        "cum_r": 2.8
+      },
+      {
+        "at_utc": "2026-12-27T00:00:00Z",
+        "signal_id": "sig_a6",
+        "r": -1,
+        "cum_r": 1.8
+      },
+      {
+        "at_utc": "2026-12-29T00:00:00Z",
+        "signal_id": "sig_a7",
+        "r": 1.2,
+        "cum_r": 3
+      },
+      {
+        "at_utc": "2026-12-30T00:00:00Z",
+        "signal_id": "sig_a8",
+        "r": -0.28,
+        "cum_r": 2.72
+      }
+    ],
+    "max_dd_r": -2.1
+  },
+  "vs_backtest": [
+    {
+      "rule_id": "d1_breakout",
+      "symbol": "BTCUSD",
+      "forward": {
+        "n": 22,
+        "hit_rate": 0.41,
+        "avg_r": 0.1
+      },
+      "backtest": {
+        "n": 351,
+        "hit_rate": 0.436,
+        "avg_r": 0.0909,
+        "period": "OOS",
+        "source": "reports/d1_validation.json"
+      },
+      "diff_note": "выборка форварда 22 сделки — сравнение предварительное"
+    },
+    {
+      "rule_id": "orb_m15",
+      "symbol": "BTCUSD",
+      "forward": {
+        "n": 12,
+        "hit_rate": 0.42,
+        "avg_r": 0.05
+      },
+      "backtest": {
+        "n": 120,
+        "hit_rate": 0.58,
+        "avg_r": 0.21,
+        "period": "OOS",
+        "source": "reports/mtf_validation.json"
+      },
+      "diff_note": "выборка форварда 12 сделок — сравнение предварительное"
+    }
+  ],
+  "daily_reports": [
+    {
+      "date_utc": "2026-12-31",
+      "msk_date": "2026-12-31",
+      "signals_created": 3,
+      "closed": 2,
+      "hit_rate": 0.5,
+      "avg_r": 0.12,
+      "open": 3,
+      "late": 0
+    },
+    {
+      "date_utc": "2026-12-30",
+      "msk_date": "2026-12-30",
+      "signals_created": 2,
+      "closed": 1,
+      "hit_rate": 0,
+      "avg_r": -1,
+      "open": 2,
+      "late": 1
+    },
+    {
+      "date_utc": "2026-12-29",
+      "msk_date": "2026-12-29",
+      "signals_created": 4,
+      "closed": 3,
+      "hit_rate": 0.67,
+      "avg_r": 0.85,
+      "open": 1,
+      "late": 0
+    },
+    {
+      "date_utc": "2026-12-28",
+      "msk_date": "2026-12-28",
+      "signals_created": 0,
+      "closed": 0,
+      "hit_rate": null,
+      "avg_r": null,
+      "open": 1,
+      "late": 0
+    }
+  ],
+  "preliminary": true,
+  "caveats": [
+    "Выборка форварда 12 дней, n=34; по правилам n<30 — предварительно",
+    "Издержки оценочные (measured=false): 0.05R на сделку",
+    "7 сигналов записаны с опозданием (late) и не входят в живую выборку"
+  ]
+}

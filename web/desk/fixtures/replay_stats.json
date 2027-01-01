@@ -1,0 +1,44 @@
+{
+  "server_time_utc": "2027-01-01T05:30:00Z",
+  "period": "30d",
+  "user": {
+    "trades": 24,
+    "win_rate": 0.46,
+    "avg_r": 0.12,
+    "sum_r": 2.88,
+    "max_dd_r": -2.4,
+    "max_losing_streak": 4,
+    "mfe_avg_r": 1.1,
+    "mae_avg_r": -0.5,
+    "preliminary": true
+  },
+  "bot": {
+    "trades": 18,
+    "win_rate": 0.44,
+    "avg_r": 0.09,
+    "sum_r": 1.62,
+    "max_dd_r": -2.1,
+    "max_losing_streak": 3,
+    "mfe_avg_r": 1,
+    "mae_avg_r": -0.55,
+    "preliminary": true
+  },
+  "by_rule": [
+    {
+      "rule_id": "orb_m15",
+      "n": 12,
+      "win_rate": 0.5,
+      "avg_r": 0.18,
+      "status": "probation"
+    }
+  ],
+  "sessions": {
+    "total": 6,
+    "clean": 5,
+    "peeked": 1
+  },
+  "caveats": [
+    "Тренировка на истории — не доказательство края",
+    "n=24 < 30 — предварительно"
+  ]
+}

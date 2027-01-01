@@ -9,6 +9,9 @@
     seq: 0,
     screens: {},
     chartHandle: null,
+    trainerChart: null,
+    playTimer: null,
+    scrollAnchor: null,
     lastHealth: null,
     lastSymbol: null,
     prefs: { lang: "ru", theme: "oxide", staleMin: 5 }
@@ -137,7 +140,7 @@
   }
 
   /* --- focus preservation across re-renders --- */
-  var FOCUS_ATTRS = ["data-search", "data-journal-filter", "data-calc-field", "data-risk-field", "data-setting-field", "data-add-query"];
+  var FOCUS_ATTRS = ["data-search", "data-journal-filter", "data-calc-field", "data-risk-field", "data-setting-field", "data-add-query", "data-trainer-order", "data-trainer-setup"];
   function captureFocus() {
     try {
       var a = document.activeElement;
@@ -181,7 +184,18 @@
     var f = opts.preserveFocus ? captureFocus() : null;
     el.innerHTML = html;
     if (f) restoreFocus(f);
+    if (name === "trainer" && vs.session && !vs.chartError) mountTrainerChart();
+    if (name === "check") maybeScrollForward();
     updateHeader();
+  }
+
+  function maybeScrollForward() {
+    if (state.scrollAnchor !== "forward" || state.route.name !== "check") return;
+    state.scrollAnchor = null;
+    try {
+      var el = document.getElementById("forward");
+      if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch (e) {}
   }
 
   function mountChart() {
@@ -212,7 +226,7 @@
       loading: true,
       now: prev.now || null, health: prev.health || null,
       closed: prev.closed !== undefined ? prev.closed : null,
-      honesty: prev.honesty || null, risk: prev.risk || null,
+      honesty: prev.honesty || null, risk: prev.risk || null, forward: prev.forward || null,
       filter: prev.filter || "all", query: prev.query || "",
       sort: prev.sort || { key: "default", dir: "asc" },
       error: null, nowMs: Date.now()
@@ -221,7 +235,7 @@
     return Promise.allSettled([
       api("/now"), api("/health"),
       api("/signals?status=closed_tp,closed_sl,closed_timeout,closed_invalidated&limit=5"),
-      apiValidation(), api("/risk")
+      apiValidation(), api("/risk"), api("/forward")
     ]).then(function (res) {
       if (seq !== state.seq || state.route.name !== "now") return;
       vs.loading = false; vs.nowMs = Date.now();
@@ -232,6 +246,7 @@
       if (res[2].status === "fulfilled" && res[2].value && Array.isArray(res[2].value.items)) vs.closed = res[2].value.items;
       if (res[3].status === "fulfilled") vs.honesty = res[3].value;
       if (res[4].status === "fulfilled") vs.risk = res[4].value;
+      if (res[5] && res[5].status === "fulfilled") vs.forward = res[5].value;
       renderView();
     });
   }
@@ -305,16 +320,18 @@
     var vs = state.screens.check = {
       loading: true,
       accuracy: prev.accuracy || null, rulebook: prev.rulebook || null, honesty: prev.honesty || null,
-      errorAccuracy: null, errorRulebook: null, errorHonesty: null, nowMs: Date.now()
+      forward: prev.forward || null,
+      errorAccuracy: null, errorRulebook: null, errorHonesty: null, errorForward: null, nowMs: Date.now()
     };
     renderView();
-    return Promise.allSettled([api("/accuracy"), api("/rulebook"), apiValidation(), api("/health")]).then(function (res) {
+    return Promise.allSettled([api("/accuracy"), api("/rulebook"), apiValidation(), api("/health"), api("/forward")]).then(function (res) {
       if (seq !== state.seq || state.route.name !== "check") return;
       vs.loading = false; vs.nowMs = Date.now();
       if (res[3] && res[3].status === "fulfilled") state.lastHealth = res[3].value;
       if (res[0].status === "fulfilled") vs.accuracy = res[0].value; else vs.errorAccuracy = normalizeErr(res[0].reason);
       if (res[1].status === "fulfilled") vs.rulebook = res[1].value; else vs.errorRulebook = normalizeErr(res[1].reason);
       if (res[2].status === "fulfilled") vs.honesty = res[2].value; else vs.errorHonesty = normalizeErr(res[2].reason);
+      if (res[4] && res[4].status === "fulfilled") vs.forward = res[4].value; else vs.errorForward = normalizeErr(res[4] && res[4].reason);
       renderView();
     });
   }
@@ -383,11 +400,482 @@
     });
   }
 
+
+  /* ---------- Тренажёр (#/trainer) ---------- */
+  function stopPlayTimer() {
+    if (state.playTimer) {
+      try { clearInterval(state.playTimer); } catch (e) {}
+      state.playTimer = null;
+    }
+  }
+  function destroyTrainerChart() {
+    if (state.trainerChart) {
+      try { state.trainerChart.destroy(); } catch (e) {}
+      state.trainerChart = null;
+    }
+  }
+
+  function applySessionPayload(vs, payload) {
+    var s = payload && payload.session ? payload.session : payload;
+    vs.session = s && typeof s === "object" ? s : null;
+    vs.bars = payload && Array.isArray(payload.bars) ? payload.bars : [];
+    vs.cursor = payload && payload.cursor != null ? payload.cursor : (vs.session && vs.session.data ? vs.session.data.cursor : null);
+    vs.cursor_bar_utc = payload && payload.cursor_bar_utc ? payload.cursor_bar_utc : (vs.session && vs.session.data ? vs.session.data.cursor_bar_utc : null);
+    vs.can_step = payload && payload.can_step != null ? !!payload.can_step : !!(vs.session && vs.session.status === "active");
+    vs.finished = !!(vs.session && vs.session.status === "finished") || !!(payload && payload.finished);
+    vs.levels = payload && payload.levels ? payload.levels : null;
+    vs.zones = payload && payload.zones ? payload.zones : null;
+    vs.warnings = payload && Array.isArray(payload.warnings) ? payload.warnings : [];
+    vs.revealModal = false;
+    vs.orderError = null;
+    vs.actionError = null;
+    vs.chartError = null;
+    vs.finishedSummary = null;
+    vs.revealedBanner = null;
+    if (vs.session && (vs.session.revealed || (vs.session.stats && vs.session.stats.peeked))) {
+      vs.revealedBanner = "Будущее раскрыто — сессия помечена «с подсмотром» и не входит в чистую статистику";
+    }
+    vs.order = LD.views.trainer.defaultOrder(vs.session, vs.setup);
+  }
+
+  function applyTradesResponse(vs, resp) {
+    if (!resp || !vs.session) return;
+    var sess = Object.assign({}, vs.session);
+    var trades = Array.isArray(sess.trades) ? sess.trades.slice() : [];
+    function upsert(list) {
+      (list || []).forEach(function (t) {
+        if (!t || !t.id) return;
+        var idx = -1;
+        for (var i = 0; i < trades.length; i++) if (trades[i] && trades[i].id === t.id) { idx = i; break; }
+        if (idx === -1) trades.push(t); else trades[idx] = Object.assign({}, trades[idx], t);
+      });
+    }
+    if (resp.trade) upsert([resp.trade]);
+    if (Array.isArray(resp.positions)) upsert(resp.positions);
+    if (Array.isArray(resp.trades)) upsert(resp.trades);
+    if (Array.isArray(resp.closed)) upsert(resp.closed);
+    sess.trades = trades;
+    if (resp.stats) sess.stats = resp.stats;
+    vs.session = sess;
+    if (Array.isArray(resp.warnings)) vs.warnings = resp.warnings;
+  }
+
+  function setElHtml(id, html) {
+    try {
+      var el = document.getElementById(id);
+      if (el) el.innerHTML = html;
+    } catch (e) {}
+  }
+
+  function renderTrainerParts(opts) {
+    opts = opts || {};
+    var vs = state.screens.trainer;
+    if (!vs) return;
+    if (state.route.name !== "trainer" || !vs.session) { renderView(); return; }
+    var T = LD.views.trainer;
+    var f = opts.preserveFocus ? captureFocus() : null;
+    setElHtml("trainerChip", T.renderChip(vs));
+    setElHtml("trainerBanner", T.renderBanner(vs));
+    setElHtml("trainerVerdict", T.renderVerdict(vs));
+    setElHtml("trainerControls", T.renderControls(vs));
+    setElHtml("trainerTradePanel", T.renderTradePanel(vs));
+    setElHtml("trainerStatsPanel", T.renderStatsPanel(vs));
+    setElHtml("trainerJournalPanel", T.renderJournalPanel(vs));
+    setElHtml("trainerBarsData", "<summary>Данные таблицей</summary>" + T.renderBarsTable(vs));
+    setElHtml("trainerAggregate", T.renderAggregate(vs));
+    if (f) restoreFocus(f);
+    updateHeader();
+  }
+
+  function mountTrainerChart() {
+    var vs = state.screens.trainer;
+    if (state.route.name !== "trainer" || !vs || !vs.session || !vs.bars || !vs.bars.length) return;
+    if (vs.chartError) return;
+    var container = document.getElementById("trainerChart");
+    if (!container) return;
+    destroyTrainerChart();
+    var model = LD.views.trainer.chartModel(vs);
+    var res = LD.chart.mountTrainer(container, model);
+    if (!res || !res.ok) {
+      vs.chartError = (res && res.error) || "ошибка отрисовки графика";
+      renderView();
+    } else {
+      state.trainerChart = res;
+    }
+  }
+
+  function syncTrainerChart(remount) {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session) return;
+    if (remount || !state.trainerChart || !state.trainerChart.ok || !document.getElementById("trainerChart")) {
+      mountTrainerChart();
+      return;
+    }
+    var model = LD.views.trainer.chartModel(vs);
+    state.trainerChart.setLines(model.lines);
+    state.trainerChart.setMarkers(model.markers);
+  }
+
+  function refreshTrainerAggregate() {
+    var vs = state.screens.trainer;
+    if (!vs) return Promise.resolve();
+    var period = vs.statsPeriod || "30d";
+    return Promise.allSettled([
+      api("/replay/stats?period=" + encodeURIComponent(period)),
+      api("/replay/journal?limit=50")
+    ]).then(function (res) {
+      var cur = state.screens.trainer;
+      if (!cur || state.route.name !== "trainer") return;
+      var agg = Object.assign({}, cur.aggregate || {});
+      if (res[0].status === "fulfilled") { agg.stats = res[0].value; cur.aggError = null; } else cur.aggError = normalizeErr(res[0].reason);
+      if (res[1].status === "fulfilled") agg.journal = res[1].value;
+      cur.aggregate = agg;
+      if (cur.session) renderTrainerParts(); else renderView();
+    });
+  }
+
+  function loadTrainer() {
+    var seq = ++state.seq;
+    var prev = state.screens.trainer || {};
+    var firstLoad = !prev.options;
+    var vs = state.screens.trainer = {
+      loading: firstLoad,
+      options: prev.options || null, sessions: prev.sessions || null,
+      session: prev.session || null, cursor: prev.cursor != null ? prev.cursor : null,
+      cursor_bar_utc: prev.cursor_bar_utc || null, can_step: prev.can_step != null ? prev.can_step : false,
+      finished: !!prev.finished, bars: prev.bars || [], levels: prev.levels || null, zones: prev.zones || null,
+      warnings: prev.warnings || [], chartError: null, stepping: false, orderBusy: false, actionBusy: false,
+      finishing: false, setupBusy: false,
+      order: prev.order || null, orderError: null, actionError: null, setupError: null,
+      playing: false, speed: prev.speed || 1, revealModal: false, revealedBanner: null, finishedSummary: null,
+      setup: prev.setup || null, aggregate: prev.aggregate || {}, statsPeriod: prev.statsPeriod || "30d",
+      aggError: null, selectedTradeId: null,
+      error: null, errorOptions: null, errorSessions: null
+    };
+    stopPlayTimer();
+    destroyTrainerChart();
+    renderView();
+    return Promise.allSettled([
+      api("/replay/options"),
+      api("/replay/sessions"),
+      api("/replay/stats?period=" + encodeURIComponent(vs.statsPeriod || "30d")),
+      api("/replay/journal?limit=50"),
+      api("/health")
+    ]).then(function (res) {
+      if (seq !== state.seq || state.route.name !== "trainer") return;
+      vs.loading = false;
+      if (res[0].status === "fulfilled") { vs.options = res[0].value || {}; vs.errorOptions = null; }
+      else { vs.errorOptions = normalizeErr(res[0].reason); vs.error = vs.errorOptions; }
+      if (res[1].status === "fulfilled") vs.sessions = res[1].value || { items: [], total: 0, active_session_id: null };
+      else vs.errorSessions = normalizeErr(res[1].reason);
+      var agg = Object.assign({}, vs.aggregate || {});
+      if (res[2].status === "fulfilled") { agg.stats = res[2].value; vs.aggError = null; } else vs.aggError = normalizeErr(res[2].reason);
+      if (res[3].status === "fulfilled") agg.journal = res[3].value;
+      vs.aggregate = agg;
+      if (res[4] && res[4].status === "fulfilled") state.lastHealth = res[4].value;
+      if (vs.options && !vs.errorOptions) {
+        if (!vs.setup) vs.setup = LD.views.trainer.defaultSetup(vs.options);
+        if (!vs.order) vs.order = LD.views.trainer.defaultOrder(vs.session, vs.setup);
+        var activeId = (vs.sessions && vs.sessions.active_session_id) || null;
+        if (activeId && (!vs.session || vs.session.id !== activeId)) {
+          return openTrainerSession(activeId, seq);
+        }
+      }
+      renderView();
+    });
+  }
+
+  function openTrainerSession(id, seq) {
+    var vs = state.screens.trainer;
+    if (!vs) return Promise.resolve();
+    var mySeq = seq != null ? seq : ++state.seq;
+    stopPlayTimer();
+    if (vs) vs.playing = false;
+    return api("/replay/sessions/" + encodeURIComponent(id) + "?bars=1").then(function (payload) {
+      if (mySeq !== state.seq || state.route.name !== "trainer") return;
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      destroyTrainerChart();
+      applySessionPayload(cur, payload);
+      cur.finished = !!(cur.session && cur.session.status === "finished") || !!(payload && payload.finished);
+      cur.can_step = payload && payload.can_step != null ? !!payload.can_step : !!(cur.session && cur.session.status === "active");
+      renderView();
+    }, function (e) {
+      if (mySeq !== state.seq || state.route.name !== "trainer") return;
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.actionError = "Не удалось открыть сессию: " + ((e && e.message) || "ошибка сети");
+      renderView();
+    });
+  }
+
+  function stepOnce() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session || vs.stepping) return Promise.resolve();
+    var s = vs.session;
+    if (s.status === "finished" || vs.finished || !vs.can_step) return Promise.resolve();
+    vs.stepping = true;
+    var sid = s.id;
+    renderTrainerParts();
+    return api("/replay/sessions/" + encodeURIComponent(sid) + "/step", { method: "POST", body: { count: 1, expected_cursor: vs.cursor } }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || state.route.name !== "trainer" || !cur.session || cur.session.id !== sid) return;
+      cur.stepping = false;
+      var beforeBars = (cur.bars || []).length;
+      var next = LD.views.trainer.applyStepPayload(cur, resp);
+      Object.keys(next).forEach(function (k) { cur[k] = next[k]; });
+      if (cur.finished || (cur.session && cur.session.status === "finished")) {
+        stopPlayTimer();
+        cur.playing = false;
+      }
+      renderTrainerParts();
+      if (state.trainerChart && state.trainerChart.ok && (cur.bars || []).length > beforeBars) {
+        for (var i = beforeBars; i < cur.bars.length; i++) state.trainerChart.updateBar(cur.bars[i]);
+        var model = LD.views.trainer.chartModel(cur);
+        state.trainerChart.setLines(model.lines);
+        state.trainerChart.setMarkers(model.markers);
+      } else {
+        syncTrainerChart(true);
+      }
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.stepping = false;
+      if (e && e.status === 409) {
+        cur.actionError = "Курсор сессии изменился (другая вкладка?) — перечитываю сессию.";
+        renderTrainerParts();
+        openTrainerSession(sid);
+      } else {
+        cur.actionError = "Не удалось сделать шаг: " + ((e && e.message) || "ошибка сети");
+        renderTrainerParts();
+      }
+    });
+  }
+
+  function startPlayTimer() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session) return;
+    stopPlayTimer();
+    var ms = LD.views.trainer.playIntervalMs(vs.session.tf, vs.speed);
+    state.playTimer = setInterval(function () {
+      var cur = state.screens.trainer;
+      if (!cur || state.route.name !== "trainer" || !cur.session || cur.stepping) return;
+      if (cur.finished || cur.session.status === "finished" || !cur.can_step) {
+        stopPlayTimer();
+        cur.playing = false;
+        renderTrainerParts();
+        return;
+      }
+      stepOnce();
+    }, ms);
+  }
+
+  function trainerStart() {
+    var vs = state.screens.trainer;
+    if (!vs || vs.setupBusy) return Promise.resolve();
+    var setup = vs.setup || LD.views.trainer.defaultSetup(vs.options);
+    var o = vs.options || {};
+    var d = o.defaults || {};
+    var warmup = isNum(setup.warmupBars) ? Math.round(Number(setup.warmupBars)) : (isNum(d.warmup_bars) ? d.warmup_bars : 200);
+    var minWarmup = isNum(d.min_warmup_bars) ? Number(d.min_warmup_bars) : 50;
+    if (warmup < minWarmup) { vs.setupError = "Warmup должен быть не меньше " + minWarmup + " баров"; renderView({ preserveFocus: true }); return Promise.resolve(); }
+    if (!isNum(setup.riskPct) || Number(setup.riskPct) <= 0) { vs.setupError = "Риск на сделку должен быть больше 0"; renderView({ preserveFocus: true }); return Promise.resolve(); }
+    var body = {
+      symbol: setup.symbol,
+      tf: setup.tf,
+      start_at_utc: (!setup.randomStart && setup.startAt) ? (setup.startAt + "T00:00:00Z") : null,
+      random_start: !!setup.randomStart,
+      warmup_bars: warmup,
+      start_equity: isNum(d.start_equity) ? Number(d.start_equity) : 1000,
+      risk_pct: Number(setup.riskPct),
+      bot_rule_id: setup.botRuleId ? setup.botRuleId : null,
+      seed: null
+    };
+    vs.setupBusy = true; vs.setupError = null; vs.error = null;
+    renderView({ preserveFocus: true });
+    return api("/replay/sessions", { method: "POST", body: body }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || state.route.name !== "trainer") return;
+      cur.setupBusy = false;
+      destroyTrainerChart();
+      applySessionPayload(cur, resp);
+      cur.finished = !!(cur.session && cur.session.status === "finished") || !!(resp && resp.finished);
+      cur.can_step = resp && resp.can_step != null ? !!resp.can_step : !!(cur.session && cur.session.status === "active");
+      if (cur.session && cur.session.id && cur.sessions && Array.isArray(cur.sessions.items)) {
+        cur.sessions = Object.assign({}, cur.sessions, {
+          active_session_id: cur.session.id,
+          items: [{ id: cur.session.id, symbol: cur.session.symbol, tf: cur.session.tf, cursor: cur.cursor, bars_total: cur.session.data ? cur.session.data.bars_total : null, status: cur.session.status, stats: cur.session.stats, revealed: !!cur.session.revealed, preliminary: !!(cur.session.stats && cur.session.stats.preliminary), created_at_utc: cur.session.created_at_utc, updated_at_utc: cur.session.updated_at_utc }].concat(cur.sessions.items.filter(function (x) { return x && x.id !== cur.session.id; }))
+        });
+      }
+      renderView();
+      toast("Сессия создана", "ok");
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.setupBusy = false;
+      cur.setupError = (e && e.message) || "ошибка сети";
+      renderView({ preserveFocus: true });
+    });
+  }
+
+  function trainerSubmitOrder() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session || vs.orderBusy) return Promise.resolve();
+    var s = vs.session;
+    if (s.status === "finished" || vs.finished) { vs.orderError = "Сессия завершена — откройте новую"; renderTrainerParts(); return Promise.resolve(); }
+    if (s.revealed || (s.stats && s.stats.peeked)) { vs.orderError = "Сессия с подсмотром — торговля недоступна"; renderTrainerParts(); return Promise.resolve(); }
+    var order = vs.order || LD.views.trainer.defaultOrder(s, vs.setup);
+    var calc = LD.views.trainer.orderCalc(order, s, vs.options);
+    if (!calc.ok) {
+      var keys = Object.keys(calc.errors);
+      vs.orderError = calc.errors[keys[0]];
+      renderTrainerParts();
+      return Promise.resolve();
+    }
+    var body = {
+      side: order.side === "short" ? "short" : "long",
+      type: order.type || "market",
+      stop: Number(order.stop),
+      target: Number(order.target),
+      size_r: Number(order.size_r),
+      expires_bars: isNum(order.expires_bars) ? Math.round(Number(order.expires_bars)) : 8,
+      note: ""
+    };
+    if (body.type !== "market") body.entry = Number(order.entry);
+    vs.orderBusy = true; vs.orderError = null; vs.actionError = null;
+    renderTrainerParts();
+    var sid = s.id;
+    return api("/replay/sessions/" + encodeURIComponent(sid) + "/orders", { method: "POST", body: body }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || !cur.session || cur.session.id !== sid) return;
+      cur.orderBusy = false;
+      applyTradesResponse(cur, resp);
+      cur.order = LD.views.trainer.defaultOrder(cur.session, cur.setup);
+      cur.order = Object.assign({}, cur.order, { side: order.side, type: order.type });
+      toast("Заявка создана", "ok");
+      renderTrainerParts();
+      syncTrainerChart(false);
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.orderBusy = false;
+      cur.orderError = (e && e.message) || "ошибка сети";
+      renderTrainerParts();
+    });
+  }
+
+  function modifyTrade(id, action) {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session || vs.actionBusy) return Promise.resolve();
+    vs.actionBusy = true; vs.actionError = null; vs.orderError = null;
+    renderTrainerParts();
+    var sid = vs.session.id;
+    return api("/replay/sessions/" + encodeURIComponent(sid) + "/trades/" + encodeURIComponent(id) + "/modify", { method: "POST", body: { action: action } }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || !cur.session || cur.session.id !== sid) return;
+      cur.actionBusy = false;
+      applyTradesResponse(cur, resp);
+      renderTrainerParts();
+      syncTrainerChart(false);
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.actionBusy = false;
+      cur.actionError = (e && e.message) || "ошибка сети";
+      renderTrainerParts();
+    });
+  }
+
+  function finishTrainer() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session || vs.finishing) return Promise.resolve();
+    stopPlayTimer();
+    vs.playing = false; vs.finishing = true; vs.actionError = null;
+    renderTrainerParts();
+    var sid = vs.session.id;
+    return api("/replay/sessions/" + encodeURIComponent(sid) + "/finish", { method: "POST", body: {} }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || !cur.session || cur.session.id !== sid) return;
+      cur.finishing = false; cur.finished = true; cur.can_step = false;
+      cur.session = Object.assign({}, cur.session, { status: "finished" });
+      if (resp && resp.stats) cur.session.stats = resp.stats;
+      cur.finishedSummary = resp && resp.summary_text ? String(resp.summary_text) : null;
+      if (resp && (resp.trades || resp.positions)) applyTradesResponse(cur, { trades: resp.trades, positions: resp.positions, stats: resp.stats });
+      renderTrainerParts();
+      syncTrainerChart(false);
+      refreshTrainerAggregate();
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.finishing = false;
+      cur.actionError = "Не удалось завершить сессию: " + ((e && e.message) || "ошибка сети");
+      renderTrainerParts();
+    });
+  }
+
+  function revealTrainer() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session) return Promise.resolve();
+    stopPlayTimer(); vs.playing = false;
+    var sid = vs.session.id;
+    vs.revealModal = false;
+    return api("/replay/sessions/" + encodeURIComponent(sid) + "/reveal", { method: "POST", body: { bars: "all", confirm: true } }).then(function (resp) {
+      var cur = state.screens.trainer;
+      if (!cur || !cur.session || cur.session.id !== sid) return;
+      var sess = Object.assign({}, cur.session, { revealed: true, status: "finished", revealed_at_utc: (resp && resp.revealed_at_utc) || cur.session.revealed_at_utc || null });
+      sess.stats = Object.assign({}, cur.session.stats || {}, { clean: false, peeked: true });
+      cur.session = sess;
+      cur.finished = true;
+      cur.can_step = false;
+      if (resp && Array.isArray(resp.bars) && resp.bars.length) {
+        cur.bars = (cur.bars || []).concat(resp.bars);
+      }
+      cur.revealedBanner = (resp && resp.banner) || "Будущее раскрыто — сессия помечена «с подсмотром» и не входит в чистую статистику";
+      cur.actionError = null;
+      renderView();
+    }, function (e) {
+      var cur = state.screens.trainer;
+      if (!cur) return;
+      cur.revealModal = false;
+      cur.actionError = (e && e.message) || "ошибка сети";
+      renderTrainerParts();
+    });
+  }
+
+  function trainerExportCSV() {
+    var vs = state.screens.trainer;
+    if (!vs || !vs.session) return;
+    downloadCSV(LD.views.trainer.sessionTradesCSV(vs.session.trades || []), "desk-trainer-session-" + (vs.session.id || "session") + ".csv");
+  }
+  function trainerExportJournal() {
+    var vs = state.screens.trainer;
+    if (!vs) return;
+    var items = vs.aggregate && vs.aggregate.journal && Array.isArray(vs.aggregate.journal.items) ? vs.aggregate.journal.items : [];
+    downloadCSV(LD.views.trainer.journalCSV(items), "desk-trainer-journal-" + new Date().toISOString().slice(0, 10) + ".csv");
+  }
+  function downloadCSV(csv, filename) {
+    try {
+      var blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(function () { try { URL.revokeObjectURL(url); } catch (e) {} }, 1000);
+      toast("CSV экспортирован", "ok");
+    } catch (e) {
+      toast("Не удалось экспортировать CSV: " + ((e && e.message) || e), "err");
+    }
+  }
+
   function reloadCurrent() {
     var r = state.route;
     if (r.name === "now") return loadNow();
     if (r.name === "instrument") return loadInstrument(r.params.symbol);
     if (r.name === "journal") return loadJournal();
+    if (r.name === "trainer") return loadTrainer();
     if (r.name === "check") return loadCheck();
     if (r.name === "risk") return loadRisk();
     if (r.name === "settings") return loadSettings();
@@ -407,6 +895,11 @@
     if (state.chartHandle) {
       try { state.chartHandle.destroy(); } catch (e) {}
       state.chartHandle = null;
+    }
+    if (state.route.name === "trainer" && route.name !== "trainer") {
+      stopPlayTimer();
+      destroyTrainerChart();
+      if (state.screens.trainer) state.screens.trainer.playing = false;
     }
     state.route = route;
     updateHeader();
@@ -521,6 +1014,177 @@
       case "retry":
         reloadCurrent();
         break;
+      case "go-forward":
+        if (state.route.name === "check") {
+          state.scrollAnchor = "forward";
+          renderView();
+        } else {
+          state.scrollAnchor = "forward";
+          try { root.location.hash = "#/check"; } catch (e) {}
+        }
+        break;
+      case "trainer-set-tf": {
+        if (!vs) break;
+        var tf = target.getAttribute("data-tf");
+        if (!vs.setup) vs.setup = LD.views.trainer.defaultSetup(vs.options);
+        vs.setup.tf = tf;
+        var rules = (vs.options && vs.options.rules) || [];
+        for (var ri = 0; ri < rules.length; ri++) {
+          if (rules[ri] && rules[ri].id === vs.setup.botRuleId && Array.isArray(rules[ri].tf) && rules[ri].tf.length && rules[ri].tf.indexOf(tf) === -1) {
+            vs.setup.botRuleId = "";
+          }
+        }
+        vs.setupError = null;
+        renderView({ preserveFocus: true });
+        break;
+      }
+      case "trainer-start":
+        trainerStart();
+        break;
+      case "trainer-new": {
+        if (!vs) break;
+        stopPlayTimer();
+        destroyTrainerChart();
+        vs.playing = false;
+        vs.session = null; vs.bars = []; vs.cursor = null; vs.cursor_bar_utc = null;
+        vs.can_step = false; vs.finished = false; vs.levels = null; vs.zones = null;
+        vs.warnings = []; vs.chartError = null; vs.order = null; vs.orderError = null;
+        vs.actionError = null; vs.setupError = null; vs.revealModal = false;
+        vs.revealedBanner = null; vs.finishedSummary = null; vs.selectedTradeId = null;
+        if (!vs.setup && vs.options) vs.setup = LD.views.trainer.defaultSetup(vs.options);
+        renderView();
+        break;
+      }
+      case "trainer-open-session":
+        if (!vs) break;
+        vs.actionError = null; vs.orderError = null;
+        openTrainerSession(target.getAttribute("data-id"));
+        break;
+      case "trainer-delete-session": {
+        if (!vs) break;
+        var delId = target.getAttribute("data-id");
+        var okDel = true;
+        try { if (typeof root.confirm === "function") okDel = root.confirm("Удалить сессию " + delId + "?"); } catch (e) {}
+        if (!okDel) break;
+        api("/replay/sessions/" + encodeURIComponent(delId), { method: "DELETE" }).then(function () {
+          var cur = state.screens.trainer;
+          if (!cur) return;
+          if (cur.sessions && Array.isArray(cur.sessions.items)) {
+            cur.sessions = Object.assign({}, cur.sessions, {
+              items: cur.sessions.items.filter(function (x) { return x && x.id !== delId; }),
+              total: Math.max(0, (cur.sessions.total || 1) - 1),
+              active_session_id: cur.sessions.active_session_id === delId ? null : cur.sessions.active_session_id
+            });
+          }
+          if (cur.session && cur.session.id === delId) {
+            stopPlayTimer(); destroyTrainerChart();
+            cur.session = null; cur.bars = []; cur.playing = false; cur.finished = false;
+          }
+          toast("Сессия удалена", "ok");
+          renderView();
+        }, function (e) {
+          var cur = state.screens.trainer;
+          if (!cur) return;
+          cur.actionError = "Не удалось удалить сессию: " + ((e && e.message) || "ошибка сети");
+          renderView();
+        });
+        break;
+      }
+      case "trainer-step":
+        stepOnce();
+        break;
+      case "trainer-play": {
+        if (!vs || !vs.session) break;
+        if (vs.playing) {
+          stopPlayTimer(); vs.playing = false; renderTrainerParts();
+        } else if (vs.can_step && !vs.finished && vs.session.status !== "finished") {
+          vs.playing = true; startPlayTimer(); renderTrainerParts();
+        }
+        break;
+      }
+      case "trainer-speed": {
+        if (!vs) break;
+        var sp = Number(target.getAttribute("data-speed"));
+        vs.speed = isFinite(sp) && sp > 0 ? sp : 1;
+        if (vs.playing) startPlayTimer();
+        renderTrainerParts();
+        break;
+      }
+      case "trainer-finish":
+        finishTrainer();
+        break;
+      case "trainer-reveal": {
+        if (!vs) break;
+        var chk = LD.views.trainer.canReveal(vs);
+        if (!chk.ok) { vs.actionError = chk.reason; renderTrainerParts(); break; }
+        vs.revealModal = true;
+        renderTrainerParts();
+        break;
+      }
+      case "trainer-reveal-confirm":
+        revealTrainer();
+        break;
+      case "trainer-reveal-cancel":
+        if (vs) { vs.revealModal = false; renderTrainerParts(); }
+        break;
+      case "trainer-order-side": {
+        if (!vs || !vs.session) break;
+        if (!vs.order) vs.order = LD.views.trainer.defaultOrder(vs.session, vs.setup);
+        vs.order.side = target.getAttribute("data-side") === "short" ? "short" : "long";
+        vs.orderError = null;
+        renderTrainerParts();
+        break;
+      }
+      case "trainer-size": {
+        if (!vs || !vs.session) break;
+        if (!vs.order) vs.order = LD.views.trainer.defaultOrder(vs.session, vs.setup);
+        vs.order.size_r = Number(target.getAttribute("data-size")) || 1;
+        vs.orderError = null;
+        renderTrainerParts();
+        break;
+      }
+      case "trainer-order-submit":
+        trainerSubmitOrder();
+        break;
+      case "trainer-be":
+        modifyTrade(target.getAttribute("data-id"), "be");
+        break;
+      case "trainer-close":
+        modifyTrade(target.getAttribute("data-id"), "close");
+        break;
+      case "trainer-cancel":
+        modifyTrade(target.getAttribute("data-id"), "cancel");
+        break;
+      case "trainer-select-trade":
+        if (vs) {
+          vs.selectedTradeId = target.getAttribute("data-id");
+          renderTrainerParts();
+          syncTrainerChart(false);
+        }
+        break;
+      case "trainer-export-csv":
+        trainerExportCSV();
+        break;
+      case "trainer-export-journal":
+        trainerExportJournal();
+        break;
+      case "trainer-period": {
+        if (!vs) break;
+        vs.statsPeriod = target.getAttribute("data-period") || "30d";
+        renderTrainerParts();
+        refreshTrainerAggregate();
+        break;
+      }
+      case "trainer-retry-chart":
+        if (vs) { vs.chartError = null; renderView(); }
+        break;
+      case "trainer-focus-journal": {
+        try {
+          var j = document.getElementById("trainerJournal");
+          if (j && typeof j.scrollIntoView === "function") j.scrollIntoView({ behavior: "smooth", block: "start" });
+        } catch (e) {}
+        break;
+      }
       case "retry-chart":
         if (vs) { vs.chartError = null; renderView(); mountChart(); }
         break;
@@ -680,6 +1344,18 @@
         vs.form[t.getAttribute("data-risk-field")] = t.value;
         vs.saved = false; vs.saveError = null;
         renderView({ preserveFocus: true });
+      } else if (t.matches("[data-trainer-order]")) {
+        if (!vs.order) vs.order = {};
+        vs.order[t.getAttribute("data-trainer-order")] = t.value;
+        vs.orderError = null;
+        renderTrainerParts({ preserveFocus: true });
+      } else if (t.matches("[data-trainer-setup]")) {
+        if (!vs.setup) vs.setup = LD.views.trainer.defaultSetup(vs.options);
+        var sf = t.getAttribute("data-trainer-setup");
+        if (t.type === "checkbox") vs.setup[sf] = !!t.checked;
+        else vs.setup[sf] = t.value;
+        vs.setupError = null;
+        renderView({ preserveFocus: true });
       } else if (t.matches("[data-setting-field]")) {
         var field = t.getAttribute("data-setting-field");
         if (field === "staleMin") {
@@ -708,12 +1384,65 @@
         if (!vs.calc) vs.calc = {};
         vs.calc[t.getAttribute("data-calc-field")] = t.value;
         renderView({ preserveFocus: true });
+      } else if (t.matches("[data-trainer-order]")) {
+        if (!vs.order) vs.order = {};
+        vs.order[t.getAttribute("data-trainer-order")] = t.value;
+        vs.orderError = null;
+        renderTrainerParts({ preserveFocus: true });
+      } else if (t.matches("[data-trainer-setup]")) {
+        if (!vs.setup) vs.setup = LD.views.trainer.defaultSetup(vs.options);
+        var sf = t.getAttribute("data-trainer-setup");
+        if (t.type === "checkbox") vs.setup[sf] = !!t.checked;
+        else vs.setup[sf] = t.value;
+        if (sf === "symbol" || sf === "tf") {
+          var rules = (vs.options && vs.options.rules) || [];
+          for (var ri = 0; ri < rules.length; ri++) {
+            if (rules[ri] && rules[ri].id === vs.setup.botRuleId && Array.isArray(rules[ri].tf) && rules[ri].tf.length && rules[ri].tf.indexOf(vs.setup.tf) === -1) vs.setup.botRuleId = "";
+          }
+        }
+        vs.setupError = null;
+        renderView({ preserveFocus: true });
       }
     });
     document.addEventListener("keydown", function (ev) {
       var t = ev.target;
       var tag = t && t.tagName ? t.tagName.toLowerCase() : "";
       var typing = tag === "input" || tag === "textarea" || tag === "select";
+      if (state.route.name === "trainer") {
+        var tvs = state.screens.trainer;
+        if (ev.key === "Escape" && tvs && tvs.revealModal) {
+          ev.preventDefault();
+          tvs.revealModal = false;
+          renderTrainerParts();
+          return;
+        }
+        if (!typing && tvs && tvs.session) {
+          var code = ev.code || "";
+          var key = ev.key || "";
+          if (code === "Space" || key === " ") {
+            ev.preventDefault();
+            stepOnce();
+            return;
+          }
+          if (code === "KeyP" || key === "p" || key === "P" || key === "з" || key === "З") {
+            ev.preventDefault();
+            handleAction("trainer-play", { getAttribute: function () { return null; } });
+            return;
+          }
+          if (code === "KeyC" || key === "c" || key === "C" || key === "с" || key === "С") {
+            var act = LD.views.trainer.userActiveTrades(tvs.session.trades);
+            var openT = act.filter(function (x) { return x.status === "open"; });
+            if (openT.length) modifyTrade(openT[0].id, "close");
+            return;
+          }
+          if (code === "KeyB" || key === "b" || key === "B" || key === "и" || key === "И") {
+            var act2 = LD.views.trainer.userActiveTrades(tvs.session.trades);
+            var beT = act2.filter(function (x) { return x.status === "open" && isNum(x.mfe_r) && Number(x.mfe_r) >= 1 && !x.be_moved; });
+            if (beT.length) modifyTrade(beT[0].id, "be");
+            return;
+          }
+        }
+      }
       if (ev.key === "/" && !typing) {
         var s = document.querySelector("[data-search]");
         if (s) { ev.preventDefault(); s.focus(); }
@@ -761,6 +1490,15 @@
     saveSettings: saveSettings,
     exportCsv: exportCsv,
     mountChart: mountChart,
+    loadTrainer: loadTrainer,
+    openTrainerSession: openTrainerSession,
+    stepOnce: stepOnce,
+    trainerStart: trainerStart,
+    trainerSubmitOrder: trainerSubmitOrder,
+    modifyTrade: modifyTrade,
+    finishTrainer: finishTrainer,
+    revealTrainer: revealTrainer,
+    renderTrainerParts: renderTrainerParts,
     toast: toast
   };
 

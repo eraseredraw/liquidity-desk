@@ -161,7 +161,27 @@
       U().kpiTile({ label: LD.t("kpi.openRisk"), value: riskVal, hint: riskHint, tone: "mut", stale: fi.stale }) +
       U().kpiTile({ label: LD.t("kpi.dailyPnl"), html: pnlHtml, hint: pnlHint, tone: pnlTone, stale: fi.stale }) +
       U().kpiTile({ label: LD.t("kpi.nextEvent"), value: evVal, hint: evHint, tone: evTone, stale: fi.stale }) +
+      forwardTile(state) +
       "</div>";
+  }
+
+  function forwardTile(state) {
+    var f = state.forward || null;
+    var st = LD.forwardStatus(f);
+    var sample = (f && f.sample) || {};
+    var hint = "нет данных";
+    if (st.started) {
+      var days = isNum(sample.days) ? sample.days + " дн" : "—";
+      var n = isNum(sample.n_signals) ? sample.n_signals + " сигналов" : "—";
+      var open = isNum(sample.n_open) ? sample.n_open + " в работе" : "—";
+      hint = st.alive ? days + " · " + n + " · " + open : days + " · " + n;
+    } else if (f) {
+      hint = "форвард ещё не запускался";
+    }
+    return '<a class="ld-kpi ld-kpi-link" href="#/check" data-action="go-forward" data-tone="' + st.tone + '">' +
+      '<div class="ld-kpi-label">Форвард</div>' +
+      '<div class="ld-kpi-value num">' + esc(st.label) + "</div>" +
+      '<div class="ld-kpi-hint">' + esc(hint) + "</div></a>";
   }
 
   function renderVerdict(state) {
@@ -463,6 +483,7 @@
     isNoTrade: isNoTrade,
     openSignals: openSignals,
     renderKpi: renderKpi,
+    forwardTile: forwardTile,
     renderVerdict: renderVerdict
   };
 })();

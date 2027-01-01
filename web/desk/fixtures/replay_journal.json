@@ -1,0 +1,73 @@
+{
+  "items": [
+    {
+      "session_id": "rps_20270101T050000Z_BTCUSD_15m_a1b2",
+      "trade_id": "trd_1",
+      "source": "user",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "side": "long",
+      "type": "market",
+      "entry": 49105,
+      "exit": 49355,
+      "reason": "tp",
+      "r": 1.95,
+      "mfe_r": 2.1,
+      "mae_r": -0.2,
+      "closed_at_utc": "2027-01-01T05:05:00Z",
+      "peeked": false
+    },
+    {
+      "session_id": "rps_20270101T050000Z_BTCUSD_15m_a1b2",
+      "trade_id": "trd_2",
+      "source": "user",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "side": "short",
+      "type": "limit",
+      "entry": 49380,
+      "exit": 49470,
+      "reason": "sl",
+      "r": -1.05,
+      "mfe_r": 0.2,
+      "mae_r": -1,
+      "closed_at_utc": "2027-01-01T05:04:00Z",
+      "peeked": false
+    },
+    {
+      "session_id": "rps_20270101T050000Z_BTCUSD_15m_a1b2",
+      "trade_id": "trd_b1",
+      "source": "bot",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "side": "long",
+      "type": "market",
+      "entry": 49125,
+      "exit": 49345,
+      "reason": "tp",
+      "r": 1.95,
+      "mfe_r": 2,
+      "mae_r": -0.25,
+      "closed_at_utc": "2027-01-01T05:05:30Z",
+      "peeked": false
+    },
+    {
+      "session_id": "rps_20261230T090000Z_XAUUSD_1h_c3d4",
+      "trade_id": "trd_x1",
+      "source": "user",
+      "symbol": "XAUUSD",
+      "tf": "1h",
+      "side": "long",
+      "type": "market",
+      "entry": 2640,
+      "exit": 2662,
+      "reason": "tp",
+      "r": 1.9,
+      "mfe_r": 2,
+      "mae_r": -0.3,
+      "closed_at_utc": "2026-12-30T09:10:00Z",
+      "peeked": true
+    }
+  ],
+  "total": 4
+}

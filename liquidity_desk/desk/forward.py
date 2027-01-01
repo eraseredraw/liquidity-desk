@@ -557,6 +557,9 @@ def tick(now: Any = None, *, allow_network: bool = True,
         skipped_reasons: dict[str, int] = {}
         experiments_res: dict = {"scanned": 0, "created": 0, "graded": 0,
                                  "open": 0, "skipped_reasons": {}, "errors": []}
+        hypotheses_res: dict = {"promoted": 0, "scanned": 0, "created": 0,
+                                "updated": 0, "graded": 0, "n_open": 0,
+                                "n_closed": 0, "stats": {}, "errors": []}
         noop = not first_or_changed
         if not noop:
             for sym in syms:
@@ -590,6 +593,12 @@ def tick(now: Any = None, *, allow_network: bool = True,
                     run_id=run_id, refresh=False, grade_allow_network=False)
             except Exception as exc:
                 errors.append(f"experiments {type(exc).__name__}: {exc}")
+            try:
+                from liquidity_desk.desk import hypotheses as hypotheses_mod
+                hypotheses_res = hypotheses_mod.tick_forward(
+                    now_dt, allow_network=allow_network, symbols=syms)
+            except Exception as exc:
+                errors.append(f"hypotheses {type(exc).__name__}: {exc}")
             state["last_closed_bars"] = snap
             state["sources_sig"] = sources_sig
             state["next_bar_check_utc"] = None
@@ -653,7 +662,8 @@ def tick(now: Any = None, *, allow_network: bool = True,
                   "created": created, "graded": graded,
                   "report_date": report_date, "errors": errors,
                   "skipped_reasons": skipped_reasons,
-                  "alerts": alerts_res, "experiments": experiments_res}
+                  "alerts": alerts_res, "experiments": experiments_res,
+                  "hypotheses": hypotheses_res}
         if noop:
             result["skipped"] = "no_new_bar"
         return result

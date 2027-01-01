@@ -1496,3 +1496,15 @@ def api_lab_diag():
     except Exception as exc:
         return JSONResponse({"error": f"{type(exc).__name__}: {exc}",
                              "code": "internal_error"}, status_code=500)
+
+
+@router.get("/experiments")
+def api_lab_experiments(include_late: str = "false"):
+    """Форвардные paper-эксперименты (отдельный журнал, не прод-сигналы)."""
+    try:
+        from liquidity_desk.desk import experiments as experiments_mod
+        inc = str(include_late).strip().lower() in ("1", "true", "yes", "on")
+        return experiments_mod.report(include_late=inc)
+    except Exception as exc:
+        return JSONResponse({"error": f"{type(exc).__name__}: {exc}",
+                             "code": "internal_error"}, status_code=500)

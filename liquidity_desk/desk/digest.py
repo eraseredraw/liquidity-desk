@@ -403,7 +403,7 @@ def _fmt_closed(sig: dict) -> str:
             f"{_esc(label)} · {_r(outcome.get('r'))}")
 
 
-def _fmt_open(sig: dict) -> str:
+def _fmt_open(sig: dict, scen: dict | None = None) -> str:
     symbol = str(sig.get("symbol") or "?")
     entry_raw = sig.get("entry")
     entry = entry_raw.get("price") if isinstance(entry_raw, dict) else entry_raw
@@ -412,9 +412,15 @@ def _fmt_open(sig: dict) -> str:
     since = ""
     if known is not None:
         since = f" · с {known.astimezone(MSK).strftime('%d.%m %H:%M')} МСК"
+    scen_txt = ""
+    if isinstance(scen, dict) and scen.get("scenario_kind"):
+        if scen.get("confirms"):
+            scen_txt = f" · сценарий {scen.get('scenario_kind')} подтверждает"
+        elif scen.get("now_text"):
+            scen_txt = f" · сценарий {scen.get('scenario_kind')}: {scen.get('now_text')}"
     return (f"• {_esc(symbol)} {_esc(str(sig.get('tf') or ''))} {_side(sig)} "
             f"{_esc(str(sig.get('setup_name') or sig.get('rule_id') or ''))} · "
-            f"вход {_esc(entry_txt)}{since}")
+            f"вход {_esc(entry_txt)}{since}{_esc(scen_txt)}")
 
 
 def _closed_summary(closed: list[dict]) -> str:
@@ -501,12 +507,31 @@ def _header(now_dt: datetime, kind: str) -> str:
             f"{local.strftime('%H:%M')} МСК</b>")
 
 
+def _load_scenarios_context(kind: str, now_dt: datetime,
+                            scenarios: Any, since: Any) -> dict | None:
+    if scenarios is None:
+        return None
+    if scenarios is not _UNSET:
+        return scenarios if isinstance(scenarios, dict) else None
+    try:
+        from liquidity_desk.desk import scenarios as scenarios_mod
+        return scenarios_mod.digest_context(kind, now_dt, since=since)
+    except Exception:
+        return None
+
+
 def _render(kind: str, now_dt: datetime, *, signals: list[dict],
             events: list[dict], calendar_ok: bool, rulebook: Any,
-            market: Any, prev_rule_status: Any) -> str:
+            market: Any, prev_rule_status: Any,
+            scenarios: Any = None, scen_since: Any = None) -> str:
     fwd = [s for s in signals if not _is_backtest(s)]
     backtest = [s for s in signals if _is_backtest(s)]
     lines = [_header(now_dt, kind), _market_summary(market), ""]
+    scen_ctx = _load_scenarios_context(kind, now_dt, scenarios, scen_since)
+    sig_scen: dict = {}
+    for item in (scen_ctx or {}).get("signals") or []:
+        if isinstance(item, dict) and item.get("signal_id"):
+            sig_scen[item["signal_id"]] = item
 
     if kind == "morning":
         window_label = "Вчера и ночь"
@@ -554,9 +579,17 @@ def _render(kind: str, now_dt: datetime, *, signals: list[dict],
             hdr += f" · показаны {MAX_OPEN} из {len(open_sigs)}"
         lines.append(hdr)
         for sig in open_sigs[:MAX_OPEN]:
-            lines.append(_fmt_open(sig))
+            lines.append(_fmt_open(sig, sig_scen.get(sig.get("id"))))
     else:
         lines.append(f"<b>{open_title}: нет</b>")
+
+    if scen_ctx:
+        try:
+            from liquidity_desk.desk import scenarios as scenarios_mod
+            lines.extend(scenarios_mod.digest_lines(scen_ctx, kind, now_dt,
+                                                    since=scen_since))
+        except Exception:
+            pass
 
     day_events = _events_on(events, event_date)
     lines.append("")
@@ -612,7 +645,8 @@ def _render(kind: str, now_dt: datetime, *, signals: list[dict],
 
 def _resolve_and_render(kind: str, now: Any, *, signals: Any, events: Any,
                         rulebook: Any, market: Any, prev_rule_status: Any,
-                        allow_network: bool) -> str:
+                        allow_network: bool, scenarios: Any = _UNSET,
+                        scen_since: Any = None) -> str:
     now_dt = utc_now(now)
     sigs = _load_signals() if signals is _UNSET else list(signals or [])
     if events is _UNSET:
@@ -631,20 +665,23 @@ def _resolve_and_render(kind: str, now: Any, *, signals: Any, events: Any,
     prev = None if prev_rule_status is _UNSET else prev_rule_status
     return _render(kind, now_dt, signals=sigs, events=ev_list,
                    calendar_ok=calendar_ok, rulebook=book, market=mkt,
-                   prev_rule_status=prev)
+                   prev_rule_status=prev, scenarios=scenarios,
+                   scen_since=scen_since)
 
 
 def build_digest(kind: str, now: Any = None, *, signals: Any = _UNSET,
                  events: Any = _UNSET, rulebook: Any = _UNSET,
                  market: Any = _UNSET, prev_rule_status: Any = _UNSET,
-                 allow_network: bool = False) -> str:
+                 allow_network: bool = False, scenarios: Any = _UNSET,
+                 scen_since: Any = None) -> str:
     k = str(kind or "morning").lower()
     if k not in ("morning", "evening"):
         raise ValueError(f"unknown digest kind: {kind!r}")
     return _resolve_and_render(k, now, signals=signals, events=events,
                                rulebook=rulebook, market=market,
                                prev_rule_status=prev_rule_status,
-                               allow_network=allow_network)
+                               allow_network=allow_network,
+                               scenarios=scenarios, scen_since=scen_since)
 
 
 def build_morning(now: Any = None, **kwargs: Any) -> str:
@@ -682,7 +719,8 @@ def _rule_check_due(now_dt: datetime, state: dict) -> bool:
 def tick(now: Any = None, *, allow_network: bool = False, force: bool = False,
          kind: str | None = None, check_rules: bool = True,
          signals: Any = _UNSET, rulebook: Any = _UNSET,
-         events: Any = _UNSET, market: Any = _UNSET) -> dict:
+         events: Any = _UNSET, market: Any = _UNSET,
+         scenarios: Any = _UNSET) -> dict:
     now_dt = utc_now(now)
     now_iso = iso_utc(now_dt)
     res: dict[str, Any] = {
@@ -750,7 +788,8 @@ def tick(now: Any = None, *, allow_network: bool = False, force: bool = False,
                 mkt = market
             text = _render(slot, now_dt, signals=sigs, events=ev_list,
                            calendar_ok=calendar_ok, rulebook=book, market=mkt,
-                           prev_rule_status=prev)
+                           prev_rule_status=prev, scenarios=scenarios,
+                           scen_since=state.get("last_sent_utc"))
             mode, mid = notify_mod._deliver(text)
             res["kind"] = slot
             res["mode"] = mode
@@ -823,7 +862,8 @@ def main(argv: list[str] | None = None) -> int:
         prev = state.get("last_rule_status")
         text = build_digest(kind, now_dt,
                             prev_rule_status=prev if isinstance(prev, dict) else None,
-                            allow_network=False)
+                            allow_network=False,
+                            scen_since=state.get("last_sent_utc"))
         print(text)
         return 0
     if args.test:

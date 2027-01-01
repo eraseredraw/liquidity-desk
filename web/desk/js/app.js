@@ -610,6 +610,9 @@
       }
       return { name: "hypotheses", params: { id: id } };
     }
+    if (/^\/+scenarios\/?$/.test(h)) {
+      return { name: "scenarios", params: {} };
+    }
     return LD.parseRoute(hash);
   }
 
@@ -709,6 +712,57 @@
       var err = normalizeErr(e);
       err.id = id;
       vs.promoteError = err;
+      renderView();
+    });
+  }
+
+  /* ---------- Анализ рынка / сценарии (#/scenarios) ---------- */
+  function loadScenarios() {
+    var seq = ++state.seq;
+    var prev = state.screens.scenarios || {};
+    var vs = state.screens.scenarios = {
+      loading: true,
+      data: prev.data || null,
+      error: null,
+      scanning: false,
+      scanError: null,
+      nowMs: Date.now()
+    };
+    renderView();
+    return api("/scenarios", { timeout: 30000 }).then(function (resp) {
+      if (seq !== state.seq || state.route.name !== "scenarios") return;
+      vs.loading = false;
+      vs.error = null;
+      vs.data = resp && typeof resp === "object" ? resp : null;
+      vs.nowMs = Date.now();
+      renderView();
+    }, function (e) {
+      if (seq !== state.seq || state.route.name !== "scenarios") return;
+      vs.loading = false;
+      vs.error = normalizeErr(e);
+      renderView();
+    });
+  }
+
+  function scanScenarios() {
+    var vs = state.screens.scenarios;
+    if (!vs || vs.scanning) return Promise.resolve();
+    vs.scanning = true;
+    vs.scanError = null;
+    renderView();
+    return api("/scenarios/scan", { method: "POST", body: {}, timeout: 60000 }).then(function (resp) {
+      if (state.route.name !== "scenarios" || state.screens.scenarios !== vs) return;
+      vs.scanning = false;
+      vs.scanError = null;
+      vs.error = null;
+      vs.data = resp && typeof resp === "object" ? resp : vs.data;
+      vs.nowMs = Date.now();
+      toast("Анализ пересчитан", "ok");
+      renderView();
+    }, function (e) {
+      if (state.route.name !== "scenarios" || state.screens.scenarios !== vs) return;
+      vs.scanning = false;
+      vs.scanError = normalizeErr(e);
       renderView();
     });
   }
@@ -1190,6 +1244,7 @@
     if (r.name === "trainer") return loadTrainer();
     if (r.name === "check") return loadCheck();
     if (r.name === "hypotheses") return loadHypotheses(r.params && r.params.id ? r.params.id : "");
+    if (r.name === "scenarios") return loadScenarios();
     if (r.name === "risk") return loadRisk();
     if (r.name === "settings") return loadSettings();
   }
@@ -1549,6 +1604,13 @@
       case "open-settings":
         try { root.location.hash = "#/settings"; } catch (e) {}
         break;
+      case "scenarios-scan":
+        scanScenarios();
+        break;
+      case "scenarios-retry":
+        if (vs) { vs.error = null; vs.scanError = null; }
+        loadScenarios();
+        break;
       case "toggle-signal":
         if (vs && vs.expanded) {
           var id = target.getAttribute("data-id");
@@ -1867,6 +1929,8 @@
     loadHypotheses: loadHypotheses,
     loadHypothesisDetail: loadHypothesisDetail,
     promoteHypothesis: promoteHypothesis,
+    loadScenarios: loadScenarios,
+    scanScenarios: scanScenarios,
     parseAppRoute: parseAppRoute,
     loadJournalMore: loadJournalMore,
     loadDiary: loadDiary,

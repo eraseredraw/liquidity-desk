@@ -312,6 +312,7 @@ def test_whatif_basic_active_and_equity():
     assert res["combos_tested"] >= 1
     assert "гипотеза" in res["multiple_testing_note"]
     assert res["available"]["regimes"] == []
+    assert res["available"]["omitted"] == ["regime"]
     assert set(res["available"]["sessions"]) == {"asia", "london", "ny", "off"}
     assert res["available"]["vol"] == ["high", "low", "mid"]
 
@@ -321,13 +322,13 @@ def test_whatif_filters_session_vol_rule_symbol_tf():
     res = lab.build_whatif(signals, session="asia", source="backtest")
     assert res["matched"]["n"] == 10
     assert res["filters"]["session"] == "asia"
-    # ATR 1..40: перцентиль 2.5×rank; low <33 (13 шт), mid 33..65 (13), high ≥66 (14)
+    # ATR/цена 1..40%: тертили accuracy — cut_low=13 (13 шт), cut_high=27 (13 шт), mid 14
     res = lab.build_whatif(signals, vol="low", source="backtest")
     assert res["matched"]["n"] == 13
     res = lab.build_whatif(signals, vol="high", source="backtest")
-    assert res["matched"]["n"] == 14
-    res = lab.build_whatif(signals, vol="mid", source="backtest")
     assert res["matched"]["n"] == 13
+    res = lab.build_whatif(signals, vol="mid", source="backtest")
+    assert res["matched"]["n"] == 14
     # комбинация фильтров
     res = lab.build_whatif(signals, session="asia", vol="low", source="backtest")
     assert res["matched"]["n"] >= 1
@@ -374,11 +375,16 @@ def test_whatif_source_split_and_regime_absent():
     res_fw = lab.build_whatif(signals, source="forward")
     assert res_fw["matched"]["n"] == 2
     assert res_fw["matched"]["verdict"] == "insufficient"
-    # среза по режиму нет в журнале → matched null с пояснением
-    res_reg = lab.build_whatif(signals, regime="trend_up")
-    assert res_reg["matched"] is None
-    assert res_reg["available"]["regimes"] == []
-    assert "режим" in res_reg["note"]
+    # среза по режиму нет в журнале → пустой список и фильтр отклоняется 400
+    with pytest.raises(lab.LabError) as exc:
+        lab.build_whatif(signals, regime="trend_up")
+    assert exc.value.status_code == 400
+    assert exc.value.code == "regime_unavailable"
+    assert "режим" in str(exc.value)
+    base = lab.build_whatif(signals, source="all")
+    assert base["available"]["regimes"] == []
+    assert "regime" in base["available"]["omitted"]
+    assert "Недоступные срезы: regime" in base["note"]
     with pytest.raises(lab.LabError):
         lab.build_whatif(signals, source="paper")
 
@@ -394,6 +400,11 @@ def test_whatif_regime_slice_when_context_has_regime():
     assert res["matched"]["n"] == 2
     res2 = lab.build_whatif(signals, regime="trend_down", source="backtest")
     assert res2["matched"]["n"] == 0
+    # htf_bias тоже распознаётся как режим (как в accuracy._regime_of)
+    htf = [_signal(10, regime="bullish", r=2.0, day=1, hour=3)]
+    res3 = lab.build_whatif(htf, regime="trend_up", source="backtest")
+    assert res3["available"]["regimes"] == ["trend_up"]
+    assert res3["matched"]["n"] == 1
 
 
 def test_whatif_route_cached_and_reads_journal():
@@ -410,6 +421,10 @@ def test_whatif_route_cached_and_reads_journal():
     assert r2.json() == body
     r3 = c.get("/api/desk/lab/whatif?session=mars")
     assert r3.status_code == 400 and isinstance(r3.json()["error"], str)
+    r4 = c.get("/api/desk/lab/whatif?regime=trend_up")
+    assert r4.status_code == 400
+    assert r4.json()["code"] == "regime_unavailable"
+    assert "режим" in r4.json()["error"]
 
 
 # ── 3. Heatmap ─────────────────────────────────────────────────────────────
@@ -727,8 +742,12 @@ def test_diag_empty_data(tmp_path):
     assert body["sources"][0]["symbol"] == "BTCUSD"
     assert body["sources"][0]["stale"] is True
     assert body["costs"]["measured"] is False
+    assert body["costs"]["measured_any"] is False
     assert body["costs"]["symbols_measured"] == []
+    assert "BTCUSD" in body["costs"]["symbols_assumption"]
     assert body["costs"]["source"] == "assumption"
+    assert body["costs"]["coverage_note"]
+    assert body["costs"]["symbol_sources"]["BTCUSD"] == "assumption"
     assert isinstance(body["notify"]["configured"], bool)
     assert body["journal"]["n"] == 0
     assert body["journal"]["backtest"] == 0
@@ -757,6 +776,103 @@ def test_diag_counts_and_forward_state(tmp_path):
     assert body["journal"]["n"] == 7
     assert body["journal"]["backtest"] == 5
     assert body["journal"]["forward"] == 2
+
+
+def test_whatif_new_rules_and_measured_costs():
+    new_rules = ("session_extreme_raid", "equal_highs_lows_sweep", "vwap_reclaim")
+    signals = []
+    idx = 0
+    for rid in new_rules:
+        for i in range(12):
+            hit = i < 6
+            sig = _signal(idx, rule=rid, symbol="BTCUSD", tf="15m",
+                          hour=[3, 9, 15, 22][i % 4], day=1 + i // 4,
+                          r=2.0 if hit else -1.05,
+                          reason="tp" if hit else "sl", atr=float(i + 1))
+            sig["outcome"]["costs_measured"] = True
+            sig["outcome"]["costs_source"] = "kraken-spread+binance_spot"
+            signals.append(sig)
+            idx += 1
+    res = lab.build_whatif(signals, source="backtest")
+    assert set(new_rules).issubset(set(res["available"]["rules"]))
+    assert res["matched"]["n"] == 36
+    assert res["matched"]["costs_measured"] is True
+    for rid in new_rules:
+        sub = lab.build_whatif(signals, rule=rid, source="backtest")
+        assert sub["matched"]["n"] == 12
+        assert sub["matched"]["verdict"] == "insufficient"
+        assert sub["matched"]["costs_measured"] is True
+    # срез по сессии/волатильности работает и на новых правилах
+    sub = lab.build_whatif(signals, rule="vwap_reclaim", session="london",
+                           source="backtest")
+    assert sub["matched"]["n"] == 3
+    # если в выборке есть неизмеренные сигналы — costs_measured=false
+    unmeasured = _signal(900, rule="vwap_reclaim", symbol="EURUSD", tf="15m",
+                         hour=9, r=1.0, atr=5.0)
+    res_mix = lab.build_whatif(signals + [unmeasured], rule="vwap_reclaim",
+                               source="backtest")
+    assert res_mix["matched"]["n"] == 13
+    assert res_mix["matched"]["costs_measured"] is False
+    hm = lab.build_heatmap(signals, rule="session_extreme_raid")
+    assert sum(r["n"] for r in hm["rows"]) == 12
+
+
+def test_whatif_vol_unavailable_without_atr():
+    signals = [_signal(i, r=2.0, day=1, hour=3) for i in range(5)]
+    res = lab.build_whatif(signals, source="backtest")
+    assert res["available"]["vol"] == []
+    assert "vol" in res["available"]["omitted"]
+    with pytest.raises(lab.LabError) as exc:
+        lab.build_whatif(signals, vol="low", source="backtest")
+    assert exc.value.code == "vol_unavailable"
+    assert exc.value.status_code == 400
+
+
+def _crafted_costs(measured_symbols, all_symbols_list, source="public-venues-kraken-binance"):
+    symbols = {sym: {} for sym in all_symbols_list}
+    assumption = sorted(set(all_symbols_list) - set(measured_symbols))
+    return {
+        "_meta": {
+            "source": source,
+            "measured": not assumption,
+            "coverage": {
+                "measured_symbols": sorted(measured_symbols),
+                "assumption_symbols": assumption,
+            },
+            "note": "Измеренные издержки по покрытым символам; остальные — оценки.",
+        },
+        "defaults": {},
+        "symbols": symbols,
+        "_measured_symbols": sorted(measured_symbols),
+        "_measured_sources": {sym: "kraken-spread+binance_spot"
+                              for sym in measured_symbols},
+    }
+
+
+def test_diag_costs_partial_and_full_coverage(monkeypatch):
+    crafted = _crafted_costs(["BTCUSD"], ["BTCUSD", "EURUSD", "XAUUSD"])
+    monkeypatch.setattr(lab.costs_mod, "load_costs", lambda force=False: crafted)
+    res = lab.build_diag()
+    costs = res["costs"]
+    assert costs["measured"] is False
+    assert costs["measured_any"] is True
+    assert costs["symbols_measured"] == ["BTCUSD"]
+    assert costs["symbols_assumption"] == ["EURUSD", "XAUUSD"]
+    assert costs["source"] == "public-venues-kraken-binance"
+    assert "BTCUSD" in costs["coverage_note"]
+    assert "допущение" in costs["coverage_note"]
+    assert costs["symbol_sources"]["BTCUSD"] == "kraken-spread+binance_spot"
+    assert costs["symbol_sources"]["EURUSD"] == "assumption"
+    assert costs["note"]
+
+    full = _crafted_costs(["BTCUSD", "EURUSD", "XAUUSD"],
+                          ["BTCUSD", "EURUSD", "XAUUSD"])
+    monkeypatch.setattr(lab.costs_mod, "load_costs", lambda force=False: full)
+    res_full = lab.build_diag()
+    assert res_full["costs"]["measured"] is True
+    assert res_full["costs"]["measured_any"] is True
+    assert res_full["costs"]["symbols_assumption"] == []
+    assert "всех инструментов" in res_full["costs"]["coverage_note"]
 
 
 # ── Регистрация всех 7 роутов в desk_app ───────────────────────────────────

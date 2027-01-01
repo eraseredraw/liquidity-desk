@@ -558,6 +558,7 @@ p { margin: 0; }
 .ld-table .num { white-space: nowrap; }
 .setup-id { font-size: 10.5px; line-height: 1.2; }
 .ld-table-journal td { white-space: nowrap; padding: 5px 6px; }
+.ld-usd-sub { font-size: var(--fs-11); line-height: 1.25; white-space: nowrap; }
 .ld-table-journal thead th { padding: 7px 6px; }
 .ld-row-expandable.is-open { background: var(--surface2); }
 .ld-detail-row td { background: var(--surface2); padding: var(--sp-3) !important; height: auto; white-space: normal; }

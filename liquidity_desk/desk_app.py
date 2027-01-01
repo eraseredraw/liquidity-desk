@@ -31,6 +31,7 @@ from liquidity_desk.desk import honesty as honesty_mod
 from liquidity_desk.desk import hypotheses_api as hypotheses_api_mod
 from liquidity_desk.desk import journal as journal_mod
 from liquidity_desk.desk import lab as lab_mod
+from liquidity_desk.desk import money as money_mod
 from liquidity_desk.desk import ramp as ramp_mod
 from liquidity_desk.desk import replay_engine as replay_mod
 from liquidity_desk.desk import replay_store as replay_store_mod
@@ -121,6 +122,24 @@ def _enriched() -> list[dict]:
         return _enrich(_journal_signals())
 
 
+def _signal_money(sig: dict, prices: dict | None = None) -> dict:
+    """Копия сигнала с долларовым риском/профитом для лота 0.01 и 0.03."""
+    if not isinstance(sig, dict):
+        return sig
+    item = dict(sig)
+    try:
+        dm = money_mod.signal_money(item, prices)
+    except Exception:
+        dm = None
+    if dm is not None:
+        item["dollar_lots"] = dm
+    return item
+
+
+def _signals_money(signals: list[dict], prices: dict | None = None) -> list[dict]:
+    return [_signal_money(sig, prices) for sig in (signals or [])]
+
+
 def _is_backtest(sig: dict) -> bool:
     return str(sig.get("source") or "backtest") == "backtest"
 
@@ -177,7 +196,7 @@ def _visible_for_training(sig: dict, training: dict[str, dict]) -> bool:
     return ts is None or ts <= float(info["cursor_ts"])
 
 
-def _today_stats(signals: list[dict], now_dt) -> dict:
+def _today_stats(signals: list[dict], now_dt, prices: dict | None = None) -> dict:
     start, end = journal_mod.today_bounds_utc(now_dt)
     closed_today = []
     signals = [s for s in signals if not _is_backtest(s)]
@@ -190,10 +209,23 @@ def _today_stats(signals: list[dict], now_dt) -> dict:
             closed_today.append(sig)
     realized = sum(float((s.get("outcome") or {}).get("r") or 0.0)
                    for s in closed_today if finite((s.get("outcome") or {}).get("r")))
+    realized_usd: dict[str, float] = {}
+    for sig in closed_today:
+        try:
+            dm = money_mod.signal_money(sig, prices)
+        except Exception:
+            dm = None
+        ru = dm.get("realized_usd") if isinstance(dm, dict) else None
+        if isinstance(ru, dict):
+            for lot, value in ru.items():
+                if finite(value):
+                    realized_usd[lot] = realized_usd.get(lot, 0.0) + float(value)
     active = sum(1 for s in signals if s.get("status") == "active")
     return {
         "closed_today": len(closed_today),
         "today_realized_r": round(realized, 4),
+        "today_realized_usd": ({k: round(v, 2) for k, v in realized_usd.items()}
+                               if realized_usd else None),
         "open_risk_r": round(float(active), 2),
         "active_count": active,
     }
@@ -439,7 +471,8 @@ def api_now():
     settings = settings_mod.load_settings()
     signals = _enriched()
     training = _active_training()
-    today = _today_stats(signals, now_dt)
+    prices = money_mod.conversion_prices(now=now_dt)
+    today = _today_stats(signals, now_dt, prices)
     live_signals = [s for s in signals if not _is_backtest(s)
                     and _visible_for_training(s, training)]
     by_symbol: dict[str, list[dict]] = {}
@@ -486,7 +519,8 @@ def api_now():
             "kill_zone": summary["kill_zone"],
             "state": state,
             "active_signal_id": active_id,
-            "last_signal": sym_sigs[0] if sym_sigs else None,
+            "last_signal": (_signal_money(sym_sigs[0], prices)
+                            if sym_sigs else None),
             "nearest_level_up": summary["nearest_level_up"],
             "nearest_level_down": summary["nearest_level_down"],
             "data_age_sec": summary["data_age_sec"],
@@ -496,8 +530,8 @@ def api_now():
         if train_info:
             card["training"] = _training_public(train_info)
         instruments.append(card)
-    active_signals = [s for s in live_signals
-                      if s.get("status") in ACTIVE_STATUSES]
+    active_signals = _signals_money(
+        [s for s in live_signals if s.get("status") in ACTIVE_STATUSES], prices)
     return {
         "server_time_utc": iso_utc(now_dt),
         "summary": {
@@ -506,6 +540,7 @@ def api_now():
             "active": today["active_count"],
             "closed_today": today["closed_today"],
             "today_realized_r": today["today_realized_r"],
+            "today_realized_usd": today["today_realized_usd"],
             "open_risk_r": today["open_risk_r"],
             "next_event": _next_event(settings, now_dt),
         },
@@ -531,8 +566,9 @@ def api_signals(status: str | None = None, symbol: str | None = None,
     total = len(signals)
     limit = max(1, min(int(limit or 50), 500))
     offset = max(0, int(offset or 0))
+    prices = money_mod.conversion_prices()
     payload = {
-        "items": signals[offset:offset + limit],
+        "items": _signals_money(signals[offset:offset + limit], prices),
         "total": total,
         "server_time_utc": _server_now(),
     }
@@ -555,7 +591,7 @@ def api_signal_detail(signal_id: str):
     training = _active_training()
     if not _visible_for_training(item, training):
         return _error("not_found", f"signal not found: {signal_id}", 404)
-    payload = dict(item)
+    payload = _signal_money(item, money_mod.conversion_prices())
     payload["server_time_utc"] = _server_now()
     try:
         payload["scenario"] = scenarios_mod.signal_context(item)
@@ -836,6 +872,9 @@ def _build_plan(sig: dict, *, signals: list[dict], rulebook: dict[str, dict],
     prices = _plan_conversion_prices(symbol, now_dt)
     position_size = _plan_position_size(
         symbol, entry, stop, deposit, risk_pct, prices, limits)
+    dollar_lots = sizing_mod.lots_money(
+        symbol, entry=entry, stop=stop, target=target, prices=prices,
+        cost_r=cost_r)
     lots = position_size.get("lots")
     warnings: list[str] = []
     if not rule_status or rule_status == "unknown":
@@ -965,6 +1004,7 @@ def _build_plan(sig: dict, *, signals: list[dict], rulebook: dict[str, dict],
         "risk_pct_clamped": risk_pct_clamped,
         "risk_amount": risk_amount,
         "position_size": position_size,
+        "dollar_lots": dollar_lots,
         "sample": sample,
         "checklist": checklist,
         "warnings": warnings,
@@ -1017,6 +1057,8 @@ def api_instrument(symbol: str):
     signals = [s for s in _enriched()
                if str(s.get("symbol") or "").upper() == sym
                and _visible_for_training(s, training)][:20]
+    prices = money_mod.conversion_prices()
+    signals = _signals_money(signals, prices)
     try:
         card = context_mod.build_instrument(
             sym, signals=signals, allow_network=False, now=now_dt,

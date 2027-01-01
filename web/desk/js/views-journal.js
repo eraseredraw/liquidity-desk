@@ -306,6 +306,36 @@
     return "";
   }
 
+  function usdSubHtml(sig) {
+    var dl = sig && sig.dollar_lots && typeof sig.dollar_lots === "object" ? sig.dollar_lots : null;
+    if (!dl) return "";
+    var note = LD.usdConversionNote(dl);
+    var realized = LD.usdMapText(dl, "realized_usd", true);
+    var profit = LD.usdMapText(dl, "profit_usd", true);
+    var risk = LD.usdMapText(dl, "risk_usd", false);
+    if (realized !== "—") {
+      return '<div class="ld-usd-sub" title="' + esc("профит в $ для лота 0.01 / 0.03: реализовано, нетто" +
+        (note ? "; " + note : "")) + '">' + LD.usdMapHtml(dl, "realized_usd", true) + "</div>";
+    }
+    if (profit !== "—") {
+      return '<div class="ld-usd-sub" title="' + esc("профит в $ для лота 0.01 / 0.03: потенциал у цели" +
+        (risk !== "—" ? "; риск " + risk : "") + (note ? "; " + note : "")) + '">' +
+        '<span class="dim">→</span> ' + LD.usdMapHtml(dl, "profit_usd", true) + "</div>";
+    }
+    return "";
+  }
+
+  function usdNoteHtml(items) {
+    var any = (items || []).some(function (s) {
+      var dl = s && s.dollar_lots;
+      return dl && dl.conversion && dl.conversion.source === "estimated";
+    });
+    return '<div class="hint ld-journal-usd-note">Профит в $ — для лота 0.01 и 0.03 по контракту инструмента: ' +
+      "у закрытых — реализовано (нетто, как R), у открытых — потенциал у цели." +
+      (any ? " Для JPY/CHF/EUR курс конвертации оценочный (текущая котировка, не курс брокера)." : "") +
+      "</div>";
+  }
+
   function rowHtml(sig, state, pr, showOos) {
     var o = sig.outcome || null;
     var r = o && isNum(o.r) ? o.r : null;
@@ -330,7 +360,7 @@
       '<td class="num-cell">' + (t1 ? esc(fmtPrice(t1.price, pr)) : '<span class="dim">—</span>') + "</td>" +
       "<td>" + LD.statusBadge(sig.status) + " " + compactVerdictBadge(sig) + diaryBadge(diaryEntry) + "</td>" +
       "<td>" + (o ? esc(reasonMap[o.reason] || o.reason || "—") : '<span class="dim">—</span>') + "</td>" +
-      '<td class="num-cell">' + (r !== null ? LD.rHtml(r) : '<span class="dim">—</span>') + "</td>" +
+      '<td class="num-cell">' + (r !== null ? LD.rHtml(r) : '<span class="dim">—</span>') + usdSubHtml(sig) + "</td>" +
       '<td class="num-cell" title="' + esc(exitTime + " MSK") + '">' + esc(bars) + "</td>" +
       (showOos ? "<td>" + oosCell + "</td>" : "") + "</tr>";
     var detail = "";
@@ -396,11 +426,11 @@
       (filtered.length
         ? '<div class="ld-table-wrap ld-table-scroll"><table class="ld-table ld-table-journal"><thead><tr>' +
           '<th class="num-cell">Время (MSK)</th><th>Инструмент</th><th>ТФ</th><th>Сетап</th><th>Направление</th>' +
-          '<th>Вход</th><th>Стоп</th><th>Цель</th><th>Состояние</th><th>Исход</th><th>R</th><th>До исхода</th>' +
+          '<th>Вход</th><th>Стоп</th><th>Цель</th><th>Состояние</th><th>Исход</th><th title="R и профит в $ для лота 0.01 / 0.03">R · $ 0.01/0.03</th><th>До исхода</th>' +
           (showOos ? "<th>OOS</th>" : "") +
           "</tr></thead><tbody>" +
           filtered.map(function (s) { return rowHtml(s, state, LD.defaultPrecision(s.symbol), showOos); }).join("") +
-          "</tbody></table></div>" + more
+          "</tbody></table></div>" + more + usdNoteHtml(filtered)
         : U().empty({
           title: "Ничего не найдено по выбранному фильтру.",
           hint: "Измените фильтр или сбросьте его.",

@@ -86,6 +86,61 @@
     return '<span class="num tone-' + rTone(v) + '">' + esc(fmtR(v, digits)) + "</span>";
   }
 
+  function fmtUsd(v, digits) {
+    if (!isNum(v)) return "—";
+    var d = digits == null ? 2 : digits;
+    var n = Number(v);
+    var abs = fmtNum(Math.abs(n), d);
+    if (Math.abs(n).toFixed(d) === (0).toFixed(d)) return "$" + abs;
+    return (n < 0 ? MINUS : "+") + "$" + abs;
+  }
+  function fmtUsdAbs(v, digits) {
+    if (!isNum(v)) return "—";
+    return "$" + fmtNum(Math.abs(Number(v)), digits == null ? 2 : digits);
+  }
+  function usdMapValues(m, field) {
+    if (!m || typeof m !== "object") return null;
+    var map = m[field];
+    if (!map || typeof map !== "object") return null;
+    var lots = Array.isArray(m.lots) && m.lots.length ? m.lots : [0.01, 0.03];
+    var out = [];
+    for (var i = 0; i < lots.length; i++) {
+      var lot = Number(lots[i]);
+      var v = map[String(lot)];
+      if (!isNum(v)) return null;
+      out.push({ lots: lot, usd: Number(v) });
+    }
+    return out.length ? out : null;
+  }
+  function usdMapText(m, field, signed) {
+    var vals = usdMapValues(m, field);
+    if (!vals) return "—";
+    return vals.map(function (x) {
+      return signed ? fmtUsd(x.usd) : fmtUsdAbs(x.usd);
+    }).join(" / ");
+  }
+  function usdMapHtml(m, field, signed) {
+    var vals = usdMapValues(m, field);
+    if (!vals) return '<span class="dim">—</span>';
+    return vals.map(function (x) {
+      return '<span class="num tone-' + (signed ? rTone(x.usd) : "mut") + '">' +
+        esc(signed ? fmtUsd(x.usd) : fmtUsdAbs(x.usd)) + "</span>";
+    }).join(" / ");
+  }
+  function usdConversionNote(m) {
+    var c = m && m.conversion && typeof m.conversion === "object" ? m.conversion : null;
+    if (!c) return "";
+    if (c.source === "estimated") {
+      var pair = c.pair || "USD";
+      var pp = isNum(c.pair_price)
+        ? " " + fmtNum(c.pair_price, Number(c.pair_price) >= 10 ? 2 : 4)
+        : "";
+      return "курс " + pair + pp + " оценочный";
+    }
+    if (c.source !== "fixed") return "курс конвертации недоступен";
+    return "";
+  }
+
   function arrow(v) {
     if (!isNum(v)) return "";
     var n = Number(v);
@@ -668,6 +723,12 @@
   LD.fmtR = fmtR;
   LD.rTone = rTone;
   LD.rHtml = rHtml;
+  LD.fmtUsd = fmtUsd;
+  LD.fmtUsdAbs = fmtUsdAbs;
+  LD.usdMapValues = usdMapValues;
+  LD.usdMapText = usdMapText;
+  LD.usdMapHtml = usdMapHtml;
+  LD.usdConversionNote = usdConversionNote;
   LD.arrow = arrow;
   LD.fmtTimeMSK = fmtTimeMSK;
   LD.fmtTimeSecMSK = fmtTimeSecMSK;

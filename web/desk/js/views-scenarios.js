@@ -68,6 +68,19 @@
     var meta = stateMeta(sc && sc.state);
     return '<span class="scn-state" data-tone="' + esc(meta.tone) + '">' + esc(meta.label) + "</span>";
   }
+  function usdLineHtml(sc) {
+    var dl = sc && sc.dollar_lots && typeof sc.dollar_lots === "object" ? sc.dollar_lots : null;
+    if (!dl) return "";
+    var risk = LD.usdMapText(dl, "risk_usd", false);
+    var profit = LD.usdMapText(dl, "profit_usd", true);
+    if (risk === "—" && profit === "—") return "";
+    var note = LD.usdConversionNote(dl);
+    var parts = [];
+    if (risk !== "—") parts.push('<span class="dim">риск</span> <b class="num">' + esc(risk) + "</b>");
+    if (profit !== "—") parts.push('<span class="dim">цель</span> <b class="num tone-good">' + esc(profit) + "</b>");
+    return '<span class="scn-usd" title="' + esc("суммы для лота 0.01 / 0.03" + (note ? "; " + note : "")) + '">' +
+      "<i>0.01 / 0.03 лот</i> " + parts.join(' <span class="dim">→</span> ') + "</span>";
+  }
   function ordersHtml(sc, symbol) {
     if (!sc || sc.kind === "C" || !isNum(sc.limit_entry)) {
       return '<span class="dim">без входа · наблюдение за границами</span>';
@@ -77,7 +90,7 @@
       '<span class="scn-ord"><i>SL</i> <b class="num">' + esc(fmtPrice(symbol, sc.sl)) + "</b></span>" +
       '<span class="scn-ord"><i>TP</i> <b class="num">' + esc(fmtPrice(symbol, sc.tp)) + "</b></span>" +
       '<span class="scn-ord"><i>R:R</i> <b class="num">' + esc(isNum(sc.rr) ? fmtNum(sc.rr, 2) : "—") + "</b></span>" +
-      "</span>";
+      "</span>" + usdLineHtml(sc);
   }
 
   function scenarioRow(sc, symbol) {
@@ -172,6 +185,25 @@
     return '<div class="scn-sigs"><div class="scn-sec">Сигналы и сценарий</div>' + rows + "</div>";
   }
 
+  function usdCardNote(inst) {
+    var tfs = inst && inst.tfs && typeof inst.tfs === "object" ? inst.tfs : {};
+    var tfsKeys = Object.keys(tfs);
+    for (var i = 0; i < tfsKeys.length; i++) {
+      var scs = tfs[tfsKeys[i]] && Array.isArray(tfs[tfsKeys[i]].scenarios) ? tfs[tfsKeys[i]].scenarios : [];
+      for (var j = 0; j < scs.length; j++) {
+        var dl = scs[j] && scs[j].dollar_lots && typeof scs[j].dollar_lots === "object" ? scs[j].dollar_lots : null;
+        var c = dl && dl.conversion && typeof dl.conversion === "object" ? dl.conversion : null;
+        if (c && c.source === "estimated") {
+          var pair = c.pair || "USD";
+          var pp = isNum(c.pair_price) ? " " + fmtNum(c.pair_price, Number(c.pair_price) >= 10 ? 2 : 4) : "";
+          return "суммы в $ — по контракту для лота 0.01 / 0.03; курс " + pair + pp +
+            " оценочный (не курс брокера)";
+        }
+      }
+    }
+    return "";
+  }
+
   function instrumentCard(inst) {
     if (!inst || typeof inst !== "object") return "";
     var sym = String(inst.symbol || "");
@@ -193,6 +225,7 @@
       "</header>" +
       '<div class="scn-nowline" data-tone="' + esc(nowTone) + '">' + esc(now) + "</div>" +
       accumulationHtml(inst) +
+      (usdCardNote(inst) ? '<div class="scn-usdnote dim">' + esc(usdCardNote(inst)) + "</div>" : "") +
       '<div class="scn-tfs">' + tfBlocks + "</div>" +
       signalsHtml(inst) +
       waitHtml(inst) +
@@ -222,6 +255,23 @@
       "</section>";
   }
 
+  function historyUsdCell(it) {
+    var dl = it && it.dollar_lots && typeof it.dollar_lots === "object" ? it.dollar_lots : null;
+    if (!dl) return '<span class="dim">—</span>';
+    var note = LD.usdConversionNote(dl);
+    var realized = LD.usdMapText(dl, "realized_usd", true);
+    var profit = LD.usdMapText(dl, "profit_usd", true);
+    if (realized !== "—") {
+      return '<span title="' + esc("реализовано для лота 0.01 / 0.03" + (note ? "; " + note : "")) + '">' +
+        LD.usdMapHtml(dl, "realized_usd", true) + "</span>";
+    }
+    if (profit !== "—") {
+      return '<span title="' + esc("потенциал у цели для лота 0.01 / 0.03" + (note ? "; " + note : "")) + '">' +
+        '<span class="dim">→</span> ' + LD.usdMapHtml(dl, "profit_usd", true) + "</span>";
+    }
+    return '<span class="dim">—</span>';
+  }
+
   function historyHtml(data) {
     var items = data && Array.isArray(data.history_today) ? data.history_today : [];
     if (!items.length) {
@@ -241,13 +291,17 @@
         '<td><span class="scn-state" data-tone="' + tone + '">' + esc(STATUS_RU[st] || st || "—") + "</span></td>" +
         '<td class="num-cell">' + esc(it.limit_text || "—") + " / " + esc(it.sl_text || "—") + " / " + esc(it.tp_text || "—") + "</td>" +
         '<td class="num-cell">' + esc(probText({ p: it.p, n: it.n, ci_low: it.ci_low, ci_high: it.ci_high })) + "</td>" +
-        '<td class="num-cell">' + esc(r) + "</td></tr>";
+        '<td class="num-cell">' + esc(r) + "</td>" +
+        '<td class="num-cell">' + historyUsdCell(it) + "</td></tr>";
     }).join("");
     return '<section class="scn-hist panel"><div class="panel-head"><h2 class="panel-title">Зафиксировано сегодня</h2>' +
       '<span class="panel-aside">' + fmtNum(items.length, 0) + " событий</span></div>" +
       '<div class="ld-table-wrap"><table class="ld-table scn-table"><thead><tr>' +
       "<th>Время MSK</th><th>Инструмент</th><th>Сценарий</th><th>Статус</th><th>Лимит / SL / TP</th><th>Вероятность</th><th>R</th>" +
-      "</tr></thead><tbody>" + rows + "</tbody></table></div></section>";
+      "<th>Профит $ (0.01/0.03)</th>" +
+      "</tr></thead><tbody>" + rows + "</tbody></table></div>" +
+      '<div class="hint">$ — для лота 0.01 / 0.03 по контракту: у исполненных — результат, у открытых — потенциал у цели. ' +
+      "Для JPY/CHF/EUR курс конвертации оценочный.</div></section>";
   }
 
   function summaryHtml(data) {
@@ -290,6 +344,8 @@
       ".scn-sc-cond{color:var(--dim);font-size:11.5px;margin:2px 0}" +
       ".scn-sc-body{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12px}" +
       ".scn-orders{display:inline-flex;gap:10px;flex-wrap:wrap}.scn-ord i{font-style:normal;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;margin-right:3px}" +
+      ".scn-usd{display:inline-flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:11.5px}.scn-usd i{font-style:normal;color:var(--dim);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em}" +
+      ".scn-usdnote{font-size:11px;margin:2px 0 4px}" +
       ".scn-now{color:var(--acc);font-size:11.5px}" +
       ".scn-wait{margin-top:8px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;font-size:12px}" +
       ".scn-wait-label{color:var(--dim);text-transform:uppercase;font-size:10.5px;letter-spacing:.05em;margin-right:4px}" +
@@ -305,7 +361,8 @@
     var data = state.data || null;
     var head = '<div class="scn-head"><div>' +
       '<h1 class="ld-h1">Анализ рынка</h1>' +
-      '<div class="hint">Только цена: накопление 20:00–07:00 UTC → сценарии A/B/C на вечер, утро Лондона и Нью-Йорк; ТФ 15m/1h/4h/1d; лимит, SL, TP, R:R и вероятность по историческим аналогам.</div>' +
+      '<div class="hint">Только цена: накопление 20:00–07:00 UTC → сценарии A/B/C на вечер, утро Лондона и Нью-Йорк; ТФ 15m/1h/4h/1d; лимит, SL, TP, R:R и вероятность по историческим аналогам. ' +
+      "$ рядом с TP/SL — справочный пересчёт хода цены для лота 0.01 и 0.03 по контракту инструмента; для JPY/CHF/EUR курс конвертации оценочный.</div>" +
       "</div><div class=\"scn-actions\">" +
       '<button class="btn btn-primary" type="button" data-action="scenarios-scan"' + (state.scanning ? " disabled" : "") + ">" +
       (state.scanning ? "Пересчитываю…" : "Пересчитать анализ") + "</button>" +
@@ -353,7 +410,7 @@
       calibrationHtml(data) +
       historyHtml(data) +
       '<div class="scn-list">' + cards + "</div>" +
-      '<div class="hint">Вероятность — частоты исторических аналогов (n&lt;10 — мало данных), не гарантия. Уровни — только по цене; объёмы, лоты и плечо не используются.</div>';
+      '<div class="hint">Вероятность — частоты исторических аналогов (n&lt;10 — мало данных), не гарантия. Уровни — только по цене; объёмы, лоты и плечо не используются в расчёте сценариев; $ для лота 0.01 / 0.03 — справочно.</div>';
   }
 
   LD.views = LD.views || {};

@@ -1,0 +1,34 @@
+{
+  "id": "btc_momentum_cont5_d1",
+  "title": "BTCUSD продолжение импульса 5 дней, D1",
+  "family": "momentum",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "BTCUSD"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "momentum_continuation",
+    "lookback": 5
+  },
+  "stop": {
+    "type": "fixed_pct",
+    "pct": 0.05
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Крипто-моментум только по BTCUSD: 5-дневный экстремум, фиксированный стоп 5% (дневная волатильность BTC ~3%), цель 2R, удержание до 5 дней.",
+  "registered_at": "2027-01-01"
+}

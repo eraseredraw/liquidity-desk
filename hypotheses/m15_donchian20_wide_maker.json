@@ -1,0 +1,35 @@
+{
+  "id": "m15_donchian20_wide_maker",
+  "title": "M15 Donchian-20, широкий стоп ×3, maker-исполнение",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 3.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 32,
+  "execution": "maker_both",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Проверка гипотезы издержек/исполнения (HOME-26/27): широкий стоп 3×ATR14 снижает cost_r, вход и цель лимитом (maker_both_v1: 0.5×commission + 0.5×spread + swap + slippage).",
+  "registered_at": "2027-01-01"
+}

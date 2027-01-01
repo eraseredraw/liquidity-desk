@@ -1,0 +1,39 @@
+{
+  "id": "m15_ema_pullback_intraday",
+  "title": "M15 откат к EMA50/200 с RSI(2), интрадей",
+  "family": "pullback",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "ema_pullback",
+    "fast": 50,
+    "slow": 200,
+    "rsi_period": 2,
+    "rsi_max": 10,
+    "touch_ema": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Внутридневной трендовый откат к EMA50 при EMA50/EMA200 и RSI(2) ≤10/≥90; стоп 1.5×ATR14, цель 1.5R, удержание до 32 баров.",
+  "registered_at": "2027-01-01"
+}

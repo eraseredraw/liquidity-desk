@@ -1,0 +1,35 @@
+{
+  "id": "m15_donchian20_intraday",
+  "title": "M15 Donchian-20 пробой, интрадей",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Внутридневной пробой 20-барного канала (5 часов на M15); стоп 1.5×ATR14, цель 1.5R, максимум 32 бара (~8 часов).",
+  "registered_at": "2027-01-01"
+}

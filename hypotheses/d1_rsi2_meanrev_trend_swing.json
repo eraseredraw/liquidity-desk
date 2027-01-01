@@ -1,0 +1,37 @@
+{
+  "id": "d1_rsi2_meanrev_trend_swing",
+  "title": "D1 RSI(2) mean reversion по тренду, свинг 1–5 дней",
+  "family": "mean_reversion",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "rsi_mean_reversion",
+    "period": 2,
+    "low": 5,
+    "high": 95
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": "with",
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Дневная RSI(2) в сторону тренда EMA50/EMA200; цель 1.5R, стоп 1.5×ATR14, удержание до 5 дней. Проверяем mean-reversion край на D1 при трендовом фильтре.",
+  "registered_at": "2027-01-01"
+}

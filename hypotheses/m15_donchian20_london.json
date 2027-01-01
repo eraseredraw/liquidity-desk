@@ -1,0 +1,37 @@
+{
+  "id": "m15_donchian20_london",
+  "title": "M15 Donchian-20, только Лондон, интрадей",
+  "family": "breakout",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": [
+      "london"
+    ],
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Фильтр сессии: вход только в окне Лондона 07:00–10:00 UTC (core/sessions). Проверяем, концентрируется ли край пробоя в ликвидные часы.",
+  "registered_at": "2027-01-01"
+}

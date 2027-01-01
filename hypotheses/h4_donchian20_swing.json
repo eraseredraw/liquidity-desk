@@ -1,0 +1,35 @@
+{
+  "id": "h4_donchian20_swing",
+  "title": "H4 Donchian-20 пробой, свинг 1–5 дней",
+  "family": "breakout",
+  "horizon": "swing",
+  "tf": "4h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "donchian_breakout",
+    "lookback": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 2.0,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 30,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Классический пробой 20-барного канала (Donchian/Turtle) на H4; стоп 2×ATR14, цель 2R, удержание до 30 H4-баров (~5 дней). Параметры взяты из литературы, не из результата. Референс HOME-28 A1 (тогда отклонён) — в новом конвейере это отдельная заранее объявленная попытка, она входит в общий FDR/DSR.",
+  "registered_at": "2027-01-01"
+}

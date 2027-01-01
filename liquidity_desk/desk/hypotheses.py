@@ -415,6 +415,22 @@ def validate_hypothesis(raw: Any, filename: str | None = None) -> list[str]:
                 if not isinstance(dow, list) or not all(
                         _is_int(d) and 1 <= d <= 7 for d in dow):
                     errors.append("filters.dow: список целых 1..7 (1=Пн)")
+    be = raw.get("breakeven")
+    if be is not None:
+        if not isinstance(be, dict):
+            errors.append("breakeven: объект или null")
+        else:
+            extra = sorted(set(be) - {"at_r", "offset_r"})
+            if extra:
+                errors.append(f"breakeven: неизвестные ключи {', '.join(extra)}")
+            at_r = be.get("at_r", 0.5)
+            off = be.get("offset_r", 0.0)
+            if not _is_num(at_r) or not (0.05 <= float(at_r) <= 10.0):
+                errors.append("breakeven.at_r: нужно число в [0.05, 10]")
+            if not _is_num(off) or not (0.0 <= float(off) <= 5.0):
+                errors.append("breakeven.offset_r: нужно число в [0, 5]")
+            if _is_num(at_r) and _is_num(off) and float(off) >= float(at_r):
+                errors.append("breakeven.offset_r: должен быть меньше at_r")
     notes = raw.get("notes")
     if notes is not None and not isinstance(notes, str):
         errors.append("notes: строка")
@@ -431,6 +447,7 @@ def _normalize_definition(raw: dict) -> dict:
     out["symbols"] = [str(s).strip().upper() for s in out["symbols"]]
     out.setdefault("execution", "market")
     out.setdefault("notes", "")
+    out.setdefault("breakeven", None)
     filters = dict(out.get("filters") or {})
     for key in ("session", "vol_bucket", "trend", "hour_utc", "dow"):
         filters.setdefault(key, None)
@@ -1355,11 +1372,21 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
 # ── бэктест: next-open вход, stop-first, таймаут hold_bars ───────────────────
 
 def _simulate_exit(prep: dict, side: int, stop: float, target: float,
-                   entry_idx: int, hold_bars: int, *, limit_fill: bool = False) -> dict:
+                   entry_idx: int, hold_bars: int, *, limit_fill: bool = False,
+                   entry: float | None = None, breakeven: dict | None = None) -> dict:
     n = prep["n"]
     o, h, l, c = prep["o"], prep["h"], prep["l"], prep["c"]
     last_k = min(entry_idx + hold_bars - 1, n - 1)
     timeout_k = entry_idx + hold_bars - 1
+    be_at_r = None
+    be_offset_r = 0.0
+    if breakeven and entry is not None:
+        be_at_r = float(breakeven.get("at_r", 0.5))
+        be_offset_r = float(breakeven.get("offset_r", 0.0))
+    orig_stop = float(stop)
+    risk_dist = abs(float(entry) - orig_stop) if entry is not None else 0.0
+    be_active = False
+    be_stop = orig_stop
     for k in range(entry_idx, last_k + 1):
         bo, bh, bl, bc = float(o[k]), float(h[k]), float(l[k]), float(c[k])
         if limit_fill and k == entry_idx:
@@ -1375,22 +1402,36 @@ def _simulate_exit(prep: dict, side: int, stop: float, target: float,
             continue
         if side == 1:
             if bo <= stop:
-                return {"exit_index": k, "exit_price": bo, "reason": "gap_stop"}
+                return {"exit_index": k, "exit_price": bo,
+                        "reason": "be_stop" if be_active else "gap_stop"}
             if bo >= target:
                 return {"exit_index": k, "exit_price": bo, "reason": "gap_target"}
             if bl <= stop:
-                return {"exit_index": k, "exit_price": stop, "reason": "stop"}
+                return {"exit_index": k, "exit_price": stop,
+                        "reason": "be_stop" if be_active else "stop"}
             if bh >= target:
                 return {"exit_index": k, "exit_price": target, "reason": "target"}
+            if be_at_r is not None and not be_active and entry is not None \
+                    and risk_dist > 0 and (bh - float(entry)) >= be_at_r * risk_dist:
+                be_active = True
+                be_stop = float(entry) + be_offset_r * risk_dist
+                stop = max(stop, be_stop) if side == 1 else stop
         else:
             if bo >= stop:
-                return {"exit_index": k, "exit_price": bo, "reason": "gap_stop"}
+                return {"exit_index": k, "exit_price": bo,
+                        "reason": "be_stop" if be_active else "gap_stop"}
             if bo <= target:
                 return {"exit_index": k, "exit_price": bo, "reason": "gap_target"}
             if bh >= stop:
-                return {"exit_index": k, "exit_price": stop, "reason": "stop"}
+                return {"exit_index": k, "exit_price": stop,
+                        "reason": "be_stop" if be_active else "stop"}
             if bl <= target:
                 return {"exit_index": k, "exit_price": target, "reason": "target"}
+            if be_at_r is not None and not be_active and entry is not None \
+                    and risk_dist > 0 and (float(entry) - bl) >= be_at_r * risk_dist:
+                be_active = True
+                be_stop = float(entry) - be_offset_r * risk_dist
+                stop = min(stop, be_stop) if side == -1 else stop
         if k == timeout_k:
             return {"exit_index": k, "exit_price": bc, "reason": "timeout"}
     return {"exit_index": last_k, "exit_price": float(c[last_k]), "reason": "open"}
@@ -1565,7 +1606,8 @@ def run_symbol(defn: dict, symbol: str, prep: dict, *, funding: list[dict] | Non
             i += 1
             continue
         ex = _simulate_exit(prep, geo["side"], geo["stop"], geo["target"], entry_idx, hold,
-                            limit_fill=is_limit)
+                            limit_fill=is_limit, entry=entry,
+                            breakeven=defn.get("breakeven"))
         if ex["reason"] == "open" and close_at_end:
             ex = {**ex, "reason": "end_of_data"}
         if ex["reason"] == "open":

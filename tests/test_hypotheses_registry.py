@@ -228,7 +228,7 @@ def _check_symbols(symbols, entry_type: str) -> None:
 # ── общие проверки реестра ──────────────────────────────────────────────────
 def test_registry_size_and_unique_ids():
     files = _load_files()
-    assert 24 <= len(files) <= 45, f"гипотез {len(files)}, нужно 24–45"
+    assert 24 <= len(files) <= 50, f"гипотез {len(files)}, нужно 24–50"
     ids = [data.get("id") for _, data in files]
     assert all(isinstance(x, str) and ID_RE.match(x) for x in ids), ids
     assert len(ids) == len(set(ids)), "дубли id в реестре"
@@ -277,6 +277,13 @@ def test_each_hypothesis_matches_contract(path: Path, data: dict):
     _check_symbols(data["symbols"], entry["type"])
     _check_filters(data["filters"])
 
+    be = data.get("breakeven")
+    if be is not None:
+        assert set(be) == {"at_r", "offset_r"}, f"{path.name}: breakeven={be!r}"
+        _num(be["at_r"], "breakeven.at_r", 0.05, 10.0)
+        _num(be["offset_r"], "breakeven.offset_r", 0.0, 5.0)
+        assert be["offset_r"] < be["at_r"], "breakeven.offset_r < at_r"
+
     assert isinstance(data["registered_at"], str)
     date.fromisoformat(data["registered_at"])  # валидная ISO-дата
 
@@ -303,8 +310,10 @@ def test_coverage_families_horizons_tfs_and_execution():
     funding = [h for h in hyps if h["entry"]["type"] == "funding_extreme"]
     assert funding and all(h["symbols"] == ["BTCUSD"] for h in funding)
     nowick = [h for h in hyps if h["entry"]["type"] == "no_wick_retest"]
-    assert len(nowick) == 5 and all(h["stop"]["type"] == "candle_extreme" for h in nowick)
+    assert len(nowick) == 10 and all(h["stop"]["type"] == "candle_extreme" for h in nowick)
     assert all(h["entry"]["window_hours"] == 24 for h in nowick)
+    be = [h for h in nowick if h.get("breakeven")]
+    assert len(be) == 5 and all(h["breakeven"] == {"at_r": 0.5, "offset_r": 0.0} for h in be)
     poc = [h for h in hyps if h["entry"]["type"] == "poc_retest"]
     assert len(poc) == 4
     assert {h["entry"]["method"] for h in poc} == {"volume", "tpo"}

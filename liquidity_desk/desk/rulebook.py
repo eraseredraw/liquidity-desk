@@ -14,7 +14,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from liquidity_desk.desk.accuracy import aggregate_by_rule
+from liquidity_desk.desk.accuracy import aggregate_by_rule, group_verdicts
 from liquidity_desk.desk.models import Rule, iso_utc
 
 RULE_SEEDS = [
@@ -34,6 +34,33 @@ RULE_SEEDS = [
         "conditions": "Закрытый M15 бар после 07:00 UTC пробивает high/low opening range 07:00-07:15 UTC; стоп за противоположной стороной диапазона.",
         "target_rule": "Цель = rr * R по геометрии сетапа.",
         "invalidation_rule": "Стоп = противоположная граница диапазона/буфера; окно 32 бара M15.",
+        "window_bars": 32, "tf": "15m",
+    },
+    {
+        "id": "liquidity_sweep_m15", "version": "1", "name": "Liquidity Sweep M15",
+        "hypothesis": "Снятие локального экстремума и возврат цены в диапазон дают отскок в противоположную сторону.",
+        "mechanism": "Стопы за экстремумом выбиваются, ликвидность собирается, затем цена возвращается к равновесию.",
+        "conditions": "Закрытый M15 бар снимает свип-экстремум и закрывается обратно в диапазоне; стоп за экстремумом свипа.",
+        "target_rule": "Цель = tp_r * R по геометрии сетапа (по умолчанию 2R).",
+        "invalidation_rule": "Стоп за экстремумом свипа; окно 32 бара M15.",
+        "window_bars": 32, "tf": "15m",
+    },
+    {
+        "id": "bos_fvg_retest_m15", "version": "1", "name": "BOS + FVG Retest M15",
+        "hypothesis": "Пробой структуры (BOS) с последующим ретестом имбаланса FVG продолжает импульс.",
+        "mechanism": "BOS подтверждает слом структуры; FVG выступает зоной поддержки/сопротивления для входа на ретесте.",
+        "conditions": "Закрытый M15 бар пробивает swing-уровень (BOS), затем ретест FVG-зоны; стоп за swing-уровнем.",
+        "target_rule": "Цель = tp_r * R по геометрии сетапа (по умолчанию 2R).",
+        "invalidation_rule": "Стоп за swing-уровнем/FVG; окно 32 бара M15.",
+        "window_bars": 32, "tf": "15m",
+    },
+    {
+        "id": "ema_pullback_m15", "version": "1", "name": "EMA Pullback M15",
+        "hypothesis": "Откат к быстрой/медленной EMA в тренде продолжается в сторону тренда.",
+        "mechanism": "Тренд задаёт направление, откат к EMA даёт вход с коротким стопом за локальным экстремумом.",
+        "conditions": "Закрытый M15 бар: EMA fast выше/ниже EMA slow, откат к EMA и разворотный бар; стоп за low/high бара.",
+        "target_rule": "Цель = tp_r * R по геометрии сетапа (по умолчанию 2R).",
+        "invalidation_rule": "Стоп за low/high бара (буфер 0.1 ATR); окно 32 бара M15.",
         "window_bars": 32, "tf": "15m",
     },
     {
@@ -97,12 +124,26 @@ def _status_from_verdict(verdict: str | None, has_stats: bool) -> str:
     return "probation"
 
 
+def _status_from_groups(groups: list[dict], stats: dict | None) -> str:
+    """Статус правила агрегируется из групп rule × symbol × tf (backtest)."""
+    if not stats or not stats.get("n"):
+        return "probation"
+    verdicts = [g.get("verdict") for g in groups]
+    if any(v == "active" for v in verdicts):
+        return "active"
+    if verdicts and all(v == "no_edge" for v in verdicts):
+        return "retired"
+    return "probation"
+
+
 def get_rulebook(signals: list[dict] | None = None, *, now: Any = None,
                  ramp_stats: dict | None = None) -> dict:
-    agg = aggregate_by_rule(signals or [])
+    sigs = signals or []
+    agg = aggregate_by_rule(sigs, source="backtest")
     now_iso = iso_utc(now or datetime.now(timezone.utc))
     rules = []
     for seed in RULE_SEEDS:
+        groups = []
         if seed["id"] == "positive_risk_pyramid":
             rs = ramp_stats if isinstance(ramp_stats, dict) else {}
             n = int(rs.get("closed") or 0)
@@ -123,7 +164,12 @@ def get_rulebook(signals: list[dict] | None = None, *, now: Any = None,
         else:
             stats = agg.get(seed["id"])
             has_stats = bool(stats and stats.get("n"))
-        status = _status_from_verdict(stats.get("verdict") if stats else None, has_stats)
+            groups = group_verdicts(sigs, seed["id"], source="backtest")
+        if seed["id"] == "positive_risk_pyramid":
+            status = _status_from_verdict(stats.get("verdict") if stats else None,
+                                          has_stats)
+        else:
+            status = _status_from_groups(groups, stats)
         rule = Rule(
             id=seed["id"], version=seed["version"], name=seed["name"],
             hypothesis=seed["hypothesis"], mechanism=seed["mechanism"],

@@ -252,6 +252,11 @@ def build_honesty(signals: list[dict] | None = None, *,
         })
     data_health = _data_health(signals, now_dt)
     cost_sens = _cost_sensitivity(closed)
+    try:
+        from liquidity_desk.desk import accuracy as accuracy_mod
+        calibration = accuracy_mod.calibration_rows(signals)
+    except Exception:
+        calibration = []
     notes = []
     if not closed:
         notes.append("Закрытых сигналов в журнале нет: точность и cost sensitivity не измеримы")
@@ -275,5 +280,6 @@ def build_honesty(signals: list[dict] | None = None, *,
         "backtest_vs_paper": comparisons,
         "data_health": data_health,
         "cost_sensitivity": cost_sens,
+        "calibration": calibration,
         "notes": notes,
     }

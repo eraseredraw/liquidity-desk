@@ -117,17 +117,22 @@ def _validation_sources_sig() -> list:
     return [_file_sig(os.environ.get(k, "")) for k in keys]
 
 
-def accuracy_base(*, now: Any = None) -> dict:
+def accuracy_base(*, source: str = "backtest", now: Any = None) -> dict:
+    src = "backtest" if str(source or "backtest") == "backtest" else "forward"
+
     def build():
         from liquidity_desk.desk import accuracy as accuracy_mod
         return accuracy_mod.build_accuracy(journal_mod.load_signals(),
-                                           now=utc_now(now))
-    return cached_payload("accuracy", build, now=now)
+                                           source=src, now=utc_now(now))
+    name = "accuracy" if src == "backtest" else "accuracy_forward"
+    return cached_payload(name, build, now=now)
 
 
 def accuracy_payload(*, rule_id: str | None = None, symbol: str | None = None,
-                     tf: str | None = None, now: Any = None) -> dict:
-    base = accuracy_base(now=now)
+                     tf: str | None = None, source: str = "backtest",
+                     now: Any = None) -> dict:
+    src = "backtest" if str(source or "backtest") == "backtest" else "forward"
+    base = accuracy_base(source=src, now=now)
     groups = base.get("groups") or []
     calibration = base.get("calibration") or []
     if rule_id:
@@ -145,6 +150,7 @@ def accuracy_payload(*, rule_id: str | None = None, symbol: str | None = None,
                        if str(c.get("tf") or "").lower() == tfl]
     return {
         "generated_at_utc": iso_utc(now or utc_now()),
+        "source": src,
         "groups": groups,
         "calibration": calibration,
     }

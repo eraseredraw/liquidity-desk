@@ -380,4 +380,5 @@ def test_origin_protection_and_now_session_short(replay_env):
         assert "(" not in str(inst.get("kill_zone") or "")
         assert inst.get("session_label")
         assert inst["session"] in ("Азия", "Лондон", "Нью-Йорк",
-                                   "Тихий океан", "24/7", "—")
+                                   "Тихий океан", "24/7", "—",
+                                   "Рынок закрыт")

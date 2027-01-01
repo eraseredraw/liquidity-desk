@@ -23,7 +23,7 @@ from liquidity_desk.desk import grader, honesty, journal, settings as settings_m
 from liquidity_desk.desk import sync as sync_mod
 from liquidity_desk.desk.models import (
     CLOSED_STATUSES, compute_known_at, finite, iso_utc, make_signal_id,
-    normalize_signal, parse_iso, utc_now,
+    normalize_signal, parse_iso, tf_seconds, utc_now,
 )
 
 HERE = Path(__file__).resolve().parents[2]
@@ -37,7 +37,22 @@ DEFAULT_INTERVAL = 300.0
 LATENCY_S = 5
 M15_WINDOW = 32
 D1_WINDOW = 20
-SETUP_NAMES = {"orb_m15": "ORB M15", "d1_breakout": "D1 Donchian-20"}
+M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
+             "ema_pullback_m15")
+SETUP_NAMES = {
+    "orb_m15": "ORB M15",
+    "liquidity_sweep_m15": "Liquidity Sweep M15",
+    "bos_fvg_retest_m15": "BOS + FVG Retest M15",
+    "ema_pullback_m15": "EMA Pullback M15",
+    "d1_breakout": "D1 Donchian-20",
+}
+RULE_SUMMARIES = {
+    "orb_m15": "M15 ORB 07:00 UTC: пробой opening range, стоп за противоположной стороной.",
+    "liquidity_sweep_m15": "M15 Liquidity Sweep: снятие экстремума и возврат в диапазон.",
+    "bos_fvg_retest_m15": "M15 BOS + FVG Retest: пробой структуры и ретест имбаланса.",
+    "ema_pullback_m15": "M15 EMA Pullback: откат к EMA в тренде.",
+    "d1_breakout": "D1 Donchian-20: закрытие выше 20D high / ниже 20D low.",
+}
 MECHANISMS = {
     "orb_m15": "Пробой opening range после 07:00 UTC снимает ликвидность на открытии Лондона и запускает momentum.",
     "d1_breakout": "Пробой 20-дневного экстремума выбивает стопы и привлекает momentum-поток.",
@@ -174,8 +189,10 @@ def _forward_signal(symbol: str, tf: str, rule_id: str, direction: str,
                     run_id: str, facts: list[dict], rule_summary: str) -> dict:
     known_at = compute_known_at(bar_time, tf, LATENCY_S)
     known_dt = parse_iso(known_at)
-    late = bool(known_dt is not None and
-                (now_dt.timestamp() - known_dt.timestamp()) > 2 * (900 if tf == "15m" else 86400))
+    tf_sec = tf_seconds(tf)
+    bar_close_ts = float(bar_time) + tf_sec
+    late_sec = round(max(0.0, now_dt.timestamp() - bar_close_ts), 1)
+    late = bool(now_dt.timestamp() - bar_close_ts > tf_sec)
     sig = normalize_signal({
         "id": make_signal_id(known_at, symbol, rule_id, tf),
         "created_at_utc": iso_utc(now_dt),
@@ -199,12 +216,13 @@ def _forward_signal(symbol: str, tf: str, rule_id: str, direction: str,
             "invalidation_text": f"касание {round(float(stop), 8)} или истечение {window} баров",
         },
         "stats": None,
-        "context": {"late": late, "detected_at_utc": iso_utc(now_dt),
+        "context": {"late": late, "late_sec": late_sec,
+                    "detected_at_utc": iso_utc(now_dt),
                     "forward_run_id": run_id},
         "outcome": None, "source": "forward", "rulebook_status": "probation",
         "bar_time": int(bar_time), "strategy_version": "1",
         "forward_run_id": run_id, "detected_at_utc": iso_utc(now_dt),
-        "late": late,
+        "late": late, "late_sec": late_sec,
     })
     canonical = {k: sig.get(k) for k in (
         "id", "known_at_utc", "symbol", "tf", "direction", "rule_id",
@@ -214,40 +232,59 @@ def _forward_signal(symbol: str, tf: str, rule_id: str, direction: str,
     return sig
 
 
+def _next_open(bars: list[dict], bar_time: int, tf: str,
+               fallback: float) -> float:
+    """Вход форварда по open следующего бара (не по close сигнального)."""
+    target = int(bar_time) + tf_seconds(tf)
+    for b in bars:
+        try:
+            if int(b["time"]) == target:
+                val = float(b.get("open"))
+                if finite(val) and val > 0:
+                    return val
+        except (KeyError, TypeError, ValueError):
+            continue
+    return float(fallback)
+
+
 def _scan_symbol(symbol: str, now_dt: datetime, run_id: str) -> list[dict]:
     out = []
     now_ts = now_dt.timestamp()
-    bars15 = context_mod.load_bars(symbol, "15m", allow_network=False, now=now_dt).get("bars") or []
+    bars15 = context_mod.load_bars(symbol, "15m", allow_network=False,
+                                   now=now_dt).get("bars") or []
     rows = _closed_m15(bars15, now_ts)
     if len(rows) >= 60:
-        try:
-            from liquidity_desk.trading import mtf_signals
-            sigs = mtf_signals.signals_from_rows(
-                rows, symbol, "15m", ["orb_m15"], now=now_dt)
-        except Exception:
-            sigs = []
-        for s in sigs:
-            side = 1 if s.get("dir") == "buy" else -1
-            rule_id = str(s.get("model") or "orb_m15")
-            if rule_id not in ("orb_m15",):
+        from liquidity_desk.desk import replay_engine as replay_mod
+        bar_time = int(rows[-1]["time"])
+        for rule_id in M15_RULES:
+            try:
+                sig = replay_mod.bot_signal(rule_id, rows, symbol, "15m")
+            except Exception:
+                sig = None
+            if not sig:
                 continue
-            entry = float(s.get("entry") or 0)
-            stop = float(s.get("sl") or 0)
-            target = float(s.get("tp") or 0)
+            side = 1 if sig.get("side") == "long" else -1
+            stop = float(sig.get("stop") or 0)
+            tp_r = float(sig.get("tp_r") or 2.0)
+            close = float(sig.get("entry") or 0)
+            entry = _next_open(bars15, bar_time, "15m", close)
             risk = (entry - stop) * side
-            if entry <= 0 or risk <= 0 or target <= 0:
+            if entry <= 0 or risk <= 0 or tp_r <= 0:
                 continue
-            facts = [{"label": "Модель", "value": str(rule_id)},
-                     {"label": "Бар сигнала", "value": iso_utc(int(s["bar_time"]))},
+            target = entry + side * tp_r * risk
+            facts = [{"label": "Модель", "value": rule_id},
+                     {"label": "Бар сигнала", "value": iso_utc(bar_time)},
+                     {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"},
                      {"label": "Стоп", "value": f"{stop:.6g}"},
                      {"label": "Цель", "value": f"{target:.6g}"}]
             out.append(_forward_signal(
                 symbol, "15m", rule_id, "long" if side == 1 else "short",
-                entry, stop, target, float(s.get("rr") or 2.0),
-                int(s["bar_time"]), M15_WINDOW, now_dt=now_dt, run_id=run_id,
-                facts=facts,
-                rule_summary="M15 ORB 07:00 UTC: пробой opening range, стоп за противоположной стороной."))
-    bars1d = context_mod.load_bars(symbol, "1d", allow_network=False, now=now_dt).get("bars") or []
+                entry, stop, target, tp_r, bar_time,
+                int(sig.get("window_bars") or M15_WINDOW),
+                now_dt=now_dt, run_id=run_id, facts=facts,
+                rule_summary=RULE_SUMMARIES.get(rule_id, rule_id)))
+    bars1d = context_mod.load_bars(symbol, "1d", allow_network=False,
+                                   now=now_dt).get("bars") or []
     closed_d1 = _closed_d1(bars1d, now_ts)
     if len(closed_d1) >= 25:
         try:
@@ -264,24 +301,28 @@ def _scan_symbol(symbol: str, now_dt: datetime, run_id: str) -> list[dict]:
             sig = None
         if sig and int(sig.get("bar_time") or 0) == int(closed_d1[-1]["time"]):
             side = 1 if sig.get("dir") == "buy" else -1
-            entry = float(sig["entry"])
+            bar_time = int(sig["bar_time"])
+            close = float(sig["entry"])
             stop = float(sig["sl"])
-            target = float(sig["tp"])
-            if entry > 0 and (entry - stop) * side > 0 and target > 0:
+            tp_r = float(sig.get("rr") or 4.0)
+            entry = _next_open(bars1d, bar_time, "1d", close)
+            risk = (entry - stop) * side
+            if entry > 0 and risk > 0 and tp_r > 0:
+                target = entry + side * tp_r * risk
                 extra = sig.get("extra") if isinstance(sig.get("extra"), dict) else {}
                 facts = [{"label": "Стратегия", "value": "d1_breakout"},
-                         {"label": "Бар сигнала", "value": iso_utc(int(sig["bar_time"]))},
-                         {"label": "Close", "value": f"{entry:.6g}"}]
+                         {"label": "Бар сигнала", "value": iso_utc(bar_time)},
+                         {"label": "Close сигнала", "value": f"{close:.6g}"},
+                         {"label": "Вход (open след. бара)", "value": f"{entry:.6g}"}]
                 for key, label in (("prior_high", "20D high"), ("prior_low", "20D low"),
                                    ("atr", "ATR(14)")):
                     if finite(extra.get(key)):
                         facts.append({"label": label, "value": f"{float(extra[key]):.6g}"})
                 out.append(_forward_signal(
                     symbol, "1d", "d1_breakout", "long" if side == 1 else "short",
-                    entry, stop, target, float(sig.get("rr") or 4.0),
-                    int(sig["bar_time"]), D1_WINDOW, now_dt=now_dt, run_id=run_id,
-                    facts=facts,
-                    rule_summary="D1 Donchian-20: закрытие выше 20D high / ниже 20D low."))
+                    entry, stop, target, tp_r, bar_time, D1_WINDOW,
+                    now_dt=now_dt, run_id=run_id, facts=facts,
+                    rule_summary=RULE_SUMMARIES["d1_breakout"]))
     return out
 
 
@@ -289,7 +330,7 @@ def _build_daily_report(day: str, signals: list[dict], now_dt: datetime) -> dict
     created = []
     closed = []
     for sig in signals:
-        if sig.get("source") != "forward":
+        if str(sig.get("source") or "") == "backtest":
             continue
         known = parse_iso(sig.get("known_at_utc"))
         created_date = known.strftime("%Y-%m-%d") if known else None
@@ -313,7 +354,7 @@ def _build_daily_report(day: str, signals: list[dict], now_dt: datetime) -> dict
     for s in created:
         rid = str(s.get("rule_id") or "")
         by_rule[rid] = by_rule.get(rid, 0) + 1
-    open_now = sum(1 for s in signals if s.get("source") == "forward"
+    open_now = sum(1 for s in signals if str(s.get("source") or "") != "backtest"
                    and s.get("status") not in CLOSED_STATUSES)
     measured = [bool((s.get("outcome") or {}).get("costs_measured")) for s in closed]
     return {
@@ -572,7 +613,8 @@ def forward_status(*, period: str = "30d", symbol: str | None = None,
                  and age_sec <= max(180.0, 3.0 * interval))
     next_tick = iso_utc(last_tick.timestamp() + interval) if last_tick else None
     period_days = {"7d": 7, "30d": 30, "all": None}.get(str(period or "30d").lower(), 30)
-    signals = [s for s in journal.load_signals() if s.get("source") == "forward"]
+    signals = [s for s in journal.load_signals()
+               if str(s.get("source") or "") != "backtest"]
     if symbol:
         signals = [s for s in signals if str(s.get("symbol") or "").upper() == symbol.upper()]
     if rule_id:

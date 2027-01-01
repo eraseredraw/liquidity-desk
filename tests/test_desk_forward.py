@@ -205,7 +205,7 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert len(d1) == 1
     sig = d1[0]
     last_bar = _daily_bars()[-1]
-    assert sig["late"] is False
+    assert sig["late"] is True  # запись через 30ч после закрытия D1-бара > tf=24ч
     assert sig["known_at_utc"] == iso_utc(last_bar["time"] + 86400 + 5)
     assert sig["detected_at_utc"] == iso_utc(now)
     assert sig["forward_run_id"].startswith("fwd_")
@@ -220,7 +220,7 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert rep["msk_date"] == "2027-01-01"
     assert rep["signals_created"] == len(sigs)
     assert rep["by_rule"].get("d1_breakout") == 1
-    assert rep["late"] == 0
+    assert rep["late"] == 1  # D1-сигнал записан позже tf после закрытия бара
     assert rep["costs_measured"] is False
     assert "generated_at_utc" in rep
 
@@ -254,8 +254,12 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert st["status"]["runs_today"] == 2
     assert st["sample"]["started_at_utc"] == iso_utc(now)
     assert st["sample"]["n_signals"] == len(sigs)
-    assert st["sample"]["n_open"] == len(sigs)
+    # запись через 30ч после закрытия D1-бара: late, в живую выборку не входит
+    assert st["sample"]["n_late"] == len(sigs)
+    assert st["sample"]["n_open"] == 0
     assert st["sample"]["n_closed"] == 0
+    st_all = forward.forward_status(period="all", now=now, include_late=True)
+    assert st_all["sample"]["n_open"] == len(sigs)
     assert st["daily_reports"][0]["date_utc"] == "2027-01-01"
 
 

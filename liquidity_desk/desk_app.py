@@ -113,9 +113,66 @@ def _enriched() -> list[dict]:
         return _enrich(_journal_signals())
 
 
+def _is_backtest(sig: dict) -> bool:
+    return str(sig.get("source") or "backtest") == "backtest"
+
+
+def _active_training() -> dict[str, dict]:
+    """Активные replay-сессии: symbol -> {session_id, cursor_bar_utc, cursor_ts}."""
+    out: dict[str, dict] = {}
+    try:
+        store = replay_store_mod.load_store()
+    except Exception:
+        return out
+    for sess in store.get("sessions") or []:
+        if not isinstance(sess, dict) or sess.get("status") != "active":
+            continue
+        data = sess.get("data") if isinstance(sess.get("data"), dict) else {}
+        sym = str(sess.get("symbol") or data.get("symbol") or "").upper()
+        cursor_bar = data.get("cursor_bar_utc") or sess.get("cursor_bar_utc")
+        dt = parse_iso(cursor_bar)
+        if not sym or dt is None:
+            continue
+        out[sym] = {
+            "active": True,
+            "session_id": sess.get("id"),
+            "cursor_bar_utc": iso_utc(dt),
+            "cursor_ts": dt.timestamp(),
+        }
+    return out
+
+
+def _training_public(info: dict | None) -> dict | None:
+    if not info:
+        return None
+    return {"active": True, "session_id": info.get("session_id"),
+            "cursor_bar_utc": info.get("cursor_bar_utc")}
+
+
+def _signal_ts(sig: dict) -> float | None:
+    for key in ("known_at_utc", "created_at_utc"):
+        dt = parse_iso(sig.get(key))
+        if dt is not None:
+            return dt.timestamp()
+    bar = sig.get("bar_time")
+    try:
+        return float(bar) if bar is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def _visible_for_training(sig: dict, training: dict[str, dict]) -> bool:
+    info = training.get(str(sig.get("symbol") or "").upper())
+    if not info:
+        return True
+    ts = _signal_ts(sig)
+    return ts is None or ts <= float(info["cursor_ts"])
+
+
 def _today_stats(signals: list[dict], now_dt) -> dict:
     start, end = journal_mod.today_bounds_utc(now_dt)
     closed_today = []
+    signals = [s for s in signals if not _is_backtest(s)]
     for sig in signals:
         if sig.get("status") not in CLOSED_STATUSES:
             continue
@@ -296,26 +353,30 @@ def api_health():
         sym = item.get("symbol") if isinstance(item, dict) else str(item)
         sym = str(sym or "").upper()
         try:
-            data = context_mod.load_bars(sym, "15m", allow_network=False, now=now_dt)
-            bars = data.get("bars") or []
-            last_bar = bars[-1]["time"] if bars else None
+            fresh = context_mod.instrument_freshness(sym, now=now_dt)
             sources.append({
                 "symbol": sym,
-                "provider": data.get("provider"),
-                "last_bar_utc": iso_utc(last_bar) if last_bar else None,
-                "age_sec": data.get("age_sec"),
-                "stale": bool(data.get("stale") or not bars),
+                "provider": fresh.get("provider"),
+                "last_bar_utc": fresh.get("last_bar_utc"),
+                "age_sec": fresh.get("age_sec"),
+                "stale": bool(fresh.get("stale")),
+                "market_closed": bool(fresh.get("market_closed")),
+                "market_closed_reason": fresh.get("market_closed_reason"),
             })
         except Exception:
             sources.append({"symbol": sym, "provider": None, "last_bar_utc": None,
-                            "age_sec": None, "stale": True})
+                            "age_sec": None, "stale": True,
+                            "market_closed": bool(context_mod.market_closed(sym, now_dt)),
+                            "market_closed_reason": None})
     stale = any(s["stale"] for s in sources) if sources else True
+    market_closed = bool(sources) and all(s.get("market_closed") for s in sources)
     return {
         "ok": True,
         "server_time_utc": iso_utc(now_dt),
         "sentinel": {"alive": sentinel_alive, "last_beat_utc": last_beat,
                      "age_sec": age_sec},
-        "data": {"stale": stale, "sources": sources},
+        "data": {"stale": stale, "market_closed": market_closed,
+                 "sources": sources},
         "services": [
             {"name": "desk_app", "alive": True},
             {"name": "sentinel", "alive": sentinel_alive},
@@ -330,16 +391,22 @@ def api_now():
     now_dt = utc_now()
     settings = settings_mod.load_settings()
     signals = _enriched()
+    training = _active_training()
     today = _today_stats(signals, now_dt)
+    live_signals = [s for s in signals if not _is_backtest(s)
+                    and _visible_for_training(s, training)]
     by_symbol: dict[str, list[dict]] = {}
-    for sig in signals:
+    for sig in live_signals:
         by_symbol.setdefault(str(sig.get("symbol") or "").upper(), []).append(sig)
     instruments = []
     for item in settings.get("watchlist") or []:
         sym = item.get("symbol") if isinstance(item, dict) else str(item)
         sym = str(sym or "").upper()
+        train_info = training.get(sym)
+        cutoff_ts = train_info["cursor_ts"] if train_info else None
         try:
-            summary = context_mod.instrument_summary(sym, allow_network=False, now=now_dt)
+            summary = context_mod.instrument_summary(
+                sym, allow_network=False, now=now_dt, cutoff_ts=cutoff_ts)
         except Exception:
             summary = {
                 "symbol": sym, "name": sym, "precision": 2, "price": None,
@@ -349,6 +416,7 @@ def api_now():
                 "session_label": context_mod.session_label(now_dt, sym),
                 "kill_zone": None, "nearest_level_up": None,
                 "nearest_level_down": None, "data_age_sec": None, "stale": True,
+                "market_closed": bool(context_mod.market_closed(sym, now_dt)),
             }
         sym_sigs = by_symbol.get(sym, [])
         state = "quiet"
@@ -360,7 +428,7 @@ def api_now():
                 state = label
                 active_id = found.get("id")
                 break
-        instruments.append({
+        card = {
             "symbol": summary["symbol"],
             "name": summary["name"],
             "precision": summary["precision"],
@@ -376,13 +444,18 @@ def api_now():
             "nearest_level_down": summary["nearest_level_down"],
             "data_age_sec": summary["data_age_sec"],
             "stale": summary["stale"],
-        })
-    active_signals = [s for s in signals if s.get("status") in ACTIVE_STATUSES]
+            "market_closed": bool(summary.get("market_closed")),
+        }
+        if train_info:
+            card["training"] = _training_public(train_info)
+        instruments.append(card)
+    active_signals = [s for s in live_signals
+                      if s.get("status") in ACTIVE_STATUSES]
     return {
         "server_time_utc": iso_utc(now_dt),
         "summary": {
-            "armed": sum(1 for s in signals if s.get("status") == "armed"),
-            "triggered": sum(1 for s in signals if s.get("status") == "triggered"),
+            "armed": sum(1 for s in live_signals if s.get("status") == "armed"),
+            "triggered": sum(1 for s in live_signals if s.get("status") == "triggered"),
             "active": today["active_count"],
             "closed_today": today["closed_today"],
             "today_realized_r": today["today_realized_r"],
@@ -398,6 +471,7 @@ def api_now():
 def api_signals(status: str | None = None, symbol: str | None = None,
                 rule_id: str | None = None, limit: int = 50, offset: int = 0):
     signals = _enriched()
+    training = _active_training()
     statuses = [s.strip() for s in (status or "").split(",") if s.strip()]
     if statuses:
         signals = [s for s in signals if s.get("status") in statuses]
@@ -406,14 +480,23 @@ def api_signals(status: str | None = None, symbol: str | None = None,
         signals = [s for s in signals if str(s.get("symbol") or "").upper() == sym]
     if rule_id:
         signals = [s for s in signals if str(s.get("rule_id") or "") == rule_id]
+    signals = [s for s in signals if _visible_for_training(s, training)]
     total = len(signals)
     limit = max(1, min(int(limit or 50), 500))
     offset = max(0, int(offset or 0))
-    return {
+    payload = {
         "items": signals[offset:offset + limit],
         "total": total,
         "server_time_utc": _server_now(),
     }
+    if symbol and symbol.strip().upper() in training:
+        payload["training"] = _training_public(training[symbol.strip().upper()])
+    elif training:
+        payload["training"] = {
+            "active": True,
+            "sessions": [_training_public(v) for v in training.values()],
+        }
+    return payload
 
 
 @app.get("/api/desk/signals/{signal_id}")
@@ -422,8 +505,14 @@ def api_signal_detail(signal_id: str):
     item = next((s for s in enriched if str(s.get("id")) == str(signal_id)), None)
     if item is None:
         return _error("not_found", f"signal not found: {signal_id}", 404)
+    training = _active_training()
+    if not _visible_for_training(item, training):
+        return _error("not_found", f"signal not found: {signal_id}", 404)
     payload = dict(item)
     payload["server_time_utc"] = _server_now()
+    info = training.get(str(item.get("symbol") or "").upper())
+    if info:
+        payload["training"] = _training_public(info)
     return payload
 
 
@@ -433,11 +522,16 @@ def api_instrument(symbol: str):
     if not is_known_symbol(sym):
         return _error("not_found", f"unknown symbol: {symbol}", 404)
     now_dt = utc_now()
+    training = _active_training()
+    info = training.get(sym)
+    cutoff_ts = info["cursor_ts"] if info else None
     signals = [s for s in _enriched()
-               if str(s.get("symbol") or "").upper() == sym][:20]
+               if str(s.get("symbol") or "").upper() == sym
+               and _visible_for_training(s, training)][:20]
     try:
-        card = context_mod.build_instrument(sym, signals=signals,
-                                            allow_network=False, now=now_dt)
+        card = context_mod.build_instrument(
+            sym, signals=signals, allow_network=False, now=now_dt,
+            cutoff_ts=cutoff_ts)
     except KeyError:
         return _error("not_found", f"unknown symbol: {symbol}", 404)
     except Exception as exc:
@@ -457,15 +551,20 @@ def api_instrument(symbol: str):
             "candles": {"tf": "15m", "bars": []}, "signals": signals,
             "context_notes": [f"данные недоступны: {type(exc).__name__}: {exc}"],
         }
+    if info:
+        card["training"] = _training_public(info)
     return card
 
 
 @app.get("/api/desk/accuracy")
 def api_accuracy(rule_id: str | None = None, symbol: str | None = None,
-                 tf: str | None = None):
+                 tf: str | None = None, source: str = "backtest"):
+    src = str(source or "backtest").strip().lower()
+    if src not in ("backtest", "forward"):
+        return _error("bad_request", "source должен быть backtest или forward", 400)
     now_dt = utc_now()
     payload = analytics_mod.accuracy_payload(
-        rule_id=rule_id, symbol=symbol, tf=tf, now=now_dt)
+        rule_id=rule_id, symbol=symbol, tf=tf, now=now_dt, source=src)
     payload["server_time_utc"] = iso_utc(now_dt)
     return payload
 
@@ -507,7 +606,8 @@ def api_risk():
     limit_pct = float(risk.get("daily_loss_limit_pct") or 2.0)
     equity = 1000.0
     daily_limit_r = limit_pct / risk_pct if risk_pct > 0 else 0.0
-    used = max(0.0, -float(today["today_realized_r"]))
+    used = (max(0.0, float(today["open_risk_r"]))
+            + max(0.0, -float(today["today_realized_r"])))
     remaining = max(0.0, daily_limit_r - used)
     return {
         "server_time_utc": iso_utc(now_dt),
@@ -521,6 +621,8 @@ def api_risk():
         "today": {
             "realized_r": today["today_realized_r"],
             "open_risk_r": today["open_risk_r"],
+            "daily_limit_r": round(daily_limit_r, 2),
+            "used_r": round(used, 2),
             "remaining_daily_r": round(remaining, 2),
             "trades_closed": today["closed_today"],
         },

@@ -7,6 +7,7 @@ outcome.r не null). Мало выборки / нет OOS — честный in
 from __future__ import annotations
 
 import math
+import random
 from datetime import datetime, timezone
 from typing import Any
 
@@ -29,20 +30,53 @@ def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
     return (max(0.0, centre - margin), min(1.0, centre + margin))
 
 
+def bootstrap_ci(rs: list[float], *, resamples: int = 200,
+                 seed: int = 12345) -> list[float | None]:
+    """Детерминированный bootstrap 95% CI среднего R (перцентили)."""
+    vals = [float(x) for x in rs if finite(x)]
+    n = len(vals)
+    if n == 0:
+        return [None, None]
+    if n == 1:
+        return [round(vals[0], 4), round(vals[0], 4)]
+    rng = random.Random(seed + n)
+    means = []
+    for _ in range(resamples):
+        means.append(sum(rng.choices(vals, k=n)) / n)
+    means.sort()
+    lo = means[int(0.025 * (resamples - 1))]
+    hi = means[int(0.975 * (resamples - 1))]
+    return [round(lo, 4), round(hi, 4)]
+
+
 def verdict_for(n: int, oos_n: int, avg_r: float | None,
-                hit_rate: float | None, oos_hit_rate: float | None) -> str:
-    """Правила контракта: n<30 -> insufficient; oos_n<10 -> probation;
-    avg_r<=0 или OOS-хитрейт ниже половины in-sample -> no_edge; иначе active."""
-    if n <= 0 or n < MIN_N:
+                hit_rate: float | None, oos_hit_rate: float | None = None,
+                *, oos_avg_r: float | None = None,
+                avg_r_ci_low: float | None = None) -> str:
+    """Контракт v1.2: insufficient (n<30 или oos_n<10); no_edge (avg_r<=0);
+    active (n>=30, oos_n>=10, avg_r>0, oos_avg_r>0, hit_rate>0,
+    нижняя граница bootstrap 95% CI avg_r > 0); иначе probation."""
+    if n <= 0 or n < MIN_N or oos_n < MIN_OOS_N:
         return "insufficient"
-    if oos_n < MIN_OOS_N:
-        return "probation"
     if avg_r is not None and avg_r <= 0:
         return "no_edge"
-    if (oos_hit_rate is not None and hit_rate is not None
-            and hit_rate > 0 and oos_hit_rate < 0.5 * hit_rate):
-        return "no_edge"
-    return "active"
+    if (avg_r is not None and avg_r > 0
+            and oos_avg_r is not None and oos_avg_r > 0
+            and hit_rate is not None and hit_rate > 0
+            and avg_r_ci_low is not None and avg_r_ci_low > 0):
+        return "active"
+    return "probation"
+
+
+def _signal_source(sig: dict) -> str:
+    return str(sig.get("source") or "backtest")
+
+
+def _source_match(sig: dict, source: str) -> bool:
+    src = _signal_source(sig)
+    if str(source or "backtest") == "backtest":
+        return src == "backtest"
+    return src != "backtest"
 
 
 def _closed(signals: list[dict]) -> list[dict]:
@@ -78,7 +112,7 @@ def _mean(values: list[float]) -> float | None:
     return sum(vals) / len(vals) if vals else None
 
 
-def group_stats(records: list[dict]) -> dict:
+def group_stats(records: list[dict], *, source: str = "backtest") -> dict:
     """Метрики одной группы закрытых сигналов (хронологический OOS-split)."""
     ordered = sorted(records, key=_chrono_key)
     n = len(ordered)
@@ -96,6 +130,15 @@ def group_stats(records: list[dict]) -> dict:
     rs = [float((s.get("outcome") or {}).get("r")) for s in ordered
           if finite((s.get("outcome") or {}).get("r"))]
     avg_r = _mean(rs)
+    ci95 = bootstrap_ci(rs)
+    oos_rs = [float((s.get("outcome") or {}).get("r")) for s in oos
+              if finite((s.get("outcome") or {}).get("r"))]
+    oos_avg_r = _mean(oos_rs)
+    equity = peak = dd = 0.0
+    for r in rs:
+        equity += r
+        peak = max(peak, equity)
+        dd = min(dd, equity - peak)
     tt = [float((s.get("outcome") or {}).get("bars_to_target")) for s in ordered
           if _is_hit(s) and finite((s.get("outcome") or {}).get("bars_to_target"))]
     avg_tt = _mean(tt)
@@ -107,7 +150,9 @@ def group_stats(records: list[dict]) -> dict:
             streak += 1
             best = max(best, streak)
     false_rate = (1.0 - hit_rate) if hit_rate is not None else None
-    verdict = verdict_for(n, oos_n, avg_r, hit_rate, oos_hit_rate)
+    verdict = verdict_for(n, oos_n, avg_r, hit_rate, oos_hit_rate,
+                          oos_avg_r=oos_avg_r,
+                          avg_r_ci_low=ci95[0])
     measured_flags = [(s.get("outcome") or {}).get("costs_measured") for s in ordered]
     all_measured = bool(measured_flags) and all(f is True for f in measured_flags)
     caveats = []
@@ -120,16 +165,27 @@ def group_stats(records: list[dict]) -> dict:
             caveats.append(f"avg_r {avg_r:.3f} <= 0 после издержек")
         if oos_hit_rate is not None and hit_rate and oos_hit_rate < 0.5 * hit_rate:
             caveats.append("OOS-хитрейт ниже половины in-sample")
+    elif verdict == "probation":
+        if hit_rate is not None and hit_rate <= 0:
+            caveats.append("hit_rate=0 — ни одной цели не достигнуто")
+        if oos_avg_r is not None and oos_avg_r <= 0:
+            caveats.append(f"OOS avg_r {oos_avg_r:.3f} <= 0")
+        if ci95[0] is not None and ci95[0] <= 0:
+            caveats.append("нижняя граница 95% CI avg_r <= 0 — край не подтверждён")
     if not all_measured:
         caveats.append("издержки: assumption (measured=false)")
     caveats.append(f"выборка {n}, OOS {oos_n}")
     return {
+        "source": source,
         "n": n,
         "hit_rate": round(hit_rate, 4) if hit_rate is not None else None,
         "hit_rate_ci": [round(lo, 4), round(hi, 4)] if n else [0.0, 1.0],
         "oos_n": oos_n,
         "oos_hit_rate": round(oos_hit_rate, 4) if oos_hit_rate is not None else None,
         "avg_r": round(avg_r, 4) if avg_r is not None else None,
+        "avg_r_ci95": ci95,
+        "oos_avg_r": round(oos_avg_r, 4) if oos_avg_r is not None else None,
+        "max_dd_r": round(dd, 4),
         "avg_time_to_target_bars": round(avg_tt, 2) if avg_tt is not None else None,
         "false_rate": round(false_rate, 4) if false_rate is not None else None,
         "max_losing_streak": best,
@@ -173,8 +229,9 @@ def _calibration(records: list[dict]) -> dict | None:
 
 def build_accuracy(signals: list[dict], *, rule_id: str | None = None,
                    symbol: str | None = None, tf: str | None = None,
-                   now: Any = None) -> dict:
-    closed = _closed(signals)
+                   source: str = "backtest", now: Any = None) -> dict:
+    src = "backtest" if str(source or "backtest") == "backtest" else "forward"
+    closed = [s for s in _closed(signals) if _source_match(s, src)]
     if rule_id:
         closed = [s for s in closed if s.get("rule_id") == rule_id]
     if symbol:
@@ -196,7 +253,7 @@ def build_accuracy(signals: list[dict], *, rule_id: str | None = None,
     for key in sorted(groups):
         rid, rver, setup, sym, group_tf = key
         records = groups[key]
-        stats = group_stats(records)
+        stats = group_stats(records, source=src)
         out_groups.append({
             "rule_id": rid, "rule_version": rver, "setup_name": setup,
             "symbol": sym, "tf": group_tf, **stats,
@@ -206,15 +263,67 @@ def build_accuracy(signals: list[dict], *, rule_id: str | None = None,
             calibration.append({"rule_id": rid, "symbol": sym, "tf": group_tf, **cal})
     return {
         "generated_at_utc": iso_utc(now or datetime.now(timezone.utc)),
+        "source": src,
         "groups": out_groups,
         "calibration": calibration,
     }
 
 
-def aggregate_by_rule(signals: list[dict]) -> dict[str, dict]:
-    """Сводка по rule_id (все символы/ТФ) для rulebook."""
-    closed = _closed(signals)
+def aggregate_by_rule(signals: list[dict], *, source: str = "backtest") -> dict[str, dict]:
+    """Сводка по rule_id (все символы/ТФ) для rulebook (по backtest)."""
+    src = "backtest" if str(source or "backtest") == "backtest" else "forward"
+    closed = [s for s in _closed(signals) if _source_match(s, src)]
     by_rule: dict[str, list[dict]] = {}
     for sig in closed:
         by_rule.setdefault(str(sig.get("rule_id") or ""), []).append(sig)
-    return {rid: group_stats(records) for rid, records in by_rule.items()}
+    return {rid: group_stats(records, source=src)
+            for rid, records in by_rule.items()}
+
+
+def group_verdicts(signals: list[dict], rule_id: str, *,
+                   source: str = "backtest") -> list[dict]:
+    """Вердикты групп rule × symbol × tf по backtest для агрегации rulebook."""
+    src = "backtest" if str(source or "backtest") == "backtest" else "forward"
+    groups: dict[tuple, list[dict]] = {}
+    for sig in _closed(signals):
+        if not _source_match(sig, src):
+            continue
+        if str(sig.get("rule_id") or "") != rule_id:
+            continue
+        key = (str(sig.get("symbol") or "").upper(),
+               str(sig.get("tf") or "").lower())
+        groups.setdefault(key, []).append(sig)
+    out = []
+    for (sym, tf), recs in sorted(groups.items()):
+        st = group_stats(recs, source=src)
+        out.append({"symbol": sym, "tf": tf, "n": st["n"],
+                    "verdict": st["verdict"]})
+    return out
+
+
+def calibration_rows(signals: list[dict]) -> list[dict]:
+    """Калибровка заявленной силы (strength) vs фактический hit rate."""
+    closed = _closed(signals)
+    groups: dict[tuple, list[dict]] = {}
+    for sig in closed:
+        if not finite(sig.get("strength")):
+            continue
+        strength = float(sig["strength"])
+        key = (str(sig.get("rule_id") or ""),
+               str(sig.get("symbol") or "").upper(),
+               str(sig.get("tf") or "").lower(), strength)
+        groups.setdefault(key, []).append(sig)
+    rows = []
+    for (rid, sym, tf, strength), recs in sorted(groups.items()):
+        hits = sum(1 for s in recs if _is_hit(s))
+        actual = hits / len(recs) if recs else None
+        claimed = (round(min(1.0, max(0.0, strength / 5.0)), 4)
+                   if 0 < strength <= 5 else None)
+        rows.append({
+            "rule_id": rid, "symbol": sym, "tf": tf,
+            "bucket": f"{strength:g}", "claimed_strength": strength,
+            "claimed_hit_rate": claimed,
+            "n": len(recs),
+            "actual_hit_rate": round(actual, 4) if actual is not None else None,
+        })
+    return rows

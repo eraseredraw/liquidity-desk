@@ -34,6 +34,7 @@ from liquidity_desk.desk import ramp as ramp_mod
 from liquidity_desk.desk import replay_engine as replay_mod
 from liquidity_desk.desk import replay_store as replay_store_mod
 from liquidity_desk.desk import rulebook as rulebook_mod
+from liquidity_desk.desk import scenarios as scenarios_mod
 from liquidity_desk.desk import settings as settings_mod
 from liquidity_desk.desk import sync as sync_mod
 from liquidity_desk.desk.models import (
@@ -258,6 +259,24 @@ async def lifespan(app: FastAPI):
                     break
 
         threading.Thread(target=fwd_loop, daemon=True, name="desk-forward").start()
+    scen_env = os.environ.get("LD_DESK_SCENARIOS", "1").strip().lower()
+    if bg_env not in ("0", "false", "off", "no") and scen_env not in ("0", "false", "off", "no"):
+        def scen_loop():
+            while not stop.is_set():
+                try:
+                    allow_net = os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+                    scenarios_mod.tick(allow_network=allow_net)
+                except Exception:
+                    pass
+                try:
+                    interval_s = float(
+                        os.environ.get("LD_DESK_SCENARIOS_INTERVAL_SEC", "120") or 120)
+                except ValueError:
+                    interval_s = 120.0
+                if stop.wait(max(5.0, interval_s)):
+                    break
+
+        threading.Thread(target=scen_loop, daemon=True, name="desk-scenarios").start()
     digest_env = os.environ.get("LD_DESK_DIGEST", "1").strip().lower()
     if bg_env not in ("0", "false", "off", "no") and digest_env not in ("0", "false", "off", "no"):
         def digest_loop():
@@ -301,6 +320,10 @@ async def lifespan(app: FastAPI):
                     key_extra=_replay_options_sig())
             except Exception:
                 pass
+            try:
+                scenarios_mod.get_snapshot()
+            except Exception:
+                pass
 
         threading.Thread(target=warmup, daemon=True, name="desk-warmup").start()
     try:
@@ -312,6 +335,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Liquidity Desk", lifespan=lifespan)
 app.include_router(lab_mod.router)
 app.include_router(hypotheses_api_mod.router)
+app.include_router(scenarios_mod.router)
 
 
 @app.middleware("http")
@@ -529,6 +553,10 @@ def api_signal_detail(signal_id: str):
         return _error("not_found", f"signal not found: {signal_id}", 404)
     payload = dict(item)
     payload["server_time_utc"] = _server_now()
+    try:
+        payload["scenario"] = scenarios_mod.signal_context(item)
+    except Exception:
+        payload["scenario"] = None
     info = training.get(str(item.get("symbol") or "").upper())
     if info:
         payload["training"] = _training_public(info)

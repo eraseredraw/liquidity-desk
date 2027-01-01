@@ -130,6 +130,81 @@ def test_backfill_skips_unknown_symbol_and_missing_bars(tmp_path):
     assert any(k.startswith("XAUUSD:15m") for k in res["skipped"])
 
 
+
+def _raid_bars():
+    day0 = _ts(2027, 1, 2, 0, 0)
+    bars = []
+    for k in range(28):
+        hi = 101.0 if k % 2 == 0 else 100.6
+        lo = 99.0 if k % 2 == 1 else 99.4
+        bars.append({"time": day0 + k * 900, "open": 100.0, "high": hi,
+                     "low": lo, "close": 100.0, "volume": 100.0})
+    bars.append({"time": day0 + 7 * 3600, "open": 100.2, "high": 101.8,
+                 "low": 100.1, "close": 100.6, "volume": 150.0})
+    bars.append({"time": day0 + 7 * 3600 + 900, "open": 100.6, "high": 100.7,
+                 "low": 98.5, "close": 98.8, "volume": 120.0})
+    bars.append({"time": day0 + 7 * 3600 + 1800, "open": 98.8, "high": 99.0,
+                 "low": 96.0, "close": 96.5, "volume": 120.0})
+    for k in range(3, 10):
+        bars.append({"time": day0 + 7 * 3600 + k * 900, "open": 96.5,
+                     "high": 96.8, "low": 96.2, "close": 96.5, "volume": 100.0})
+    return bars
+
+
+def test_new_m15_rules_backfill_and_rulebook_metadata():
+    for rule in ("session_extreme_raid", "equal_highs_lows_sweep", "vwap_reclaim"):
+        assert rule in backfill.M15_RULES and rule in backfill.ALL_RULES
+        assert rule in backfill.SETUP_NAMES and rule in backfill.MECHANISMS
+        assert rule in backfill.RULE_SUMMARIES
+    bars = _raid_bars()
+    signals, skipped = backfill.generate_m15_signals(
+        "BTCUSD", bars, ("session_extreme_raid",))
+    assert skipped == 0 and signals
+    sig = next(s for s in signals if s["rule_id"] == "session_extreme_raid")
+    assert sig["window_bars"] == 20 and sig["tf"] == "15m"
+    assert sig["direction"] == "short"
+    assert sig["entry"]["price"] == 100.6
+    assert sig["invalidation"]["price"] > 101.8
+    assert sig["targets"][0]["r"] == 1.5
+    facts = {f["label"]: f["value"] for f in sig["rationale"]["facts"]}
+    assert {"Азия high", "Азия low", "Экстремум рейда"} <= set(facts)
+    assert sig["rationale"]["mechanism"] and sig["rationale"]["rule_summary"]
+
+    zero_vol = [dict(b, volume=0.0) for b in bars]
+    vwap_sigs, vwap_skipped = backfill.generate_m15_signals(
+        "EURUSD", zero_vol, ("vwap_reclaim",))
+    assert vwap_sigs == [] and vwap_skipped == 0
+
+    book = rulebook.get_rulebook([])
+    by_id = {r["id"]: r for r in book["rules"]}
+    for rid, window in (("session_extreme_raid", 20),
+                        ("equal_highs_lows_sweep", 24),
+                        ("vwap_reclaim", 24)):
+        assert rid in by_id
+        rule = by_id[rid]
+        assert rule["window_bars"] == window and rule["tf"] == "15m"
+        assert rule["status"] == "probation"
+        assert rule["stats"]["n"] == 0 and rule["stats"]["verdict"] == "insufficient"
+
+
+def test_backfill_new_rule_grades_and_updates_rulebook(tmp_path):
+    jpath = tmp_path / "desk_predictions.jsonl"
+    res = backfill.backfill_signals(
+        symbols=["BTCUSD"], rules=("session_extreme_raid",),
+        bars_by_key={("BTCUSD", "15m"): _raid_bars()},
+        journal_path=jpath, allow_network=False)
+    assert res["closed"] >= 1
+    sigs = journal.load_signals(jpath)
+    raid = [s for s in sigs if s["rule_id"] == "session_extreme_raid"]
+    assert raid and all(s["status"] in ("closed_tp", "closed_sl", "closed_timeout")
+                        for s in raid)
+    book = rulebook.get_rulebook(sigs)
+    rule = next(r for r in book["rules"] if r["id"] == "session_extreme_raid")
+    assert rule["stats"]["n"] == len(raid)
+    assert rule["stats"]["verdict"] in ("active", "probation", "no_edge", "insufficient")
+    assert rule["status"] in ("active", "probation", "retired")
+
+
 def test_ramp_stats_and_rulebook_positive_risk_pyramid(tmp_path):
     jpath = tmp_path / "desk_predictions.jsonl"
     bars_by_key = {("XAUUSD", "15m"): _m15_bars(), ("XAUUSD", "1d"): _d1_bars()}

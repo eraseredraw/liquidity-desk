@@ -39,12 +39,16 @@ LATENCY_S = 5
 M15_WINDOW = 32
 D1_WINDOW = 20
 M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
-             "ema_pullback_m15")
+             "ema_pullback_m15", "session_extreme_raid",
+             "equal_highs_lows_sweep", "vwap_reclaim")
 SETUP_NAMES = {
     "orb_m15": "ORB M15",
     "liquidity_sweep_m15": "Liquidity Sweep M15",
     "bos_fvg_retest_m15": "BOS + FVG Retest M15",
     "ema_pullback_m15": "EMA Pullback M15",
+    "session_extreme_raid": "Рейд азиатского экстремума M15",
+    "equal_highs_lows_sweep": "Свип равных хаёв/лоёв M15",
+    "vwap_reclaim": "Возврат к VWAP M15",
     "d1_breakout": "D1 Donchian-20",
 }
 RULE_SUMMARIES = {
@@ -52,10 +56,16 @@ RULE_SUMMARIES = {
     "liquidity_sweep_m15": "M15 Liquidity Sweep: снятие экстремума и возврат в диапазон.",
     "bos_fvg_retest_m15": "M15 BOS + FVG Retest: пробой структуры и ретест имбаланса.",
     "ema_pullback_m15": "M15 EMA Pullback: откат к EMA в тренде.",
+    "session_extreme_raid": "M15 Session Extreme Raid: рейд хая/лоя азиатского диапазона 00:00–07:00 UTC в окне 07:00–10:00 UTC с возвратом закрытия внутрь, цель 1.5R.",
+    "equal_highs_lows_sweep": "M15 Equal Highs/Lows Sweep: ≥2 подтверждённых свинга в пределах 0.1×ATR(14), снятие уровня и возврат закрытием, цель 1.5R.",
+    "vwap_reclaim": "M15 VWAP Reclaim: прокол сессионного VWAP (сброс 07:00 UTC) и возврат закрытием, только инструменты с объёмом, цель 1.5R.",
     "d1_breakout": "D1 Donchian-20: закрытие выше 20D high / ниже 20D low.",
 }
 MECHANISMS = {
     "orb_m15": "Пробой opening range после 07:00 UTC снимает ликвидность на открытии Лондона и запускает momentum.",
+    "session_extreme_raid": "На открытии Лондона снимают стопы за экстремумом азиатского диапазона; возврат закрытия внутрь разворачивает цену обратно.",
+    "equal_highs_lows_sweep": "Равные хаи/лои — скопление стопов; снятие уровня и возврат закрытием выбивает поздних покупателей/продавцов и разворачивает цену.",
+    "vwap_reclaim": "Прокол сессионного VWAP и возврат закрытием за него показывает, что отклонение от средневзвешенной цены выкупается — возврат к VWAP.",
     "d1_breakout": "Пробой 20-дневного экстремума выбивает стопы и привлекает momentum-поток.",
 }
 
@@ -172,7 +182,8 @@ def _closed_m15(bars: list[dict], now_ts: float) -> list[dict]:
         if int(b["time"]) + 900 <= now_ts - LATENCY_S:
             out.append({"time": int(b["time"]), "open": float(b["open"]),
                         "high": float(b["high"]), "low": float(b["low"]),
-                        "close": float(b["close"])})
+                        "close": float(b["close"]),
+                        "volume": float(b.get("volume") or 0.0)})
     return out
 
 

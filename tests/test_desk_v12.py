@@ -333,7 +333,8 @@ def test_forward_next_open_all_rules_late_and_rulebook(monkeypatch):
     sigs = forward._scan_symbol("BTCUSD", now_dt, "fwd_v12")
     rules = {s["rule_id"] for s in sigs}
     assert rules == {"orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
-                     "ema_pullback_m15"}
+                     "ema_pullback_m15", "session_extreme_raid",
+                     "equal_highs_lows_sweep", "vwap_reclaim"}
     for s in sigs:
         assert s["entry"]["price"] == next_open
         assert s["late"] is False
@@ -353,6 +354,7 @@ def test_forward_next_open_all_rules_late_and_rulebook(monkeypatch):
     ids = {r["id"] for r in book["rules"]}
     assert {"d1_breakout", "orb_m15", "liquidity_sweep_m15",
             "bos_fvg_retest_m15", "ema_pullback_m15",
+            "session_extreme_raid", "equal_highs_lows_sweep", "vwap_reclaim",
             "positive_risk_pyramid"} <= ids
 
     wins = [_signal(f"w{i}", rule="orb_m15", source="backtest", status="closed_tp",
@@ -367,6 +369,46 @@ def test_forward_next_open_all_rules_late_and_rulebook(monkeypatch):
     agg = {r["id"]: r["status"] for r in rulebook.get_rulebook(wins + losses)["rules"]}
     assert agg["orb_m15"] == "active"
     assert agg["d1_breakout"] == "retired"
+
+
+
+def test_forward_scans_new_m15_rules_with_real_bot_signal(monkeypatch):
+    day0 = int(datetime(2027, 1, 2, 0, 0, tzinfo=timezone.utc).timestamp())
+    bars15 = []
+    for k in range(40):
+        t = day0 - (40 - k) * 900
+        bars15.append({"time": t, "open": 100.0, "high": 100.5,
+                       "low": 99.5, "close": 100.0, "volume": 100.0})
+    for k in range(28):
+        hi = 101.0 if k % 2 == 0 else 100.6
+        lo = 99.0 if k % 2 == 1 else 99.4
+        bars15.append({"time": day0 + k * 900, "open": 100.0, "high": hi,
+                       "low": lo, "close": 100.0, "volume": 100.0})
+    signal_ts = day0 + 7 * 3600
+    bars15.append({"time": signal_ts, "open": 100.2, "high": 101.8,
+                   "low": 100.1, "close": 100.6, "volume": 150.0})
+    next_open = 100.6
+    bars15.append({"time": signal_ts + 900, "open": next_open, "high": 100.7,
+                   "low": 98.5, "close": 98.8, "volume": 120.0})
+    now_dt = datetime.fromtimestamp(signal_ts + 900 + 5, tz=timezone.utc)
+
+    def fake_load(symbol, tf="15m", **kw):
+        if tf == "15m":
+            return {"bars": bars15, "provider": "yahoo", "source": "cache"}
+        return {"bars": [], "provider": None, "source": "none"}
+
+    monkeypatch.setattr(context, "load_bars", fake_load)
+    sigs = forward._scan_symbol("BTCUSD", now_dt, "fwd_new")
+    raid = [s for s in sigs if s["rule_id"] == "session_extreme_raid"]
+    assert len(raid) == 1
+    sig = raid[0]
+    assert sig["direction"] == "short" and sig["window_bars"] == 20
+    assert sig["entry"]["price"] == next_open
+    assert sig["invalidation"]["price"] > 101.8
+    assert sig["late"] is False
+    assert sig["source"] == "forward"
+    assert sig["setup_name"] == "Рейд азиатского экстремума M15"
+    assert sig["rationale"]["mechanism"]
 
 
 def test_trainer_truncates_endpoints_and_hides_last_bar(tmp_path, monkeypatch):

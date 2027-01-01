@@ -25,18 +25,24 @@ MIN_WARMUP = 50
 DEFAULT_WARMUP = 200
 MIN_FUTURE_BARS = 20
 DEFAULT_COST_R = 0.05
-M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15", "ema_pullback_m15")
+M15_RULES = ("orb_m15", "liquidity_sweep_m15", "bos_fvg_retest_m15",
+             "ema_pullback_m15", "session_extreme_raid",
+             "equal_highs_lows_sweep", "vwap_reclaim")
 BOT_RULES = M15_RULES + ("d1_breakout",)
 RULE_TFS = {r: ("15m",) for r in M15_RULES}
 RULE_TFS["d1_breakout"] = ("1d",)
 WINDOW_BY_RULE = {"orb_m15": 32, "liquidity_sweep_m15": 32,
                   "bos_fvg_retest_m15": 32, "ema_pullback_m15": 32,
-                  "d1_breakout": 20}
+                  "session_extreme_raid": 20, "equal_highs_lows_sweep": 24,
+                  "vwap_reclaim": 24, "d1_breakout": 20}
 BOT_RULE_NAMES = {
     "orb_m15": "ORB M15",
     "liquidity_sweep_m15": "Liquidity Sweep M15",
     "bos_fvg_retest_m15": "BOS + FVG Retest M15",
     "ema_pullback_m15": "EMA Pullback M15",
+    "session_extreme_raid": "Рейд азиатского экстремума M15",
+    "equal_highs_lows_sweep": "Свип равных хаёв/лоёв M15",
+    "vwap_reclaim": "Возврат к VWAP M15",
     "d1_breakout": "D1 Donchian-20",
 }
 
@@ -129,12 +135,16 @@ def bot_signal(rule_id: str, visible: list[dict], symbol: str, tf: str) -> dict 
     if rule_id in M15_RULES:
         from liquidity_desk.research import m15_strategies as m15
         rows = [{"time": b["time"], "open": b["open"], "high": b["high"],
-                 "low": b["low"], "close": b["close"]} for b in visible]
+                 "low": b["low"], "close": b["close"],
+                 "volume": float(b.get("volume") or 0.0)} for b in visible]
         detectors = {
             "orb_m15": m15.orb_m15,
             "liquidity_sweep_m15": m15.liquidity_sweep_m15,
             "bos_fvg_retest_m15": m15.bos_fvg_retest_m15,
             "ema_pullback_m15": m15.ema_pullback_m15,
+            "session_extreme_raid": m15.session_extreme_raid,
+            "equal_highs_lows_sweep": m15.equal_highs_lows_sweep,
+            "vwap_reclaim": m15.vwap_reclaim,
         }
         fn = detectors.get(rule_id)
         if fn is None:

@@ -2645,6 +2645,9 @@ def heat_data(symbol: str | None = None, window: str = "2y",
                 symbol, window=window, range_pct=range_pct, step_pct=step_pct,
                 price=last.get("close"), as_of=last.get("time"),
             )
+            out["magnets"] = heat.compute_magnet_stats(
+                symbol, window=window, current_candles=candles, as_of=time.time(),
+            )
         except ValueError as exc:
             raise HTTPException(422, str(exc))
     return out

@@ -78,6 +78,125 @@ def _pct(value: float, price: float) -> float:
     return (value / price - 1.0) * 100.0
 
 
+MAGNET_DISCLAIMER = (
+    "Эмпирическая частота касаний уровней предыдущего H1/дня по сохранённой "
+    "истории H1. Это не вероятность прибыли, не направление и не сигнал: "
+    "касание уровня не означает выгодный вход."
+)
+
+
+def compute_magnet_stats(
+    symbol: str,
+    window: str = "2y",
+    current_candles: list | None = None,
+    as_of: float | None = None,
+) -> dict:
+    """Base rates of price touching the previous H1/day levels.
+
+    For every historical H1 bar i, checks whether bar i+1 (or any of i+1..i+3)
+    touches bar i's close/high/low, and whether the next UTC day touches the
+    previous day's high/low. Rates are descriptive base rates, not a winrate
+    or a directional forecast.
+    """
+    if window not in WINDOWS:
+        raise ValueError("bad window")
+    rows = _load_rows(symbol)
+    if not rows:
+        return {"status": "no_data", "symbol": symbol, "disclaimer": MAGNET_DISCLAIMER}
+    limit = WINDOWS[window]
+    if limit is not None:
+        rows = rows[-limit:]
+    if len(rows) < 5:
+        return {"status": "insufficient_data", "symbol": symbol,
+                "bars": len(rows), "disclaimer": MAGNET_DISCLAIMER}
+
+    close_touch: list[int] = []
+    hl_touch1: list[int] = []
+    hl_touch3: list[int] = []
+    for i in range(1, len(rows) - 1):
+        prev, nxt = rows[i], rows[i + 1]
+        close_touch.append(1 if nxt["low"] <= prev["close"] <= nxt["high"] else 0)
+        hl_touch1.append(
+            1 if (nxt["high"] >= prev["high"] or nxt["low"] <= prev["low"]) else 0)
+        if i + 3 < len(rows):
+            w = rows[i + 1:i + 4]
+            hl_touch3.append(
+                1 if (max(x["high"] for x in w) >= prev["high"]
+                      or min(x["low"] for x in w) <= prev["low"]) else 0)
+
+    days: dict[int, list[dict]] = {}
+    for r in rows:
+        days.setdefault(int(r["time"] // 86400), []).append(r)
+    keys = sorted(days)
+    day_touch: list[int] = []
+    for k in range(1, len(keys)):
+        prev, cur = days[keys[k - 1]], days[keys[k]]
+        ph = max(x["high"] for x in prev)
+        pl = min(x["low"] for x in prev)
+        day_touch.append(
+            1 if any(x["high"] >= ph or x["low"] <= pl for x in cur) else 0)
+
+    def pct(values: list[int]) -> float | None:
+        return round(sum(values) / len(values) * 100.0, 1) if values else None
+
+    levels_source = rows
+    closed = []
+    for bar in current_candles or []:
+        if not isinstance(bar, dict):
+            continue
+        try:
+            t = float(bar["time"])
+            o, h, l, c = (float(bar[k]) for k in ("open", "high", "low", "close"))
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+        if t > 0 and all(v > 0 and v == v for v in (o, h, l, c)) and h >= l:
+            closed.append({"time": t, "open": o, "high": h, "low": l, "close": c})
+    if closed:
+        closed.sort(key=lambda r: r["time"])
+        if as_of is not None:
+            cutoff = float(as_of)
+            closed = [r for r in closed if r["time"] + 3600 <= cutoff]
+        if closed:
+            levels_source = closed
+    last = levels_source[-1]
+    last_day = int(last["time"] // 86400)
+    cur_days: dict[int, list[dict]] = {}
+    for r in levels_source:
+        cur_days.setdefault(int(r["time"] // 86400), []).append(r)
+    prev_day_keys = [k for k in sorted(cur_days) if k < last_day]
+    prev_day_high = prev_day_low = None
+    if prev_day_keys:
+        pr = cur_days[prev_day_keys[-1]]
+        prev_day_high = max(x["high"] for x in pr)
+        prev_day_low = min(x["low"] for x in pr)
+
+    return {
+        "status": "ok",
+        "symbol": symbol,
+        "window": window,
+        "bars": len(rows),
+        "rates": {
+            "prev_h1_close_touch_1_pct": pct(close_touch),
+            "prev_h1_hl_touch_1_pct": pct(hl_touch1),
+            "prev_h1_hl_touch_3_pct": pct(hl_touch3),
+            "prev_day_hl_touch_next_day_pct": pct(day_touch),
+        },
+        "samples": {
+            "h1_bars": len(close_touch),
+            "days": len(day_touch),
+        },
+        "levels": {
+            "prev_h1_close": round(last["close"], 6),
+            "prev_h1_high": round(last["high"], 6),
+            "prev_h1_low": round(last["low"], 6),
+            "prev_day_high": round(prev_day_high, 6) if prev_day_high is not None else None,
+            "prev_day_low": round(prev_day_low, 6) if prev_day_low is not None else None,
+        },
+        "basis": "H1 OHLC: next bar / next 3 bars touch previous H1 close/high/low; next day touches previous day high/low",
+        "disclaimer": MAGNET_DISCLAIMER,
+    }
+
+
 def compute_heat(
     symbol: str,
     window: str = "2y",

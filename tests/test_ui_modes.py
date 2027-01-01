@@ -99,6 +99,22 @@ def test_chart_renders_projection_layer():
     assert 'data-i18n="chart.proj.title"' in html
 
 
+def test_chart_renders_heat_overlay():
+    """Heat-слой на графике: горизонтальные полосы плотности касаний H1 и
+    переключатель/окно; /api/heat уже отдаёт bins/hot_zones."""
+    html = read("chart.html")
+    assert "/api/heat" in html and "loadHeat" in html
+    assert 'id="heatLayer"' in html and "drawHeatOverlay" in html
+    assert 'id="heatOn"' in html and 'id="heatWin"' in html
+    assert 'data-i18n="chart.legend.heat"' in html
+    assert 'data-i18n="chart.heat.toggle"' in html
+    assert 'data-i18n="chart.heat.full"' in html
+    js = read("i18n.js")
+    for key in ("chart.legend.heat", "chart.heat.toggle", "chart.heat.window",
+                "chart.heat.full", "chart.heat.noData"):
+        assert js.count(f'"{key}"') == 2
+
+
 def test_desk_v2_renders_projection_scenarios():
     html = read("desk_v2.html")
     assert "/api/projection" in html

@@ -111,7 +111,10 @@ The virtual paper ledger drives the forward scoreboard: `GET /api/paper/scoreboa
 the panel on `/paper` show `collecting` (<20 closed), `active` (`avg closed_r > 0`) or
 `demoted` (`avg <= 0`); `d1_breakout`/`intraday` stop emitting new entries for a
 demoted model. Heatmap: `/heat` + `GET /api/heat` (empirical H1 touch density, not an
-order book) renders immediately and is linked from the home header as `HEAT`. The paper form now
+order book) renders immediately and is linked from the home header as `HEAT`;
+on `/chart` the heat layer is overlaid on the candles (toggle, 6m/1y/2y
+window, hot-zone labels) together with the empirical H1/day touch base rates
+(`magnets`, see `docs/LIQUIDITY_MAGNETS_RESEARCH.md`; not a winrate or signal). The paper form now
 shows the required deposit for 0.01 lot when the Risk Engine vetoes a too-small account.
 Optional verified holiday/early-close calendar: `LD_MARKET_CALENDAR` local JSON
 (operator-supplied; unconfigured keeps empirical session rules); read-only status

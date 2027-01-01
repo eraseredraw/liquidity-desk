@@ -1,0 +1,117 @@
+{
+  "generated": "2027-01-01T03:44:14+00:00",
+  "source": "var/cache/lock/*_1h_2y.json (Yahoo H1 OHLC, local cache)",
+  "method": "For each H1 bar i: next bar range touches bar i close/high/low; next 3 bars touch bar i high/low; next UTC day touches previous day high/low. No future data used in the definition of each level.",
+  "disclaimer": "Эмпирическая частота касаний уровней предыдущего H1/дня по сохранённой истории H1. Это не вероятность прибыли, не направление и не сигнал: касание уровня не означает выгодный вход.",
+  "aggregate": {
+    "close_touch_1": {
+      "rate_pct": 91.9,
+      "n": 119713
+    },
+    "hl_touch_1": {
+      "rate_pct": 86.1,
+      "n": 119713
+    },
+    "hl_touch_3": {
+      "rate_pct": 97.2,
+      "n": 119693
+    },
+    "day_touch_next": {
+      "rate_pct": 81.5,
+      "n": 5901
+    }
+  },
+  "symbols": {
+    "AUDUSD": {
+      "bars": 12412,
+      "h1_samples": 12410,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 82.7,
+      "prev_h1_hl_touch_1_pct": 88.4,
+      "prev_h1_hl_touch_3_pct": 97.9,
+      "prev_day_hl_touch_next_day_pct": 82.1
+    },
+    "BTCUSD": {
+      "bars": 17332,
+      "h1_samples": 17330,
+      "day_samples": 726,
+      "prev_h1_close_touch_1_pct": 87.1,
+      "prev_h1_hl_touch_1_pct": 84.4,
+      "prev_h1_hl_touch_3_pct": 96.8,
+      "prev_day_hl_touch_next_day_pct": 81.5
+    },
+    "DAX": {
+      "bars": 4550,
+      "h1_samples": 4548,
+      "day_samples": 505,
+      "prev_h1_close_touch_1_pct": 89.5,
+      "prev_h1_hl_touch_1_pct": 85.8,
+      "prev_h1_hl_touch_3_pct": 97.9,
+      "prev_day_hl_touch_next_day_pct": 90.3
+    },
+    "EURJPY": {
+      "bars": 12354,
+      "h1_samples": 12352,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 97.7,
+      "prev_h1_hl_touch_1_pct": 84.7,
+      "prev_h1_hl_touch_3_pct": 96.8,
+      "prev_day_hl_touch_next_day_pct": 80.0
+    },
+    "EURUSD": {
+      "bars": 12345,
+      "h1_samples": 12343,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 89.6,
+      "prev_h1_hl_touch_1_pct": 90.4,
+      "prev_h1_hl_touch_3_pct": 98.1,
+      "prev_day_hl_touch_next_day_pct": 80.9
+    },
+    "GBPJPY": {
+      "bars": 12353,
+      "h1_samples": 12351,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 97.6,
+      "prev_h1_hl_touch_1_pct": 84.8,
+      "prev_h1_hl_touch_3_pct": 96.9,
+      "prev_day_hl_touch_next_day_pct": 80.0
+    },
+    "GBPUSD": {
+      "bars": 12347,
+      "h1_samples": 12345,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 82.8,
+      "prev_h1_hl_touch_1_pct": 86.5,
+      "prev_h1_hl_touch_3_pct": 97.6,
+      "prev_day_hl_touch_next_day_pct": 79.8
+    },
+    "USDCHF": {
+      "bars": 12288,
+      "h1_samples": 12286,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 97.9,
+      "prev_h1_hl_touch_1_pct": 86.4,
+      "prev_h1_hl_touch_3_pct": 97.1,
+      "prev_day_hl_touch_next_day_pct": 80.3
+    },
+    "USDJPY": {
+      "bars": 12259,
+      "h1_samples": 12257,
+      "day_samples": 580,
+      "prev_h1_close_touch_1_pct": 98.1,
+      "prev_h1_hl_touch_1_pct": 85.5,
+      "prev_h1_hl_touch_3_pct": 96.8,
+      "prev_day_hl_touch_next_day_pct": 80.7
+    },
+    "XAUUSD": {
+      "bars": 11493,
+      "h1_samples": 11491,
+      "day_samples": 610,
+      "prev_h1_close_touch_1_pct": 96.9,
+      "prev_h1_hl_touch_1_pct": 84.4,
+      "prev_h1_hl_touch_3_pct": 96.5,
+      "prev_day_hl_touch_next_day_pct": 80.3
+    }
+  },
+  "note": "Descriptive base rates of touching a level, not a winrate, not a directional edge, not a trading signal. Costs and entry timing are not modeled."
+}

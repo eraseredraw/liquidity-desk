@@ -32,7 +32,13 @@ main > .ld-strip-host{grid-column:1/-1;margin-bottom:0}
 .panel h2{font-size:12px;letter-spacing:.12em;color:var(--dom);text-transform:uppercase;margin-bottom:10px}
 .chart-wrap{position:relative}
 #chart{width:100%;height:64vh;min-height:420px;display:block}
+#heatLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:3}
 #projLayer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden;z-index:5}
+.chart-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px;font-size:12px;color:var(--mut)}
+.chart-tools label{display:flex;gap:6px;align-items:center;cursor:pointer;white-space:nowrap}
+.chart-tools input[type=checkbox]{accent-color:var(--dom);cursor:pointer}
+.chart-tools select{padding:4px 8px;font-size:12px}
+.heat-swatch{display:inline-block;width:26px;height:10px;border-radius:2px;margin-right:5px;vertical-align:middle;background:linear-gradient(90deg,#4cc9f0,#ffb703,#ff6b4a)}
 .headline{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap;margin-bottom:10px}
 .headline .px{font-size:26px;font-weight:700}
 .headline .sym{font-size:18px;font-weight:700;color:var(--dom)}
@@ -97,12 +103,20 @@ tr:last-child td{border-bottom:0}
         <span class="sub" id="hDelta"></span><span class="badge" id="hVerdict">—</span>
         <span class="sub" id="hTime"></span>
       </div>
-      <div class="chart-wrap"><div id="chart"></div><svg id="projLayer" aria-hidden="true"></svg><div id="markerPopover" class="event-popover" hidden role="dialog" aria-label="Детали события" data-i18n-aria="chart.events.popoverAria"></div></div>
+      <div class="chart-tools">
+        <label><input type="checkbox" id="heatOn" checked> <span data-i18n="chart.heat.toggle">Heat-слой</span></label>
+        <label for="heatWin" data-i18n="chart.heat.window">окно</label>
+        <select id="heatWin"><option value="6mo">6 мес</option><option value="1y">1 год</option><option value="2y" selected>2 года</option></select>
+        <span class="sub" id="heatMeta"></span>
+        <a href="/heat" data-i18n="chart.heat.full">открыть /heat ↗</a>
+      </div>
+      <div class="chart-wrap"><div id="chart"></div><svg id="heatLayer" aria-hidden="true"></svg><svg id="projLayer" aria-hidden="true"></svg><div id="markerPopover" class="event-popover" hidden role="dialog" aria-label="Детали события" data-i18n-aria="chart.events.popoverAria"></div></div>
       <div class="legend">
         <span><i style="background:#3ddc84"></i><span data-i18n="chart.legend.entry">вход / цель</span></span>
         <span><i style="background:#ff3b30"></i><span data-i18n="chart.legend.stop">стоп / шорт-зона</span></span>
         <span><i style="background:#ffb703"></i><span data-i18n="chart.legend.zone">зона разворота</span></span>
         <span><i style="background:#4cc9f0"></i><span data-i18n="chart.legend.price">текущая цена / равновесие</span></span>
+        <span><i class="heat-swatch"></i><span data-i18n="chart.legend.heat">Heat ликвидности — плотность касаний H1 (не стакан, не прогноз)</span></span>
         <span data-i18n="chart.legend.arrows">▲▼ — сработавшие входы из архива</span>
         <span><i class="hollow"></i><span data-i18n="chart.legend.projections">УСЛ — условный вход (не ордер)</span></span>
         <a href="/faq#ema" data-i18n="chart.legend.howto">как читать EMA / SHORT / LONG ↗</a>
@@ -121,6 +135,8 @@ tr:last-child td{border-bottom:0}
     <div class="panel"><h2 data-i18n="chart.outcome.title">Что вышло</h2><div id="outcome">—</div></div>
     <div class="panel detail-only"><h2 data-i18n="chart.review.title">Разбор: почему не сработало и где были деньги</h2><div id="review">—</div></div>
     <div class="panel"><h2 data-i18n="chart.zones.title">Зоны разворота</h2><div id="zones">—</div></div>
+    <div class="panel" id="magnetPanel"><h2 data-i18n="chart.magnets.title">Магниты ликвидности (H1)</h2><div id="magnets">—</div>
+      <div class="note" data-i18n="chart.magnets.note">Эмпирическая частота касаний предыдущего H1 close/high/low и предыдущего дня по 2-летней истории H1. Это не winrate, не направление и не сигнал.</div></div>
     <div class="panel" id="eventsPanel"><h2 data-i18n="chart.events.title">События на графике</h2><div id="eventsList">—</div></div>
     <div class="panel" id="indPanel"><h2 data-i18n="chart.ind.title">Индикатор входа</h2><div id="indicator">—</div>
       <div class="note" data-i18n="chart.ind.note">Скор — сходимость сигналов, не вероятность. Сначала демо и риск ≤ 0.5–2% на сделку.</div></div>
@@ -149,6 +165,7 @@ let RECORD_ID=params.get("record")||"";
 let REVIEW=null,CANDLES=[],MARKERS=[],HISTORY=[],PROJECTION=null,IND=null,TV=null,TVS=null,TVLINES=[];
 let ALERT_EVENTS=[],DESK_EVENTS=[],MARKER_META={},MARKER_CUR_KEY=null,CHART_MARKERS_LAST=[];
 let SECONDARY_LOADED=false,PROJ_LOADED=false,M15=null;
+let HEAT=null,HEAT_ON=true,HEAT_WINDOW="2y";
 function precision(p){
   const a=Math.abs(Number(p)||0);
   if(a>=1000)return 1; if(a>=100)return 2; if(a>=10)return 3; if(a>=1)return 4; return 5;
@@ -344,6 +361,134 @@ function drawProjectionOverlay(){
     svg.appendChild(txt);
   });
 }
+function heatColor(heat){
+  if(heat>=0.75)return "#ff6b4a";
+  if(heat>=0.5)return "#ffb703";
+  return "#4cc9f0";
+}
+function renderMagnets(m){
+  const el=$("#magnets"); if(!el)return;
+  if(!m||m.status!=="ok"){
+    el.innerHTML=`<div class="sub">${esc(T("chart.magnets.noData"))}</div>`;
+    return;
+  }
+  const r=m.rates||{}, lv=m.levels||{}, s=m.samples||{};
+  const price=CANDLES.length?CANDLES[CANDLES.length-1].close:null;
+  const dist=p=>price&&isNum(p)?pct((p-price)/price*100):"—";
+  const row=(name,level,rate)=>level==null?"":`<div class="kv"><span class="m">${esc(name)}</span><b>${fmtPrice(level)} <span class="sub">${dist(level)}</span></b></div>`+
+    `<div class="sub" style="margin:-5px 0 7px">${esc(rate)}</div>`;
+  el.innerHTML=
+    row("пред. H1 close",lv.prev_h1_close,`касание в след. H1: ${r.prev_h1_close_touch_1_pct??"—"}% (n=${s.h1_bars??"—"})`)+
+    row("пред. H1 high",lv.prev_h1_high,`high/low касание: 1 бар ${r.prev_h1_hl_touch_1_pct??"—"}% · 3 бара ${r.prev_h1_hl_touch_3_pct??"—"}%`)+
+    row("пред. H1 low",lv.prev_h1_low,"")+
+    row("пред. день high",lv.prev_day_high,`след. день касается high/low: ${r.prev_day_hl_touch_next_day_pct??"—"}% (n=${s.days??"—"})`)+
+    row("пред. день low",lv.prev_day_low,"")+
+    `<div class="note">${esc(m.basis||"")}</div>`;
+}
+function renderHeatMeta(){
+  const el=$("#heatMeta"); if(!el)return;
+  if(!HEAT||HEAT.status!=="ok"){
+    el.textContent=HEAT&&HEAT.status==="no_data"?T("chart.heat.noData"):"";
+    el.title="";
+    renderMagnets(HEAT&&HEAT.magnets);
+    return;
+  }
+  const zones=Array.isArray(HEAT.hot_zones)?HEAT.hot_zones.length:0;
+  el.textContent=`${HEAT.window} · ${HEAT.bars} H1 · зон ${zones} · шаг ${HEAT.step_pct}%`;
+  el.title=String(HEAT.disclaimer||"");
+  renderMagnets(HEAT.magnets);
+}
+function drawHeatOverlay(){
+  const svg=$("#heatLayer"); if(!svg)return;
+  if(typeof svg.appendChild!=="function")return;
+  svg.innerHTML="";
+  if(!HEAT_ON||!HEAT||HEAT.status!=="ok"||!TV||!TVS)return;
+  if(typeof TVS.priceToCoordinate!=="function")return;
+  const w=$("#chart").clientWidth||svg.clientWidth||0;
+  const h=$("#chart").clientHeight||svg.clientHeight||0;
+  if(!w||!h)return;
+  let axisW=64;
+  try{
+    if(typeof TV.priceScale==="function"){
+      const ps=TV.priceScale("right");
+      if(ps&&typeof ps.width==="function"&&isFinite(ps.width()))axisW=ps.width();
+    }
+  }catch(e){}
+  const plotW=Math.max(1,w-axisW);
+  const NS="http://www.w3.org/2000/svg";
+  const bins=Array.isArray(HEAT.bins)?HEAT.bins:[];
+  const step=Math.abs(Number(HEAT.step_pct)||0.25)/200;
+  const vis=[];
+  bins.forEach((b,i)=>{
+    const heat=Number(b.heat), p=Number(b.price);
+    if(!isFinite(heat)||!isFinite(p)||heat<=0)return;
+    const y1=TVS.priceToCoordinate(p*(1+step));
+    const y2=TVS.priceToCoordinate(p*(1-step));
+    if(typeof y1!=="number"||typeof y2!=="number"||!isFinite(y1)||!isFinite(y2))return;
+    const top=Math.min(y1,y2), bottom=Math.max(y1,y2);
+    if(bottom<0||top>h)return;
+    vis.push({i,heat,price:p,top:Math.max(0,top),bottom:Math.min(h,bottom)});
+  });
+  const localMax=vis.reduce((m,x)=>Math.max(m,x.heat),0);
+  if(localMax<=0)return;
+  vis.forEach(x=>x.rel=x.heat/localMax);
+  vis.forEach(x=>{
+    if(x.rel<0.2)return;
+    const y=x.top, hh=Math.max(2,x.bottom-y-1);
+    const rect=document.createElementNS(NS,"rect");
+    rect.setAttribute("x","0");rect.setAttribute("y",String(y));
+    rect.setAttribute("width",String(plotW));rect.setAttribute("height",String(hh));
+    rect.setAttribute("fill",heatColor(x.rel));
+    rect.setAttribute("opacity",String(Math.min(0.34,0.05+x.rel*0.28).toFixed(3)));
+    svg.appendChild(rect);
+  });
+  const runs=[],cur=[];
+  vis.forEach(x=>{
+    if(x.rel>=0.6){
+      if(cur.length&&x.i!==cur[cur.length-1].i+1){runs.push(cur.splice(0));}
+      cur.push(x);
+    }else if(cur.length){runs.push(cur.splice(0));}
+  });
+  if(cur.length)runs.push(cur);
+  runs.sort((a,b)=>Math.max(...b.map(x=>x.rel))-Math.max(...a.map(x=>x.rel))).slice(0,2).forEach(run=>{
+    const top=Math.min(...run.map(x=>x.top)), bottom=Math.max(...run.map(x=>x.bottom));
+    const y=top, hh=Math.max(2,bottom-y);
+    const box=document.createElementNS(NS,"rect");
+    box.setAttribute("x","0");box.setAttribute("y",String(y));
+    box.setAttribute("width",String(plotW));box.setAttribute("height",String(hh));
+    box.setAttribute("fill","none");box.setAttribute("stroke","#ffb703");
+    box.setAttribute("stroke-width","1");box.setAttribute("stroke-dasharray","4 3");
+    box.setAttribute("opacity","0.85");svg.appendChild(box);
+    const peak=run.reduce((m,x)=>x.heat>m.heat?x:m,run[0]);
+    const lo=Number(peak.price)*(1-step), hi=Number(peak.price)*(1+step);
+    const txt=document.createElementNS(NS,"text");
+    txt.setAttribute("x",String(Math.max(4,plotW-6)));
+    txt.setAttribute("y",String(Math.max(11,Math.min(h-4,y+hh/2+4))));
+    txt.setAttribute("text-anchor","end");txt.setAttribute("fill","#ffd166");
+    txt.setAttribute("font-size","10");txt.setAttribute("font-family","ui-monospace,Consolas,monospace");
+    txt.setAttribute("paint-order","stroke");txt.setAttribute("stroke",C.bg);txt.setAttribute("stroke-width","3");
+    txt.textContent=`HOT ${fmtPrice(lo)}–${fmtPrice(hi)} · ${Math.round(Math.max(...run.map(x=>x.rel))*100)}%`;
+    svg.appendChild(txt);
+  });
+  const lv=(HEAT.magnets&&HEAT.magnets.status==="ok"&&HEAT.magnets.levels)||{};
+  [["H1 CLOSE",lv.prev_h1_close,"#4cc9f0"],["H1 HIGH",lv.prev_h1_high,"#4cc9f0"],["H1 LOW",lv.prev_h1_low,"#4cc9f0"],["D HIGH",lv.prev_day_high,"#ffb703"],["D LOW",lv.prev_day_low,"#ffb703"]].forEach(([label,lvl,color])=>{
+    if(!isNum(lvl))return;
+    const y=TVS.priceToCoordinate(lvl);
+    if(typeof y!=="number"||!isFinite(y)||y<0||y>h)return;
+    const line=document.createElementNS(NS,"line");
+    line.setAttribute("x1","0");line.setAttribute("x2",String(plotW));
+    line.setAttribute("y1",String(y));line.setAttribute("y2",String(y));
+    line.setAttribute("stroke",color);line.setAttribute("stroke-width","1");
+    line.setAttribute("stroke-dasharray","2 4");line.setAttribute("opacity","0.55");
+    svg.appendChild(line);
+    const tag=document.createElementNS(NS,"text");
+    tag.setAttribute("x","4");tag.setAttribute("y",String(Math.max(10,y-3)));
+    tag.setAttribute("fill",color);tag.setAttribute("font-size","9");
+    tag.setAttribute("font-family","ui-monospace,Consolas,monospace");
+    tag.setAttribute("paint-order","stroke");tag.setAttribute("stroke",C.bg);tag.setAttribute("stroke-width","3");
+    tag.textContent=`${label} ${fmtPrice(lvl)}`;svg.appendChild(tag);
+  });
+}
 function renderLevels(rev,price){
   const th=rev.thesis||{},rows=[];
   const add=(name,value,color,note)=>{if(typeof value==="number"&&isFinite(value))rows.push({name,value,color,note})};
@@ -497,8 +642,8 @@ function ensureChart(){
   TVS=TV.addCandlestickSeries({upColor:C.up,downColor:C.down,borderUpColor:C.up,borderDownColor:C.down,
     wickUpColor:C.up,wickDownColor:C.down,priceFormat:{type:"price",precision:5,minMove:0.00001}});
   if(typeof TV.subscribeClick==="function")TV.subscribeClick(onChartClick);
-  new ResizeObserver(()=>{TV.applyOptions({width:$("#chart").clientWidth,height:Math.max(420,$("#chart").clientHeight)});drawProjectionOverlay();}).observe($("#chart"));
-  TV.timeScale().subscribeVisibleLogicalRangeChange(()=>drawProjectionOverlay());
+  new ResizeObserver(()=>{TV.applyOptions({width:$("#chart").clientWidth,height:Math.max(420,$("#chart").clientHeight)});drawProjectionOverlay();drawHeatOverlay();}).observe($("#chart"));
+  TV.timeScale().subscribeVisibleLogicalRangeChange(()=>{drawProjectionOverlay();drawHeatOverlay();});
 }
 function priceLine(price,title,color,dashed,axisLabel=true){
   if(typeof price!=="number"||!isFinite(price))return;
@@ -583,7 +728,7 @@ function draw(){
   CHART_MARKERS_LAST=markers.slice();
   TVS.setMarkers(markers.sort((a,b)=>a.time-b.time));
   TV.timeScale().fitContent();
-  requestAnimationFrame(drawProjectionOverlay);
+  requestAnimationFrame(()=>{drawProjectionOverlay();drawHeatOverlay();});
   renderLevels(REVIEW,price);
   renderProjection();
 }
@@ -658,6 +803,18 @@ function renderM15(d){
   });
   el.innerHTML=html;
 }
+async function loadHeat(){
+  const win=($("#heatWin")&&$("#heatWin").value)||HEAT_WINDOW;
+  HEAT_WINDOW=win;
+  try{
+    const d=await jget(`/api/heat?symbol=${encodeURIComponent(SYM)}&window=${encodeURIComponent(win)}`);
+    HEAT=d&&d.heat?{...d.heat,magnets:d.magnets||null}:null;
+  }catch(e){
+    HEAT=null;
+  }
+  renderHeatMeta();
+  drawHeatOverlay();
+}
 async function loadM15(){
   const el=$("#m15"); if(el) el.innerHTML=`<div class="sub">${esc(T("chart.m15.loading"))}</div>`;
   try{
@@ -674,6 +831,7 @@ async function load(){
   // Свечи и вердикт — единственное, без чего не нарисовать график. Остальное
   // догружается независимо: холодный /api/indicator не должен держать пустой экран.
   const chartP=jget(`/api/chart?symbol=${encodeURIComponent(SYM)}&interval=1h&range_=2mo`);
+  const heatP=loadHeat();
   const revP=jget(revUrl);
   const latestP=jget("/api/assistant-forecast/latest").catch(()=>({}));
   const markersP=jget(`/api/entry-markers?source=all&limit=120&symbol=${encodeURIComponent(SYM)}`).catch(()=>({markers:[]}));
@@ -691,6 +849,14 @@ async function load(){
   }).catch(()=>{});
   indP.then(ind=>{IND=ind;renderIndicator();}).catch(()=>{IND=null;renderIndicator();});
   if($("#m15vembit")) $("#m15vembit").onchange=loadM15;
+  if($("#heatOn")){
+    HEAT_ON=$("#heatOn").checked!==false;
+    $("#heatOn").onchange=()=>{HEAT_ON=$("#heatOn").checked;drawHeatOverlay();};
+  }
+  if($("#heatWin")){
+    HEAT_WINDOW=$("#heatWin").value||HEAT_WINDOW;
+    $("#heatWin").onchange=loadHeat;
+  }
   loadM15();
 
   const [chart,rev]=await Promise.all([chartP,revP]);
@@ -699,6 +865,7 @@ async function load(){
   renderHeaderReview();
   renderDataQuality(chart);
   draw();
+  heatP.then(()=>drawHeatOverlay()).catch(()=>{});
 
   const [mk,hist,proj,alerts,events]=await Promise.all([markersP,histP,projP,alertsP,eventsP]);
   MARKERS=(mk&&mk.markers)||[];

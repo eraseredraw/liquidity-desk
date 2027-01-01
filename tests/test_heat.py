@@ -86,12 +86,37 @@ def test_heat_api(history, monkeypatch):
     assert body["heat"]["bars"] == 10
     assert body["heat"]["hist_stale_hours"] == 1.0
     assert body["heat"]["disclaimer"] == heat.DISCLAIMER
+    assert body["magnets"]["status"] == "ok"
+    assert body["magnets"]["rates"]["prev_h1_close_touch_1_pct"] == 100.0
+    assert body["magnets"]["rates"]["prev_h1_hl_touch_1_pct"] == 100.0
+    assert body["magnets"]["levels"]["prev_h1_close"] == 100.0
 
     with pytest.raises(HTTPException):
         webui.heat_data(symbol="../etc")
     with pytest.raises(HTTPException):
         webui.heat_data(symbol="TESTSYM", window="bad")
     assert webui.heat_page().status_code == 200
+
+
+def test_magnet_stats_levels_and_validation(history):
+    m = heat.compute_magnet_stats("TESTSYM", window="2y")
+    assert m["status"] == "ok"
+    assert m["rates"]["prev_h1_close_touch_1_pct"] == 100.0
+    assert m["rates"]["prev_h1_hl_touch_3_pct"] == 100.0
+    assert m["levels"]["prev_h1_high"] == 100.5
+    assert m["levels"]["prev_h1_low"] == 99.5
+    assert "не вероятность прибыли" in m["disclaimer"]
+    assert heat.compute_magnet_stats("MISSING")["status"] == "no_data"
+    with pytest.raises(ValueError):
+        heat.compute_magnet_stats("TESTSYM", window="5y")
+    candles = [
+        {"time": 1000 + 9 * 3600, "open": 100.0, "high": 103.0, "low": 98.0, "close": 101.0},
+        {"time": 1000 + 10 * 3600, "open": 101.0, "high": 104.0, "low": 100.0, "close": 102.0},
+    ]
+    m2 = heat.compute_magnet_stats("TESTSYM", current_candles=candles)
+    assert m2["levels"]["prev_h1_close"] == 102.0
+    assert m2["levels"]["prev_h1_high"] == 104.0
+    assert m2["levels"]["prev_day_high"] is None
 
 
 def test_real_cached_history_has_bars():

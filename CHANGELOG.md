@@ -4,6 +4,25 @@
 — в `docs/CLEANUP_REPORT.md`, `docs/PROGRESS.md`, `docs/VEMBIT_LAYER.md`,
 `docs/MTF_VALIDATION.md`.
 
+## 2027-01-01
+
+### Heat-слой на графике и liquidity magnets
+
+- `/chart`: heatmap плотности касаний H1 рисуется прямо на свечном графике
+  (`#heatLayer`: полосы, локальные HOT-зоны, линии предыдущих H1
+  close/high/low и предыдущего дня), с переключателем, окном 6м/1г/2г и
+  ссылкой на `/heat`.
+- `core/heat.py` + `GET /api/heat`: добавлен блок `magnets` —
+  эмпирические base rates касаний предыдущего H1 close/high/low и
+  предыдущего дня (2y H1, без сети).
+- Ресёрч `docs/LIQUIDITY_MAGNETS_RESEARCH.md` +
+  `reports/liquidity_magnets.json`: 119 713 H1-баров, 10 символов;
+  касание close предыдущего H1 — 91.9%, high/low за 1 бар — 86.1%, за 3
+  бара — 97.2%, high/low предыдущего дня — 81.5%. Это частота касаний, не
+  winrate и не доказательство edge; прибыльность не заявляется.
+- Панель «Магниты ликвидности (H1)» в сайдбаре графика показывает уровни,
+  дистанцию и частоты с явной оговоркой.
+
 ## 2026-12-31
 
 ### F1: opt-in measured costs (ветка `cleanup/f1-measured-costs`)

@@ -2299,9 +2299,16 @@
           "markers": []
         },
         {
+          "id": "tests/test_heat.py::test_magnet_stats_levels_and_validation",
+          "name": "test_magnet_stats_levels_and_validation",
+          "line": 101,
+          "description": "test magnet stats levels and validation",
+          "markers": []
+        },
+        {
           "id": "tests/test_heat.py::test_real_cached_history_has_bars",
           "name": "test_real_cached_history_has_bars",
-          "line": 97,
+          "line": 122,
           "description": "Фактические сохранённые файлы: не пустые, детерминированный пересчёт.",
           "markers": []
         }
@@ -7106,30 +7113,37 @@
           "markers": []
         },
         {
+          "id": "tests/test_ui_modes.py::test_chart_renders_heat_overlay",
+          "name": "test_chart_renders_heat_overlay",
+          "line": 102,
+          "description": "Heat-слой на графике: горизонтальные полосы плотности касаний H1 и",
+          "markers": []
+        },
+        {
           "id": "tests/test_ui_modes.py::test_desk_v2_renders_projection_scenarios",
           "name": "test_desk_v2_renders_projection_scenarios",
-          "line": 102,
+          "line": 118,
           "description": "test desk v2 renders projection scenarios",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_js_literal_translation_keys_exist",
           "name": "test_js_literal_translation_keys_exist",
-          "line": 111,
+          "line": 127,
           "description": "JS-вызовы T(\"key\") тоже обязаны иметь пару ru/en; иначе в UI",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_research_page_exposes_m15_panel",
           "name": "test_research_page_exposes_m15_panel",
-          "line": 125,
+          "line": 141,
           "description": "test research page exposes m15 panel",
           "markers": []
         },
         {
           "id": "tests/test_ui_modes.py::test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels",
           "name": "test_desk_v2_first_screen_keeps_signals_and_folds_deep_panels",
-          "line": 132,
+          "line": 148,
           "description": "Первый экран — D1/MTF-сигналы, план и свежесть; глубокая валидация",
           "markers": []
         }
@@ -7995,7 +8009,7 @@
   },
   "summary": {
     "files": 123,
-    "python_tests": 951,
+    "python_tests": 953,
     "node_files": 11
   }
 }

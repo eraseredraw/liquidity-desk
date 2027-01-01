@@ -13,7 +13,7 @@ the searchable index with a short description for every test. Workflow:
   `python3 -m pytest -q -m 'not slow' --ignore=tests/test_market_quotes_api.py`
 - catalog freshness check -> `python3 scripts/test_catalog.py check`
 
-Summary: 123 files, 951 Python tests, 11 Node test files.
+Summary: 123 files, 953 Python tests, 11 Node test files.
 
 ## `tests/test_agent_ab.py` (3 tests)
 
@@ -463,7 +463,7 @@ Heartbeat фоновых демонов: свежесть, протухание,
 - `tests/test_heartbeat.py::test_beat_and_status_fresh_stale_missing` — test beat and status fresh stale missing
 - `tests/test_heartbeat.py::test_status_handles_error_meta_and_corrupt_file` — test status handles error meta and corrupt file
 
-## `tests/test_heat.py` (5 tests)
+## `tests/test_heat.py` (6 tests)
 
 Heat liquidity: эмпирическая плотность касаний по сохранённым H1-барам.
 
@@ -471,6 +471,7 @@ Heat liquidity: эмпирическая плотность касаний по 
 - `tests/test_heat.py::test_window_and_validation` — test window and validation
 - `tests/test_heat.py::test_available_symbols` — test available symbols
 - `tests/test_heat.py::test_heat_api` — test heat api
+- `tests/test_heat.py::test_magnet_stats_levels_and_validation` — test magnet stats levels and validation
 - `tests/test_heat.py::test_real_cached_history_has_bars` — Фактические сохранённые файлы: не пустые, детерминированный пересчёт.
 
 ## `tests/test_hedge_zero_risk.py` (18 tests)
@@ -1356,7 +1357,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_journal.py::test_api_get_put_import_roundtrip` — test api get put import roundtrip
 - `tests/test_ui_journal.py::test_ui_has_server_sync_and_import_i18n` — test ui has server sync and import i18n
 
-## `tests/test_ui_modes.py` (13 tests)
+## `tests/test_ui_modes.py` (14 tests)
 
 Два режима интерфейса: «Просто» (по умолчанию) и «Детально».
 
@@ -1369,6 +1370,7 @@ Server sync for the UI trade journal (P1 #8).
 - `tests/test_ui_modes.py::test_screen_page_markup` — test screen page markup
 - `tests/test_ui_modes.py::test_all_markup_keys_translated` — Каждый key из data-i18n* обязан быть в словаре. Пропуск — тихая
 - `tests/test_ui_modes.py::test_chart_renders_projection_layer` — Условный слой УСЛ: полый маркер, панель сценариев, dashed линии и легенда.
+- `tests/test_ui_modes.py::test_chart_renders_heat_overlay` — Heat-слой на графике: горизонтальные полосы плотности касаний H1 и
 - `tests/test_ui_modes.py::test_desk_v2_renders_projection_scenarios` — test desk v2 renders projection scenarios
 - `tests/test_ui_modes.py::test_js_literal_translation_keys_exist` — JS-вызовы T("key") тоже обязаны иметь пару ru/en; иначе в UI
 - `tests/test_ui_modes.py::test_research_page_exposes_m15_panel` — test research page exposes m15 panel

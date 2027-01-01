@@ -141,7 +141,11 @@ def confidence(bt: dict, jr: dict) -> tuple:
             reasons.append(f"backtest: {bt['trades_closed']} сделок, winrate {wr}%, ожидание {exp:+.2f}R")
         elif wr < 40:
             score -= 15
-            reasons.append(f"backtest слабый: winrate {wr}%, ожидание {exp:+.2f}R")
+            if exp > 0:
+                reasons.append(f"бэктест нестабильный: winrate {wr}% при ожидании {exp:+.2f}R "
+                               f"(низкий WR, мало сделок)")
+            else:
+                reasons.append(f"бэктест отрицательный: winrate {wr}%, ожидание {exp:+.2f}R")
     else:
         score -= 10
         reasons.append("бэктеста мало/нет — гоняй backtest.py")
@@ -159,12 +163,13 @@ def entry_score(a: dict, bt: dict, jr: dict, news_bias_d: dict, zone_dist_pct: f
     score, reasons = 0, []
     if zone_dist_pct is not None and zone_dist_pct <= 0.5:
         score += 30
-        reasons.append(f"цена в зоне входа (дист {zone_dist_pct}%)")
+        reasons.append(f"цена в зоне входа (дист {zone_dist_pct:.2f}%)")
     elif zone_dist_pct is not None and zone_dist_pct <= 2:
         score += 10
-        reasons.append(f"цена близко к зоне ({zone_dist_pct}%)")
+        reasons.append(f"цена близко к зоне ({zone_dist_pct:.2f}%)")
     else:
-        reasons.append(f"цена далеко от зоны ({zone_dist_pct}%)")
+        dist_txt = f"{zone_dist_pct:.2f}%" if zone_dist_pct is not None else "n/a"
+        reasons.append(f"цена далеко от зоны ({dist_txt})")
     if a.get("confluence"):
         score += 20
         reasons.append("confluence H1/H4")
@@ -213,7 +218,10 @@ def entry_score(a: dict, bt: dict, jr: dict, news_bias_d: dict, zone_dist_pct: f
             score += 8
             reasons.append(f"пробой трендовой линии {tl_break.upper()} — контекст")
     score = max(0, min(100, score))
-    label = "СИЛЬНЫЙ ВХОД" if score >= 70 else "УМЕРЕННЫЙ ВХОД" if score >= 40 else "ЖДАТЬ"
+    if a.get("signal") not in ("buy", "sell"):
+        label = "ЖДАТЬ"
+    else:
+        label = "СИЛЬНЫЙ ВХОД" if score >= 70 else "УМЕРЕННЫЙ ВХОД" if score >= 40 else "ЖДАТЬ"
     return score, label, reasons
 
 
@@ -357,15 +365,9 @@ def _atomic_write_json(path: Path, data: dict) -> None:
         pass
 
 
-def session_label(now_utc=None) -> str:
-    hour = (now_utc or datetime.now(timezone.utc)).hour
-    if 0 <= hour < 7:
-        return "Азия (Токио) — низкая волатильность"
-    if 7 <= hour < 13:
-        return "Лондон — высокая волатильность"
-    if 13 <= hour < 21:
-        return "Нью-Йорк (13-16 — лондонский оверлап)"
-    return "Тихоокеанский переход"
+def session_label(now_utc=None, symbol: str = None) -> str:
+    from liquidity_desk.core import sessions
+    return sessions.session_label(now_utc, symbol)
 
 
 def load_risk_guard() -> dict:
@@ -458,16 +460,18 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         atr_eval = {"factor": factor, "base": base, "atr_now": a["atr_h1"]}
     veto = risk_guard(a, journal or [], corr_pairs or {}, rg_cfg, atr_eval=atr_eval)
 
-    # ── Kill Zone: вне окон — штраф, в окне — бонус (план, улучшение 1) ──
+    # ── Kill Zone: вне окон — штраф, в окне — бонус (единая таблица sessions.py) ──
+    from liquidity_desk.core import sessions
+    now_utc = datetime.now(timezone.utc)
     is_crypto = bool((a.get("params") or {}).get("crypto"))
-    in_kz, kz_name = in_kill_zone()
-    if not in_kz and not is_crypto:
-        escore = max(0, escore - 20)
-        ereasons.insert(0, f"ВНЕ KILL ZONE (час UTC: {datetime.now(timezone.utc).hour}ч) — вероятность фейка выше")
-    elif is_crypto:
+    in_kz, kz_name = sessions.kill_zone(now_utc, sym)
+    if is_crypto:
         ereasons.insert(0, "Крипта 24/7 — kill zone не применима (сессий нет)")
+    elif not in_kz:
+        escore = max(0, escore - 20)
+        ereasons.insert(0, f"ВНЕ KILL ZONE (час UTC: {now_utc.hour}ч) — вероятность фейка выше")
     else:
-        ereasons.insert(0, f"KILL ZONE активна: {kz_name} — оптимальное время")
+        ereasons.insert(0, f"KILL ZONE активна: {sessions.kill_zone_label(kz_name)} — оптимальное время")
 
     # ── Экономический календарь: вето за 30 мин до high-impact (улучшение 3) ──
     calendar_veto = None
@@ -552,6 +556,23 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         verdict = f"НЕ ВХОДИТЬ: сигнал {signal.upper()}, но скор {escore} < {rg_cfg['entry_score_min']}. "
         verdict += "Снайпер ждёт идеальный выстрел — пропуск сделки лучше убытка."
 
+    if signal == "disabled":
+        elabel = "ИНСТРУМЕНТ ОТКЛЮЧЁН"
+    elif veto:
+        elabel = "НЕ ВХОДИТЬ"
+    elif signal in ("buy", "sell") and not _symbol_is_tradable(sym):
+        elabel = "НАБЛЮДЕНИЕ"
+    elif signal not in ("buy", "sell"):
+        elabel = "ЖДАТЬ"
+    elif escore < rg_cfg["entry_score_min"]:
+        elabel = "НЕ ВХОДИТЬ"
+    elif escore >= 70 and score >= 45:
+        elabel = "СИЛЬНЫЙ ВХОД"
+    elif escore >= 40:
+        elabel = "УМЕРЕННЫЙ ВХОД"
+    else:
+        elabel = "ЖДАТЬ"
+
     lines = [f"# ADVICE {sym} — {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}", ""]
     lines += [
         f"- Цена: {a['last_price']} | Тренды D1 {a['trend_d1']} / H4 {a['trend_h4']} / H1 {a['trend_h1']} / W1 {a.get('trend_w1', 'n/a')}, confluence={a['confluence']}",
@@ -560,7 +581,10 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
         f"- Уверенность: {conf} ({score}/100)",
         f"- {verdict}",
     ]
-    lines.append(f"- Kill Zone: {kz_name.upper() if in_kz else ('n/a (крипта 24/7)' if is_crypto else 'ВНЕ KILL ZONE')}")
+    kz_text = ("n/a (крипта 24/7)" if is_crypto else
+               f"{kz_name.upper()} — {sessions.kill_zone_label(kz_name)}" if in_kz
+               else "ВНЕ KILL ZONE")
+    lines.append(f"- Kill Zone: {kz_text}")
     try:
         from liquidity_desk.research.m5_sniper import check as m5_check
         m5 = m5_check(YAHOO_SYMBOLS[sym], sym, a.get("params") or {}, cfg={"dedup_h": 0},
@@ -617,11 +641,12 @@ def build_advice(a: dict, bt_map: dict, jr_map: dict, news: list, use_mem: bool,
                 continue
             dists = [f"{lvl} ({abs(lvl - a['last_price']) / a['last_price'] * 100:.2f}%)" for lvl in lvls[:3]]
             lines.append(f"  - {label.get(group, group)}: {', '.join(dists)}")
-    lines.append(f"- Сессия: {session_label()}")
+    lines.append(f"- Сессия: {session_label(now_utc, sym)}")
     if a.get("params"):
         p = a["params"]
-        lines.append(f"- Индивидуальная конфигурация: зона входа {p['zone']:.1%} | SL {1 - p['sl_buf']:.1%} "
-                     f"| TP {p['tp_buf'] - 1:.1%} | удержание {p['hold']} дней | фильтр тренда {p['filter'].upper()}")
+        lines.append(f"- Параметры стратегии (множители, не проценты): зона ×{p['zone']:.3f} "
+                     f"| SL ×{p['sl_buf']:.3f} | TP ×{p['tp_buf']:.3f} | удержание {p['hold']} дней "
+                     f"| фильтр тренда {p['filter'].upper()}")
     lines.append("- Факторы скора:")
     for r in ereasons:
         lines.append(f"  - {r}")

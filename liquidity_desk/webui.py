@@ -1427,7 +1427,7 @@ def _feed_status(raw_cache, cal, yahoo_alive, now, cache_ttl_s=900):
             if v["status"] == "dead" and not v["cached"]]
     if dead:
         alerts.append("news dead: " + ", ".join(dead))
-    return {"feeds": feeds, "alerts": alerts, "ok": not alerts}
+    return {**feeds, "alerts": alerts, "ok": not alerts}
 
 
 NO_SIGNAL_ALERT_H = float(os.environ.get("LD_NO_SIGNAL_ALERT_H", "48"))
@@ -1469,7 +1469,7 @@ def _signal_status(rows, now, max_age_h=None):
 def _attach_signal_status(feeds, rows, now):
     """Влить статус signals_log в feeds для /api/health, не пряча причину."""
     sig = _signal_status(rows, now)
-    feeds.setdefault("feeds", {})["signals"] = {
+    feeds["signals"] = {
         k: v for k, v in sig.items() if k != "alerts"}
     if sig["alerts"]:
         feeds.setdefault("alerts", []).extend(sig["alerts"])
@@ -1502,7 +1502,7 @@ def _service_status(now=None):
 def _attach_service_status(feeds, now=None, status_data=None):
     """Влить heartbeat сервисов в feeds для /api/health."""
     svc = status_data if status_data is not None else _service_status(now)
-    feeds.setdefault("feeds", {})["services"] = svc["services"]
+    feeds["services"] = svc["services"]
     if svc["alerts"]:
         feeds.setdefault("alerts", []).extend(svc["alerts"])
         feeds["ok"] = False
@@ -1624,9 +1624,11 @@ def health():
     feeds = _attach_signal_status(
         _feed_status(raw_cache, cal, yahoo, now, thesis_mod.CACHE_TTL), sig_rows, now)
     feeds = _attach_service_status(feeds, status_data=svc)
+    provider_label = thesis_mod.pick_source()[1]
     return {
         "ok": True,
-        "provider": thesis_mod.pick_source()[1],
+        "provider": thesis_mod.pick_source_code(),
+        "provider_label": provider_label,
         "yahoo_alive": yahoo,
         "feeds": feeds,
         "services": svc["services"],

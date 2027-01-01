@@ -17,21 +17,32 @@ from pathlib import Path
 import requests
 
 HERE = Path(__file__).resolve().parents[2]
+
+
+def _load_credentials():
+    """Read token/chat_id without raising: import must work without a token."""
+    try:
+        cfg = json.loads((HERE / "config" / "data_source.json").read_text(encoding="utf-8"))
+        if not isinstance(cfg, dict):
+            cfg = {}
+    except Exception:
+        cfg = {}
+    tg = cfg.get("telegram") if isinstance(cfg.get("telegram"), dict) else {}
+    token = (os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+             or str(tg.get("token") or "").strip())
+    raw_chat = (os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+                or tg.get("chat_id"))
+    try:
+        chat_id = int(raw_chat) if raw_chat not in (None, "") else None
+    except (TypeError, ValueError):
+        chat_id = None
+    return token, chat_id, tg
+
+
 CFG = {}
-try:
-    CFG = json.loads((HERE / "config" / "data_source.json").read_text(encoding="utf-8"))
-except Exception:
-    CFG = {}
-TG = CFG.get("telegram") or {}
-TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() or TG.get("token") or ""
-CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip() or TG.get("chat_id")
+TOKEN, CHAT_ID, TG = _load_credentials()
 API = f"https://api.telegram.org/bot{TOKEN}"
-
-if not TOKEN:
-    print("No telegram token: set TELEGRAM_BOT_TOKEN or config/data_source.json. Create bot via @BotFather.")
-    sys.exit(1)
-
-AUTHORIZED = {int(CHAT_ID)} if CHAT_ID is not None else None
+AUTHORIZED = {CHAT_ID} if CHAT_ID is not None else None
 COMMANDS = (
     "/start - приветствие\n"
     "/market [SYM SYM...] - сводка: весь рынок или выбранные символы\n"
@@ -231,8 +242,16 @@ def handle(chat_id: int, text: str) -> None:
         send(chat_id, f"Не знаю команду. /help")
 
 
-def main() -> None:
+def main() -> int:
     import liquidity_desk.core.heartbeat as heartbeat
+    global TOKEN, CHAT_ID, TG, API, AUTHORIZED
+    TOKEN, CHAT_ID, TG = _load_credentials()
+    API = f"https://api.telegram.org/bot{TOKEN}"
+    AUTHORIZED = {CHAT_ID} if CHAT_ID is not None else None
+    if not TOKEN:
+        print("No telegram token: set TELEGRAM_BOT_TOKEN or config/data_source.json. "
+              "Create bot via @BotFather.")
+        return 1
     offset = 0
     last_beat = 0.0
     print(f"Bot polling api.telegram.org (auth={AUTHORIZED})")
@@ -269,4 +288,4 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

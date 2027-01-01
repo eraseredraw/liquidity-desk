@@ -127,7 +127,30 @@ def _event_info(row: dict) -> dict:
     return info
 
 
-def _components(row: dict, side: str, news_block: dict, event: dict) -> tuple[dict, list]:
+def _effective_kill_zone(tm: dict, sym: str | None = None) -> tuple[bool, str | None]:
+    """Kill-zone из снимка, перепроверенная по единой таблице sessions.py.
+
+    Вне окна sessions.kill_zone гейт не даёт timing=10 даже если снимок
+    устарел или пришёл из другой таблицы. Крипта торгуется 24/7.
+    """
+    from datetime import datetime, timezone
+    from liquidity_desk.core import sessions
+    tm = tm or {}
+    name = tm.get("kill_zone_name")
+    hour = tm.get("utc_hour")
+    if sessions.is_crypto_symbol(sym):
+        return True, "24/7"
+    if _is_num(hour) and 0 <= int(hour) <= 23:
+        at = datetime(2000, 1, 1, int(hour), tzinfo=timezone.utc)
+        in_kz, session_name = sessions.kill_zone(at, sym)
+        if not in_kz:
+            return False, None
+        return True, name or session_name
+    return bool(tm.get("kill_zone")), name
+
+
+def _components(row: dict, side: str, news_block: dict, event: dict,
+                sym: str | None = None) -> tuple[dict, list]:
     """Вернуть компоненты скора и расшифровку вклада каждого слагаемого."""
     lv = row.get("levels") or {}
     d = row.get("direction") or {}
@@ -205,18 +228,19 @@ def _components(row: dict, side: str, news_block: dict, event: dict) -> tuple[di
     reasons.append({"delta": prox_pts, "text": prox_note})
 
     # 5. Сессия и вето (до 10).
+    from liquidity_desk.core import sessions
     veto = bool(tm.get("veto"))
-    kz = bool(tm.get("kill_zone"))
+    kz, kz_name = _effective_kill_zone(tm, sym)
     hour = tm.get("utc_hour")
     if veto:
         tim_pts = 0.0
         tim_note = f"новостное вето: {tm.get('veto_reason') or 'причина не указана'}"
     elif kz:
         tim_pts = 10.0
-        tim_note = f"активная сессия {tm.get('kill_zone_name') or 'kill-zone'} (UTC {hour})"
+        tim_note = f"kill-zone: {sessions.kill_zone_label(kz_name)} (UTC {hour})"
     else:
         tim_pts = 3.0
-        tim_note = f"вне активной сессии — тонкий рынок (UTC {hour})"
+        tim_note = f"вне активной kill-zone — тонкий рынок (UTC {hour})"
     comps["timing"] = {"value": tim_pts, "max": WEIGHTS["timing"], "note": tim_note}
     reasons.append({"delta": tim_pts, "text": tim_note})
 
@@ -387,19 +411,21 @@ def score_symbol(sym: str, row: dict, proj_row: dict | None = None,
         "headlines": list(row.get("headlines") or [])[:5],
     }
     event = _event_info(row)
-    comps, reasons = _components(row, side, news_block, event)
+    comps, reasons = _components(row, side, news_block, event, sym=sym)
     score = round(max(0.0, min(100.0, sum(c["value"] for c in comps.values()))), 1)
 
     dist = row.get("dist_atr")
     rr = _rr(lv.get("entry"), lv.get("sl"), lv.get("tp"), side)
     sig = lv.get("engine_signal")
-    holdout_ok = v.get("holdout_ok") is True
+    raw_holdout_ok = v.get("holdout_ok") is True
+    override = None
     try:
         import liquidity_desk.core.trading_gates as trading_gates
-        if trading_gates.holdout_override(sym) is not None:
-            holdout_ok = True
+        override = trading_gates.holdout_override(sym)
     except Exception:
-        pass
+        override = None
+    holdout_ok = raw_holdout_ok or override is not None
+    kz_gate, _kz_name = _effective_kill_zone(tm, sym)
     want_sig = "buy" if side == "long" else "sell" if side == "short" else None
     minutes = event.get("mins_until")
     imminent = bool(event.get("status") == "ok" and _is_num(minutes) and minutes <= 60)
@@ -410,7 +436,7 @@ def score_symbol(sym: str, row: dict, proj_row: dict | None = None,
         "engine": bool(want_sig and sig == want_sig),
         "geometry": rr is not None and rr >= 1.0,
         "tier_a": row.get("tier") == "A",
-        "kill_zone": bool(tm.get("kill_zone")),
+        "kill_zone": kz_gate,
         "no_veto": not bool(tm.get("veto")),
         "near_zone": _is_num(dist) and dist <= 1.0,
         "no_imminent_event": not imminent,
@@ -446,7 +472,9 @@ def score_symbol(sym: str, row: dict, proj_row: dict | None = None,
         "score": score,
         "tier": row.get("tier"),
         "engine_signal": sig or "neutral",
-        "holdout_ok": v.get("holdout_ok"),
+        "holdout_ok": holdout_ok,
+        "holdout_raw_ok": raw_holdout_ok,
+        "holdout_override": bool(override is not None),
         "dist_atr": dist,
         "rr": rr,
         "entry_ready": entry_ready,

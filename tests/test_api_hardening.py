@@ -40,10 +40,11 @@ def test_feed_status_marks_only_real_failures():
     cal = {"status": "stale", "age_s": 900.0, "stale": True}
     bad = webui._feed_status(raw, cal, False, 200.0, cache_ttl_s=90)
     assert bad["ok"] is False
-    assert bad["feeds"]["thesis"]["age_s"] == 100.0
-    assert bad["feeds"]["thesis"]["stale"] is True
-    assert bad["feeds"]["thesis"]["symbols_ok"] == 1
-    assert bad["feeds"]["news"]["ForexLive"]["cached"] is True
+    assert "feeds" not in bad  # flat: /api/health exposes feeds.thesis, not feeds.feeds
+    assert bad["thesis"]["age_s"] == 100.0
+    assert bad["thesis"]["stale"] is True
+    assert bad["thesis"]["symbols_ok"] == 1
+    assert bad["news"]["ForexLive"]["cached"] is True
     assert any("FXStreet" in a for a in bad["alerts"])
     assert not any("ForexLive" in a for a in bad["alerts"])
     assert any("yahoo" in a for a in bad["alerts"])
@@ -57,7 +58,7 @@ def test_feed_status_marks_only_real_failures():
     good = webui._feed_status(good_raw, good_cal, True, 200.0, cache_ttl_s=90)
     assert good["ok"] is True
     assert good["alerts"] == []
-    assert good["feeds"]["thesis"]["stale"] is False
+    assert good["thesis"]["stale"] is False
 
     stale_ok = webui._feed_status(
         good_raw, {"status": "ok", "age_s": 4000.0, "stale": True},
@@ -95,18 +96,18 @@ def test_attach_signal_status_turns_feeds_bad_and_keeps_reason():
     import liquidity_desk.webui as webui
 
     now = datetime(2026, 12, 19, 12, 0, tzinfo=timezone.utc).timestamp()
-    feeds = {"feeds": {"thesis": {"stale": False}}, "alerts": [], "ok": True}
+    feeds = {"thesis": {"stale": False}, "alerts": [], "ok": True}
     out = webui._attach_signal_status(feeds, [], now)
     assert out["ok"] is False
-    assert out["feeds"]["signals"]["stale"] is True
+    assert out["signals"]["stale"] is True
     assert any("signals_log" in a for a in out["alerts"])
 
     fresh = [{"ts": "2026-12-19T11:00:00+00:00"}]
     ok = webui._attach_signal_status(
-        {"feeds": {}, "alerts": [], "ok": True}, fresh, now)
+        {"alerts": [], "ok": True}, fresh, now)
     assert ok["ok"] is True
-    assert ok["feeds"]["signals"]["age_h"] == 1.0
-    assert "alerts" not in ok["feeds"]["signals"]
+    assert ok["signals"]["age_h"] == 1.0
+    assert "alerts" not in ok["signals"]
 
 
 def test_service_status_flags_missing_and_stale_heartbeat(tmp_path, monkeypatch):
@@ -135,10 +136,10 @@ def test_service_status_flags_missing_and_stale_heartbeat(tmp_path, monkeypatch)
     assert stale["services"]["sentinel"]["alive"] is True
     assert any("alerts" in a and "heartbeat устарел" in a for a in stale["alerts"])
 
-    feeds = {"feeds": {}, "alerts": [], "ok": True}
+    feeds = {"alerts": [], "ok": True}
     out = webui._attach_service_status(feeds, status_data=missing)
     assert out["ok"] is False
-    assert out["feeds"]["services"] is missing["services"]
+    assert out["services"] is missing["services"]
     assert any("heartbeat" in a for a in out["alerts"])
 
 

@@ -14,7 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
-import importlib.util
+import importlib
 import json
 import os
 import sys
@@ -26,7 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-REQUIRED_MODULES = ("pandas", "requests", "fastapi", "uvicorn")
+REQUIRED_MODULES = ("pandas", "numpy", "requests", "fastapi", "uvicorn")
+OPTIONAL_MODULES = ("matplotlib",)
 REQUIRED_CONFIGS = ("config/risk_guard.json", "config/sentinel_config.json",
                     "config/costs.json")
 REQUIRED_REPORTS = ("reports/f9_validation_report.json",
@@ -75,10 +76,24 @@ def collect(port: int | None = None) -> dict:
     checks = []
     py_ok = sys.version_info >= (3, 11)
     checks.append(_check("python", "ok" if py_ok else "fail", sys.version.split()[0]))
-    missing = [name for name in REQUIRED_MODULES if importlib.util.find_spec(name) is None]
+    missing = []
+    for name in REQUIRED_MODULES:
+        try:
+            importlib.import_module(name)
+        except Exception:
+            missing.append(name)
     checks.append(_check("dependencies", "ok" if not missing else "fail",
-                         "all required imports present" if not missing
-                         else "missing: " + ", ".join(missing)))
+                         "all required imports work" if not missing
+                         else "import failed: " + ", ".join(missing)))
+    optional_missing = []
+    for name in OPTIONAL_MODULES:
+        try:
+            importlib.import_module(name)
+        except Exception:
+            optional_missing.append(name)
+    checks.append(_check("optional_dependencies", "ok" if not optional_missing else "warn",
+                         "all optional imports present" if not optional_missing
+                         else "optional missing (charts disabled): " + ", ".join(optional_missing)))
     missing_cfg = [rel for rel in REQUIRED_CONFIGS if not (ROOT / rel).is_file()]
     checks.append(_check("configs", "ok" if not missing_cfg else "fail",
                          "required configs present" if not missing_cfg
@@ -137,17 +152,27 @@ def collect(port: int | None = None) -> dict:
     paper_state = (ROOT / "var/paper_state.json").is_file()
     samples = 0
     sample_integrity = None
+    samples_exist = False
     try:
         from liquidity_desk.trading import paper_samples
         summary = paper_samples.summary()
         samples = int(summary.get("ticks") or 0)
         sample_integrity = summary.get("integrity")
-    except Exception:
-        pass
+        samples_exist = summary.get("exists", True)
+    except Exception as exc:
+        sample_integrity = {"ok": False, "issues": [f"{type(exc).__name__}: {exc}"]}
     checks.append(_check("paper_state", "ok" if paper_state else "warn",
                          "present" if paper_state else "absent (created on first paper order/tick)"))
-    checks.append(_check("paper_samples", "ok" if samples > 0 else "warn",
-                         f"ticks={samples}; integrity={sample_integrity}"))
+    if not samples_exist:
+        samples_status, samples_detail = "warn", "not created yet (no paper ticks)"
+    elif not isinstance(sample_integrity, dict) or not sample_integrity.get("ok", True):
+        issues = (sample_integrity or {}).get("issue_count",
+                                              len((sample_integrity or {}).get("issues") or []))
+        samples_status, samples_detail = "fail", f"ticks={samples}; corrupt journal ({issues} issue(s))"
+    else:
+        samples_status = "ok" if samples > 0 else "warn"
+        samples_detail = f"ticks={samples}; integrity=ok"
+    checks.append(_check("paper_samples", samples_status, samples_detail))
 
     health = _server_health(port)
     checks.append(_check("server", "ok" if health.get("reachable") else "warn",

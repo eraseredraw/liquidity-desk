@@ -605,7 +605,7 @@ def main() -> int:
 
     if args.test:
         import liquidity_desk.trading.telegram_alert as telegram_alert
-        ok = telegram_alert.send("✅ Liquidity Desk: канал проверен,alerts работают.")
+        ok = telegram_alert.send("✅ Liquidity Desk: канал проверен, alerts работают.")
         print("telegram:", "ok" if ok else "не отправлено (нет токена или ошибся chat_id)")
         return 0 if ok else 1
 

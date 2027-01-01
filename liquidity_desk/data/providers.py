@@ -154,6 +154,55 @@ def _df_from_rows(rows: list) -> pd.DataFrame:
     return df
 
 
+def sanitize_ohlc(df: pd.DataFrame, *, interval: str | None = None,
+                  now: float | None = None) -> pd.DataFrame:
+    """Drop unusable bars before analysis; never repairs or invents bars.
+
+    A provider may return isolated garbage rows (e.g. Yahoo GC=F 0/0/0/3588.9),
+    duplicate timestamps, future bars or the still-forming daily bar. Dropping
+    those rows keeps the rest of an otherwise valid series usable; if nothing
+    valid remains, ``_validate_candles`` rejects the provider and the chain
+    falls back to the next source.
+    """
+    if not isinstance(df, pd.DataFrame) or df.empty:
+        return df
+    if not all(col in df.columns for col in ("open", "high", "low", "close")):
+        return df
+    if not isinstance(df.index, pd.DatetimeIndex):
+        return df
+    out = df
+    if not out.index.is_unique:
+        out = out[~out.index.duplicated(keep="last")]
+    open_ = pd.to_numeric(out["open"], errors="coerce")
+    high = pd.to_numeric(out["high"], errors="coerce")
+    low = pd.to_numeric(out["low"], errors="coerce")
+    close = pd.to_numeric(out["close"], errors="coerce")
+    finite = pd.Series(True, index=out.index)
+    for col in (open_, high, low, close):
+        finite &= col.map(lambda v: isinstance(v, (int, float)) and math.isfinite(v))
+    valid = (
+        finite
+        & (open_ > 0) & (high > 0) & (low > 0) & (close > 0)
+        & (high >= low)
+        & (high >= open_) & (high >= close)
+        & (low <= open_) & (low <= close)
+    )
+    if not bool(valid.all()):
+        out = out[valid]
+    if out.empty:
+        return out
+    now_ts = time.time() if now is None else float(now)
+    if out.index.tz is not None:
+        idx_utc = out.index.tz_convert("UTC")
+        keep = (idx_utc.asi8 / 1e9) <= now_ts
+        if interval == "1d":
+            now_date = datetime.fromtimestamp(now_ts, timezone.utc).date()
+            keep &= idx_utc.date < now_date
+        if not bool(keep.all()):
+            out = out[keep]
+    return out
+
+
 def _validate_candles(df: pd.DataFrame, provider: str) -> pd.DataFrame:
     """Reject malformed OHLC before a provider response enters analysis.
 
@@ -957,6 +1006,8 @@ def fetch(symbol: str, interval: str, range_: str, prefer: str = None) -> pd.Dat
             continue
         try:
             df = fn(symbol, interval, range_)
+            if df is not None:
+                df = sanitize_ohlc(df, interval=interval)
             if df is not None:
                 df = _validate_candles(df, name)
             if df is not None:

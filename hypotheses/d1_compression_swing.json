@@ -1,0 +1,37 @@
+{
+  "id": "d1_compression_swing",
+  "title": "D1 сжатие NR7 + ATR-перцентиль, пробой, свинг 1–5 дней",
+  "family": "compression",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "compression_breakout",
+    "range_bars": 7,
+    "atr_pctile_max": 25,
+    "lookback": 252
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Дневное сжатие (NR7 + ATR% ≤ 25-го перцентиля за 252 бара) и пробой диапазона; стоп 1.5×ATR14, цель 2R, удержание до 5 дней.",
+  "registered_at": "2027-01-01"
+}

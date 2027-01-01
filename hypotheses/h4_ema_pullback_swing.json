@@ -1,0 +1,39 @@
+{
+  "id": "h4_ema_pullback_swing",
+  "title": "H4 откат к EMA50/200 с RSI(2), свинг 1–5 дней",
+  "family": "pullback",
+  "horizon": "swing",
+  "tf": "4h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "ema_pullback",
+    "fast": 50,
+    "slow": 200,
+    "rsi_period": 2,
+    "rsi_max": 10,
+    "touch_ema": 20
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 2.0
+  },
+  "hold_bars": 30,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Трендовый откат: EMA50 выше/ниже EMA200, RSI(2) в зоне перепроданности/перекупленности и возврат к EMA20. Стоп 1.5×ATR14, цель 2R, удержание до 30 H4-баров. Близко к HOME-28 B1 (отклонён); параметры из литературы.",
+  "registered_at": "2027-01-01"
+}

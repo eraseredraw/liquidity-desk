@@ -179,6 +179,16 @@ def test_id_must_match_filename_and_vwap_only_intraday():
     assert any("vwap_reclaim" in e and "15m/1h" in e for e in errs)
 
 
+def test_fixed_pct_is_fraction_and_validated():
+    raw = _defn("h_pct", entry={"type": "donchian_breakout", "lookback": 5},
+                stop={"type": "fixed_pct", "pct": 0.05})
+    assert hyp.validate_hypothesis(raw) == []
+    raw["stop"]["pct"] = 2.0
+    assert any("stop.pct" in e for e in hyp.validate_hypothesis(raw))
+    raw["stop"]["pct"] = 1.0
+    assert any("stop.pct" in e for e in hyp.validate_hypothesis(raw))
+
+
 def test_symbols_all_must_be_alone():
     raw = _defn("h_all", entry={"type": "donchian_breakout", "lookback": 5},
                 symbols=["ALL", "EURUSD"])
@@ -471,7 +481,7 @@ def test_entry_funding_extreme_contrarian_and_availability():
     funding.sort(key=lambda r: r["time"])
     d = _defn(entry={"type": "funding_extreme", "window_days": 3,
                      "threshold_pct": 0.05},
-              stop={"type": "fixed_pct", "pct": 1.0},
+              stop={"type": "fixed_pct", "pct": 0.01},
               target={"type": "r_multiple", "r": 1.0}, hold=3)
     res = hyp.run_symbol(d, "BTCUSD", prep, funding=funding, close_at_end=True)
     assert len(res["trades"]) >= 1
@@ -488,7 +498,7 @@ def test_entry_funding_extreme_contrarian_and_availability():
     # порог выше суммы -> нет сигнала
     d_hi = _defn(entry={"type": "funding_extreme", "window_days": 3,
                         "threshold_pct": 5.0},
-                 stop={"type": "fixed_pct", "pct": 1.0},
+                 stop={"type": "fixed_pct", "pct": 0.01},
                  target={"type": "r_multiple", "r": 1.0}, hold=3)
     assert hyp.run_symbol(d_hi, "BTCUSD", prep, funding=funding,
                           close_at_end=True)["trades"] == []
@@ -524,7 +534,7 @@ def test_geometry_stops_and_targets():
     assert geo2_s["target"] == pytest.approx(99.0)
 
     d_pct = _defn(entry={"type": "donchian_breakout", "lookback": 3},
-                  stop={"type": "fixed_pct", "pct": 2.0},
+                  stop={"type": "fixed_pct", "pct": 0.02},
                   target={"type": "r_multiple", "r": 2.0})
     geo3 = hyp.compute_geometry(prep, d_pct, 50, 1, 100.0)
     assert geo3["stop"] == pytest.approx(98.0)
@@ -535,7 +545,7 @@ def test_geometry_stops_and_targets():
 
     # вырожденная геометрия -> None (стоп по ту же сторону от входа)
     d_bad = _defn(entry={"type": "donchian_breakout", "lookback": 3},
-                  stop={"type": "fixed_pct", "pct": 2.0},
+                  stop={"type": "fixed_pct", "pct": 0.02},
                   target={"type": "band_opposite", "lookback": 5})
     assert hyp.compute_geometry(prep, d_bad, 50, 1, 102.0) is None
 
@@ -570,7 +580,7 @@ def _exec_bars(stop_both=True):
 def test_next_open_entry_stop_first_and_timeout():
     bars = _exec_bars(stop_both=True)
     d = _defn(entry={"type": "donchian_breakout", "lookback": 3},
-              stop={"type": "fixed_pct", "pct": 2.0},
+              stop={"type": "fixed_pct", "pct": 0.02},
               target={"type": "r_multiple", "r": 2.0}, hold=5, direction="long")
     trades = hyp.backtest_hypothesis(
         d, {"EURUSD": bars}, cost_fn=lambda s, e, st, dd, x: {"cost_r": 0.1})
@@ -610,7 +620,7 @@ def test_gap_stop_and_end_of_data():
     bars.append(_bar(t0 + 11 * 86400, 102.0, 102.2, 101.5, 102.0))  # вход 102
     bars.append(_bar(t0 + 12 * 86400, 95.0, 96.0, 94.0, 95.5))  # гэп ниже стопа
     d = _defn(entry={"type": "donchian_breakout", "lookback": 3},
-              stop={"type": "fixed_pct", "pct": 2.0},
+              stop={"type": "fixed_pct", "pct": 0.02},
               target={"type": "r_multiple", "r": 2.0}, hold=5, direction="long")
     trades = hyp.backtest_hypothesis(
         d, {"EURUSD": bars}, cost_fn=lambda s, e, st, dd, x: {"cost_r": 0.0})
@@ -638,7 +648,7 @@ def test_missing_next_bar_skips_and_allow_last_pending():
     bars = [_bar(t0 + i * 86400, 100, 100.5, 99.5, 100.0) for i in range(10)]
     bars.append(_bar(t0 + 10 * 86400, 100, 101.0, 99.5, 101.0))  # сигнал на последнем
     d = _defn(entry={"type": "donchian_breakout", "lookback": 3},
-              stop={"type": "fixed_pct", "pct": 2.0},
+              stop={"type": "fixed_pct", "pct": 0.02},
               target={"type": "r_multiple", "r": 2.0}, hold=5, direction="long")
     assert hyp.backtest_hypothesis(d, {"EURUSD": bars}) == []
     prep = hyp.prepare_bars(bars, "1d")
@@ -1041,7 +1051,7 @@ def test_funding_hypothesis_without_funding_is_insufficient(tmp_path):
     reg = tmp_path / "hypotheses"
     d = _defn("h_fund", entry={"type": "funding_extreme", "window_days": 3,
                                "threshold_pct": 0.05},
-              stop={"type": "fixed_pct", "pct": 1.0},
+              stop={"type": "fixed_pct", "pct": 0.01},
               target={"type": "r_multiple", "r": 1.0}, hold=3,
               family="funding", horizon="swing", symbols=["BTCUSD"])
     _write_registry(reg, [d])
@@ -1288,7 +1298,7 @@ def test_tick_forward_pending_open_closed_and_isolation(tmp_path, synth_run, mon
     assert row2["stop"] < row2["entry"] < row2["target"]
     assert row2["status"] == "open"
     lines_2 = len(journal.read_text(encoding="utf-8").strip().splitlines())
-    assert lines_2 == 2
+    assert lines_2 == 1  # одна строка на уникальный сигнал, снимок обновлён
 
     # 3) бар закрылся по цели -> closed, stop-first грейдинг, статистика
     bars2, _ = _fwd_bars(2)
@@ -1309,7 +1319,8 @@ def test_tick_forward_pending_open_closed_and_isolation(tmp_path, synth_run, mon
     assert stats["n_open"] == 0
     assert stats["avg_r_net"] == pytest.approx(1.45)
     lines_3 = len(journal.read_text(encoding="utf-8").strip().splitlines())
-    assert lines_3 == 3
+    assert lines_3 == 1
+    closed_text = journal.read_text(encoding="utf-8")
 
     # 4) повторный тик и изменённые будущие бары не перегрейдят закрытую запись
     bars_alt, _ = _fwd_bars(2)
@@ -1320,9 +1331,10 @@ def test_tick_forward_pending_open_closed_and_isolation(tmp_path, synth_run, mon
         bars_provider=lambda s, tf: bars_alt if s == "EURUSD" and tf == "1d" else [],
         cost_fn=lambda s, e, st, dd, x: {"cost_r": 0.05})
     assert res4["created"] == 0 and res4["updated"] == 0
-    assert len(journal.read_text(encoding="utf-8").strip().splitlines()) == lines_3
+    assert journal.read_text(encoding="utf-8") == closed_text
     row4 = hyp.load_forward_journal(journal)[row["id"]]
     assert row4["status"] == "closed" and row4["exit_reason"] == "target"
+    assert not list(journal.parent.glob(f".{journal.name}.tmp*"))
 
     # прод-журнал и посторонние файлы не тронуты
     assert not prod.exists()

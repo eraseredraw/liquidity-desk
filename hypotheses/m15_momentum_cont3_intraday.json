@@ -1,0 +1,35 @@
+{
+  "id": "m15_momentum_cont3_intraday",
+  "title": "M15 продолжение импульса 3 бара, интрадей",
+  "family": "momentum",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "momentum_continuation",
+    "lookback": 3
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Краткосрочный моментум на M15: пробой 3-барного экстремума; стоп 1.5×ATR14, цель 1.5R, удержание до 32 баров.",
+  "registered_at": "2027-01-01"
+}

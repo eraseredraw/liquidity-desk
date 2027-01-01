@@ -1,0 +1,36 @@
+{
+  "id": "h1_vwap_reclaim_intraday",
+  "title": "H1 возврат к VWAP сессии, интрадей",
+  "family": "vwap",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "vwap_reclaim",
+    "anchor_utc": "07:00",
+    "min_volume_ratio": 0.8
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 12,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "H1-версия возврата к сессионному VWAP; стоп 1.5×ATR14, цель 1.5R, удержание до 12 часов.",
+  "registered_at": "2027-01-01"
+}

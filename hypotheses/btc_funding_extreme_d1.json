@@ -1,0 +1,36 @@
+{
+  "id": "btc_funding_extreme_d1",
+  "title": "BTCUSD экстремальный funding, D1, свинг",
+  "family": "funding",
+  "horizon": "swing",
+  "tf": "1d",
+  "symbols": [
+    "BTCUSD"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "funding_extreme",
+    "window_days": 3,
+    "threshold_pct": 0.05
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 5,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Крипто-специфичная гипотеза: экстремальный 3-дневный funding (порог 0.05% за период) как сигнал разворота толпы; только BTCUSD, D1, удержание до 5 дней. Если в данных нет funding_history, движок вернёт insufficient.",
+  "registered_at": "2027-01-01"
+}

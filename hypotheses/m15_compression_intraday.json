@@ -1,0 +1,37 @@
+{
+  "id": "m15_compression_intraday",
+  "title": "M15 сжатие NR7/ATR, пробой, интрадей",
+  "family": "compression",
+  "horizon": "intraday",
+  "tf": "15m",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "compression_breakout",
+    "range_bars": 7,
+    "atr_pctile_max": 25,
+    "lookback": 252
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "r_multiple",
+    "r": 1.5
+  },
+  "hold_bars": 32,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "notes": "Сжатие на M15 (NR7 + ATR% ≤ 25-го перцентиля за 252 бара) и пробой диапазона; стоп 1.5×ATR14, цель 1.5R.",
+  "registered_at": "2027-01-01"
+}

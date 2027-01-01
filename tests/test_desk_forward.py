@@ -191,12 +191,12 @@ def test_forward_status_n0_is_honest_and_api(forward_env):
 
 
 def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
-    now = datetime(2027, 1, 2, 6, 0, tzinfo=timezone.utc)
+    now = datetime(2027, 1, 1, 6, 0, tzinfo=timezone.utc)
     res = forward.tick(now=now, allow_network=False, symbols=["BTCUSD"])
     assert res["scanned"] == 1
     assert res["created"] >= 1
     assert res["errors"] == []
-    assert res["report_date"] == "2027-01-01"
+    assert res["report_date"] == "2026-12-31"
     assert not forward.lock_path().exists()
 
     sigs = [s for s in journal.load_signals() if s.get("source") == "forward"]
@@ -205,7 +205,7 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert len(d1) == 1
     sig = d1[0]
     last_bar = _daily_bars()[-1]
-    assert sig["late"] is True  # запись через 30ч после закрытия D1-бара > tf=24ч
+    assert sig["late"] is False  # запись через 6ч после закрытия D1-бара <= tf=24ч
     assert sig["known_at_utc"] == iso_utc(last_bar["time"] + 86400 + 5)
     assert sig["detected_at_utc"] == iso_utc(now)
     assert sig["forward_run_id"].startswith("fwd_")
@@ -214,13 +214,13 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert sig["status"] not in ("closed_tp", "closed_sl")
     assert sig["source"] == "forward"
 
-    rep = forward.get_report("2027-01-01")
+    rep = forward.get_report("2026-12-31")
     assert rep is not None
-    assert rep["date_utc"] == "2027-01-01"
-    assert rep["msk_date"] == "2027-01-01"
-    assert rep["signals_created"] == len(sigs)
-    assert rep["by_rule"].get("d1_breakout") == 1
-    assert rep["late"] == 1  # D1-сигнал записан позже tf после закрытия бара
+    assert rep["date_utc"] == "2026-12-31"
+    assert rep["msk_date"] == "2026-12-31"
+    assert rep["signals_created"] == 0  # known_at сигнала 2027-01-01
+    assert rep["by_rule"] == {}
+    assert rep["late"] == 0
     assert rep["costs_measured"] is False
     assert "generated_at_utc" in rep
 
@@ -254,29 +254,232 @@ def test_tick_creates_signal_idempotent_and_daily_report(forward_env):
     assert st["status"]["runs_today"] == 2
     assert st["sample"]["started_at_utc"] == iso_utc(now)
     assert st["sample"]["n_signals"] == len(sigs)
-    # запись через 30ч после закрытия D1-бара: late, в живую выборку не входит
-    assert st["sample"]["n_late"] == len(sigs)
-    assert st["sample"]["n_open"] == 0
+    assert st["sample"]["n_late"] == 0
+    assert st["sample"]["n_open"] == len(sigs)
     assert st["sample"]["n_closed"] == 0
     st_all = forward.forward_status(period="all", now=now, include_late=True)
     assert st_all["sample"]["n_open"] == len(sigs)
-    assert st["daily_reports"][0]["date_utc"] == "2027-01-01"
+    assert st["daily_reports"][0]["date_utc"] == "2026-12-31"
 
 
-def test_tick_marks_late_signals(forward_env):
+def test_tick_skips_late_and_stale_signals(forward_env, monkeypatch):
     now = datetime(2027, 1, 5, 6, 0, tzinfo=timezone.utc)
+    captured = []
+    monkeypatch.setattr(
+        forward.notify_mod, "process_signals",
+        lambda signals, state, *, now=None: captured.append(
+            [s.get("id") for s in signals if s.get("source") != "backtest"]
+        ) or {"sent": 0, "dry_run": 0, "closed": 0, "failed": 0, "skipped": 0})
     res = forward.tick(now=now, allow_network=False, symbols=["BTCUSD"])
-    assert res["created"] >= 1
+    assert res["created"] == 0
+    assert res["skipped_reasons"].get("late_skip", 0) >= 1
+    assert res["errors"] == []
     sigs = [s for s in journal.load_signals() if s.get("source") == "forward"]
-    assert sigs and all(s["late"] is True for s in sigs)
+    assert sigs == []
+    assert captured == [[]]
+    assert res["alerts"]["sent"] == 0
     st = forward.forward_status(period="all", now=now)
-    assert st["sample"]["n_late"] == len(sigs)
-    assert st["sample"]["n_live"] == 0
-    assert st["sample"]["n_signals"] == len(sigs)
+    assert st["sample"]["n_signals"] == 0
+    assert st["sample"]["n_late"] == 0
     assert st["summary"]["n"] == 0
-    assert any("не входят в живую выборку" in c for c in st["caveats"])
-    st2 = forward.forward_status(period="all", now=now, include_late=True)
-    assert any("включены в выборку" in c for c in st2["caveats"])
+
+
+def _orb_15m_bars():
+    start = int(datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc).timestamp())
+    bars = [{"time": start + i * 900, "open": 100.0, "high": 100.4,
+             "low": 99.6, "close": 100.0, "volume": 100.0} for i in range(60)]
+    bars.append({"time": start + 60 * 900, "open": 100.0, "high": 100.8,
+                 "low": 99.4, "close": 100.2, "volume": 100.0})
+    bars.append({"time": start + 61 * 900, "open": 100.2, "high": 101.6,
+                 "low": 100.1, "close": 101.4, "volume": 100.0})
+    bars.append({"time": start + 62 * 900, "open": 101.4, "high": 101.6,
+                 "low": 101.2, "close": 101.5, "volume": 100.0})
+    return bars
+
+
+def test_fresh_signal_created_and_alerted_but_stale_not(forward_env, monkeypatch):
+    from liquidity_desk.desk import context
+    bars = _orb_15m_bars()
+    now = datetime(2026, 12, 1, 7, 35, tzinfo=timezone.utc)
+    cache = forward_env["tmp"] / "cache"
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / "EURUSD_15m.json").write_text(json.dumps({
+        "symbol": "EURUSD", "tf": "15m", "provider": "test",
+        "fetched_at": now.timestamp(), "bars": bars}), encoding="utf-8")
+    captured = []
+
+    def fake_process(signals, state, *, now=None):
+        captured.append([s.get("id") for s in signals
+                         if s.get("source") != "backtest"])
+        return {"sent": 0, "dry_run": 1, "closed": 0, "failed": 0, "skipped": 0}
+
+    monkeypatch.setattr(forward.notify_mod, "process_signals", fake_process)
+    res = forward.tick(now=now, allow_network=False, symbols=["EURUSD"])
+    assert res["errors"] == []
+    assert res["created"] == 1
+    sigs = [s for s in journal.load_signals() if s.get("source") == "forward"]
+    assert len(sigs) == 1
+    assert sigs[0]["rule_id"] == "orb_m15"
+    assert sigs[0]["late"] is False
+    assert sigs[0]["entry"]["price"] == pytest.approx(101.4)
+    assert sigs[0]["invalidation"]["price"] == pytest.approx(99.4)
+    assert captured[-1] == [sigs[0]["id"]]
+
+    # тот же сигнальный бар, но кэш устарел (последний закрытый бар старше tf):
+    # не создаём и не алертим
+    stale_cache = forward_env["tmp"] / "stale_cache"
+    stale_cache.mkdir(parents=True, exist_ok=True)
+    stale_bars = bars[:62]
+    (stale_cache / "EURUSD_15m.json").write_text(json.dumps({
+        "symbol": "EURUSD", "tf": "15m", "provider": "test",
+        "fetched_at": now.timestamp(), "bars": stale_bars}), encoding="utf-8")
+    monkeypatch.setenv("LD_DESK_CACHE_DIR", str(stale_cache))
+    monkeypatch.setenv("LD_DESK_FORWARD_STATE",
+                       str(forward_env["tmp"] / "forward_stale.json"))
+    later = datetime(2026, 12, 1, 7, 50, tzinfo=timezone.utc)
+    res2 = forward.tick(now=later, allow_network=False, symbols=["EURUSD"])
+    assert res2["created"] == 0
+    assert res2["skipped_reasons"].get("late_skip", 0) >= 1
+    assert len([s for s in journal.load_signals()
+                if s.get("source") == "forward"]) == 1
+    assert captured[-1] == [sigs[0]["id"]]
+
+
+def test_forward_filter_rejects_cost_and_risk(monkeypatch):
+    from liquidity_desk.desk import context
+
+    def make_bars(*, high, low, signal_close, next_open):
+        start = int(datetime(2026, 11, 30, 16, 0, tzinfo=timezone.utc).timestamp())
+        bars = [{"time": start + i * 900, "open": 50000.0, "high": high,
+                 "low": low, "close": 50000.0, "volume": 100.0}
+                for i in range(60)]
+        bars.append({"time": start + 60 * 900, "open": 50000.0, "high": high,
+                     "low": low, "close": 50000.0, "volume": 100.0})
+        bars.append({"time": start + 61 * 900, "open": 50000.0,
+                     "high": signal_close + 5.0, "low": 49995.0,
+                     "close": signal_close, "volume": 100.0})
+        bars.append({"time": start + 62 * 900, "open": next_open,
+                     "high": next_open + 10.0, "low": next_open - 5.0,
+                     "close": next_open + 5.0, "volume": 100.0})
+        return bars
+
+    now = datetime(2026, 12, 1, 7, 35, tzinfo=timezone.utc)
+    # cost_r = 50000*0.0020283/30 = 3.38R > 0.5R (risk/entry 0.06% проходит)
+    cost_bars = make_bars(high=50010.0, low=49990.0, signal_close=50015.0,
+                          next_open=50020.0)
+    monkeypatch.setattr(context, "load_bars",
+                        lambda symbol, tf="15m", **kw: {"bars": cost_bars}
+                        if tf == "15m" else {"bars": []})
+    reasons = []
+    sigs = forward._scan_symbol("BTCUSD", now, "fwd_cost", reasons=reasons)
+    assert [s for s in sigs if s["rule_id"] == "orb_m15"] == []
+    assert "cost_r_above_0.5R" in reasons
+
+    # risk/entry = 1.1/50000 = 0.0022% < 0.05%
+    risk_bars = make_bars(high=50000.0, low=49999.5, signal_close=50000.5,
+                          next_open=50000.6)
+    monkeypatch.setattr(context, "load_bars",
+                        lambda symbol, tf="15m", **kw: {"bars": risk_bars}
+                        if tf == "15m" else {"bars": []})
+    reasons2 = []
+    sigs2 = forward._scan_symbol("BTCUSD", now, "fwd_risk", reasons=reasons2)
+    assert [s for s in sigs2 if s["rule_id"] == "orb_m15"] == []
+    assert "risk_distance_below_0.05pct" in reasons2
+
+
+def test_prune_invalid_removes_only_bad_forward_and_cleans_alerts(
+        forward_env, capsys):
+    tmp = forward_env["tmp"]
+    now = datetime(2027, 1, 1, 14, 0, tzinfo=timezone.utc)
+    future = iso_utc(now.timestamp() + 86400)
+    past = iso_utc(now.timestamp() - 3600)
+
+    def fwd(sid, *, rule="orb_m15", symbol="EURUSD", tf="15m",
+            entry=100.0, stop=99.5, late=False, expires=future):
+        return {
+            "id": sid, "source": "forward", "rule_id": rule, "symbol": symbol,
+            "tf": tf, "direction": "long", "status": "triggered",
+            "entry": {"price": entry, "zone": None},
+            "invalidation": {"price": stop, "reason": "стоп"},
+            "targets": [{"price": entry + 2 * (entry - stop), "label": "TP1",
+                         "r": 2.0}],
+            "late": late, "expires_at_utc": expires,
+            "known_at_utc": iso_utc(now.timestamp() - 3600),
+            "created_at_utc": iso_utc(now.timestamp() - 3500),
+            "detected_at_utc": iso_utc(now.timestamp() - 3500),
+            "window_bars": 32, "outcome": None, "rule_version": "1",
+        }
+
+    backtest_line = json.dumps({
+        "id": "bt_keep_1", "source": "backtest", "rule_id": "orb_m15",
+        "symbol": "EURUSD", "tf": "15m", "status": "closed_tp",
+        "outcome": {"r": 1.5, "reason": "tp"},
+    }, ensure_ascii=False)
+    rows = [
+        backtest_line,
+        json.dumps(fwd("fwd_valid"), ensure_ascii=False),
+        json.dumps(fwd("fwd_late", late=True), ensure_ascii=False),
+        json.dumps(fwd("fwd_expired", expires=past), ensure_ascii=False),
+        json.dumps(fwd("fwd_cost", symbol="BTCUSD", entry=50000.0,
+                       stop=49970.0), ensure_ascii=False),
+        json.dumps(fwd("fwd_risk", entry=100.0, stop=99.98), ensure_ascii=False),
+        json.dumps(fwd("fwd_d1_late", rule="d1_breakout", tf="1d", late=True),
+                   ensure_ascii=False),
+    ]
+    jpath = journal.journal_path()
+    jpath.parent.mkdir(parents=True, exist_ok=True)
+    jpath.write_text("\n".join(rows) + "\n", encoding="utf-8")
+    state = {
+        "alerts": {rid: {"symbol": "EURUSD", "message_id": i + 1}
+                   for i, rid in enumerate(["fwd_valid", "fwd_late",
+                                            "fwd_expired", "fwd_cost",
+                                            "fwd_risk", "fwd_d1_late"])},
+        "signals_total": 6, "runs": 3,
+    }
+    forward.state_path().write_text(json.dumps(state), encoding="utf-8")
+
+    dry = forward.prune_invalid(dry_run=True, now=now)
+    assert dry["removed_n"] == 4
+    reasons = {r["id"]: r["reason"] for r in dry["removed"]}
+    assert reasons == {
+        "fwd_late": "late_skip",
+        "fwd_expired": "expired",
+        "fwd_cost": "cost_r_above_0.5R",
+        "fwd_risk": "risk_distance_below_0.05pct",
+    }
+    assert dry["kept_forward"] == 2
+    assert jpath.read_text(encoding="utf-8") == "\n".join(rows) + "\n"
+    assert dry["backup"] is None
+    assert json.loads(forward.state_path().read_text(encoding="utf-8"))["alerts"]
+
+    rc = forward.main(["--prune-invalid", "--dry-run"])
+    assert rc == 0
+    cli_dry = json.loads(capsys.readouterr().out)
+    assert cli_dry["dry_run"] is True and cli_dry["removed_n"] == 4
+
+    res = forward.prune_invalid(now=now)
+    assert res["removed_n"] == 4
+    assert res["kept_forward"] == 2
+    assert res["alerts_removed"] == ["fwd_cost", "fwd_expired", "fwd_late",
+                                     "fwd_risk"]
+    text_after = jpath.read_text(encoding="utf-8")
+    assert backtest_line in text_after.splitlines()
+    for rid in ("fwd_valid", "fwd_d1_late"):
+        assert rid in text_after
+    for rid in ("fwd_late", "fwd_expired", "fwd_cost", "fwd_risk"):
+        assert rid not in text_after
+    backup = Path(res["backup"])
+    assert backup.is_file()
+    assert backup.read_text(encoding="utf-8") == "\n".join(rows) + "\n"
+    state_after = json.loads(forward.state_path().read_text(encoding="utf-8"))
+    assert sorted(state_after["alerts"]) == ["fwd_d1_late", "fwd_valid"]
+    assert state_after["signals_total"] == 2
+    assert Path(res["state_backup"]).is_file()
+
+    again = forward.prune_invalid(now=now)
+    assert again["removed_n"] == 0
+    assert again["backup"] is None
+    assert jpath.read_text(encoding="utf-8") == text_after
 
 
 def test_forward_status_live_vs_late_closed_and_filters(forward_env):

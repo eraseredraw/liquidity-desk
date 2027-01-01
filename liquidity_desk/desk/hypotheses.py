@@ -29,8 +29,10 @@ PBO<0.5, >=6/10 символов, >=50% лет), rejected (иначе).
 Хранилище: var/desk_hypotheses.json (schema hypotheses_v1, атомарная запись).
 Продвижение: promote(id) только для candidate → var/desk_hyp_forward.json;
 форвардный paper-трекинг tick_forward() пишет сигналы/грейды в ОТДЕЛЬНЫЙ
-append-only var/desk_hyp_forward.jsonl (прод-журнал var/desk_predictions.jsonl,
-rulebook, accuracy, Telegram-алерты и дайджест не затрагиваются).
+var/desk_hyp_forward.jsonl (одна JSON-строка на уникальный сигнал, атомарная
+перезапись, закрытые записи не перегрейдятся; прод-журнал
+var/desk_predictions.jsonl, rulebook, accuracy, Telegram-алерты и дайджест не
+затрагиваются).
 
 CLI: python -m liquidity_desk.desk.hypotheses run [--registry hypotheses]
      [--symbols EURUSD,BTCUSD] [--json] [--offline] [--refresh]
@@ -68,6 +70,7 @@ ENV_REGISTRY_DIR = "LD_DESK_HYPOTHESES_DIR"
 ENV_STORE = "LD_DESK_HYPOTHESES"
 ENV_FORWARD = "LD_DESK_HYP_FORWARD"
 ENV_FORWARD_JOURNAL = "LD_DESK_HYP_FORWARD_JOURNAL"
+ENV_FORWARD_LOG_ALIAS = "LD_DESK_HYP_FORWARD_LOG"
 
 SCHEMA_VERSION = "hypotheses_v1"
 FORWARD_SCHEMA_VERSION = "hyp_forward_v1"
@@ -167,7 +170,10 @@ def forward_path(path: str | Path | None = None) -> Path:
 def forward_journal_path(path: str | Path | None = None) -> Path:
     if path is not None:
         return Path(path)
-    return _env_path(ENV_FORWARD_JOURNAL, DEFAULT_FORWARD_JOURNAL)
+    val = os.environ.get(ENV_FORWARD_JOURNAL, "").strip()
+    if not val:
+        val = os.environ.get(ENV_FORWARD_LOG_ALIAS, "").strip()
+    return Path(val) if val else DEFAULT_FORWARD_JOURNAL
 
 
 # ── реестр: валидация и нормализация ────────────────────────────────────────
@@ -267,8 +273,8 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
                 errors.append(f"{prefix}.buffer_atr: нужно число >= 0")
         elif stype == "fixed_pct":
             pct = spec.get("pct")
-            if not _is_num(pct) or not (0 < float(pct) <= 50):
-                errors.append(f"{prefix}.pct: нужно число в (0, 50] (проценты цены, 1.0 = 1%)")
+            if not _is_num(pct) or not (0 < float(pct) < 1):
+                errors.append(f"{prefix}.pct: нужно число в (0, 1) — доля цены, 0.05 = 5%")
     elif kind == "target":
         ttype = spec.get("type")
         if ttype not in TARGET_TYPES:
@@ -519,7 +525,14 @@ def load_hyp_bars(symbol: str, tf: str, *, allow_network: bool = False,
     hd = _hypothesis_data_module()
     if hd is not None and callable(getattr(hd, "load_bars", None)):
         try:
-            rows = hd.load_bars(sym, tf_l, allow_network=allow_network, refresh=refresh)
+            kwargs: dict[str, Any] = {"allow_network": allow_network, "refresh": refresh}
+            if now is not None:
+                kwargs["now"] = now
+            try:
+                rows = hd.load_bars(sym, tf_l, **kwargs)
+            except TypeError:
+                rows = hd.load_bars(sym, tf_l, allow_network=allow_network,
+                                    refresh=refresh)
             bars = _normalize_bars(rows, tf_l, now=now)
             if bars:
                 return bars
@@ -542,7 +555,11 @@ def load_funding(symbol: str, *, allow_network: bool = True) -> list[dict]:
     hd = _hypothesis_data_module()
     if hd is not None and callable(getattr(hd, "funding_history", None)):
         try:
-            rows = hd.funding_history(str(symbol).upper(), days=365)
+            try:
+                rows = hd.funding_history(str(symbol).upper(), days=365,
+                                          allow_network=allow_network)
+            except TypeError:
+                rows = hd.funding_history(str(symbol).upper(), days=365)
             out = []
             for row in rows or []:
                 try:
@@ -1014,7 +1031,7 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
         risk_dist = (entry - stop) * side
     elif stype == "fixed_pct":
         pct = float(stop_spec["pct"])
-        stop = entry * (1.0 - side * pct / 100.0)
+        stop = entry * (1.0 - side * pct)
         risk_dist = (entry - stop) * side
     else:
         return None
@@ -1761,11 +1778,27 @@ def _read_jsonl(path: Path) -> list[dict]:
     return out
 
 
-def _append_jsonl(path: Path, row: dict) -> None:
+def _write_forward_journal(path: Path, records: dict[str, dict]) -> None:
+    """Атомарно записать журнал: одна JSON-строка на уникальный сигнал.
+
+    Снимок (а не event-log) — так API и статистика считают n_open/n_closed
+    по строкам; закрытые записи не перегрейдятся (tick их не меняет).
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    line = json.dumps(row, ensure_ascii=False, sort_keys=True) + "\n"
-    with path.open("a", encoding="utf-8") as fh:
-        fh.write(line)
+    ordered = sorted(records.values(), key=lambda r: (
+        int(r.get("signal_bar_time") or 0), str(r.get("id") or "")))
+    text = "".join(json.dumps(r, ensure_ascii=False, sort_keys=True) + "\n"
+                   for r in ordered)
+    tmp = path.with_name(f".{path.name}.tmp-{os.getpid()}-{time.time_ns()}")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 _FORWARD_IMMUTABLE = (
@@ -2196,8 +2229,9 @@ def tick_forward(now_dt: Any = None, *, allow_network: bool = True,
     """Тик форвардного paper-трекинга продвинутых гипотез.
 
     Сканирует последний закрытый бар (движок с allow_last), пишет сигналы и
-    грейды stop-first в отдельный append-only var/desk_hyp_forward.jsonl,
-    закрытые записи не перегрейдит. Прод-журнал/rulebook/алерты не трогает.
+    грейды stop-first в отдельный var/desk_hyp_forward.jsonl (одна строка на
+    уникальный сигнал, атомарная перезапись; закрытые записи не перегрейдятся).
+    Прод-журнал/rulebook/алерты не трогает.
     """
     now = utc_now(now_dt)
     fp = forward_path(forward_file)
@@ -2222,7 +2256,7 @@ def tick_forward(now_dt: Any = None, *, allow_network: bool = True,
     journal = load_forward_journal(jp)
     created = updated = graded = scanned = 0
     errors: list[str] = []
-    pending_appends: list[tuple[dict, str]] = []
+    journal_changed = False
 
     for hid, meta in sorted(promoted.items()):
         defn = meta.get("definition")
@@ -2273,37 +2307,31 @@ def tick_forward(now_dt: Any = None, *, allow_network: bool = True,
                     continue
                 if prev is None:
                     created += 1
-                    event = "created"
-                else:
-                    changed = False
-                    for key in ("status", "entry", "stop", "target", "exit_utc",
-                                "exit_price", "exit_reason", "net_r", "gross_r",
-                                "cost_r", "bars_held", "entry_utc", "exit_time"):
-                        if prev.get(key) != rec.get(key):
-                            changed = True
-                            break
-                    if not changed:
-                        continue
-                    updated += 1
-                    if rec.get("status") == "closed" and prev.get("status") != "closed":
+                    if rec.get("status") == "closed":
                         graded += 1
-                        event = "closed"
-                    else:
-                        event = "updated"
-                if prev is None and rec.get("status") == "closed":
+                    journal[rid] = rec
+                    journal_changed = True
+                    continue
+                changed = False
+                for key in ("status", "entry", "stop", "target", "exit_utc",
+                            "exit_price", "exit_reason", "net_r", "gross_r",
+                            "cost_r", "bars_held", "entry_utc", "exit_time"):
+                    if prev.get(key) != rec.get(key):
+                        changed = True
+                        break
+                if not changed:
+                    continue
+                updated += 1
+                if rec.get("status") == "closed" and prev.get("status") != "closed":
                     graded += 1
-                    event = "closed"
-                row = dict(rec)
-                row["event"] = event
-                pending_appends.append((row, rid))
-                journal[rid] = row
+                journal[rid] = rec
+                journal_changed = True
 
-    for row, _rid in pending_appends:
+    if journal_changed:
         try:
-            _append_jsonl(jp, row)
+            _write_forward_journal(jp, journal)
         except OSError as exc:
-            errors.append(f"journal append: {exc}")
-            break
+            errors.append(f"journal write: {exc}")
 
     all_rows = list(journal.values())
     by_hyp: dict[str, list[dict]] = {}

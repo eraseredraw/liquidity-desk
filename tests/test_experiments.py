@@ -654,3 +654,44 @@ def test_late_flag_in_builder_and_report(exp_env):
     v_late = next(x for x in rep_late["variants"]
                   if x["experiment_id"] == "exp_orb_wide_maker")
     assert v_late["open"] == 1 and v_late["late"] == 1
+
+
+def test_scan_skips_stale_bar_and_cost_risk_filters(exp_env):
+    bars = _orb_bars()
+    stale_now = datetime(2026, 12, 1, 7, 50, tzinfo=timezone.utc)
+    _write_cache(exp_env / "cache", "EURUSD", "15m", bars[:62],
+                 stale_now.timestamp())
+    res = exp_mod.tick(now=stale_now, allow_network=False, symbols=["EURUSD"])
+    assert res["created"] == 0
+    assert res["skipped_reasons"].get("late_skip") == 2
+    assert exp_mod.load_signals() == []
+
+    def make_bars(high, low, signal_close, next_open):
+        start = _ts(2026, 11, 30, 16, 0)
+        rows = [{"time": start + i * 900, "open": 50000.0, "high": high,
+                 "low": low, "close": 50000.0, "volume": 100.0}
+                for i in range(60)]
+        rows.append({"time": start + 60 * 900, "open": 50000.0,
+                     "high": high, "low": low, "close": 50000.0,
+                     "volume": 100.0})
+        rows.append({"time": start + 61 * 900, "open": 50000.0,
+                     "high": signal_close + 5.0, "low": 49995.0,
+                     "close": signal_close, "volume": 100.0})
+        rows.append({"time": start + 62 * 900, "open": next_open,
+                     "high": next_open + 10.0, "low": next_open - 5.0,
+                     "close": next_open + 5.0, "volume": 100.0})
+        return rows
+
+    now = datetime(2026, 12, 1, 7, 35, tzinfo=timezone.utc)
+    cost_bars = make_bars(50010.0, 49990.0, 50015.0, 50020.0)
+    _write_cache(exp_env / "cache", "BTCUSD", "15m", cost_bars, now.timestamp())
+    res_cost = exp_mod.tick(now=now, allow_network=False, symbols=["BTCUSD"])
+    assert res_cost["created"] == 0
+    assert res_cost["skipped_reasons"].get("cost_r_above_0.5R") == 1
+
+    risk_bars = make_bars(50000.0, 49999.5, 50000.5, 50000.6)
+    _write_cache(exp_env / "cache", "BTCUSD", "15m", risk_bars, now.timestamp())
+    res_risk = exp_mod.tick(now=now, allow_network=False, symbols=["BTCUSD"])
+    assert res_risk["created"] == 0
+    assert res_risk["skipped_reasons"].get("risk_distance_below_0.05pct") == 1
+    assert exp_mod.load_signals() == []

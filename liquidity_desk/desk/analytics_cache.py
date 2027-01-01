@@ -118,14 +118,16 @@ def _validation_sources_sig() -> list:
 
 
 def accuracy_base(*, source: str = "backtest", now: Any = None) -> dict:
+    from liquidity_desk.desk import accuracy as accuracy_mod
     src = "backtest" if str(source or "backtest") == "backtest" else "forward"
 
     def build():
-        from liquidity_desk.desk import accuracy as accuracy_mod
         return accuracy_mod.build_accuracy(journal_mod.load_signals(),
                                            source=src, now=utc_now(now))
     name = "accuracy" if src == "backtest" else "accuracy_forward"
-    return cached_payload(name, build, now=now)
+    version_key = {"schema": accuracy_mod.SCHEMA_VERSION,
+                   "slices": accuracy_mod.SLICES_VERSION}
+    return cached_payload(name, build, key_extra=version_key, now=now)
 
 
 def accuracy_payload(*, rule_id: str | None = None, symbol: str | None = None,
@@ -148,7 +150,9 @@ def accuracy_payload(*, rule_id: str | None = None, symbol: str | None = None,
         groups = [g for g in groups if str(g.get("tf") or "").lower() == tfl]
         calibration = [c for c in calibration
                        if str(c.get("tf") or "").lower() == tfl]
+    from liquidity_desk.desk import accuracy as accuracy_mod
     return {
+        "schema_version": accuracy_mod.SCHEMA_VERSION,
         "generated_at_utc": iso_utc(now or utc_now()),
         "source": src,
         "groups": groups,

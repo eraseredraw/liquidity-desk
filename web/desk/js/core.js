@@ -517,6 +517,72 @@
     return out;
   }
 
+  /* --- accuracy slices (session / volatility / regime) --- */
+  var SLICE_MIN_N = 10;
+  var SLICE_SESSION_RU = { asia: "Азия", london: "Лондон", ny: "Нью-Йорк", off: "Тихоокеанский переход" };
+  var SLICE_VOL_RU = { low: "Низкая", mid: "Средняя", high: "Высокая" };
+  var SLICE_REGIME_RU = { trend_up: "Тренд вверх", trend_down: "Тренд вниз", range: "Диапазон" };
+
+  function sliceChip(label, b) {
+    var n = b && isNum(b.n) ? Number(b.n) : 0;
+    var low = n < SLICE_MIN_N || (b && b.low_sample === true);
+    var name = '<span class="ld-slice-name">' + esc(label) + "</span>";
+    if (low) {
+      return '<span class="ld-slice" data-low="true">' + name +
+        ' <span class="dim">мало данных (n=' + esc(fmtNum(n, 0)) + ")</span></span>";
+    }
+    var hit = isNum(b.hit) ? fmtRate(b.hit) : "—";
+    var avg = isNum(b.avg_r_net) ? fmtR(b.avg_r_net) : "—";
+    var oos = isNum(b.oos_n) && Number(b.oos_n) > 0 && isNum(b.oos_avg_r_net)
+      ? " · OOS n=" + fmtNum(b.oos_n, 0) + " · " + fmtR(b.oos_avg_r_net) : "";
+    var tip = label + " · n=" + fmtNum(n, 0) + " · hit " + hit + " · avg R " + avg + oos;
+    return '<span class="ld-slice" title="' + esc(tip) + '">' + name +
+      ' <span class="num">' + esc(hit) + "</span>" +
+      ' <span class="dim">n=' + esc(fmtNum(n, 0)) + " · " + rHtml(b.avg_r_net) + "</span></span>";
+  }
+
+  function sliceRow(title, map, labels, order) {
+    if (!map || typeof map !== "object") return "";
+    var keys = order.filter(function (k) { return map[k] && typeof map[k] === "object"; });
+    if (!keys.length) return "";
+    return '<div class="ld-slices-row"><span class="ld-sec-label">' + esc(title) + "</span>" +
+      '<div class="ld-slices-chips">' + keys.map(function (k) {
+        return sliceChip(labels[k] || k, map[k]);
+      }).join("") + "</div></div>";
+  }
+
+  function slicesHtml(group, opts) {
+    if (!group || !group.slices || typeof group.slices !== "object") return "";
+    var v = group.verdict;
+    if (!(opts && opts.anyVerdict === true) && v !== "active" && v !== "probation") return "";
+    var sl = group.slices;
+    var rows = [
+      sliceRow("Сессия входа", sl.by_session, SLICE_SESSION_RU, ["asia", "london", "ny", "off"]),
+      sliceRow("Волатильность (ATR/цена)", sl.by_volatility, SLICE_VOL_RU, ["low", "mid", "high"]),
+      sliceRow("Режим рынка", sl.by_regime, SLICE_REGIME_RU, ["trend_up", "trend_down", "range"])
+    ].filter(Boolean);
+    if (!rows.length) return "";
+    return '<div class="ld-slices">' + rows.join("") + "</div>";
+  }
+
+  function slicesCard(group) {
+    var inner = slicesHtml(group);
+    if (!inner) return "";
+    var title = [group.setup_name || group.rule_id || "—",
+      group.symbol ? pairLabel(group.symbol) : "", group.tf || ""].filter(Boolean).join(" · ");
+    return '<article class="ld-slices-card">' +
+      '<div class="ld-slices-head"><span class="ld-rule-name">' + esc(title) + "</span> " +
+      verdictBadge(group.verdict) + "</div>" + inner + "</article>";
+  }
+
+  function slicesListHtml(groups) {
+    var list = Array.isArray(groups) ? groups.filter(Boolean) : [];
+    var cards = list.map(slicesCard).filter(Boolean);
+    if (!cards.length) return "";
+    return cards.join("") +
+      '<div class="hint">Волатильность — тертили ATR/цены внутри группы. При n &lt; 10 — «мало данных», выводы не делаются. Режим рынка показывается, если он записан в контексте сигнала.</div>';
+  }
+
   /* --- routing --- */
   function parseRoute(hash) {
     var h = String(hash || "").replace(/^#/, "");
@@ -650,6 +716,9 @@
   LD.trainingOf = trainingOf;
   LD.riskUsage = riskUsage;
   LD.positionSize = positionSize;
+  LD.slicesHtml = slicesHtml;
+  LD.slicesCard = slicesCard;
+  LD.slicesListHtml = slicesListHtml;
   LD.parseRoute = parseRoute;
   LD.routeHash = routeHash;
   LD.I18N = I18N;

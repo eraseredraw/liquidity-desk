@@ -833,6 +833,43 @@ p { margin: 0; }
 .ld-rule-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: var(--sp-2); }
 .ld-rule-name { font-weight: 600; font-size: var(--fs-14); }
 
+/* ---------- accuracy slices (session / volatility / regime) ---------- */
+.ld-slices-card {
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  padding: var(--sp-3);
+  margin-bottom: var(--sp-3);
+  background: var(--surface2);
+}
+.ld-slices-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: var(--sp-2); }
+.ld-slices { display: flex; flex-direction: column; gap: 6px; }
+.ld-slices-row { display: flex; align-items: baseline; gap: var(--sp-3); flex-wrap: wrap; }
+.ld-slices-row .ld-sec-label { flex: 0 0 176px; }
+.ld-slices-chips { display: flex; flex-wrap: wrap; gap: 6px 10px; min-width: 0; }
+.ld-slice {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 9px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  font-size: var(--fs-12);
+  max-width: 100%;
+}
+.ld-slice-name { color: var(--mut); }
+.ld-slice .num { font-family: var(--font-num); }
+.ld-slice[data-low="true"] { border-style: dashed; }
+.ld-slice[data-low="true"] .dim { font-size: var(--fs-11); }
+.ld-slices-block {
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-2);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 /* ---------- risk ---------- */
 .ld-risk-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--sp-4); align-items: start; }
 .ld-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--sp-3); }
@@ -1059,6 +1096,8 @@ p { margin: 0; }
   .ld-trainer-controls { position: sticky; bottom: 0; padding: 10px; border-radius: var(--r-md); }
   .ld-controls-row .btn { flex: 1 1 auto; }
   .ld-kv-grid { grid-template-columns: minmax(0, 1fr); }
+  .ld-slices-row .ld-sec-label { flex: 0 0 100%; }
+  .ld-slice { border-radius: var(--r-sm); }
   .ld-levels { grid-template-columns: minmax(0, 1fr); }
   .ld-save-bar { flex-direction: column; align-items: stretch; }
   .ld-save-actions { justify-content: stretch; }

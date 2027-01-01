@@ -12,12 +12,18 @@ from datetime import datetime, timezone
 from typing import Any
 
 from liquidity_desk.desk.models import (
-    CLOSED_STATUSES, finite, iso_utc, utc_now,
+    CLOSED_STATUSES, finite, iso_utc, parse_iso, tf_seconds, utc_now,
 )
 
 MIN_N = 30
 MIN_OOS_N = 10
 OOS_FRACTION = 0.7
+SCHEMA_VERSION = "1.3"
+SLICES_VERSION = "slices_v1"
+SLICE_MIN_N = 10
+SESSION_KEYS = ("asia", "london", "ny", "off")
+VOLATILITY_KEYS = ("low", "mid", "high")
+REGIME_KEYS = ("trend_up", "trend_down", "range")
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -195,6 +201,167 @@ def group_stats(records: list[dict], *, source: str = "backtest") -> dict:
     }
 
 
+def _entry_dt(sig: dict) -> datetime | None:
+    dt = parse_iso(sig.get("known_at_utc") or sig.get("created_at_utc"))
+    if dt is not None:
+        return dt
+    if finite(sig.get("bar_time")):
+        step = tf_seconds(sig.get("tf"), default=900)
+        return datetime.fromtimestamp(float(sig["bar_time"]) + step, timezone.utc)
+    return None
+
+
+def _session_of(sig: dict) -> str | None:
+    """Сессия входа по UTC-часу (границы из core/sessions.py)."""
+    dt = _entry_dt(sig)
+    if dt is None:
+        return None
+    try:
+        from liquidity_desk.core.sessions import SESSIONS_UTC
+    except Exception:
+        SESSIONS_UTC = ((0, 7, ""), (7, 13, ""), (13, 21, ""), (21, 24, ""))
+    hour = dt.hour
+    for idx, window in enumerate(SESSIONS_UTC):
+        start, end = int(window[0]), int(window[1])
+        if start <= hour < end:
+            return SESSION_KEYS[min(idx, len(SESSION_KEYS) - 1)]
+    return SESSION_KEYS[-1]
+
+
+def _atr_pct(sig: dict) -> float | None:
+    """ATR/цена на входе, % — из сохранённого context.atr и entry.price."""
+    ctx = sig.get("context") if isinstance(sig.get("context"), dict) else {}
+    entry = sig.get("entry") if isinstance(sig.get("entry"), dict) else {}
+    atr = ctx.get("atr")
+    price = entry.get("price")
+    if not finite(atr) or not finite(price) or float(price) <= 0:
+        return None
+    val = float(atr) / float(price) * 100.0
+    return val if math.isfinite(val) and val > 0 else None
+
+
+def _regime_of(sig: dict) -> str | None:
+    """Режим из контекста сигнала (если backfill/forward его пишет)."""
+    ctx = sig.get("context") if isinstance(sig.get("context"), dict) else {}
+    raw = ctx.get("regime")
+    if isinstance(raw, dict):
+        raw = raw.get("trend")
+    for key in ("regime_trend", "trend", "market_regime", "htf_bias", "bias"):
+        if raw is None:
+            raw = ctx.get(key)
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if text in ("trend_up", "up", "uptrend", "bullish", "bull", "long"):
+        return "trend_up"
+    if text in ("trend_down", "down", "downtrend", "bearish", "bear", "short"):
+        return "trend_down"
+    if text in ("range", "flat", "sideways", "neutral", "mixed"):
+        return "range"
+    return None
+
+
+def _vol_bucket(value: float, cut_low: float | None, cut_high: float | None) -> str:
+    if cut_low is None or cut_high is None or cut_low == cut_high:
+        return "mid"
+    if value <= cut_low:
+        return "low"
+    if value > cut_high:
+        return "high"
+    return "mid"
+
+
+def _slice_metrics(records: list[dict]) -> dict:
+    """Компактные метрики среза: n, hit, avg_r_net, OOS-хвост и признак малой выборки."""
+    ordered = sorted(records, key=_chrono_key)
+    n = len(ordered)
+    hits = sum(1 for s in ordered if _is_hit(s))
+    hit = hits / n if n else None
+    rs = [float((s.get("outcome") or {}).get("r")) for s in ordered
+          if finite((s.get("outcome") or {}).get("r"))]
+    avg_r = _mean(rs)
+    split_idx = max(1, int(n * OOS_FRACTION)) if n >= 2 else n
+    oos = ordered[split_idx:]
+    oos_n = len(oos)
+    oos_rs = [float((s.get("outcome") or {}).get("r")) for s in oos
+              if finite((s.get("outcome") or {}).get("r"))]
+    oos_avg_r = _mean(oos_rs)
+    return {
+        "n": n,
+        "hits": hits,
+        "hit": round(hit, 4) if hit is not None else None,
+        "avg_r_net": round(avg_r, 4) if avg_r is not None else None,
+        "oos_n": oos_n,
+        "oos_avg_r_net": round(oos_avg_r, 4) if oos_avg_r is not None else None,
+        "low_sample": n < SLICE_MIN_N,
+    }
+
+
+def build_slices(records: list[dict]) -> dict:
+    """Срезы точности: сессия входа, волатильность (ATR/цена), режим рынка.
+
+    Чего нет в записях журнала — тот срез не считается и перечисляется в
+    omitted (никаких выдуманных режимов). Волатильность — тертили ATR/цены
+    внутри группы (правило × инструмент × ТФ), границы кладутся в ответ.
+    """
+    rows = []
+    for sig in records:
+        rows.append((sig, _session_of(sig), _atr_pct(sig), _regime_of(sig)))
+    out: dict[str, Any] = {
+        "version": SLICES_VERSION,
+        "min_n": SLICE_MIN_N,
+    }
+    omitted: list[str] = []
+
+    by_session: dict[str, dict] = {}
+    for key in SESSION_KEYS:
+        bucket = [sig for sig, sess, _, _ in rows if sess == key]
+        if bucket:
+            by_session[key] = _slice_metrics(bucket)
+    if by_session:
+        out["by_session"] = by_session
+    else:
+        omitted.append("by_session")
+
+    vol_vals = [v for _, _, v, _ in rows if v is not None]
+    if vol_vals:
+        ordered_vals = sorted(vol_vals)
+        cut_low = cut_high = None
+        if len(ordered_vals) >= 3:
+            third = len(ordered_vals) // 3
+            cut_low = ordered_vals[third - 1]
+            cut_high = ordered_vals[len(ordered_vals) - third - 1]
+        by_vol: dict[str, dict] = {}
+        for key in VOLATILITY_KEYS:
+            bucket = [sig for sig, _, v, _ in rows
+                      if v is not None and _vol_bucket(v, cut_low, cut_high) == key]
+            if bucket:
+                by_vol[key] = _slice_metrics(bucket)
+        if by_vol:
+            out["by_volatility"] = by_vol
+            out["volatility_basis"] = "atr_pct_terciles"
+            if cut_low is not None and cut_high is not None:
+                out["volatility_cuts_pct"] = [round(cut_low, 4), round(cut_high, 4)]
+        else:
+            omitted.append("by_volatility")
+    else:
+        omitted.append("by_volatility")
+
+    by_regime: dict[str, dict] = {}
+    for key in REGIME_KEYS:
+        bucket = [sig for sig, _, _, reg in rows if reg == key]
+        if bucket:
+            by_regime[key] = _slice_metrics(bucket)
+    if by_regime:
+        out["by_regime"] = by_regime
+    else:
+        omitted.append("by_regime")
+
+    if omitted:
+        out["omitted"] = omitted
+    return out
+
+
 def _calibration(records: list[dict]) -> dict | None:
     """Калибровка заявленной силы (strength/conviction): strong vs weak."""
     valued = [s for s in records if finite(s.get("strength"))]
@@ -257,11 +424,13 @@ def build_accuracy(signals: list[dict], *, rule_id: str | None = None,
         out_groups.append({
             "rule_id": rid, "rule_version": rver, "setup_name": setup,
             "symbol": sym, "tf": group_tf, **stats,
+            "slices": build_slices(records),
         })
         cal = _calibration(records)
         if cal is not None:
             calibration.append({"rule_id": rid, "symbol": sym, "tf": group_tf, **cal})
     return {
+        "schema_version": SCHEMA_VERSION,
         "generated_at_utc": iso_utc(now or datetime.now(timezone.utc)),
         "source": src,
         "groups": out_groups,

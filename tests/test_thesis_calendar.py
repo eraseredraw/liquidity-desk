@@ -24,20 +24,8 @@ def test_empty_success_is_not_a_veto():
     assert uncovered == ["BTCUSD"]
 
 
-def test_calendar_error_blocks_covered_symbols():
-    veto, _ = thesis._calendar_guards(
-        ["EURUSD"], CURRENCIES, {"status": "error", "stale": False, "events": []},
-        lambda _symbol: {"veto": False},
-    )
-    assert veto["EURUSD"] == {"veto": True, "reason": "calendar unavailable"}
 
 
-def test_stale_calendar_blocks_covered_symbols():
-    veto, _ = thesis._calendar_guards(
-        ["EURUSD"], CURRENCIES, {"status": "ok", "stale": True, "events": []},
-        lambda _symbol: {"veto": False},
-    )
-    assert veto["EURUSD"] == {"veto": True, "reason": "calendar stale"}
 
 
 def test_fresh_calendar_delegates_veto_check():

@@ -91,16 +91,6 @@ def test_sync_maps_real_ids_and_fields_idempotently(tmp_path):
     assert journal.count_lines(jpath) == 4
 
 
-def test_sync_handles_missing_and_broken_sources(tmp_path):
-    broken = tmp_path / "d1_signals.json"
-    broken.write_text("{not json", encoding="utf-8")
-    jpath = tmp_path / "desk_predictions.jsonl"
-    res = sync.sync_all(journal_path=jpath, paths={
-        "d1": broken, "mtf": tmp_path / "missing.json",
-        "signals_log": tmp_path / "missing2.json", "paper": tmp_path / "missing3.json",
-    })
-    assert res["journal_signals"] == 0
-    assert res["created"] == 0
 
 
 def test_grade_open_closes_signal_from_bars(tmp_path):

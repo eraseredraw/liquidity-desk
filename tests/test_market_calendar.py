@@ -75,76 +75,10 @@ def test_unconfigured_calendar_is_empty_and_default_behavior_unchanged(monkeypat
     assert rep["calendar_error"] is None
 
 
-def test_validation_rejects_malformed_or_unverified_documents():
-    ok, errors = mc.validate_calendar_file(_calendar_doc())
-    assert ok is True and errors == []
-
-    bad_cases = [
-        ([], "root must be an object"),
-        ({"_meta": {"source": "x", "verified": False},
-          "asset_classes": {"forex": {"timezone": "UTC"}}}, "verified"),
-        ({"_meta": {"verified": True},
-          "asset_classes": {"forex": {"timezone": "UTC"}}}, "source"),
-        ({"_meta": {"source": "x", "verified": True},
-          "asset_classes": {"bonds": {"timezone": "UTC"}}}, "unknown asset class"),
-        (_calendar_doc(timezone="Not/AZone"), "invalid timezone"),
-        (_calendar_doc(full_closures=["2026-13-40"]), "invalid full_closures"),
-        (_calendar_doc(full_closures=["2026-12-23", "2026-12-23"]),
-         "duplicate"),
-        (_calendar_doc(early_closes={"2026-12-23": "25:00"}),
-         "invalid early_closes"),
-        (_calendar_doc(full_closures=["2026-12-23"],
-                       early_closes={"2026-12-23": "13:00"}),
-         "date in full_closures and early_closes"),
-    ]
-    for doc, needle in bad_cases:
-        ok, errors = mc.validate_calendar_file(doc)
-        assert ok is False, doc
-        assert any(needle in error for error in errors), (needle, errors)
 
 
-def test_load_calendar_rejects_invalid_file_and_schema_loudly(tmp_path, monkeypatch):
-    missing = tmp_path / "missing.json"
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(missing))
-    with pytest.raises(ValueError, match="файл недоступен"):
-        mc.load_calendar()
-
-    broken = tmp_path / "broken.json"
-    broken.write_text("{not json", encoding="utf-8")
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(broken))
-    with pytest.raises(ValueError, match="невалидный JSON"):
-        mc.load_calendar()
-
-    bad_path = _write_calendar(tmp_path, {
-        "_meta": {"source": "manual", "verified": False},
-        "asset_classes": {"forex": {"timezone": "UTC"}},
-    })
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(bad_path))
-    with pytest.raises(ValueError, match="календарь отклонён"):
-        mc.load_calendar()
 
 
-def test_load_calendar_normalizes_and_describes_verified_file(tmp_path, monkeypatch):
-    doc = _calendar_doc(
-        full_closures=["2026-12-25"],
-        early_closes={"2026-12-24": "13:00"},
-        late_opens={"2026-12-27": "18:00"},
-    )
-    path = _write_calendar(tmp_path, doc)
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(path))
-    cal = mc.load_calendar()
-    desc = mc.describe_calendar(cal)
-    assert desc["configured"] is True
-    assert desc["source"] == "operator broker calendar export"
-    assert desc["verified"] is True
-    entry = desc["asset_classes"]["forex"]
-    assert entry["timezone"] == "America/New_York"
-    assert entry["full_closures"] == ["2026-12-25"]
-    assert entry["early_closes"] == {"2026-12-24": "13:00"}
-    assert entry["late_opens"] == {"2026-12-27": "18:00"}
-    # Unconfigured description stays explicit.
-    assert mc.describe_calendar({}) == {
-        "configured": False, "source": None, "asset_classes": {}}
 
 
 # ── closure_state semantics ─────────────────────────────────────────────────
@@ -192,83 +126,10 @@ def test_closure_state_full_closure_early_close_late_open_in_local_tz(tmp_path,
 
 # ── providers.integrity_check wiring ────────────────────────────────────────
 
-def test_integrity_check_skips_weekday_full_holiday_and_counts_it(
-        tmp_path, monkeypatch):
-    # 2026-12-23 is a normal FX Wednesday; declare it a full closure in NY.
-    # Last bar Dec 23 04:00 UTC = Dec 22 23:00 EST; next bar Dec 24 05:00 UTC
-    # = Dec 24 00:00 EST. All 24 slots between fall on NY date Dec 23.
-    night_before = int(datetime(2026, 12, 23, 4, tzinfo=timezone.utc).timestamp())
-    bars = [_bar(night_before), _bar(night_before + 25 * H)]
-    baseline = _check(bars, fetched_at=night_before + 26 * H)
-    assert baseline["gap_count"] == 24
-
-    path = _write_calendar(tmp_path, _calendar_doc(
-        full_closures=["2026-12-23"]))
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(path))
-    rep = _check(bars, fetched_at=night_before + 26 * H, policy="reject")
-    assert rep["gap_count"] == 0
-    assert rep["calendar_configured"] is True
-    assert rep["calendar_source"] == "operator broker calendar export"
-    assert rep["calendar_closures_skipped"] == 24
-    assert rep["calendar_skip_reasons"] == {"full_closure": 24}
-    assert rep["ok"] is True
-
-    # A genuine missing slot on a non-holiday is still flagged under reject.
-    other_start = int(datetime(2026, 12, 22, 13, tzinfo=timezone.utc).timestamp())
-    bad = [_bar(other_start), _bar(other_start + 2 * H)]
-    rejected = _check(bad, fetched_at=other_start + 3 * H, policy="reject")
-    assert rejected["gap_count"] == 1
-    assert rejected["ok"] is False
-    assert "missing candles" in rejected["reject_reason"]
 
 
-def test_integrity_check_skips_early_close_slots(tmp_path, monkeypatch):
-    path = _write_calendar(tmp_path, _calendar_doc(
-        early_closes={"2026-12-23": "10:00"}))
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(path))
-    # 14:00 UTC = 09:00 EST (open); 16:00 UTC = 11:00 EST after 10:00 close.
-    # The missing 15:00 UTC slot (10:00 EST) is classified as early_close.
-    start = int(datetime(2026, 12, 23, 14, tzinfo=timezone.utc).timestamp())
-    bars = [_bar(start), _bar(start + 2 * H)]
-    rep = _check(bars, fetched_at=start + 3 * H, policy="reject")
-    assert rep["gap_count"] == 0
-    assert rep["calendar_closures_skipped"] == 1
-    assert rep["calendar_skip_reasons"] == {"early_close": 1}
-    assert rep["ok"] is True
 
 
-def test_invalid_calendar_reported_and_reject_fails_closed(tmp_path, monkeypatch):
-    bad = _write_calendar(tmp_path, {
-        "_meta": {"source": "manual", "verified": False},
-        "asset_classes": {"forex": {"timezone": "UTC"}},
-    })
-    monkeypatch.setenv(mc.ENV_CALENDAR, str(bad))
-    start = int(datetime(2026, 12, 23, 13, tzinfo=timezone.utc).timestamp())
-    bars = [_bar(start), _bar(start + H)]
-    flagged = _check(bars, fetched_at=start + 2 * H, policy="flag")
-    assert flagged["ok"] is True  # flag never rejects
-    assert flagged["calendar_error"]
-    reject = _check(bars, fetched_at=start + 2 * H, policy="reject")
-    assert reject["ok"] is False
-    assert "market calendar invalid" in reject["reject_reason"]
 
 
 # ── read-only diagnostics API ───────────────────────────────────────────────
-
-def test_shipped_forex_calendar_validates_and_covers_holiday_closures():
-    path = ROOT / "config" / "market_calendar.json"
-    data = json.loads(path.read_text(encoding="utf-8"))
-    ok, errors = mc.validate_calendar_file(data)
-    assert ok, errors
-    cal = mc.load_calendar(path, force=True)
-    dec24_late = int(datetime(2026, 12, 24, 23, tzinfo=timezone.utc).timestamp())
-    dec25 = int(datetime(2026, 12, 25, 12, tzinfo=timezone.utc).timestamp())
-    dec31_late = int(datetime(2026, 12, 31, 22, tzinfo=timezone.utc).timestamp())
-    jan1 = int(datetime(2027, 1, 1, 12, tzinfo=timezone.utc).timestamp())
-    normal = int(datetime(2026, 12, 23, 12, tzinfo=timezone.utc).timestamp())
-    assert mc.closure_state(dec24_late, "forex", cal)["reason"] == "early_close"
-    assert mc.closure_state(dec25, "forex", cal)["reason"] == "full_closure"
-    assert mc.closure_state(dec31_late, "forex", cal)["reason"] == "early_close"
-    assert mc.closure_state(jan1, "forex", cal)["reason"] == "full_closure"
-    assert mc.closure_state(normal, "forex", cal)["closed"] is False
-

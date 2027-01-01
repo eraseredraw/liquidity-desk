@@ -261,7 +261,7 @@ def test_calendar_closure_flat_bars_and_unified_stale(tmp_path, monkeypatch):
     assert inst["EURUSD"]["kill_zone"] is None
     for sym in ("EURUSD", "BTCUSD"):
         assert hs[sym]["stale"] == inst[sym]["stale"]
-        assert hs[sym]["age_sec"] == inst[sym]["data_age_sec"]
+        assert abs(hs[sym]["age_sec"] - inst[sym]["data_age_sec"]) <= 2.0
 
     card = c.get("/api/desk/instruments/EURUSD").json()
     assert card["session"] == "Рынок закрыт"

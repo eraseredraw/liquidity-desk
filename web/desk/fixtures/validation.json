@@ -36,5 +36,33 @@
     "Выборка мала: XAUUSD Sweep+Reclaim n=18 < 30 — предварительно.",
     "FVG Retest помечен «не торговать»: expectancy −0.04R после издержек (n=38).",
     "Сигнал — проверяемый прогноз, а не гарантия. Точность считается автоматически по закрытым сигналам."
+  ],
+  "calibration": [
+    {
+      "rule_id": "orb_m15",
+      "symbol": "BTCUSD",
+      "tf": "15m",
+      "n": 120,
+      "threshold": 0.55,
+      "strong_n": 60,
+      "weak_n": 60,
+      "strong_hit_rate": 0.65,
+      "weak_hit_rate": 0.51,
+      "calibrated": true,
+      "note": "сильные сигналы чаще доходят до цели"
+    },
+    {
+      "rule_id": "d1_breakout",
+      "symbol": "EURUSD",
+      "tf": "1d",
+      "n": 40,
+      "threshold": 0.5,
+      "strong_n": 20,
+      "weak_n": 20,
+      "strong_hit_rate": 0.38,
+      "weak_hit_rate": 0.45,
+      "calibrated": false,
+      "note": "сильные сигналы хуже слабых"
+    }
   ]
 }

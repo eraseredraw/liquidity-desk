@@ -240,8 +240,9 @@ function trainerState(over) {
   chk(html.includes('data-trainer-setup="symbol"') && html.includes("BTC/USDT — Bitcoin") && html.includes("XAU/USD — Золото"), "trainer setup: instruments");
   chk(["15m", "1h", "4h", "1d"].every((tf) => html.includes('data-action="trainer-set-tf" data-tf="' + tf + '"')), "trainer setup: 4 timeframe chips");
   chk(html.includes('data-tf="15m" aria-pressed="true"'), "trainer setup: 15m selected by default");
-  chk(html.includes("выкл — торгую сам") && html.includes("ORB M15 · probation · предварительно (n=0)"), "trainer setup: bot rule list with probation/preliminary");
-  chk(html.includes("D1 Breakout · probation · предварительно (n=0) · недоступно на 15m"), "trainer setup: d1_breakout disabled on 15m");
+  chk(html.includes("выкл — торгую сам") && html.includes("ORB M15 · на испытании · предварительно (n=0)"), "trainer setup: bot rule list in Russian with preliminary note");
+  chk(html.includes("D1 Breakout · на испытании · предварительно (n=0) · недоступно на 15m"), "trainer setup: d1_breakout disabled on 15m");
+  chk(!html.includes(">probation<") && !html.includes(" · probation"), "trainer setup: no raw probation enum");
   chk(norm(html).includes("Доступно 5 000 баров") && html.includes("источник: cache"), "trainer setup: availability line");
   chk(html.includes("Будущее скрыто: свечи приходят только по шагу") && html.includes("не доказательство края"), "trainer setup: hidden-future hint");
   chk(html.includes("Сессий ещё нет."), "trainer setup: empty sessions state");
@@ -280,7 +281,7 @@ function trainerState(over) {
   chk(html.includes("Статистика сессии") && html.includes("Win rate") && html.includes("Max DD") && html.includes("предварительно (n=3)"), "trainer: session stats panel");
   chk(html.includes("Журнал сделок") && html.includes("trd_1"), "trainer: session journal panel");
   chk(html.includes("Журнал тренировок и статистика") && html.includes("Я vs система") && html.includes("30 дней"), "trainer: aggregate panel");
-  chk(html.includes("ORB M15") && html.includes("probation") && html.includes("не доказательство края"), "trainer: aggregate by_rule + caveats");
+  chk(html.includes("ORB M15") && html.includes("на испытании") && html.includes("не доказательство края") && !html.includes(">probation<"), "trainer: aggregate by_rule in Russian + caveats");
   chk(html.includes("Сессии") && html.includes("rps_20270101T050000Z_BTCUSD_15m_a1b2") && html.includes("trainer-delete-session"), "trainer: sessions panel");
   chk(html.includes("trainer-open-session"), "trainer: session open action");
 

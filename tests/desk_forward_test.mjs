@@ -130,7 +130,8 @@ const checkState = (over) => Object.assign({
   chk(html.includes("издержки оценочные"), "forward: costs assumption hint");
   chk(html.includes("ld-table-fwd-rules") && (html.match(/ld-table-fwd-rules[\s\S]*?<\/tbody>/)[0].match(/<tr>/g) || []).length === 4, "forward: by_rule table with 3 rows");
   chk(n.includes("orb_m15") && n.includes("v1") && n.includes("d1_breakout") && n.includes("ema_pullback_m15"), "forward: by_rule rows");
-  chk(n.includes("probation") && n.includes("insufficient") && n.includes("no_edge"), "forward: verdict badges");
+  chk(n.includes("предварительно") && n.includes("мало данных") && n.includes("не торговать"), "forward: verdict badges in Russian");
+  chk(!/\b(active|probation|insufficient|no_edge|retired)\b/.test(n.replace(/<[^>]+>/g, " ")), "forward: no raw English enum tokens");
   chk(n.includes("предварительно") && n.includes("не торговать"), "forward: preliminary + no-trade badges");
   chk(n.includes("expectancy −0.06R после издержек (n=8)"), "forward: rule caveat rendered");
   chk(html.includes("ld-table-fwd-open") && (html.match(/ld-table-fwd-open[\s\S]*?<\/tbody>/)[0].match(/<tr>/g) || []).length === 4, "forward: open positions table with 3 rows");

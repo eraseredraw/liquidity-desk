@@ -63,6 +63,10 @@
     if (!Array.isArray(ci) || ci.length < 2 || !isNum(ci[0]) || !isNum(ci[1])) return null;
     return fmtNum(Number(ci[0]) * 100, 0) + "–" + fmtNum(Number(ci[1]) * 100, 0) + "%";
   }
+  function fmtRCI(ci) {
+    if (!Array.isArray(ci) || ci.length < 2 || !isNum(ci[0]) || !isNum(ci[1])) return null;
+    return fmtR(ci[0]) + "…" + fmtR(ci[1]);
+  }
 
   function fmtR(v, digits) {
     if (!isNum(v)) return "—";
@@ -398,6 +402,89 @@
     return { tone: "good", label: "жив", alive: true, started: true };
   }
 
+  /* --- source / verdict / training / risk helpers (HOME-17 delta v1.2) --- */
+  var SOURCE_LABELS = { backtest: "бэктест", forward: "форвард", live: "живой", paper: "бумажный" };
+  var SOURCE_STATES = { backtest: "watching", forward: "triggered", live: "active", paper: "preliminary" };
+  function sourceKey(sig) {
+    if (!sig) return "";
+    if (typeof sig === "string") return sig.toLowerCase();
+    return String(sig.source || "").toLowerCase();
+  }
+  function sourceLabel(src) {
+    var k = sourceKey(src);
+    if (!k) return "—";
+    return SOURCE_LABELS[k] || k;
+  }
+  function sourceBadge(src) {
+    var k = sourceKey(src);
+    if (!k) return '<span class="dim">—</span>';
+    return statusBadge(SOURCE_STATES[k] || "watching", { label: SOURCE_LABELS[k] || k });
+  }
+  function recordedBeforeOutcome(sig) {
+    var k = sourceKey(sig);
+    return k === "forward" || k === "live";
+  }
+
+  var VERDICT_RU = { active: "можно торговать", probation: "предварительно", insufficient: "мало данных", no_edge: "не торговать", retired: "выведено" };
+  var RULE_STATUS_RU = { active: "активно", probation: "на испытании", insufficient: "мало данных", no_edge: "не торговать", retired: "выведено" };
+  var VERDICT_STATES = { active: "active", probation: "preliminary", insufficient: "no_stats", no_edge: "no_trade", retired: "closed_invalidated" };
+  function verdictLabel(v, opts) {
+    var key = String(v || "");
+    var map = opts && opts.rule ? RULE_STATUS_RU : VERDICT_RU;
+    return map[key] || (key || "—");
+  }
+  function verdictBadge(v, opts) {
+    var key = String(v || "");
+    if (!key) return '<span class="dim">—</span>';
+    var st = VERDICT_STATES[key];
+    if (!st) return '<span class="dim">' + esc(verdictLabel(key, opts)) + "</span>";
+    return statusBadge(st, { label: verdictLabel(key, opts) });
+  }
+
+  function trainingOf(obj) {
+    if (!obj || typeof obj !== "object") return null;
+    if (obj.active === true && (obj.session_id != null || obj.cursor_bar_utc != null)) return obj;
+    if (obj.training && obj.training.active === true) return obj.training;
+    if (Array.isArray(obj.instruments)) {
+      for (var i = 0; i < obj.instruments.length; i++) {
+        var tr = obj.instruments[i] && obj.instruments[i].training;
+        if (tr && tr.active === true) return tr;
+      }
+    }
+    if (Array.isArray(obj.items)) {
+      for (var j = 0; j < obj.items.length; j++) {
+        var tj = obj.items[j] && obj.items[j].training;
+        if (tj && tj.active === true) return tj;
+      }
+    }
+    return null;
+  }
+
+  function riskUsage(risk) {
+    var account = risk && risk.account ? risk.account : {};
+    var today = risk && risk.today ? risk.today : {};
+    var realized = isNum(today.realized_r) ? Number(today.realized_r) : null;
+    var openRisk = isNum(today.open_risk_r) ? Number(today.open_risk_r) : null;
+    var remApi = isNum(today.remaining_daily_r) ? Number(today.remaining_daily_r) : null;
+    var riskPct = isNum(account.risk_per_trade_pct) ? Number(account.risk_per_trade_pct) : null;
+    var dailyPct = isNum(account.daily_loss_limit_pct) ? Number(account.daily_loss_limit_pct) : null;
+    var limitR = riskPct !== null && dailyPct !== null && riskPct > 0 && dailyPct > 0 ? dailyPct / riskPct : null;
+    var realizedLoss = realized !== null && realized < 0 ? -realized : 0;
+    var usedR = (openRisk !== null ? Math.max(0, openRisk) : 0) + realizedLoss;
+    if (limitR === null && remApi !== null) limitR = remApi + usedR;
+    var remainingR = limitR !== null ? Math.max(0, limitR - usedR) : remApi;
+    var blocked = (limitR !== null && limitR > 0 && usedR >= limitR) || (limitR === null && remApi !== null && remApi <= 0);
+    var pct = limitR !== null ? (limitR > 0 ? Math.max(0, Math.min(100, usedR / limitR * 100)) : (blocked ? 100 : 0)) : null;
+    var overOpen = openRisk !== null && limitR !== null && openRisk > limitR;
+    return {
+      usedR: usedR, limitR: limitR, remainingR: remainingR, pct: pct,
+      blocked: blocked, overOpen: overOpen,
+      realizedR: realized, realizedLossR: realizedLoss, openRiskR: openRisk,
+      tradesClosed: isNum(today.trades_closed) ? Number(today.trades_closed) : null,
+      maxOpenPositions: isNum(account.max_open_positions) ? Number(account.max_open_positions) : null
+    };
+  }
+
   /* --- position sizing --- */
   function positionSize(input) {
     var equity = num(input && input.equity);
@@ -511,6 +598,7 @@
   LD.fmtPct = fmtPct;
   LD.fmtRate = fmtRate;
   LD.fmtCI = fmtCI;
+  LD.fmtRCI = fmtRCI;
   LD.fmtR = fmtR;
   LD.rTone = rTone;
   LD.rHtml = rHtml;
@@ -553,6 +641,14 @@
   LD.freshnessInfo = freshnessInfo;
   LD.isStaleNow = isStaleNow;
   LD.forwardStatus = forwardStatus;
+  LD.sourceKey = sourceKey;
+  LD.sourceLabel = sourceLabel;
+  LD.sourceBadge = sourceBadge;
+  LD.recordedBeforeOutcome = recordedBeforeOutcome;
+  LD.verdictLabel = verdictLabel;
+  LD.verdictBadge = verdictBadge;
+  LD.trainingOf = trainingOf;
+  LD.riskUsage = riskUsage;
   LD.positionSize = positionSize;
   LD.parseRoute = parseRoute;
   LD.routeHash = routeHash;

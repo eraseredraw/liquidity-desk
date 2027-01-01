@@ -337,7 +337,7 @@
     var ruleOpts = '<option value=""' + (!setup.botRuleId ? " selected" : "") + ">выкл — торгую сам</option>" + rules.map(function (r) {
       var allowed = !Array.isArray(r.tf) || !r.tf.length || r.tf.indexOf(setup.tf) !== -1;
       var n = r.stats && isNum(r.stats.n) ? Number(r.stats.n) : 0;
-      var label = (r.name || r.id) + " · " + (r.status || "probation") + (n < 30 ? " · предварительно (n=" + n + ")" : "");
+      var label = (r.name || r.id) + " · " + LD.verdictLabel(r.status || "probation", { rule: true }) + (n < 30 ? " · предварительно (n=" + n + ")" : "");
       if (!allowed) label += " · недоступно на " + setup.tf;
       return '<option value="' + esc(r.id) + '"' + (setup.botRuleId === r.id ? " selected" : "") + (allowed ? "" : " disabled") + ">" + esc(label) + "</option>";
     }).join("");
@@ -571,7 +571,7 @@
     if (botRule.rule_id) {
       var st = botRule.status || (ruleMeta && ruleMeta.status) || "probation";
       var rn = ruleMeta && ruleMeta.stats && isNum(ruleMeta.stats.n) ? Number(ruleMeta.stats.n) : null;
-      ruleLine = '<div class="hint">Правило: ' + esc((ruleMeta && ruleMeta.name) || botRule.rule_id) + " · " + esc(st) +
+      ruleLine = '<div class="hint">Правило: ' + esc((ruleMeta && ruleMeta.name) || botRule.rule_id) + " · " + esc(LD.verdictLabel(st, { rule: true })) +
         (rn !== null && rn < 30 ? " · Правило предварительное: n=" + rn + " < 30" : "") + ".</div>" +
         '<div class="hint">Бот играет по правилу ' + esc((ruleMeta && ruleMeta.name) || botRule.rule_id) + " на тех же скрытых барах.</div>";
     } else {
@@ -675,7 +675,7 @@
       if (byRule.length) {
         body += '<div class="ld-fwd-block"><div class="ld-sec-label">По правилам</div><div class="ld-table-wrap"><table class="ld-table"><thead><tr><th>Правило</th><th>n</th><th>Win rate</th><th>Avg R</th><th>Статус</th></tr></thead><tbody>' +
           byRule.map(function (r) {
-            return "<tr><td>" + esc(r.rule_id || "—") + '</td><td class="num-cell">' + (isNum(r.n) ? fmtNum(r.n, 0) : "—") + '</td><td class="num-cell">' + (isNum(r.win_rate) ? LD.fmtRate(r.win_rate) : "—") + '</td><td class="num-cell">' + (isNum(r.avg_r) ? LD.rHtml(r.avg_r) : "—") + "</td><td>" + esc(r.status || "—") + "</td></tr>";
+            return "<tr><td>" + esc(r.rule_id || "—") + '</td><td class="num-cell">' + (isNum(r.n) ? fmtNum(r.n, 0) : "—") + '</td><td class="num-cell">' + (isNum(r.win_rate) ? LD.fmtRate(r.win_rate) : "—") + '</td><td class="num-cell">' + (isNum(r.avg_r) ? LD.rHtml(r.avg_r) : "—") + "</td><td>" + (r.status ? LD.verdictBadge(r.status, { rule: true }) : "—") + "</td></tr>";
           }).join("") + "</tbody></table></div></div>";
       }
       if (Array.isArray(stats.caveats) && stats.caveats.length) {

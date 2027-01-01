@@ -70,7 +70,7 @@
     return lines.join("\n") + "\n";
   }
 
-  function filterBarHtml(state, items, shownCount) {
+  function filterBarHtml(state, items, shownCount, total) {
     var f = state.filters || defaultFilters();
     var syms = {}, rules = {};
     (items || []).forEach(function (s) {
@@ -105,7 +105,7 @@
       '<option value="long"' + (f.direction === "long" ? " selected" : "") + ">LONG</option>" +
       '<option value="short"' + (f.direction === "short" ? " selected" : "") + ">SHORT</option></select></label>" +
       oos +
-      '<span class="ld-count num">' + shownCount + " записей</span>" +
+      '<span class="ld-count num">показано ' + shownCount + " из " + (isNum(total) ? total : shownCount) + "</span>" +
       (filtersActive(f) ? '<button class="btn btn-ghost" type="button" data-action="journal-reset">' + esc(LD.t("btn.resetFilters")) + "</button>" : "") +
       '<button class="btn" type="button" data-action="export-csv"' + (shownCount ? "" : " disabled") + ">" + esc(LD.t("btn.exportCsv")) + "</button>" +
       "</div></div>";
@@ -133,7 +133,7 @@
       esc(LD.fmtDateTimeMSK(sig.known_at_utc || sig.created_at_utc)) + "</button></td>" +
       "<td>" + esc(LD.pairLabel(sig.symbol)) + "</td>" +
       "<td>" + esc(sig.tf || "—") + "</td>" +
-      "<td><div>" + esc(sig.setup_name || sig.rule_id || "—") + '</div><div class="setup-id dim mono">' + esc((sig.rule_id || "—") + "·v" + (sig.rule_version != null ? sig.rule_version : "—")) + "</div></td>" +
+      "<td><div>" + esc(sig.setup_name || sig.rule_id || "—") + " " + LD.sourceBadge(sig) + '</div><div class="setup-id dim mono">' + esc((sig.rule_id || "—") + "·v" + (sig.rule_version != null ? sig.rule_version : "—")) + "</div></td>" +
       '<td><span class="tone-' + (LD.signalDirection(sig) === "long" ? "good" : LD.signalDirection(sig) === "short" ? "short" : "mut") + '">' +
       esc(LD.dirText(sig)) + (LD.dirGlyph(sig) ? " " + LD.dirGlyph(sig) : "") + "</span></td>" +
       '<td class="num-cell">' + esc(fmtPrice(LD.entryPrice(sig), pr)) + "</td>" +
@@ -180,9 +180,8 @@
     if (state.error) {
       parts.push(U().banner({ kind: "error", text: "Не удалось загрузить журнал: " + (state.error.message || "ошибка сети") + ". Показаны последние данные.", action: "retry" }));
     }
-    if (total > items.length && items.length > 0) {
-      parts.push(U().banner({ kind: "info", text: "Показаны последние " + items.length + " записей из " + total + "; синхронизация задерживается." }));
-    }
+    var tr = LD.trainingOf(state.training) || LD.trainingOf(state);
+    if (tr) parts.push(U().trainingBanner(tr));
     if (!items.length) {
       parts.push(U().panel("", U().empty({
         title: "Сигналов пока нет.",
@@ -194,7 +193,15 @@
     var f = state.filters || defaultFilters();
     var filtered = filterItems(items, f, nowMs);
     var showOos = hasOosField(items);
-    parts.push(U().panel("", filterBarHtml(state, items, filtered.length) +
+    var more = "";
+    if (total > items.length) {
+      var btn = state.loadingMore
+        ? '<button class="btn" type="button" disabled>Загружаю…</button>'
+        : '<button class="btn" type="button" data-action="journal-more">Показать ещё</button>';
+      more = '<div class="ld-journal-more"><span class="ld-count num">загружено ' + items.length + " из " + total + "</span>" + btn + "</div>" +
+        (state.errorMore ? U().banner({ kind: "error", text: "Не удалось загрузить следующую порцию: " + (state.errorMore.message || "ошибка сети") + ".", action: "journal-more", actionLabel: "Повторить" }) : "");
+    }
+    parts.push(U().panel("", filterBarHtml(state, items, filtered.length, total) +
       (filtered.length
         ? '<div class="ld-table-wrap ld-table-scroll"><table class="ld-table ld-table-journal"><thead><tr>' +
           '<th class="num-cell">Время (MSK)</th><th>Инструмент</th><th>ТФ</th><th>Сетап</th><th>Направление</th>' +
@@ -202,7 +209,7 @@
           (showOos ? "<th>OOS</th>" : "") +
           "</tr></thead><tbody>" +
           filtered.map(function (s) { return rowHtml(s, state, LD.defaultPrecision(s.symbol), showOos); }).join("") +
-          "</tbody></table></div>"
+          "</tbody></table></div>" + more
         : U().empty({
           title: "Ничего не найдено по выбранному фильтру.",
           hint: "Измените фильтр или сбросьте его.",

@@ -267,7 +267,7 @@
     renderView();
     return Promise.allSettled([
       api("/instruments/" + encodeURIComponent(symbol)),
-      api("/accuracy?symbol=" + encodeURIComponent(symbol)),
+      api("/accuracy?symbol=" + encodeURIComponent(symbol) + "&source=backtest"),
       api("/risk"),
       api("/health")
     ]).then(function (res) {
@@ -283,6 +283,20 @@
     });
   }
 
+  var JOURNAL_PAGE = 200;
+  function mergeSignals(existing, incoming) {
+    var out = Array.isArray(existing) ? existing.slice() : [];
+    var seen = {};
+    out.forEach(function (x) { if (x && x.id) seen[x.id] = 1; });
+    (Array.isArray(incoming) ? incoming : []).forEach(function (x) {
+      if (!x) return;
+      if (x.id && seen[x.id]) return;
+      if (x.id) seen[x.id] = 1;
+      out.push(x);
+    });
+    return out;
+  }
+
   function loadJournal() {
     var seq = ++state.seq;
     var prev = state.screens.journal || {};
@@ -291,10 +305,12 @@
       items: prev.items || [], total: prev.total != null ? prev.total : null,
       filters: prev.filters || LD.views.journal.defaultFilters(),
       expanded: prev.expanded || {},
+      training: prev.training || null,
+      loadingMore: false, errorMore: null,
       error: null, nowMs: Date.now()
     };
     renderView();
-    return Promise.allSettled([api("/signals?limit=200"), api("/health")]).then(function (res) {
+    return Promise.allSettled([api("/signals?limit=" + JOURNAL_PAGE + "&offset=0"), api("/health")]).then(function (res) {
       if (seq !== state.seq || state.route.name !== "journal") return;
       vs.loading = false; vs.nowMs = Date.now();
       if (res[1] && res[1].status === "fulfilled") state.lastHealth = res[1].value;
@@ -302,7 +318,35 @@
         var v = res[0].value || {};
         vs.items = Array.isArray(v.items) ? v.items : [];
         vs.total = isNum(v.total) ? Number(v.total) : vs.items.length;
+        vs.training = v.training || null;
+        vs.errorMore = null;
       } else vs.error = normalizeErr(res[0].reason);
+      renderView();
+    });
+  }
+
+  function loadJournalMore() {
+    var vs = state.screens.journal;
+    if (!vs || vs.loadingMore || vs.loading) return Promise.resolve();
+    if (!(isNum(vs.total) && Number(vs.total) > (vs.items || []).length)) return Promise.resolve();
+    var seq = state.seq;
+    vs.loadingMore = true; vs.errorMore = null;
+    renderView();
+    return api("/signals?limit=" + JOURNAL_PAGE + "&offset=" + vs.items.length).then(function (v) {
+      var cur = state.screens.journal;
+      if (!cur || seq !== state.seq || state.route.name !== "journal") return;
+      cur.loadingMore = false;
+      var page = v && Array.isArray(v.items) ? v.items : [];
+      cur.items = mergeSignals(cur.items, page);
+      if (v && isNum(v.total)) cur.total = Number(v.total);
+      if (v && v.training) cur.training = v.training;
+      if (!page.length) cur.total = cur.items.length;
+      renderView();
+    }, function (e) {
+      var cur = state.screens.journal;
+      if (!cur || seq !== state.seq) return;
+      cur.loadingMore = false;
+      cur.errorMore = normalizeErr(e);
       renderView();
     });
   }
@@ -324,7 +368,7 @@
       errorAccuracy: null, errorRulebook: null, errorHonesty: null, errorForward: null, nowMs: Date.now()
     };
     renderView();
-    return Promise.allSettled([api("/accuracy"), api("/rulebook"), apiValidation(), api("/health"), api("/forward")]).then(function (res) {
+    return Promise.allSettled([api("/accuracy?source=backtest"), api("/rulebook"), apiValidation(), api("/health"), api("/forward")]).then(function (res) {
       if (seq !== state.seq || state.route.name !== "check") return;
       vs.loading = false; vs.nowMs = Date.now();
       if (res[3] && res[3].status === "fulfilled") state.lastHealth = res[3].value;
@@ -1219,6 +1263,9 @@
       case "journal-reset":
         if (vs) { vs.filters = LD.views.journal.defaultFilters(); renderView(); }
         break;
+      case "journal-more":
+        loadJournalMore();
+        break;
       case "export-csv":
         exportCsv();
         break;
@@ -1491,6 +1538,7 @@
     exportCsv: exportCsv,
     mountChart: mountChart,
     loadTrainer: loadTrainer,
+    loadJournalMore: loadJournalMore,
     openTrainerSession: openTrainerSession,
     stepOnce: stepOnce,
     trainerStart: trainerStart,

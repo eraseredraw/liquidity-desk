@@ -20,23 +20,7 @@
   };
 
   function computeUsage(risk) {
-    var account = risk && risk.account ? risk.account : {};
-    var today = risk && risk.today ? risk.today : {};
-    var realized = isNum(today.realized_r) ? Number(today.realized_r) : null;
-    var openRisk = isNum(today.open_risk_r) ? Number(today.open_risk_r) : null;
-    var remaining = isNum(today.remaining_daily_r) ? Number(today.remaining_daily_r) : null;
-    var usedR = (openRisk !== null ? Math.max(0, openRisk) : 0) + (realized !== null ? Math.max(0, realized) : 0);
-    var limitR = remaining !== null ? remaining + usedR : null;
-    var blocked = (remaining !== null && remaining <= 0) || (limitR !== null && limitR > 0 && usedR >= limitR);
-    var pct = limitR !== null ? (limitR > 0 ? Math.max(0, Math.min(100, usedR / limitR * 100)) : (blocked ? 100 : 0)) : null;
-    var overOpen = openRisk !== null && limitR !== null && openRisk > limitR;
-    return {
-      usedR: usedR, limitR: limitR, remainingR: remaining, pct: pct,
-      blocked: blocked, overOpen: overOpen,
-      realizedR: realized, openRiskR: openRisk,
-      tradesClosed: isNum(today.trades_closed) ? Number(today.trades_closed) : null,
-      maxOpenPositions: isNum(account.max_open_positions) ? Number(account.max_open_positions) : null
-    };
+    return LD.riskUsage(risk);
   }
 
   function calcSymbols(settings) {
@@ -98,11 +82,12 @@
       U().kv("Открытый риск", isNum(usage.openRiskR) ? esc(fmtNum(usage.openRiskR, 2) + "R") : "—") +
       U().kv("Осталось дневного лимита", isNum(usage.remainingR) ? esc(fmtNum(usage.remainingR, 2) + "R") : "—") +
       U().kv("Сделок закрыто", usage.tradesClosed !== null ? fmtNum(usage.tradesClosed, 0) : "—") +
-      "</div></div>";
-    if (usage.blocked) {
-      body += U().banner({ kind: "warn", text: "Дневной лимит достигнут: новые входы заблокированы до завтра." });
-    } else if (usage.overOpen) {
+      "</div>" +
+      '<div class="hint">Использование = (убыток за сегодня + открытый риск) / дневной лимит; положительный PnL не увеличивает использование.</div></div>';
+    if (usage.overOpen) {
       body += U().banner({ kind: "warn", text: "Открытый риск превышает дневной лимит: новые входы заблокированы." });
+    } else if (usage.blocked) {
+      body += U().banner({ kind: "warn", text: "Дневной лимит достигнут: новые входы заблокированы до завтра." });
     }
     if (state.saveError) {
       body += '<div class="ld-inline-error" role="alert">Не удалось сохранить: ' + esc(state.saveError) + ". Попробуйте ещё раз.</div>";
@@ -178,6 +163,25 @@
       U().kpiTile({ label: "Зафиксировано (locked R)", html: isNum(summary.locked_r_total) ? LD.rHtml(summary.locked_r_total) : "—" }) +
       U().kpiTile({ label: "Худший случай", html: isNum(summary.worst_case_r) ? LD.rHtml(summary.worst_case_r) : "—" }) +
       "</div>";
+    var rst = ramp && ramp.stats && typeof ramp.stats === "object" ? ramp.stats : null;
+    if (rst) {
+      var noEdge = rst.verdict === "no_edge" || (isNum(rst.avg_r) && Number(rst.avg_r) <= 0);
+      var statsHints = [];
+      if (isNum(rst.median_r)) statsHints.push("медиана " + LD.fmtR(rst.median_r));
+      if (isNum(rst.worst_r)) statsHints.push("худший " + LD.fmtR(rst.worst_r));
+      if (isNum(rst.max_dd_r)) statsHints.push("max DD " + LD.fmtR(rst.max_dd_r));
+      body += '<div class="ld-ramp-stats"><div class="ld-sec-label">Статистика replay разгона ' +
+        (rst.verdict ? LD.verdictBadge(rst.verdict) : "") + "</div>" +
+        '<div class="ld-kpi-strip-auto">' +
+        U().kpiTile({ label: "Сигналов в replay", value: isNum(rst.n) ? fmtNum(rst.n, 0) : "—", hint: "исторический прогон" }) +
+        U().kpiTile({ label: "Доля разгона", value: isNum(rst.ramp_rate) ? LD.fmtRate(rst.ramp_rate, 1) : "—", hint: "сделок с разгоном" }) +
+        U().kpiTile({ label: "Avg R разгона", html: isNum(rst.avg_r) ? LD.rHtml(rst.avg_r) : "—", hint: statsHints.join(" · ") || "на сделку" }) +
+        U().kpiTile({ label: "Доля положительного риска", value: isNum(rst.positive_risk_share) ? LD.fmtRate(rst.positive_risk_share, 1) : "—", hint: "сделок с положительным риском" }) +
+        "</div>" +
+        (noEdge ? U().banner({ kind: "warn", text: "Разгон лота: исторический replay без края (вердикт «не торговать») — не торговать по этому блоку." }) : "") +
+        (rst.caveat ? '<div class="hint">' + esc(rst.caveat) + "</div>" : "") +
+        "</div>";
+    }
     if (!chains.length) {
       var noteText = ramp && ramp.note ? String(ramp.note) : "";
       var emptyHint = noteText.replace(/^Активных цепочек разгона нет[.\s]*/i, "").trim() || "Кандидаты появятся после первого сигнала цепочки.";

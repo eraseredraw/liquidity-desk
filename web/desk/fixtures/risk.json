@@ -9,7 +9,7 @@
   "today": {
     "realized_r": 0,
     "open_risk_r": 1,
-    "remaining_daily_r": 2,
+    "remaining_daily_r": 3,
     "trades_closed": 0
   }
 }

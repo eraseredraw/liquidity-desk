@@ -208,7 +208,7 @@
       var e = LD.entryPrice(sig), s = LD.stopPrice(sig), t = LD.targetsOf(sig)[0], rr = LD.signalRR(sig);
       sub = "вход " + LD.fmtPrice(e, pr) + " · стоп " + LD.fmtPrice(s, pr) +
         (t ? " · цель " + LD.fmtPrice(t.price, pr) : "") + (isNum(rr) ? " · " + LD.fmtNum(rr, 2) + "R" : "");
-      badges = LD.verdictBadges(sig) + '<span class="ld-stats-inline num">' + esc(LD.statsLine(LD.statsOf(sig))) + "</span>";
+      badges = LD.sourceBadge(sig) + " " + LD.verdictBadges(sig) + '<span class="ld-stats-inline num">' + esc(LD.statsLine(LD.statsOf(sig))) + "</span>";
       if (triggered.length > 1) sub += " · ещё входов: " + (triggered.length - 1);
     } else if (active.length) {
       line = "В работе: " + active.length + " " + plural(active.length, "сигнал", "сигнала", "сигналов") + " · новых входов нет";
@@ -298,12 +298,12 @@
       '<td data-label="Цена" class="num-cell" title="' + esc(ageTitle) + '">' + priceHtml + "</td>" +
       '<td data-label="Δ%" class="num-cell">' + changeHtml + "</td>" +
       '<td data-label="Состояние"><span class="badges">' + stateBadges + "</span></td>" +
-      '<td data-label="Сетап">' + (sig && sig.setup_name ? esc(sig.setup_name) : '<span class="dim">—</span>') + "</td>" +
+      '<td data-label="Сетап">' + (sig ? (esc(sig.setup_name || sig.rule_id || "—") + " " + LD.sourceBadge(sig)) : '<span class="dim">—</span>') + "</td>" +
       '<td data-label="Направление"><span class="num tone-' + dirCls + '">' + esc(dir) + (glyph ? " " + glyph : "") + "</span></td>" +
       '<td data-label="Вход" class="num-cell">' + (sig ? esc(LD.fmtPrice(LD.entryPrice(sig), pr)) : '<span class="dim">—</span>') + "</td>" +
       '<td data-label="Стоп" class="num-cell">' + (sig ? esc(LD.fmtPrice(LD.stopPrice(sig), pr)) : '<span class="dim">—</span>') + "</td>" +
       '<td data-label="R:R" class="num-cell">' + (isNum(rr) ? esc(LD.fmtNum(rr, 2)) : '<span class="dim">—</span>') + "</td>" +
-      '<td data-label="Статистика" class="num-cell">' + statsCell(instr, sig) + "</td>" +
+      '<td data-label="Статистика (бэктест)" class="num-cell">' + statsCell(instr, sig) + "</td>" +
       "</tr>";
   }
 
@@ -340,7 +340,7 @@
     var head = "<tr>" + th("Инструмент", "symbol", state) + th("Цена", "price", state, "num-cell") +
       th("Δ%", "change", state, "num-cell") + th("Состояние", "state", state) +
       "<th scope=\"col\">Сетап</th><th scope=\"col\">Направление</th><th scope=\"col\">Вход</th>" +
-      "<th scope=\"col\">Стоп</th>" + th("R:R", "rr", state, "num-cell") + "<th scope=\"col\">Статистика</th></tr>";
+      "<th scope=\"col\">Стоп</th>" + th("R:R", "rr", state, "num-cell") + "<th scope=\"col\">Статистика (бэктест)</th></tr>";
     var rows = sorted.map(function (i) { return renderRow(i, state); }).join("");
     return chips + '<div class="ld-table-wrap"><table class="ld-table ld-table-now"><thead>' + head +
       "</thead><tbody>" + rows + "</tbody></table></div>";
@@ -404,17 +404,13 @@
     var honesty = state.honesty || null;
     var risk = state.risk || null;
     var verdict = honesty && honesty.verdict ? String(honesty.verdict) : null;
-    var verdictRu = verdict === "valid" ? "valid — цифры подтверждены" : verdict === "caveats" ? "caveats — есть оговорки" : verdict === "invalid" ? "invalid — цифры не подтверждены" : "вердикт: нет данных";
+    var verdictRu = verdict === "valid" ? "подтверждено — цифры подтверждены" : verdict === "caveats" ? "есть оговорки" : verdict === "invalid" ? "не подтверждено — цифры не подтверждены" : "вердикт: нет данных";
     var verdictTone = verdict === "valid" ? "good" : verdict === "caveats" ? "acc" : verdict === "invalid" ? "short" : "mut";
     var usage = "использование лимита: нет данных";
     if (risk && risk.account && risk.today) {
-      var acc = risk.account, td = risk.today;
-      var usedR = (isNum(td.open_risk_r) ? Number(td.open_risk_r) : 0) + Math.max(0, isNum(td.realized_r) ? Number(td.realized_r) : 0);
-      var remR = isNum(td.remaining_daily_r) ? Number(td.remaining_daily_r) : null;
-      if (remR !== null) {
-        var limitR = remR + usedR;
-        var pct = limitR > 0 ? Math.max(0, Math.min(100, usedR / limitR * 100)) : (usedR > 0 ? 100 : 0);
-        usage = "использовано " + LD.fmtNum(pct, 0) + "% дневного лимита (" + LD.fmtNum(usedR, 2) + " из " + LD.fmtNum(limitR, 2) + "R)";
+      var ru = LD.riskUsage(risk);
+      if (ru.pct !== null) {
+        usage = "использовано " + LD.fmtNum(ru.pct, 0) + "% дневного лимита (" + LD.fmtNum(ru.usedR, 2) + " из " + LD.fmtNum(ru.limitR, 2) + "R)";
       }
     }
     return U().panel("Ещё", '<div class="ld-extra">' +
@@ -459,6 +455,8 @@
     if (instruments.length && missing > 0 && missing < instruments.length) {
       parts.push(U().banner({ kind: "info", text: "Частичные данные: нет свежих данных по " + missing + " из " + instruments.length + " инструментов." }));
     }
+    var training = LD.trainingOf(now);
+    if (training) parts.push(U().trainingBanner(training));
     if (now) {
       parts.push(renderKpi(state));
       parts.push(renderVerdict(state));

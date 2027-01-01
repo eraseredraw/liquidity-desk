@@ -88,7 +88,7 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   chk(html.includes('id="railWork"') && html.includes("known_at 01.01 12:45 MSK"), "now: rail work card brief");
   chk(html.includes('id="railOutcomes"') && html.includes("+1.50R") && html.includes("−1.00R") && html.includes("Весь журнал →"), "now: rail outcomes with signed R");
   chk(html.includes('id="railEvent"') && html.includes("CPI (США)") && html.includes("01.01 14:30 MSK") && html.includes("XAU/USD"), "now: rail next event");
-  chk(html.includes("caveats — есть оговорки") && html.includes("использовано 33% дневного лимита"), "now: extra links with honesty/risk facts");
+  chk(html.includes("есть оговорки") && html.includes("использовано 25% дневного лимита (1.00 из 4.00R)"), "now: extra links with honesty/risk facts");
   chk(html.includes('data-action="filter"') && html.includes('data-filter="no_trade"'), "now: filter chips");
   chk(html.includes('data-search="1"'), "now: search input");
 
@@ -222,7 +222,20 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   chk(html.includes("Журнал сигналов") && html.includes("12 записей · 8 за сегодня"), "journal: header count: " + (html.match(/12 записей[^<]*/) || [])[0]);
   chk((html.match(/ld-row-expandable/g) || []).length === 12, "journal: 12 rows");
   chk((html.match(/ld-detail-row/g) || []).length === 1, "journal: one expanded brief");
-  chk(html.includes("запись зафиксирована до исхода, не редактируется"), "journal: immutable note");
+  chk(html.includes("запись зафиксирована до исхода, не редактируется"), "journal: live row keeps immutable note");
+  chk(html.includes(">живой<") && html.includes(">форвард<") && html.includes(">бумажный<") && html.includes(">бэктест<"), "journal: source badges for live/forward/paper/backtest");
+  const backtestSig = signalsFx.items.find((x) => x.source === "backtest");
+  const btExpanded = {}; btExpanded[backtestSig.id] = true;
+  const btHtml = LD.views.journal.render(Object.assign({}, st, { expanded: btExpanded }));
+  chk(btHtml.includes("исторический бэктест: запись создана бэкфиллом по прошлым барам") && !btHtml.includes("запись зафиксирована до исхода"), "journal: backtest row has no recorded-before-outcome note");
+  const fwdSig = signalsFx.items.find((x) => x.source === "forward");
+  const fwdExpanded = {}; fwdExpanded[fwdSig.id] = true;
+  const fwdHtml = LD.views.journal.render(Object.assign({}, st, { expanded: fwdExpanded }));
+  chk(fwdHtml.includes("запись зафиксирована до исхода, не редактируется"), "journal: forward row has immutable note");
+  const paperSig = signalsFx.items.find((x) => x.source === "paper");
+  const paperExpanded = {}; paperExpanded[paperSig.id] = true;
+  const paperHtml = LD.views.journal.render(Object.assign({}, st, { expanded: paperExpanded }));
+  chk(paperHtml.includes("запись журнала, не редактируется") && !paperHtml.includes("запись зафиксирована до исхода"), "journal: paper row note");
   chk(html.includes("+1.50R") && html.includes("−1.00R") && html.includes("tone-good") && html.includes("tone-short"), "journal: signed colored R");
   chk(html.includes("Исход") && html.includes("До исхода") && !html.includes(">OOS<"), "journal: columns without OOS when signal has no oos field");
   const oosItems = signalsFx.items.map((s, i) => i === 0 ? Object.assign({}, s, { oos: true }) : s);
@@ -235,7 +248,7 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   chk(html.includes("Исход ещё не зафиксирован."), "journal: open signal outcome placeholder");
 
   const filteredHtml = LD.views.journal.render(Object.assign({}, st, { filters: Object.assign({}, LD.views.journal.defaultFilters(), { status: "closed_tp" }), expanded: {} }));
-  chk((filteredHtml.match(/ld-row-expandable/g) || []).length === 3 && filteredHtml.includes("3 записей"), "journal: status filter keeps 3 closed_tp");
+  chk((filteredHtml.match(/ld-row-expandable/g) || []).length === 3 && filteredHtml.includes("показано 3 из 12"), "journal: status filter keeps 3 closed_tp and counter");
   const noneHtml = LD.views.journal.render(Object.assign({}, st, { filters: Object.assign({}, LD.views.journal.defaultFilters(), { status: "closed_invalidated", symbol: "BTCUSD" }), expanded: {} }));
   chk(noneHtml.includes("Ничего не найдено по выбранному фильтру.") && noneHtml.includes('data-action="journal-reset"'), "journal: empty after filter");
   const emptyHtml = LD.views.journal.render({ items: signalsEmpty.items, total: 0, filters: LD.views.journal.defaultFilters(), expanded: {}, nowMs: NOW_MS });
@@ -245,7 +258,14 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   const loadingHtml = LD.views.journal.render({ loading: true });
   chk(loadingHtml.includes("Загружаю снимок…") && (loadingHtml.match(/class="ld-skeleton ld-skeleton-row"/g) || []).length === 8, "journal: 8 skeleton rows");
   const partialHtml = LD.views.journal.render(Object.assign({}, st, { total: 50, expanded: {} }));
-  chk(partialHtml.includes("Показаны последние 12 записей из 50"), "journal: partial sync notice");
+  chk(partialHtml.includes("показано 12 из 50") && partialHtml.includes("загружено 12 из 50") && partialHtml.includes('data-action="journal-more"') && partialHtml.includes("Показать ещё"), "journal: pagination counter and more button");
+  chk(!partialHtml.includes("синхронизация задерживается"), "journal: no misleading sync-delay banner");
+  const moreLoadingHtml = LD.views.journal.render(Object.assign({}, st, { total: 50, loadingMore: true, expanded: {} }));
+  chk(moreLoadingHtml.includes("Загружаю…") && moreLoadingHtml.includes("disabled"), "journal: loading more state");
+  const moreErrHtml = LD.views.journal.render(Object.assign({}, st, { total: 50, errorMore: { message: "HTTP 500" }, expanded: {} }));
+  chk(moreErrHtml.includes("Не удалось загрузить следующую порцию: HTTP 500") && moreErrHtml.includes("Повторить"), "journal: load-more error");
+  const trainingHtml = LD.views.journal.render(Object.assign({}, st, { training: { active: true, session_id: "rps_train", cursor_bar_utc: "2026-12-29T13:45:00Z" }, expanded: {} }));
+  chk(trainingHtml.includes("Тренировка: данные обрезаны по курсору") && trainingHtml.includes("16:45 MSK") && trainingHtml.includes("rps_train"), "journal: training banner");
 }
 
 // ======================= 4. «Проверка» =======================
@@ -253,22 +273,39 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   const st = { accuracy: accuracyFx, rulebook: rulebookFx, honesty: honestyFx, nowMs: NOW_MS };
   const html = LD.views.check.render(st);
   noJunk(html, "honesty");
-  chk(html.includes("Сводка проверки: caveats — есть оговорки"), "check: verdict board caveats");
+  chk(html.includes("Сводка проверки: есть оговорки"), "check: verdict board caveats");
   chk(!/честн/i.test(html), "check: no word «честность» in UI texts");
   chk(html.includes("Сигнал — проверяемый прогноз, а не гарантия."), "check: disclaimer");
   chk((html.match(/ld-table-track/g) || []).length === 1 && html.includes("orb_m15·v1") && html.includes("d1_breakout·v1"), "check: track record table");
   chk(html.includes("58% <span class=\"dim\">(49–66%)</span>") || html.includes("58%"), "check: hit rate with CI");
   chk(html.includes("55% <span class=\"dim\">(n=40)</span>"), "check: OOS with n");
-  chk(html.includes(">active<") || html.includes("active"), "check: active verdict badge");
-  chk(html.includes("probation") && html.includes("предварительно (n=18)") && html.includes("нет OOS"), "check: probation/preliminary/no OOS");
-  chk(html.includes("no_edge") && html.includes("не торговать") && html.includes("−0.04R"), "check: no_edge → не торговать");
-  chk(html.includes("Калибровка: нет данных"), "check: calibration empty hint");
+  chk(html.includes("можно торговать") && html.includes("предварительно") && html.includes("не торговать"), "check: Russian verdict badges");
+  const insAcc = clone(accuracyFx);
+  insAcc.groups[0].verdict = "insufficient";
+  insAcc.groups[0].n = 12;
+  insAcc.groups[0].oos_n = 4;
+  const insHtml = LD.views.check.render(Object.assign({}, st, { accuracy: insAcc }));
+  chk(insHtml.includes("мало данных") && insHtml.includes("предварительно (n=12)"), "check: insufficient → мало данных + preliminary badge");
+  chk(html.includes("предварительно") && html.includes("нет OOS") && html.includes(">18<"), "check: probation/preliminary/no OOS");
+  chk(html.includes("не торговать") && html.includes("−0.04R"), "check: no_edge → не торговать");
+  chk(html.includes("Track record сетапов (бэктест)") && html.includes("источник: бэктест"), "check: track record labeled as backtest source");
+  chk(html.includes("+0.14R…+0.28R") && html.includes("+0.19R") && html.includes("−3.40R"), "check: avg_r CI, oos_avg_r and max_dd_r rendered from groups");
+  const checkText = html.replace(/<[^>]+>/g, " ");
+  chk(!/\b(active|probation|insufficient|no_edge|retired)\b/.test(checkText), "check: no raw English enum tokens in UI: " + (checkText.match(/\b(active|probation|insufficient|no_edge|retired)\b/) || [])[0]);
+  chk(html.includes("Правила (rulebook, бэктест)") && html.includes("активно") && html.includes("выведено") && !html.includes(">retired<"), "check: rulebook badges in Russian");
+  const rbProb = clone(rulebookFx);
+  rbProb.rules[0].status = "probation";
+  const rbProbHtml = LD.views.check.render(Object.assign({}, st, { rulebook: rbProb }));
+  chk(rbProbHtml.includes("на испытании") && !rbProbHtml.includes(">probation<"), "check: rulebook probation → на испытании");
+  chk(html.includes("orb_m15 · BTC/USDT · 15m") && html.includes("65%") && html.includes("51%") && html.includes("калибровка есть") && html.includes("калибровки нет") && html.includes("сильные сигналы чаще доходят до цели"), "check: calibration from validation (strong/weak schema)");
+  const noCalHtml = LD.views.check.render(Object.assign({}, st, { honesty: Object.assign(clone(honestyFx), { calibration: [] }) }));
+  chk(noCalHtml.includes("Калибровка: нет данных"), "check: calibration empty hint");
   chk(html.includes("d1_breakout") && html.includes("paper-выборка мала") && html.includes("−4 п.п."), "check: paper vs backtest");
-  chk(html.includes("данные в порядке") && html.includes("последний бар старше 5 интервалов") && html.includes("warn"), "check: data health");
+  chk(html.includes("есть предупреждения") && html.includes("последний бар старше 5 интервалов") && html.includes("предупреждение") && !html.includes(">warn<"), "check: data health with Russian severity");
   chk(html.includes("+0.50R") && html.includes("+0.21R") && html.includes("−0.29R") && html.includes("4.2"), "check: cost sensitivity");
   for (const g of LD.views.check.GATES) chk(html.includes(g), "check: gate listed " + g);
   chk((html.match(/нет данных/g) || []).length >= 6, "check: gates absent → нет данных");
-  chk(html.includes("orb_m15 · v1") && html.includes("fvg_retest_m15 · v1") && html.includes("retired") && html.includes("Гипотеза"), "check: rulebook cards");
+  chk(html.includes("orb_m15 · v1") && html.includes("fvg_retest_m15 · v1") && html.includes("выведено") && html.includes("Гипотеза"), "check: rulebook cards");
   chk(html.includes("Выборка мала: XAUUSD Sweep+Reclaim n=18 &lt; 30"), "check: notes rendered escaped");
 
   const gatesHonesty = clone(honestyFx);
@@ -279,14 +316,14 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   gatesHonesty.calibration = [{ bucket: "сильные", n: 30, claimed: 0.65, actual: 0.58 }];
   gatesHonesty.cost_sensitivity = { gross_avg_r: 0.2, net_avg_r: -0.05, breakeven_cost_bps: 1.1 };
   const gHtml = LD.views.check.render(Object.assign({}, st, { honesty: gatesHonesty }));
-  chk(gHtml.includes("pass") && gHtml.includes("fail") && gHtml.includes("01.01 06:00 MSK"), "check: gates pass/fail with date");
+  chk(gHtml.includes("пройден") && gHtml.includes("не пройден") && !gHtml.includes(">pass<") && !gHtml.includes(">fail<") && gHtml.includes("01.01 06:00 MSK"), "check: gates Russian pass/fail with date");
   chk(gHtml.includes("сильные") && gHtml.includes("65%") && gHtml.includes("58%") && gHtml.includes("−7 п.п."), "check: calibration rows");
   chk(gHtml.includes("Не торговать: expectancy ≤ 0 после издержек."), "check: negative net → не торговать");
 
   const invalidHtml = LD.views.check.render(Object.assign({}, st, { honesty: { verdict: "invalid", notes: [] } }));
-  chk(invalidHtml.includes("invalid — цифры не подтверждены") && invalidHtml.includes("Гейты не пройдены: цифры не подтверждены."), "check: invalid board");
+  chk(invalidHtml.includes("не подтверждено — цифры не подтверждены") && invalidHtml.includes("Гейты не пройдены: цифры не подтверждены."), "check: invalid board");
   const validHtml = LD.views.check.render(Object.assign({}, st, { honesty: { verdict: "valid", notes: [] } }));
-  chk(validHtml.includes("valid — цифры подтверждены"), "check: valid board");
+  chk(validHtml.includes("подтверждено — цифры подтверждены"), "check: valid board");
   const errHtml = LD.views.check.render({ accuracy: null, rulebook: null, honesty: null, errorHonesty: { message: "таймаут 10 с" }, nowMs: NOW_MS });
   chk(errHtml.includes("Гейты не запускались: цифры не подтверждены") && errHtml.includes("Повторить"), "check: error state");
   const emptyAccHtml = LD.views.check.render(Object.assign({}, st, { accuracy: { groups: [] } }));
@@ -303,9 +340,10 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   const html = LD.views.risk.render(st);
   noJunk(html, "risk");
   chk(html.includes("Капитал и лимиты") && html.includes("data-risk-field=\"equity\"") && html.includes("data-risk-field=\"maxPositions\""), "risk: limits form");
-  chk(html.includes("использовано 33% дневного лимита (1.00 из 3.00R)"), "risk: usage meter label");
-  chk(html.includes("ld-meter") && html.includes("width:33.3%"), "risk: usage meter width");
-  chk(html.includes("Открытый риск") && html.includes("1.00R") && html.includes("2.00R"), "risk: open risk and remaining");
+  chk(html.includes("использовано 25% дневного лимита (1.00 из 4.00R)"), "risk: usage meter label uses limit = daily/risk: " + (html.match(/использовано [^<]*/) || [])[0]);
+  chk(html.includes("ld-meter") && html.includes("width:25.0%"), "risk: usage meter width");
+  chk(html.includes("Открытый риск") && html.includes("1.00R") && html.includes("3.00R"), "risk: open risk and remaining");
+  chk(html.includes("положительный PnL не увеличивает использование"), "risk: usage formula hint");
   chk(html.includes("Сохранить лимиты") && html.includes("депозит/плечо — не ядро, только калькулятор"), "risk: save button and core note");
   chk(html.includes("Калькулятор размера позиции") && html.includes("data-calc-field=\"entry\""), "risk: calculator fields");
   chk(html.includes("0.0200 BTC") && html.includes("1" + N + "747.00") && html.includes("5.00") && html.includes("1.80") && html.includes("LONG ▲"), "risk: calculator result");
@@ -313,6 +351,10 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   chk(html.includes("+0.50R") && html.includes("−1.00R") && html.includes("глубина 10 · рост 1.25 · резерв 0.25"), "risk: ramp summary/limits");
   chk(html.includes("0.5000") && html.includes("0.2500") && html.includes("открыта") && html.includes("ld-table-legs"), "risk: ramp legs table");
   chk(html.includes("Правила разгона") && html.includes("fail-closed"), "risk: ramp rules");
+  const riskNorm = html.replace(/\u00A0/g, " ");
+  chk(riskNorm.includes("Статистика replay разгона") && riskNorm.includes("7 000") && riskNorm.includes("21.0%") && riskNorm.includes("−0.21R") && riskNorm.includes("31.0%") && riskNorm.includes("не торговать"), "risk: ramp.stats KPIs and verdict in Russian");
+  chk(html.includes("Разгон лота: исторический replay без края (вердикт «не торговать») — не торговать по этому блоку."), "risk: no_edge warning for ramp replay");
+  chk(html.includes("расчётный replay, BE/аддоны fail-closed"), "risk: ramp stats caveat");
 
   const emptyRampHtml = LD.views.risk.render(Object.assign({}, st, { ramp: rampEmptyFx }));
   chk((emptyRampHtml.match(/Активных цепочек разгона нет/g) || []).length === 1 && emptyRampHtml.includes("Кандидаты появятся после первого сигнала цепочки."), "risk: empty ramp honest message");
@@ -320,8 +362,18 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
 
   const blockedRisk = clone(riskFx);
   blockedRisk.today.remaining_daily_r = 0;
+  blockedRisk.today.realized_r = -4;
+  blockedRisk.today.open_risk_r = 0;
   const blockedHtml = LD.views.risk.render(Object.assign({}, st, { risk: blockedRisk }));
-  chk(blockedHtml.includes("Дневной лимит достигнут: новые входы заблокированы до завтра."), "risk: daily limit warning");
+  chk(blockedHtml.includes("Дневной лимит достигнут: новые входы заблокированы до завтра.") && blockedHtml.includes("использовано 100% дневного лимита (4.00 из 4.00R)"), "risk: daily limit warning");
+  const profitRisk = clone(riskFx);
+  profitRisk.today = { realized_r: 3.1616, open_risk_r: 0.5, remaining_daily_r: 4, trades_closed: 4 };
+  const profitHtml = LD.views.risk.render(Object.assign({}, st, { risk: profitRisk }));
+  chk(profitHtml.includes("использовано 13% дневного лимита (0.50 из 4.00R)") && !profitHtml.includes("Дневной лимит достигнут"), "risk: positive PnL does not consume limit: " + (profitHtml.match(/использовано [^<]*/) || [])[0]);
+  const lossRisk = clone(riskFx);
+  lossRisk.today = { realized_r: -1, open_risk_r: 0.5, remaining_daily_r: 3, trades_closed: 1 };
+  const lossHtml = LD.views.risk.render(Object.assign({}, st, { risk: lossRisk }));
+  chk(lossHtml.includes("использовано 38% дневного лимита (1.50 из 4.00R)"), "risk: realized loss + open risk meter");
 
   const badCalcHtml = LD.views.risk.render(Object.assign({}, st, { calc: { symbol: "BTCUSD", entry: 100, stop: 100, riskPct: 0.5, equity: 1000 } }));
   chk(badCalcHtml.includes("Стоп не может равняться входу") && badCalcHtml.includes("has-error"), "risk: inline calc error");
@@ -413,9 +465,10 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
     "/api/desk/now": nowFx,
     "/api/desk/health": healthFx,
     "/api/desk/signals?limit=5": { items: closedItems() },
-    "/api/desk/signals?limit=200": signalsFx,
-    "/api/desk/accuracy": accuracyFx,
-    "/api/desk/accuracy?symbol=BTCUSD": accuracyFx,
+    "/api/desk/signals?limit=200&offset=0": Object.assign({}, signalsFx, { total: 25 }),
+    "/api/desk/signals?limit=200&offset=12": { items: [Object.assign({}, signalsFx.items[2], { id: "sig_more_page_1" })], total: 25 },
+    "/api/desk/accuracy?source=backtest": accuracyFx,
+    "/api/desk/accuracy?symbol=BTCUSD&source=backtest": accuracyFx,
     "/api/desk/rulebook": rulebookFx,
     "/api/desk/validation": honestyFx,
     "/api/desk/honesty": honestyFx,
@@ -473,10 +526,16 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   sandbox.location.hash = "#/journal";
   app.onRouteChange();
   await tick(60);
-  chk(calls.some((c) => c.url === "/api/desk/signals?limit=200"), "app: journal requests /signals?limit=200");
+  chk(calls.some((c) => c.url === "/api/desk/signals?limit=200&offset=0"), "app: journal requests first page /signals?limit=200&offset=0");
   chk(view().includes("Журнал сигналов") && (view().match(/ld-row-expandable/g) || []).length === 12, "app: journal rendered");
+  chk(view().includes("показано 12 из 25") && view().includes("загружено 12 из 25") && view().includes('data-action="journal-more"'), "app: journal pagination counter/button");
   app.handleAction("toggle-signal", { getAttribute: (k) => (k === "data-id" ? signalsFx.items[0].id : null) });
-  chk(view().includes("запись зафиксирована до исхода, не редактируется"), "app: journal row expands to brief");
+  chk(view().includes("запись зафиксирована до исхода, не редактируется") && view().includes(">живой<"), "app: journal live row expands to brief with source badge");
+  app.handleAction("journal-more", { getAttribute: () => null });
+  await tick(60);
+  chk(calls.some((c) => c.url === "/api/desk/signals?limit=200&offset=12"), "app: journal-more requests next offset");
+  chk((view().match(/ld-row-expandable/g) || []).length === 13 && view().includes("sig_more_page_1"), "app: journal-more appends next page");
+  chk(view().includes("показано 13 из 25") && view().includes("загружено 13 из 25"), "app: journal counter updates after more");
 
   sandbox.location.hash = "#/instrument/btcusd";
   app.onRouteChange();
@@ -484,13 +543,14 @@ const closedItems = () => signalsFx.items.filter((s) => LD.isClosedStatus(s.stat
   chk(calls.some((c) => c.url === "/api/desk/instruments/BTCUSD"), "app: instrument route upper-cases symbol and requests instrument");
   chk(view().includes("BTC/USDT") && view().includes("План"), "app: instrument rendered");
   chk(view().includes("График не загрузился: библиотека графика не загружена (/vendor_lwc.js)"), "app: missing LWC degrades to chart error with retry");
-  chk(view().includes("Статистика сетапа") && view().includes("Среднее время до цели"), "app: plan/stats remain after chart error");
+  chk(view().includes("Статистика сетапа (бэктест)") && view().includes("Среднее время до цели"), "app: plan/stats remain after chart error");
+  chk(calls.some((c) => c.url === "/api/desk/accuracy?symbol=BTCUSD&source=backtest"), "app: instrument requests accuracy source=backtest");
 
   sandbox.location.hash = "#/check";
   app.onRouteChange();
   await tick(60);
-  chk(calls.some((c) => c.url === "/api/desk/accuracy") && calls.some((c) => c.url === "/api/desk/rulebook") && calls.some((c) => c.url === "/api/desk/validation"), "app: check requests accuracy/rulebook/validation");
-  chk(view().includes("Сводка проверки: caveats — есть оговорки") && view().includes("ld-table-track"), "app: check rendered");
+  chk(calls.some((c) => c.url === "/api/desk/accuracy?source=backtest") && calls.some((c) => c.url === "/api/desk/rulebook") && calls.some((c) => c.url === "/api/desk/validation"), "app: check requests accuracy?source=backtest / rulebook / validation");
+  chk(view().includes("Сводка проверки: есть оговорки") && view().includes("ld-table-track"), "app: check rendered");
   chk(calls.some((c) => c.url === "/api/desk/forward"), "app: check requests /api/desk/forward");
   chk(view().includes('id="forward"') && view().includes("Сигналов") && view().includes("ld-spark"), "app: check renders forward block");
   chk(view().includes("Проверка") && !/честн/i.test(view()), "app: check screen has no word «честность»");

@@ -85,7 +85,7 @@
         "next_event": null
       },
       "outcome": null,
-      "source": "paper",
+      "source": "live",
       "rulebook_status": "active"
     },
     {
@@ -165,7 +165,7 @@
         "next_event": null
       },
       "outcome": null,
-      "source": "paper",
+      "source": "forward",
       "rulebook_status": "active"
     },
     {

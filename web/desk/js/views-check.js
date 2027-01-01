@@ -94,6 +94,12 @@
       (acc && acc.generated_at_utc ? '<div class="hint">статистика рассчитана ' + esc(LD.fmtDateTimeMSK(acc.generated_at_utc) + " MSK") + srcNote + "</div>" : "");
   }
 
+  function slicesPanelHtml(state) {
+    var acc = state.accuracy || null;
+    var groups = acc && Array.isArray(acc.groups) ? acc.groups.filter(Boolean) : [];
+    return LD.slicesListHtml(groups);
+  }
+
   function calibrationHtml(honesty) {
     var raw = honesty && honesty.calibration;
     if (raw && !Array.isArray(raw) && typeof raw === "object") raw = [raw];
@@ -453,6 +459,8 @@
       '<span class="dim">Сигнал — проверяемый прогноз, а не гарантия. Точность считается автоматически по закрытым сигналам.</span></div>');
     parts.push(verdictBoard(state));
     parts.push(forwardSection(state));
+    var slices = slicesPanelHtml(state);
+    if (slices) parts.push(U().panel("Где правило работает", slices, { id: "slicesPanel" }));
     parts.push(U().panel("Track record сетапов (бэктест)", trackRecordHtml(state), { id: "trackPanel" }));
     parts.push(U().panel("Калибровка", calibrationHtml(h), { id: "calPanel" }));
     parts.push(U().panel("Paper vs бэктест", paperVsBacktestHtml(h), { id: "paperPanel" }));

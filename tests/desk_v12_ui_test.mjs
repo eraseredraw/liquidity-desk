@@ -390,6 +390,50 @@ const checkState = (over) => Object.assign({
   chk(view().includes("Разгон лота: исторический replay без края"), "app: risk no_edge warning");
 }
 
+// ======================= 5. accuracy slices (session / volatility / regime) =======================
+{
+  const html = LD.views.check.render(checkState());
+  noJunk(html, "check slices");
+  chk(html.includes("Где правило работает") && html.includes('id="slicesPanel"'), "check: slices panel rendered");
+  chk((html.match(/ld-slices-card/g) || []).length === 4, "check: slices cards only for active/probation groups");
+  chk(html.includes("Лондон") && html.includes("Азия") && html.includes("Нью-Йорк") && html.includes("Тихоокеанский переход"), "check: session labels in Russian");
+  chk(html.includes("62%") && html.includes("n=34") && html.includes("+0.21R"), "check: slice chip shows hit, n, avg R");
+  chk(html.includes("мало данных (n=6)") && html.includes("мало данных (n=5)"), "check: low sample bucket → мало данных");
+  chk(html.includes("Волатильность (ATR/цена)") && html.includes("Низкая") && html.includes("Средняя") && html.includes("Высокая"), "check: volatility slice labels");
+  chk(html.includes("Режим рынка") && html.includes("Тренд вверх") && html.includes("Диапазон"), "check: regime slice labels when present");
+  chk(html.includes("Волатильность — тертили ATR/цены внутри группы"), "check: slice basis hint");
+  chk(!/честн/i.test(html), "check: slices no «честность»");
+  const txt = textOf(html);
+  chk(!/\b(active|probation|insufficient|no_edge|retired)\b/.test(txt), "check: slices text no English enums");
+
+  // no_edge группа без срезов не выводит карточку срезов
+  const onlyNoEdge = clone(accuracyFx);
+  onlyNoEdge.groups = onlyNoEdge.groups.filter((g) => g.verdict === "no_edge");
+  const noEdgeHtml = LD.views.check.render(checkState({ accuracy: onlyNoEdge }));
+  chk(!noEdgeHtml.includes('id="slicesPanel"'), "check: no slices panel when no active/probation groups");
+
+  // группа без поля slices не ломает рендер
+  const noSlices = clone(accuracyFx);
+  delete noSlices.groups[0].slices;
+  const noSlicesHtml = LD.views.check.render(checkState({ accuracy: noSlices }));
+  noJunk(noSlicesHtml, "check without slices field");
+  chk(noSlicesHtml.includes("Где правило работает"), "check: other groups still render slices");
+
+  // срез без low_sample (старый/частичный payload) → n<10 всё равно «мало данных»
+  const oldBucket = { n: 7, hit: 0.4, avg_r_net: -0.1, oos_n: 2, oos_avg_r_net: -0.2 };
+  const g2 = { rule_id: "r", symbol: "BTCUSD", tf: "15m", verdict: "active", slices: { by_session: { london: oldBucket } } };
+  const partHtml = LD.slicesHtml(g2);
+  chk(partHtml.includes("мало данных (n=7)") && !partHtml.includes("40%"), "slices: low_sample inferred from n<10");
+  chk(LD.slicesHtml(Object.assign({}, g2, { verdict: "no_edge" })) === "", "slices: no_edge hidden by default");
+  chk(LD.slicesHtml(Object.assign({}, g2, { verdict: "no_edge" }), { anyVerdict: true }).includes("мало данных"), "slices: anyVerdict option");
+
+  // карточка инструмента: срезы в «Статистика сетапа»
+  const instData = clone(instFx);
+  const instHtml = LD.views.instrument.render({ symbol: "BTCUSD", data: instData, accuracy: clone(accuracyFx), risk: riskFx, nowMs: NOW_MS });
+  noJunk(instHtml, "instrument slices");
+  chk(instHtml.includes("Где работает") && instHtml.includes("Лондон") && instHtml.includes("62%"), "instrument: stats panel shows slices for matched active group");
+}
+
 if (failures.length) {
   console.error("FAIL (" + failures.length + "):");
   for (const f of failures) console.error(" -", f);

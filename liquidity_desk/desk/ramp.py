@@ -833,9 +833,159 @@ def chains_from_paper(path: str | Path | None = None) -> list[dict]:
     return chains
 
 
+def max_drawdown_r(rs: list[float]) -> float:
+    equity = peak = dd = 0.0
+    for r in rs:
+        equity += float(r)
+        peak = max(peak, equity)
+        dd = max(dd, peak - equity)
+    return round(dd, 4)
+
+
+def ramp_stats_from_signals(signals: list[dict], bars_by_key: dict | None = None, *,
+                            allow_network: bool = False,
+                            execute_managed: bool = True,
+                            cfg: dict | None = None, now: Any = None) -> dict:
+    """Replay pyramid-v1 по историческим (source=backtest) сигналам журнала.
+
+    BE/аддоны в paper fail-closed при measured=false; это расчётный replay:
+    execute_managed=True считает сценарий с менеджментом позиции и помечен
+    mode='research_replay', measured=false.
+    """
+    from liquidity_desk.desk import accuracy as accuracy_mod
+    base = []
+    for sig in signals or []:
+        if not isinstance(sig, dict):
+            continue
+        if str(sig.get("source") or "") != "backtest" or sig.get("rule_id") == "pyramid_v1":
+            continue
+        entry = sig.get("entry")
+        inv = sig.get("invalidation")
+        entry_p = entry.get("price") if isinstance(entry, dict) else entry
+        stop_p = inv.get("price") if isinstance(inv, dict) else inv
+        if not finite(entry_p) or not finite(stop_p) or not sig.get("targets"):
+            continue
+        if not finite(sig.get("bar_time")):
+            continue
+        base.append(sig)
+    base.sort(key=lambda s: (str(s.get("known_at_utc") or ""), str(s.get("id") or "")))
+    bars_by_key = bars_by_key or {}
+    import bisect
+    resolved: dict[tuple[str, str], tuple[list, list]] = {}
+
+    def _bars_for(sym: str, tf: str):
+        key = (sym, tf)
+        if key in resolved:
+            return resolved[key]
+        bars = (bars_by_key.get(key) or bars_by_key.get(sym)
+                or bars_by_key.get(f"{sym}:{tf}"))
+        if bars is None:
+            try:
+                from liquidity_desk.desk import context as ctx
+                bars = ctx.get_bars_for_grading(sym, tf, allow_network=allow_network, now=now)
+            except Exception:
+                bars = None
+        bars = bars or []
+        times = [int(b["time"]) for b in bars
+                 if isinstance(b, dict) and finite(b.get("time"))]
+        resolved[key] = (bars, times)
+        return resolved[key]
+
+    results = []
+    for sig in base:
+        sym = str(sig.get("symbol") or "").upper()
+        tf = str(sig.get("tf") or "15m").lower()
+        bars, times = _bars_for(sym, tf)
+        if not bars:
+            continue
+        bt = int(sig["bar_time"])
+        start = bisect.bisect_right(times, bt)
+        window = int(sig.get("window_bars") or 32)
+        sliced = bars[max(0, start - 1):start + window + 2]
+        res = replay_signal(sig, sliced, measured=False,
+                            execute_managed=execute_managed, cfg=cfg)
+        if res is not None:
+            results.append((sig, res))
+    metrics = _aggregate_replays([r for _, r in results])
+    closed = [(s, r) for s, r in results if r.get("closed")]
+    rs = [float(r["basket_r"]) for _, r in closed if finite(r.get("basket_r"))]
+    n = len(closed)
+    split_idx = max(1, int(n * 0.7)) if n >= 2 else n
+    oos = closed[split_idx:]
+    oos_n = len(oos)
+    oos_hits = sum(1 for _, r in oos if r.get("exit_reason") == "tp")
+    oos_hit_rate = round(oos_hits / oos_n, 4) if oos_n else None
+    oos_rs = [float(r["basket_r"]) for _, r in oos if finite(r.get("basket_r"))]
+    oos_avg_r = round(sum(oos_rs) / len(oos_rs), 4) if oos_rs else None
+    hit_rate = metrics.get("hit_rate")
+    avg_r = metrics.get("avg_r")
+    verdict = accuracy_mod.verdict_for(n, oos_n, avg_r, hit_rate, oos_hit_rate)
+    caveats = []
+    if n < 30:
+        caveats.append(f"выборка n={n} < 30 — недостаточно для решения")
+    elif oos_n < 10:
+        caveats.append(f"OOS n={oos_n} < 10 — предварительно")
+    caveats.append(f"выборка {n}, OOS {oos_n}")
+    caveats.append("издержки: assumption (measured=false); BE/аддоны в paper fail-closed, это расчётный replay")
+    return {
+        **metrics,
+        "closed": n,
+        "max_dd_r": max_drawdown_r(rs),
+        "worst_tail_r": metrics.get("p5_r"),
+        "oos_n": oos_n,
+        "oos_hit_rate": oos_hit_rate,
+        "oos_avg_r": oos_avg_r,
+        "verdict": verdict,
+        "caveat": "; ".join(caveats),
+        "mode": "research_replay",
+        "measured": False,
+        "executed_managed": bool(execute_managed),
+        "note": ("BE/аддоны в paper fail-closed при measured=false; "
+                 "это расчётный replay pyramid-v1 по историческим сигналам"),
+    }
+
+
+def ramp_stats_cached(*, journal_path: str | Path | None = None,
+                      allow_network: bool = False, now: Any = None,
+                      ttl: float = 120.0) -> dict:
+    """ramp_stats_from_signals с кэшем в var/desk_cache/ramp_stats.json."""
+    from liquidity_desk.desk import context as ctx
+    from liquidity_desk.desk import journal as journal_mod
+    jpath = journal_mod.journal_path(journal_path)
+    try:
+        st = jpath.stat()
+        key = [str(jpath), int(st.st_mtime_ns), int(st.st_size)]
+    except OSError:
+        key = [str(jpath), 0, 0]
+    now_ts = utc_now(now).timestamp()
+    cache_path = ctx.cache_dir() / "ramp_stats.json"
+    if cache_path.is_file():
+        try:
+            blob = json.loads(cache_path.read_text(encoding="utf-8"))
+            if isinstance(blob, dict) and blob.get("key") == key                     and now_ts - float(blob.get("generated_at") or 0) <= ttl:
+                stats = blob.get("stats")
+                if isinstance(stats, dict):
+                    return stats
+        except (OSError, ValueError):
+            pass
+    stats = ramp_stats_from_signals(journal_mod.load_signals(jpath),
+                                    allow_network=allow_network, now=now)
+    try:
+        cache_path.parent.mkdir(parents=True, exist_ok=True)
+        cache_path.write_text(json.dumps({
+            "key": key, "generated_at": now_ts, "stats": stats,
+        }, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+    return stats
+
+
 def build_ramp_payload(*, events_path: str | Path | None = None,
                        paper_state_path: str | Path | None = None,
-                       now: Any = None) -> dict:
+                       now: Any = None, signals: list[dict] | None = None,
+                       bars_by_key: dict | None = None,
+                       allow_network: bool = False,
+                       include_stats: bool = True) -> dict:
     chains = chains_from_events(events_path) + chains_from_paper(paper_state_path)
     active = [c for c in chains if c["state"] in ("active", "positive_risk")]
     summary = {
@@ -845,14 +995,34 @@ def build_ramp_payload(*, events_path: str | Path | None = None,
         "worst_case_r": round(sum(float(c.get("worst_case_r") or 0.0) for c in active), 4),
         "chains_total": len(chains),
     }
+    stats = None
+    if include_stats:
+        try:
+            if signals is None and bars_by_key is None:
+                stats = ramp_stats_cached(allow_network=allow_network, now=now)
+            else:
+                if signals is None:
+                    try:
+                        from liquidity_desk.desk import journal as journal_mod
+                        signals = journal_mod.load_signals()
+                    except Exception:
+                        signals = []
+                stats = ramp_stats_from_signals(signals, bars_by_key,
+                                                allow_network=allow_network, now=now)
+        except Exception as exc:
+            stats = {"n": 0, "closed": 0, "verdict": "insufficient",
+                     "caveat": f"replay недоступен: {type(exc).__name__}: {exc}"}
     note = None
     if not chains:
         note = ("Активных цепочек разгона нет: в var/agent_events.jsonl нет chain_candidate*, "
                 "а счёт lot_acceleration пуст. BE/аддоны при measured=false — только расчёт.")
-    return {
+    payload = {
         "server_time_utc": iso_utc(now or datetime.now(timezone.utc)),
         "summary": summary,
         "chains": chains,
         "rules": dict(RAMP_RULES),
         "note": note,
     }
+    if stats is not None:
+        payload["stats"] = stats
+    return payload

@@ -411,12 +411,18 @@ def api_accuracy(rule_id: str | None = None, symbol: str | None = None,
 @app.get("/api/desk/rulebook")
 def api_rulebook():
     now_dt = utc_now()
-    payload = rulebook_mod.get_rulebook(_journal_signals(), now=now_dt)
+    signals = _journal_signals()
+    try:
+        ramp_stats = ramp_mod.ramp_stats_cached(allow_network=False, now=now_dt)
+    except Exception:
+        ramp_stats = None
+    payload = rulebook_mod.get_rulebook(signals, now=now_dt, ramp_stats=ramp_stats)
     payload["server_time_utc"] = iso_utc(now_dt)
     return payload
 
 
 @app.get("/api/desk/honesty")
+@app.get("/api/desk/validation")
 def api_honesty():
     now_dt = utc_now()
     payload = honesty_mod.build_honesty(_journal_signals(), now=now_dt)
@@ -568,9 +574,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Liquidity Desk app")
     parser.add_argument("--sync", action="store_true",
                         help="бэкфилл журнала, грейдинг и обновление кэша, затем выход")
+    parser.add_argument("--backfill", action="store_true",
+                        help="прогон правил по историческим свечам и запись в журнал")
     parser.add_argument("--host", default=os.environ.get("LD_DESK_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=int(os.environ.get("LD_DESK_PORT", "8000")))
     args = parser.parse_args(argv)
+    if args.backfill:
+        from liquidity_desk.desk import backfill as backfill_mod
+        allow_net = os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+        print(json.dumps(backfill_mod.run_backfill(allow_network=allow_net),
+                         ensure_ascii=False, indent=2))
+        return 0
     if args.sync:
         print(json.dumps(run_sync(), ensure_ascii=False, indent=2))
         return 0

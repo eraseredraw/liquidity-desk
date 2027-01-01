@@ -214,7 +214,7 @@ def refresh_symbol(symbol: str, *, timeframes=("15m", "1d"), fetcher=None,
 
 # ── сессии / kill-zone (try core.sessions, иначе локальный фолбэк) ─────────
 
-def session_label(now: Any = None) -> str:
+def session_label(now: Any = None, symbol: str | None = None) -> str:
     now_dt = utc_now(now)
     try:
         from liquidity_desk.core import sessions as sess
@@ -223,10 +223,15 @@ def session_label(now: Any = None) -> str:
             if not callable(fn):
                 continue
             try:
-                val = fn(now_dt)
+                val = fn(now_dt, symbol)
             except TypeError:
                 try:
-                    val = fn()
+                    val = fn(now_dt)
+                except TypeError:
+                    try:
+                        val = fn()
+                    except Exception:
+                        continue
                 except Exception:
                     continue
             if isinstance(val, dict):
@@ -235,6 +240,13 @@ def session_label(now: Any = None) -> str:
                 return val
     except Exception:
         pass
+    try:
+        from liquidity_desk.core.sessions import is_crypto_symbol, CRYPTO_SESSION_LABEL
+        if is_crypto_symbol(symbol):
+            return CRYPTO_SESSION_LABEL
+    except Exception:
+        if str(symbol or "").upper() == "BTCUSD":
+            return "Крипта 24/7 — сессий нет"
     hour = now_dt.hour
     if 0 <= hour < 7:
         return "Азия"
@@ -249,17 +261,10 @@ def session_label(now: Any = None) -> str:
 
 def kill_zone_label(symbol: str, now: Any = None) -> str | None:
     sym = str(symbol or "").upper()
-    try:
-        from liquidity_desk.core.symbols import SYMBOLS
-        if (SYMBOLS.get(sym) or {}).get("crypto"):
-            return None
-    except Exception:
-        if sym == "BTCUSD":
-            return None
     now_dt = utc_now(now)
     try:
         from liquidity_desk.core import sessions as sess
-        for name in ("kill_zone", "kill_zone_label", "kill_zone_for", "kill_zone_name"):
+        for name in ("kill_zone", "in_kill_zone", "kill_zone_for"):
             fn = getattr(sess, name, None)
             if not callable(fn):
                 continue
@@ -268,17 +273,22 @@ def kill_zone_label(symbol: str, now: Any = None) -> str | None:
             except TypeError:
                 try:
                     val = fn(now_dt)
-                except TypeError:
-                    try:
-                        val = fn(sym, now_dt)
-                    except Exception:
-                        continue
                 except Exception:
                     continue
+            if isinstance(val, (tuple, list)) and len(val) == 2:
+                active, label = val
+                return str(label) if active and label else None
             if isinstance(val, dict):
                 val = val.get("name") or val.get("label")
-            if val:
-                return str(val)
+            if isinstance(val, str) and val.strip():
+                return val
+            if val is None:
+                return None
+    except Exception:
+        pass
+    try:
+        from liquidity_desk.core.sessions import is_crypto_symbol
+        if is_crypto_symbol(sym):
             return None
     except Exception:
         pass
@@ -608,7 +618,7 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
         "stale": stale,
         "provider": provider,
     }
-    session = session_label(now_dt)
+    session = session_label(now_dt, sym)
     kz = kill_zone_label(sym, now_dt)
     event = _next_event(sym, now_dt, allow_network=allow_network)
     sigs = [s for s in (signals or []) if str(s.get("symbol") or "").upper() == sym]
@@ -628,7 +638,7 @@ def build_instrument(symbol: str, *, signals: list[dict] | None = None,
     if crypto_ctx.get("funding_pct") is None and sym == "BTCUSD":
         notes.append("funding/OI: данных нет (кэш crypto_context пуст)")
     if stale:
-        notes.append("Данные устарели или отсутствуют — показан честный stale")
+        notes.append("Данные устарели или отсутствуют (stale)")
     if event:
         notes.append(f"Ближайшее событие: {event['title']} ({event['time_utc']})")
     return {

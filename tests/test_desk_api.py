@@ -511,3 +511,27 @@ def test_static_root_vendor_and_unknown_api(client):
     missing = client.get("/api/desk/unknown-endpoint")
     assert missing.status_code == 404
     assert missing.json()["error"]["code"] == "not_found"
+
+
+def test_validation_alias_matches_honesty(client):
+    honesty = client.get("/api/desk/honesty")
+    validation = client.get("/api/desk/validation")
+    assert honesty.status_code == 200 and validation.status_code == 200
+    assert set(validation.json()) == set(honesty.json())
+    for key in ("verdict", "backtest_vs_paper", "data_health",
+                "cost_sensitivity", "notes", "server_time_utc"):
+        assert key in validation.json()
+    assert "честн" not in json.dumps(validation.json(), ensure_ascii=False).lower()
+
+
+def test_rulebook_has_positive_risk_pyramid_and_ramp_has_stats(client):
+    book = client.get("/api/desk/rulebook").json()
+    rule = next(r for r in book["rules"] if r["id"] == "positive_risk_pyramid")
+    assert rule["status"] in ("active", "probation", "retired")
+    assert "stats" in rule and "caveat" in rule["stats"]
+    ramp_payload = client.get("/api/desk/ramp").json()
+    assert "stats" in ramp_payload
+    stats = ramp_payload["stats"]
+    for key in ("n", "ramp_rate", "positive_risk_share", "avg_r",
+                "max_dd_r", "worst_tail_r", "verdict", "caveat"):
+        assert key in stats

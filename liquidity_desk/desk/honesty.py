@@ -1,4 +1,4 @@
-"""honesty.py — доска честности: paper vs backtest, data health, cost sensitivity."""
+"""honesty.py — сводка проверки: paper vs backtest, data health, cost sensitivity."""
 from __future__ import annotations
 
 import json

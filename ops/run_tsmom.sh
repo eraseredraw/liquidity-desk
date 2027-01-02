@@ -20,7 +20,86 @@ cd "$ROOT"
 
 log() { printf '%s [tsmom] %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$*"; }
 
-log "cache=$CACHE_DIR variants=$VARIANTS timeout=${STEP_TIMEOUT}s"
+SOURCE_DIR="${LD_TSMOM_SOURCE_DIR:-}"
+WINDOW_DAYS="${LD_TSMOM_WINDOW_DAYS:-730}"
+log "cache=$CACHE_DIR variants=$VARIANTS timeout=${STEP_TIMEOUT}s source=${SOURCE_DIR:-<cache only>}"
+
+if [[ -n "$SOURCE_DIR" && -d "$SOURCE_DIR" ]]; then
+  log "building $CACHE_DIR from clean source $SOURCE_DIR (1h window=${WINDOW_DAYS}d)"
+  LD_TSMOM_SOURCE_DIR="$SOURCE_DIR" LD_TSMOM_WINDOW_DAYS="$WINDOW_DAYS" \
+  LD_HYP_CACHE_DIR="$CACHE_DIR" "$PY" - <<'PYEOF'
+import json
+import os
+import time
+from pathlib import Path
+
+src = Path(os.environ["LD_TSMOM_SOURCE_DIR"])
+dst = Path(os.environ["LD_HYP_CACHE_DIR"])
+window_days = int(os.environ.get("LD_TSMOM_WINDOW_DAYS", "730"))
+dst.mkdir(parents=True, exist_ok=True)
+
+
+def rows_of(path):
+    d = json.loads(path.read_text(encoding="utf-8"))
+    return d.get("rows") or d.get("candles") or [], d.get("source") or "clean"
+
+
+def write_cache(sym, tf, rows, source, fetched_at):
+    rows = sorted(rows, key=lambda r: int(r["time"]))
+    payload = {
+        "schema": "hyp_bars_v1", "symbol": sym, "tf": tf,
+        "source": source, "fetched_at": float(fetched_at),
+        "rows": rows,
+    }
+    (dst / f"{sym}_{tf}.json").write_text(json.dumps(payload), encoding="utf-8")
+    print(f"  {sym:<7} {tf:<3} rows={len(rows):>6} source={source}")
+
+
+h1_files = sorted(src.glob("*_1h.json"))
+h1_max = 0
+loaded_h1 = []
+for p in h1_files:
+    rows, source = rows_of(p)
+    if rows:
+        loaded_h1.append((p.name[:-len("_1h.json")], rows, source))
+        h1_max = max(h1_max, max(int(r["time"]) for r in rows))
+if loaded_h1 and h1_max > 0:
+    cutoff = h1_max - window_days * 86400
+    for sym, rows, source in loaded_h1:
+        kept = [r for r in rows if int(r["time"]) >= cutoff]
+        write_cache(sym, "1h", kept, f"clean:{source}:last{window_days}d", h1_max)
+
+for p in sorted(src.glob("*_1d.json")):
+    rows, source = rows_of(p)
+    if rows:
+        sym = p.name[:-len("_1d.json")]
+        write_cache(sym, "1d", rows, f"clean:{source}", max(int(r["time"]) for r in rows))
+
+fund = src / "BTCUSD_funding.json"
+if fund.is_file():
+    d = json.loads(fund.read_text(encoding="utf-8"))
+    rows = []
+    for r in d.get("rows") or []:
+        try:
+            t = int(r["time"])
+            rate = float(r.get("funding_rate", r.get("rate")))
+        except (KeyError, TypeError, ValueError):
+            continue
+        rows.append({"time": t, "rate": rate})
+    if rows:
+        rows.sort(key=lambda r: r["time"])
+        now_ts = time.time()
+        payload = {
+            "schema": "hyp_funding_v1", "symbol": "BTCUSD", "pair": "BTCUSDT",
+            "source": f"clean:{d.get('source') or 'funding'}",
+            "fetched_at": now_ts, "window_start": rows[0]["time"],
+            "window_end": max(rows[-1]["time"], now_ts), "rows": rows,
+        }
+        (dst / "funding_BTCUSDT.json").write_text(json.dumps(payload), encoding="utf-8")
+        print(f"  BTCUSD  funding rows={len(rows):>6} source=clean:{d.get('source')}")
+PYEOF
+fi
+
 "$PY" - <<'PYEOF'
 import sys
 from liquidity_desk.desk import hypotheses as H

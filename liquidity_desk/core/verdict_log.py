@@ -422,6 +422,97 @@ def capture(thesis: dict, note: str = "") -> dict:
     return record
 
 
+_AI_VERDICTS = ("long", "short", "wait", "skip")
+_COMBINED_VERDICTS = ("EXECUTE", "SKIP", "WAIT", "MANUAL_REVIEW")
+_CONFIRMATION_WEIGHTS = {"market": 1, "system": 2, "filter": 1}
+
+
+def _ai_schema_version(verdict: dict, ai_symbols: dict) -> int:
+    raw = verdict.get("raw_model_response")
+    if isinstance(raw, dict) and raw.get("schema_version") in (1, 2):
+        return int(raw["schema_version"])
+    if verdict.get("schema_version") in (1, 2):
+        return int(verdict["schema_version"])
+    for row in (ai_symbols or {}).values():
+        if isinstance(row, dict) and ("step_d_verdict" in row or "step_a_independent" in row):
+            return 2
+    return 1
+
+
+def _ai_symbol_fields(ai: dict, schema_version: int) -> dict:
+    """Canonical archive fields for both legacy v1 and structured v2 answers."""
+    if not isinstance(ai, dict):
+        ai = {}
+    if schema_version != 2:
+        decision = ai.get("verdict") if ai.get("verdict") in _AI_VERDICTS else "invalid"
+        return {
+            "schema_version": 1,
+            "decision": decision,
+            "conviction": ai.get("conviction"),
+            "scenario_probabilities": ai.get("scenario_probabilities"),
+            "reversal_zones": ai.get("reversal_zones") or [],
+            "reason": ai.get("reason"),
+            "plan": ai.get("plan"),
+            "invalidates": ai.get("invalidates"),
+            "data_trust": ai.get("data_trust"),
+            "combined_verdict": None,
+            "confidence": ai.get("conviction"),
+            "confidence_anchors": None,
+            "confirmations": None,
+            "confirmation_count": None,
+            "confirmation_weight": None,
+            "confirmation_sources": None,
+            "system_check_status": None,
+            "system_checks": None,
+            "system_signal": None,
+            "filters": None,
+            "divergence": None,
+            "independent_analysis": None,
+        }
+    a = ai.get("step_a_independent") if isinstance(ai.get("step_a_independent"), dict) else {}
+    b = ai.get("step_b_system_check") if isinstance(ai.get("step_b_system_check"), dict) else {}
+    c = ai.get("step_c_filters") if isinstance(ai.get("step_c_filters"), dict) else {}
+    d = ai.get("step_d_verdict") if isinstance(ai.get("step_d_verdict"), dict) else {}
+    combined = d.get("verdict") if d.get("verdict") in _COMBINED_VERDICTS else "invalid"
+    if combined == "EXECUTE":
+        decision = d.get("direction") if d.get("direction") in ("long", "short") else "wait"
+    elif combined in ("WAIT", "MANUAL_REVIEW"):
+        decision = "wait"
+    elif combined == "SKIP":
+        decision = "skip"
+    else:
+        decision = "invalid"
+    confirmations = d.get("confirmations") if isinstance(d.get("confirmations"), list) else []
+    sources = sorted({str(x.get("source")) for x in confirmations
+                      if isinstance(x, dict) and x.get("source") in _CONFIRMATION_WEIGHTS})
+    weight = sum(_CONFIRMATION_WEIGHTS.get(str(x.get("source")), 0)
+                 for x in confirmations if isinstance(x, dict))
+    return {
+        "schema_version": 2,
+        "decision": decision,
+        "conviction": d.get("confidence"),
+        "scenario_probabilities": a.get("scenario_probabilities"),
+        "reversal_zones": a.get("reversal_zones") or [],
+        "reason": d.get("reason"),
+        "plan": d.get("plan"),
+        "invalidates": a.get("invalidates"),
+        "data_trust": a.get("data_trust"),
+        "combined_verdict": combined,
+        "confidence": d.get("confidence"),
+        "confidence_anchors": d.get("confidence_anchors"),
+        "confirmations": confirmations,
+        "confirmation_count": len(confirmations),
+        "confirmation_weight": weight,
+        "confirmation_sources": sources,
+        "system_check_status": b.get("status"),
+        "system_checks": b.get("checks"),
+        "system_signal": b.get("system_signal"),
+        "filters": c,
+        "divergence": d.get("divergence"),
+        "independent_analysis": a,
+    }
+
+
 def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
               feedback_used: dict | None = None, prompt_text: str | None = None,
               prompt_exact: bool | None = None, request_at: str | None = None,
@@ -438,16 +529,25 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
         return None
 
     ai_symbols = verdict.get("symbols") or {}
+    schema_version = _ai_schema_version(verdict, ai_symbols)
     market_symbols = (market_snapshot.get("symbols") or {})
     symbols = {}
     for sym, ai in ai_symbols.items():
         market = market_symbols.get(sym) or {}
         backtest = market.get("backtest") or {}
-        decision = ai.get("verdict") if ai.get("verdict") in ("long", "short", "wait", "skip") else "invalid"
+        fields = _ai_symbol_fields(ai, schema_version)
+        decision = fields["decision"]
         direction = decision if decision in ("long", "short") else "none"
         price = market.get("price")
         if not isinstance(price, (int, float)) or not isfinite(float(price)):
             price = None
+        scenario_evaluation = {"status": "awaiting_preregistered_outcome_rule"}
+        if schema_version == 2:
+            scenario_evaluation.update({
+                "horizon_bars": AI_SCENARIO_HORIZON_BARS,
+                "horizon_hours": AI_SCENARIO_HORIZON_HOURS,
+                "criterion": SCENARIO_DEFINITION,
+            })
         symbols[sym] = {
             "price": price,
             "bias": direction,
@@ -460,17 +560,31 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
             "entry": market.get("entry"), "sl": market.get("sl"), "tp": market.get("tp"),
             "zones": {"below": market.get("zone_below"), "above": market.get("zone_above")},
             "ai_verdict": decision,
-            "ai_conviction": ai.get("conviction"),
+            "ai_conviction": fields["conviction"],
+            "schema_version": schema_version,
+            "combined_verdict": fields["combined_verdict"],
+            "confidence": fields["confidence"],
+            "confidence_anchors": _json_safe(fields["confidence_anchors"]),
+            "confirmations": _json_safe(fields["confirmations"]),
+            "confirmation_count": fields["confirmation_count"],
+            "confirmation_weight": fields["confirmation_weight"],
+            "confirmation_sources": fields["confirmation_sources"],
+            "system_check_status": fields["system_check_status"],
+            "system_checks": _json_safe(fields["system_checks"]),
+            "system_signal": fields["system_signal"],
+            "filters": _json_safe(fields["filters"]),
+            "divergence": _json_safe(fields["divergence"]),
+            "independent_analysis": _json_safe(fields["independent_analysis"]),
             "scenario_horizon_sessions": 3,
-            "scenario_probabilities": _json_safe(ai.get("scenario_probabilities")),
+            "scenario_probabilities": _json_safe(fields["scenario_probabilities"]),
             "reversal_zones": [{**_json_safe(zone),
                                 "outcome": {"status": "pending", "horizon_bars": 3}}
-                               for zone in (ai.get("reversal_zones") or [])],
-            "scenario_evaluation": {"status": "awaiting_preregistered_outcome_rule"},
-            "ai_reason": str(ai.get("reason") or "")[:3000],
-            "ai_plan": str(ai.get("plan") or "")[:2000],
-            "ai_invalidates": str(ai.get("invalidates") or "")[:1500],
-            "ai_data_trust": str(ai.get("data_trust") or "")[:1500],
+                               for zone in (fields["reversal_zones"] or [])],
+            "scenario_evaluation": scenario_evaluation,
+            "ai_reason": str(fields["reason"] or "")[:3000],
+            "ai_plan": str(fields["plan"] or "")[:2000],
+            "ai_invalidates": str(fields["invalidates"] or "")[:1500],
+            "ai_data_trust": str(fields["data_trust"] or "")[:1500],
             "horizons": {str(h): {"status": "pending"} for h in HORIZONS}
                         if decision != "invalid" else
                         {str(h): {"status": "not_applicable"} for h in HORIZONS},
@@ -503,6 +617,11 @@ def record_ai(thesis: dict, verdict: dict, market_snapshot: dict,
             sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")).hexdigest(),
         "prompt_version": prompt_version or verdict.get("prompt_version"),
         "rules_version": rules_version or verdict.get("rules_version"),
+        "schema_version": schema_version,
+        "system_check_status": (verdict.get("system_check_status")
+                                or (verdict.get("raw_model_response") or {}).get("system_check_status")),
+        "system_rules_version": (verdict.get("system_rules_version")
+                                 or (verdict.get("raw_model_response") or {}).get("system_rules_version")),
         "prompt_sha256": hashlib.sha256(prompt_text.encode("utf-8")).hexdigest()
                          if prompt_text is not None else None,
         "prompt_exact": (prompt_text is not None) if prompt_exact is None else bool(prompt_exact),
@@ -1175,6 +1294,7 @@ def grade(today: datetime | None = None, ai_only: bool = False,
 
     graded_updates = []
     zone_updates = []
+    scenario_updates = []
     for rec in data["records"]:
         if ai_only and rec.get("record_type") != "ai_verdict":
             continue
@@ -1286,9 +1406,20 @@ def grade(today: datetime | None = None, ai_only: bool = False,
                     outcome["net_return_status"] = "not_a_trade"
                 item["horizons"][str(horizon)] = outcome
                 graded_updates.append((rec.get("id"), sym, str(horizon), outcome))
+                if (rec.get("record_type") == "ai_verdict"
+                        and rec.get("schema_version") == 2
+                        and horizon == AI_SCENARIO_HORIZON_BARS
+                        and isinstance(item.get("scenario_probabilities"), dict)
+                        and (item.get("scenario_outcome") or {}).get("status") != "graded"):
+                    atr = _snapshot_atr(rec, sym)
+                    if atr:
+                        scenario = _grade_scenario(
+                            item, atr, close, AI_SCENARIO_HORIZON_HOURS)
+                        if scenario:
+                            scenario_updates.append((rec.get("id"), sym, scenario))
 
     graded = 0
-    if graded_updates or zone_updates or ai_only:
+    if graded_updates or zone_updates or scenario_updates or ai_only:
         # Merge into current archive under lock; do not overwrite a concurrent
         # verdict appended while candle requests were in flight.
         with _locked():
@@ -1316,6 +1447,18 @@ def grade(today: datetime | None = None, ai_only: bool = False,
                     continue
                 zones[zone_index]["outcome"] = outcome
                 graded += 1
+            for record_id, sym, scenario in scenario_updates:
+                target = by_id.get(record_id)
+                if not target:
+                    continue
+                slot = (target.get("symbols") or {}).get(sym)
+                if not slot:
+                    continue
+                existing = slot.get("scenario_outcome") or {}
+                if existing.get("status") == "graded":
+                    continue
+                slot["scenario_outcome"] = scenario
+                graded += 1
             if ai_only:
                 latest["last_ai_grade_check"] = now.isoformat()
                 latest["last_ai_grade_errors"] = errors[:20]
@@ -1331,6 +1474,31 @@ def grade(today: datetime | None = None, ai_only: bool = False,
 ZONE_POST_TOUCH_BARS = 6    # часовых баров после касания, в которых ждём реакцию
 ZONE_BAND_ATR = 0.5         # порог реакции и отмены, в долях ATR H1 из снимка
 SCENARIO_SIGMA_ATR = 0.5    # нейтральная полоса сценария = половина оценки разброса за горизонт
+AI_SCENARIO_HORIZON_BARS = 3
+AI_SCENARIO_HORIZON_HOURS = AI_SCENARIO_HORIZON_BARS * 24
+# Единое определение сценария для промта v2 и грейдера: одна строка не может
+# разойтись между моделью и кодом. N — число часов горизонта; полоса sideways =
+# ATR(H1)*sqrt(N)/2*0.5.
+SCENARIO_DEFINITION = (
+    "Δ = close(горизонт) − price(снимок); N = число часов горизонта; "
+    "sigma = ATR(H1)*sqrt(N)/2; полоса sideways = ATR(H1)*sqrt(N)/2*0.5; "
+    "up: Δ > +полоса; down: Δ < -полоса; sideways: |Δ| ≤ полоса"
+)
+
+
+def scenario_sigma(atr: float, horizon_hours: int) -> float:
+    return float(atr) * (float(horizon_hours) ** 0.5) / 2.0
+
+
+def scenario_band(atr: float, horizon_hours: int) -> float:
+    return SCENARIO_SIGMA_ATR * scenario_sigma(atr, horizon_hours)
+
+
+def scenario_criterion_text(horizon_hours: int) -> str:
+    return (f"N={int(horizon_hours)} ч; {SCENARIO_DEFINITION}; "
+            f"сигма = ATR(H1)·sqrt({int(horizon_hours)})/2; "
+            f"полоса = {SCENARIO_SIGMA_ATR}·сигма; "
+            "Brier = среднее по 3 классам")
 # Источник даёт не 36 баров на 36 часов: сессионные рынки (DAX) и пропуски в
 # почасовой ленте. Наблюдение считается достаточным для терминального вердикта
 # только при MIN_ZONE_BARS закрытых баров; после GRACE_HOURS новых баров в окне
@@ -1530,8 +1698,8 @@ def _grade_scenario(item: dict, atr: float, close_end: float, horizon_hours: int
     # Разброс за горизонт оценивается как случайное блуждание: почасовой ATR
     # примерно равен размаху бара, стандартное отклонение закрытия ~ ATR/2 за
     # бар, за N баров ~ ATR/2·sqrt(N). Боковик = |Δ| меньше половины этой сигмы.
-    sigma = atr * (horizon_hours ** 0.5) / 2.0
-    band = SCENARIO_SIGMA_ATR * sigma
+    sigma = scenario_sigma(atr, horizon_hours)
+    band = scenario_band(atr, horizon_hours)
     delta = float(close_end) - float(price)
     realized = "up" if delta > band else "down" if delta < -band else "sideways"
     brier = sum((float(probs[keys[k]]) / 100.0 - (1.0 if k == realized else 0.0)) ** 2
@@ -1542,8 +1710,8 @@ def _grade_scenario(item: dict, atr: float, close_end: float, horizon_hours: int
         "delta_pct": round(delta / float(price) * 100.0, 4),
         "sigma_estimate_price": round(sigma, 8), "sideways_band_price": round(band, 8),
         "brier_score": round(brier, 5),
-        "criterion": (f"сигма горизонта = ATR(H1)·sqrt({horizon_hours})/2 = {sigma:.6g}; "
-                      f"боковик = |Δ| ≤ {band:.6g} (половина сигмы); Brier = среднее по 3 классам"),
+        "criterion": (f"{scenario_criterion_text(horizon_hours)}; "
+                      f"сигма={sigma:.6g}; полоса={band:.6g}"),
         "bar_finality": "assumed_completed_by_bar_end_timestamp; provider does not certify finality",
     }
 

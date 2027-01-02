@@ -1,0 +1,27 @@
+{
+  "version": "example-1",
+  "_note": "Шаблон. Скопируйте в config/system_rules.json и замените примеры своими правилами. Формат правила: id -> rule (текст правила, AI обязан процитировать дословно) -> condition (условие) -> check (как проверить по срезу). Пока config/system_rules.json отсутствует, шаг B получает статус SYSTEM_RULES_NOT_SET, а EXECUTE запрещён.",
+  "rules": [
+    {
+      "id": "direction_matches_d1_h4",
+      "tier": 1,
+      "rule": "Вход только по направлению, в котором совпадают тренды D1 и H4.",
+      "condition": "direction = long, если trends.d1 и trends.h4 оба bullish; direction = short, если оба bearish; иначе сигнала нет.",
+      "check": "Сверить trends.d1 и trends.h4 в срезе символа; при совпадении bullish/bearish правило pass, иначе fail."
+    },
+    {
+      "id": "holdout_validated",
+      "tier": 2,
+      "rule": "Инструмент торгуется только при пройденном холдауте конфигурации.",
+      "condition": "backtest.holdout_ok == true в срезе символа.",
+      "check": "Проверить backtest.holdout_ok в срезе; false или отсутствие поля — fail."
+    },
+    {
+      "id": "news_calendar_clear",
+      "tier": 3,
+      "rule": "Не входить за 120 минут до high-impact события календаря по валютам инструмента.",
+      "condition": "calendar_120m.events не содержит событий с minutes_to в диапазоне -15..120.",
+      "check": "Проверить calendar_120m среза символа; есть событие — fail, нет данных календаря — fail."
+    }
+  ]
+}

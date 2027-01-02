@@ -43,6 +43,7 @@ ENTRY_FAMILY = {
     "orb_breakout": "breakout",
     "choch_fvg_fade": "pullback",
     "sweep_continuation": "breakout",
+    "tsmom": "momentum",
 }
 
 REQUIRED_KEYS = {
@@ -174,6 +175,10 @@ def _check_entry(entry: dict, tf: str) -> None:
         assert entry["ref"] in {"asia_range", "prior_day"}, entry["ref"]
         for key in ("asia_start", "asia_end"):
             assert re.fullmatch(r"\d{2}:\d{2}", str(entry[key])), entry[key]
+    elif etype == "tsmom":
+        assert set(entry) == {"type", "lookback"}
+        assert tf == "1h", "tsmom в этом реестре только 1h"
+        _int(entry["lookback"], "entry.lookback", 2, 500)
     else:  # pragma: no cover - защита от нового типа без теста
         pytest.fail(f"entry.type={etype!r} не описан в тесте")
 
@@ -201,7 +206,7 @@ def _check_stop(stop: dict) -> None:
 def _check_target(target: dict) -> None:
     assert isinstance(target, dict), "target: ожидался объект"
     ttype = target.get("type")
-    assert ttype in {"r_multiple", "band_opposite", "liquidity_extreme"}, ttype
+    assert ttype in {"r_multiple", "band_opposite", "liquidity_extreme", "none"}, ttype
     if ttype == "r_multiple":
         assert set(target) == {"type", "r"}
         _num(target["r"], "target.r", 0.25, 10.0)
@@ -211,6 +216,8 @@ def _check_target(target: dict) -> None:
     elif ttype == "liquidity_extreme":
         assert set(target) == {"type", "lookback"}
         _int(target["lookback"], "target.lookback", 2, 200)
+    elif ttype == "none":
+        assert set(target) == {"type"}
 
 
 def _check_filters(filters: dict) -> None:
@@ -259,7 +266,7 @@ def _check_symbols(symbols, entry_type: str) -> None:
 # ── общие проверки реестра ──────────────────────────────────────────────────
 def test_registry_size_and_unique_ids():
     files = _load_files()
-    assert 24 <= len(files) <= 60, f"гипотез {len(files)}, нужно 24–60"
+    assert 24 <= len(files) <= 100, f"гипотез {len(files)}, нужно 24–100"
     ids = [data.get("id") for _, data in files]
     assert all(isinstance(x, str) and ID_RE.match(x) for x in ids), ids
     assert len(ids) == len(set(ids)), "дубли id в реестре"
@@ -300,7 +307,10 @@ def test_each_hypothesis_matches_contract(path: Path, data: dict):
     if data["tf"] == "15m":
         assert hold <= 96, f"{path.name}: hold_bars={hold} больше суток на 15m"
     elif data["tf"] == "1h":
-        assert hold <= 48, f"{path.name}: hold_bars={hold} больше 2 суток на 1h"
+        limit = 240 if entry["type"] == "tsmom" else 48
+        assert hold <= limit, (
+            f"{path.name}: hold_bars={hold} больше {limit} на 1h"
+        )
     elif data["tf"] == "4h":
         assert hold <= 60, f"{path.name}: hold_bars={hold} больше 10 суток на 4h"
     else:
@@ -354,6 +364,30 @@ def test_coverage_families_horizons_tfs_and_execution():
     crypto = [h for h in specific
               if all(SYMBOLS[s].get("crypto") for s in h["symbols"])]
     assert 2 <= len(crypto) <= 4, f"крипто-специфичных гипотез: {len(crypto)}"
+
+
+def test_tsmom_preregistered_12_variants():
+    hyps = _all_hypotheses()
+    tsmom = [h for h in hyps if h["entry"]["type"] == "tsmom"]
+    assert len(tsmom) == 12, f"TSMOM гипотез: {len(tsmom)}"
+    assert {h["entry"]["lookback"] for h in tsmom} == {24, 72, 168, 240}
+    assert {h["hold_bars"] for h in tsmom} == {24, 72, 168}
+    combos = {(h["entry"]["lookback"], h["hold_bars"]) for h in tsmom}
+    assert len(combos) == 12, "12 вариантов должны быть полной сеткой 4x3"
+    for h in tsmom:
+        assert h["id"] == f"h1_tsmom_lb{h['entry']['lookback']}_h{h['hold_bars']}"
+        assert h["tf"] == "1h"
+        assert h["symbols"] == ["ALL"]
+        assert h["direction"] == "both"
+        assert h["family"] == "momentum"
+        assert h["horizon"] == "intraday"
+        assert h["execution"] == "market"
+        assert h["stop"] == {"type": "atr_multiple", "k": 1.5, "atr_period": 14}
+        assert h["target"] == {"type": "none"}
+        assert h["vol_scaling"] == {"vol_target": 0.10, "ewma_com": 60, "cap": 2.0}
+        assert h["registered_at"] == "2027-01-02"
+        assert "Pre-registered" in h["notes"]
+    assert len(hyps) == 70
 
 
 def test_filter_variants_cover_session_vol_and_trend():

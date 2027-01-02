@@ -92,12 +92,15 @@ def candidate_outcomes(prep: dict, defn: dict, symbol: str, side: int, *,
     tf_sec = int(prep["tf_sec"])
     hold = int(defn["hold_bars"])
     times = prep["times"]
+    w_series = hyp._vol_scale_series(prep, defn)
     is_limit = defn["entry"].get("type") in hyp.LIMIT_ENTRY_TYPES
     window_bars = 1
     if is_limit:
         window_hours = float(defn["entry"].get("window_hours", 24))
         window_bars = max(1, int(round(window_hours * 3600.0 / tf_sec)))
     for i in range(1, n):
+        if w_series is not None and not (np.isfinite(w_series[i]) and w_series[i] > 0):
+            continue
         if is_limit:
             limit_price = hyp._limit_price_at(prep, defn, i, side)
             if limit_price is None:

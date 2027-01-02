@@ -97,9 +97,9 @@ ENTRY_TYPES = ("donchian_breakout", "ema_pullback", "momentum_continuation",
                "compression_breakout", "rsi_mean_reversion", "vwap_reclaim",
                "funding_extreme", "no_wick_retest", "poc_retest",
                "breakout_retest", "orb_breakout", "choch_fvg_fade",
-               "sweep_continuation")
+               "sweep_continuation", "tsmom")
 STOP_TYPES = ("atr_multiple", "swing_extreme", "fixed_pct", "candle_extreme")
-TARGET_TYPES = ("r_multiple", "band_opposite", "liquidity_extreme")
+TARGET_TYPES = ("r_multiple", "band_opposite", "liquidity_extreme", "none")
 POC_METHODS = ("volume", "tpo")
 SWEEP_REFS = ("asia_range", "prior_day")
 LIMIT_ENTRY_TYPES = ("no_wick_retest", "breakout_retest", "choch_fvg_fade")
@@ -234,6 +234,10 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
             lb = spec.get("lookback")
             if not _is_int(lb) or lb < 2:
                 errors.append(f"{prefix}.lookback: нужно целое >= 2")
+        elif etype == "tsmom":
+            lb = spec.get("lookback")
+            if not _is_int(lb) or not (2 <= lb <= 500):
+                errors.append(f"{prefix}.lookback: нужно целое 2..500")
         elif etype == "compression_breakout":
             rb = spec.get("range_bars", 7)
             am = spec.get("atr_pctile_max", 25)
@@ -378,6 +382,8 @@ def _validate_params(kind: str, spec: dict, prefix: str, errors: list[str],
             lb = spec.get("lookback", 20)
             if not _is_int(lb) or not (2 <= lb <= 200):
                 errors.append(f"{prefix}.lookback: нужно целое 2..200")
+        elif ttype == "none":
+            pass
 
 
 def validate_hypothesis(raw: Any, filename: str | None = None) -> list[str]:
@@ -427,6 +433,29 @@ def validate_hypothesis(raw: Any, filename: str | None = None) -> list[str]:
         else:
             _validate_params(kind, raw.get(key), key, errors,
                              tf=tf if isinstance(tf, str) else None)
+    entry_raw = raw.get("entry") if isinstance(raw.get("entry"), dict) else {}
+    etype_raw = entry_raw.get("type")
+    vs = raw.get("vol_scaling")
+    if etype_raw == "tsmom" and vs is None:
+        errors.append("vol_scaling: обязательное поле для entry.type=tsmom")
+    if vs is not None:
+        if not isinstance(vs, dict):
+            errors.append("vol_scaling: объект или null")
+        else:
+            extra_vs = sorted(set(vs) - {"vol_target", "ewma_com", "cap"})
+            if extra_vs:
+                errors.append(f"vol_scaling: неизвестные ключи {', '.join(extra_vs)}")
+            vt = vs.get("vol_target")
+            com = vs.get("ewma_com")
+            cap = vs.get("cap")
+            if not _is_num(vt) or not (0 < float(vt) <= 1):
+                errors.append("vol_scaling.vol_target: нужно число в (0, 1]")
+            if not _is_int(com) or not (2 <= com <= 1000):
+                errors.append("vol_scaling.ewma_com: нужно целое 2..1000")
+            if not _is_num(cap) or not (0 < float(cap) <= 10):
+                errors.append("vol_scaling.cap: нужно число в (0, 10]")
+            if etype_raw != "tsmom":
+                errors.append("vol_scaling: поддерживается только для entry.type=tsmom")
     hold = raw.get("hold_bars")
     if not _is_int(hold) or hold < 1:
         errors.append("hold_bars: целое >= 1")
@@ -497,6 +526,7 @@ def _normalize_definition(raw: dict) -> dict:
     out.setdefault("execution", "market")
     out.setdefault("notes", "")
     out.setdefault("breakeven", None)
+    out.setdefault("vol_scaling", None)
     filters = dict(out.get("filters") or {})
     for key in ("session", "vol_bucket", "trend", "hour_utc", "dow"):
         filters.setdefault(key, None)
@@ -889,6 +919,41 @@ def _atr_pct_rank(prep: dict, lookback: int) -> np.ndarray:
         return pd.Series(atr_pct).rolling(lb, min_periods=minp).rank(
             pct=True).to_numpy(dtype=float)
     return _cached(prep, ("atr_pct_rank", lb), _calc)
+
+
+def _vol_scale_series(prep: dict, defn: dict) -> np.ndarray | None:
+    """Vol-target weight per bar: min(target_vol / EWMA_vol_ann, cap), point-in-time.
+
+    EWMA of squared log returns with center-of-mass ``ewma_com`` (min_periods =
+    com), annualized by calendar bars (365 * 86400 / tf_sec, e.g. 8760 for H1).
+    Returns None when the definition has no ``vol_scaling``.
+    """
+    vs = defn.get("vol_scaling")
+    if not isinstance(vs, dict):
+        return None
+    target = float(vs.get("vol_target", 0.10))
+    com = int(vs.get("ewma_com", 60))
+    cap = float(vs.get("cap", 2.0))
+    key = ("vol_scale", target, com, cap)
+
+    def _calc() -> np.ndarray:
+        n = int(prep["n"])
+        if n == 0:
+            return np.zeros(0, dtype=float)
+        c = prep["c"]
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lr = np.log(c[1:] / c[:-1])
+        sq = pd.Series(np.concatenate([[np.nan], lr ** 2]))
+        var = sq.ewm(com=com, adjust=False, min_periods=com).mean().to_numpy(dtype=float)
+        ppy = 365.0 * 86400.0 / float(prep["tf_sec"])
+        vol = np.sqrt(var * ppy)
+        w = np.zeros(n, dtype=float)
+        ok = np.isfinite(vol) & (vol > 0)
+        if target > 0 and cap > 0:
+            w[ok] = np.minimum(target / vol[ok], cap)
+        return w
+
+    return _cached(prep, key, _calc)
 
 
 def _parse_hhmm(text: str) -> int:
@@ -1505,6 +1570,16 @@ def signal_at(prep: dict, defn: dict, i: int, *, funding_sums: np.ndarray | None
                     side = 1
                 elif ef < es and ret < 0:
                     side = -1
+    elif etype == "tsmom":
+        lb = int(entry["lookback"])
+        if i >= lb and c[i - lb] > 0:
+            ret = c[i] / c[i - lb] - 1.0
+            w = _vol_scale_series(prep, defn)
+            if w is not None and np.isfinite(w[i]) and w[i] > 0:
+                if ret > 0:
+                    side = 1
+                elif ret < 0:
+                    side = -1
     elif etype == "compression_breakout":
         rb = int(entry.get("range_bars", 7))
         atr_max = float(entry.get("atr_pctile_max", 25))
@@ -1653,6 +1728,8 @@ def compute_geometry(prep: dict, defn: dict, i: int, side: int, entry: float) ->
         target = _prior_high(prep, lb)[i] if side == 1 else _prior_low(prep, lb)[i]
         if not np.isfinite(target) or (target - entry) * side <= 0:
             return None
+    elif ttype == "none":
+        target = entry + side * 1e9 * risk_dist
     else:
         return None
     if not np.isfinite(target):
@@ -1793,6 +1870,13 @@ def _trade_record(defn: dict, symbol: str, prep: dict, sig_idx: int, geo: dict,
                               defn.get("execution", "market"), cost_fn=cost_fn)
     cost_r = float(cost["cost_r"])
     net_r = gross_r - cost_r
+    w_series = _vol_scale_series(prep, defn)
+    if w_series is not None:
+        w = float(w_series[sig_idx]) if sig_idx < len(w_series) else 0.0
+        w = w if (np.isfinite(w) and w > 0) else 0.0
+        gross_r *= w
+        cost_r *= w
+        net_r *= w
     rec = _base_trade_fields(defn, symbol, prep, sig_idx, side, geo)
     rec.update({
         "entry_bar_time": entry_time,

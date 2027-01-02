@@ -57,3 +57,18 @@ def test_archive_from_caches_reads_all_local_formats(tmp_path):
     st = ba.status(root=root)
     assert {a["file"] for a in st["archives"]} == {
         "EURUSD_15m.json", "XAUUSD_1h.json", "DAX_5m.json"}
+
+
+def test_archive_keeps_optional_volume_and_supports_1d(tmp_path):
+    rows = [{"time": 1_700_000_000 + i * 86_400, "open": 1.0 + i, "high": 1.5 + i,
+             "low": 0.5 + i, "close": 1.2 + i, "volume": 100.0 + i} for i in range(2)]
+    res = ba.archive_rows("EURUSD", "1d", rows, root=tmp_path, source="test")
+    assert res["total"] == 2
+    data = ba.load_archive("EURUSD", "1d", root=tmp_path)
+    assert [r["volume"] for r in data["rows"]] == [100.0, 101.0]
+    # rows without volume stay without it
+    no_vol = [{"time": 1_700_000_000, "open": 1.0, "high": 1.5, "low": 0.5,
+               "close": 1.2}]
+    res2 = ba.archive_rows("GBPUSD", "15m", no_vol, root=tmp_path, source="test")
+    assert res2["total"] == 1
+    assert "volume" not in ba.load_archive("GBPUSD", "15m", root=tmp_path)["rows"][0]

@@ -110,6 +110,12 @@ def _set_paths(monkeypatch, tmp_path):
     monkeypatch.setenv("LD_DESK_SCENARIOS_RUNTIME", str(tmp_path / "runtime.json"))
     monkeypatch.setenv("LD_DESK_SCENARIOS_ALERTS", "0")
     monkeypatch.delenv("LD_DESK_SCENARIOS_ALERTS_PROBATION", raising=False)
+    # не читать реальный var/history и кэш контекста в тестах
+    from liquidity_desk.data import bar_archive
+    from liquidity_desk.desk import hypothesis_data
+    monkeypatch.setattr(bar_archive, "ARCHIVE_DIR", tmp_path / "history")
+    monkeypatch.setattr(hypothesis_data, "DEFAULT_ARCHIVE_DIR", tmp_path / "history")
+    monkeypatch.setattr(hypothesis_data, "DEFAULT_CONTEXT_CACHE_DIR", tmp_path / "desk_cache")
 
 
 # ── 1. математика и диапазон накопления ─────────────────────────────────────

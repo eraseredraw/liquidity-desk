@@ -1,0 +1,59 @@
+{
+ "generated_at": "2027-01-02T12:57:37.466917+00:00",
+ "checks": {
+  "EURUSD_1d_dukascopy_vs_yahoo": {
+   "reference": "yahoo:EURUSD=X:1d",
+   "unit": "pips (1e-4)",
+   "n": 5267,
+   "median_abs": 5.917152,
+   "p90_abs": 80.829943,
+   "max_abs": 2005.525732,
+   "mean_signed": -3.882176
+  },
+  "EURUSD_1h_dukascopy_vs_yahoo": {
+   "reference": "yahoo:EURUSD=X:1h (729d)",
+   "unit": "pips (1e-4)",
+   "n": 12190,
+   "median_abs": 3.503932,
+   "p90_abs": 4.700036,
+   "max_abs": 20.33468,
+   "mean_signed": -3.573375
+  },
+  "EURUSD_15m_fxcm_resampled_1h_vs_dukascopy_1h": {
+   "reference": "fxcm EURUSD 15m archive resampled to 1h",
+   "unit": "pips (1e-4)",
+   "n": 28113,
+   "median_abs": 0.1,
+   "p90_abs": 0.3,
+   "max_abs": 13.8,
+   "mean_signed": 0.048042
+  },
+  "BTCUSD_1d_binance_vs_kraken": {
+   "reference": "kraken:XBTUSD:1d (last 720 bars)",
+   "unit": "relative close diff",
+   "n": 719,
+   "median_abs": 0.000466,
+   "p90_abs": 0.001289,
+   "max_abs": 0.002469,
+   "mean_signed": 0.000344
+  },
+  "DAX_1d_dukascopy_vs_yahoo": {
+   "reference": "yahoo:^GDAXI:1d (spot index)",
+   "unit": "index points",
+   "n": 3296,
+   "median_abs": 26.498156,
+   "p90_abs": 97.110039,
+   "max_abs": 1825.407141,
+   "mean_signed": 3.387981
+  },
+  "XAUUSD_1d_dukascopy_vs_yahoo_GC=F": {
+   "reference": "yahoo:GC=F:1d (COMEX futures, different instrument)",
+   "unit": "USD/oz",
+   "n": 5779,
+   "median_abs": 2.250024,
+   "p90_abs": 14.865,
+   "max_abs": 208.654902,
+   "mean_signed": -2.667481
+  }
+ }
+}

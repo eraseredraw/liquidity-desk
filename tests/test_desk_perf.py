@@ -152,6 +152,11 @@ def big_env(tmp_path, monkeypatch):
     monkeypatch.setenv("LD_D1_SIGNALS", str(tmp_path / "d1_signals.json"))
     monkeypatch.setenv("LD_MTF_SIGNALS", str(tmp_path / "mtf_signals.json"))
     monkeypatch.setenv("LD_SIGNALS_LOG", str(tmp_path / "signals_log.json"))
+    # не читать реальный var/history в perf-тесте
+    from liquidity_desk.data import bar_archive
+    from liquidity_desk.desk import hypothesis_data
+    monkeypatch.setattr(bar_archive, "ARCHIVE_DIR", tmp_path / "history")
+    monkeypatch.setattr(hypothesis_data, "DEFAULT_ARCHIVE_DIR", tmp_path / "history")
     (tmp_path / "desk_settings.json").write_text(json.dumps({
         "watchlist": ["BTCUSD", "EURUSD"], "timeframes": ["15m", "1d"],
         "locale": "ru",

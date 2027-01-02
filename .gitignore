@@ -5,6 +5,7 @@ data_source.json
 # локальные выгрузки данных (MT5 M1 экспорты) — не коммитятся
 data/
 !liquidity_desk/data/
+!docs/data/
 
 # артефакты прогона (пересоздаются run_*.bat / grid_backtest.py)
 advices/

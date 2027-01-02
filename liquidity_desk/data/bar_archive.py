@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""bar_archive.py — append-only local archive of closed M15/H1 bars.
+"""bar_archive.py — append-only local archive of closed 5m/15m/1h/1d bars.
 
 Yahoo limits M15 history to ~60 days, so the validated M15 ORB model is
 re-checked on a short window. This module keeps a growing local archive in
@@ -23,8 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE_DIR = ROOT / "var" / "history"
-TIMEFRAMES = ("5m", "15m", "1h")
-INTERVAL_SECONDS = {"5m": 300, "15m": 900, "1h": 3600}
+TIMEFRAMES = ("5m", "15m", "1h", "1d")
+INTERVAL_SECONDS = {"5m": 300, "15m": 900, "1h": 3600, "1d": 86400}
 
 
 def _iso_now() -> str:
@@ -46,7 +46,16 @@ def _clean(rows) -> list[dict]:
             continue
         if h < l or h < max(o, c) or l > min(o, c):
             continue
-        out.append({"time": t, "open": o, "high": h, "low": l, "close": c})
+        row_out = {"time": t, "open": o, "high": h, "low": l, "close": c}
+        vol = row.get("volume")
+        if vol is not None:
+            try:
+                vol = float(vol)
+            except (TypeError, ValueError):
+                vol = None
+            if vol is not None and math.isfinite(vol) and vol >= 0:
+                row_out["volume"] = vol
+        out.append(row_out)
     return out
 
 
@@ -57,7 +66,7 @@ def archive_path(symbol: str, timeframe: str, *, root: Path | str | None = None)
     if not sym or not sym.replace("_", "").isalnum():
         raise ValueError("bad symbol")
     if tf not in TIMEFRAMES:
-        raise ValueError("timeframe must be one of 5m/15m/1h")
+        raise ValueError("timeframe must be one of 5m/15m/1h/1d")
     return base / f"{sym}_{tf}.json"
 
 

@@ -1,0 +1,39 @@
+{
+  "id": "h1_tsmom_lb168_h168",
+  "title": "H1 TSMOM lookback 168 bars, hold 168 bars",
+  "family": "momentum",
+  "horizon": "intraday",
+  "tf": "1h",
+  "symbols": [
+    "ALL"
+  ],
+  "direction": "both",
+  "entry": {
+    "type": "tsmom",
+    "lookback": 168
+  },
+  "stop": {
+    "type": "atr_multiple",
+    "k": 1.5,
+    "atr_period": 14
+  },
+  "target": {
+    "type": "none"
+  },
+  "hold_bars": 168,
+  "execution": "market",
+  "filters": {
+    "session": null,
+    "vol_bucket": null,
+    "trend": null,
+    "hour_utc": null,
+    "dow": null
+  },
+  "vol_scaling": {
+    "vol_target": 0.1,
+    "ewma_com": 60,
+    "cap": 2.0
+  },
+  "notes": "Pre-registered TSMOM H1 (R/HOME-53): sign of close/close[168]-1, all 10 symbols, both directions, next-open entry, stop 1.5xATR14, no profit target (exit stop or timeout hold 168 bars), vol target 10% annualized EWMA(COM=60) on H1 (cap 2x), market costs, stop-first. Parameters fixed before first run on clean data (D/HOME-54).",
+  "registered_at": "2027-01-02"
+}

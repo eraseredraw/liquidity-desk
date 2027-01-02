@@ -1,8 +1,9 @@
 # Реестр заранее объявленных гипотез
 
-58 гипотез в `hypotheses/<id>.json`: 50 зарегистрированы **2027-01-01** до
-первого прогона движка, ещё 8 MQL/ICT-логик — **2027-01-02** до их первого
-прогона. Это единый вход конвейера «Гипотезы»: реестр → детерминированный
+70 гипотез в `hypotheses/<id>.json`: 50 зарегистрированы **2027-01-01** до
+первого прогона движка, 8 MQL/ICT-логик — **2027-01-02** до их первого
+прогона, ещё 12 TSMOM H1 — **2027-01-02** до первого прогона на чистых данных
+D (HOME-54). Это единый вход конвейера «Гипотезы»: реестр → детерминированный
 бэктест с издержками → гейты (OOS, bootstrap CI, BH-FDR по всему реестру, DSR,
 PBO, устойчивость по символам и годам) → вердикт `candidate` / `rejected` /
 `insufficient`.
@@ -83,6 +84,19 @@ PBO, устойчивость по символам и годам) → верд�
   правила проверяются старый стоп и цель (консервативно). Это отдельные
   гипотезы, старые no-wick остаются в реестре без изменений.
 
+- **TSMOM H1 (12, registered_at 2027-01-02, R/HOME-53):** полная сетка
+  lookback {24, 72, 168, 240} × hold {24, 72, 168} баров H1, все 10 символов,
+  обе стороны. Сигнал — знак доходности `close[i]/close[i-lookback]-1` по
+  закрытому бару i; вход по open i+1; стоп 1.5×ATR14; цели нет
+  (`target.type="none"`, выход только по стопу или таймауту `hold_bars`);
+  грейдинг stop-first. Vol-scaling: `vol_scaling={"vol_target":0.10,
+  "ewma_com":60,"cap":2.0}` — вес позиции `min(0.10 / vol_ann, 2.0)`, где
+  `vol_ann` — EWMA(COM=60, min_periods=60) квадратов лог-доходностей H1,
+  аннуализированная по календарю 365×24 бара (8760 в год); вес применяется к
+  `gross_r`, `cost_r` и `net_r` (метрика — vol-targeted R в единицах
+  базового риска), считается point-in-time на баре сигнала. Параметры
+  зафиксированы до первого прогона на чистых данных; прогон и random-baseline
+  — после D.
 - **MQL/ICT-логики (8, registered_at 2027-01-02):**
   - *Gold-style H1 breakout (2):* `donchian_breakout`-20 по тренду EMA50/200
     на XAUUSD H1 (стоп 1.5×ATR14, цель 2R, hold 48) и его вариант с лимитным
@@ -101,7 +115,7 @@ PBO, устойчивость по символам и годам) → верд�
     ним в сторону снятия; вход по open следующего бара, стоп 1×ATR14,
     цель 2R, hold 32 бара, M15, все символы.
 
-Всего 58 гипотез; все имена `id` уникальны и совпадают с именами файлов.
+Всего 70 гипотез; все имена `id` уникальны и совпадают с именами файлов.
 
 ## Таблица гипотез
 
@@ -165,6 +179,18 @@ PBO, устойчивость по символам и годам) → верд�
 | `m15_choch_fvg_fade_2r` | pullback | intraday | 15m | M15 CHoCH + FVG fade: фрактал 2/2, лимит на ретест FVG, стоп за swing, цель 2R |
 | `m15_sweep_asia_cont_2r` | breakout | intraday | 15m | M15 sweep continuation: снятие Asia range и закрытие за ним, цель 2R |
 | `m15_sweep_pd_cont_2r` | breakout | intraday | 15m | M15 sweep continuation: снятие экстремума прошлого дня, цель 2R |
+| `h1_tsmom_lb24_h24` | momentum | intraday | 1h | H1 TSMOM lookback 24, hold 24, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb24_h72` | momentum | intraday | 1h | H1 TSMOM lookback 24, hold 72, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb24_h168` | momentum | intraday | 1h | H1 TSMOM lookback 24, hold 168, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb72_h24` | momentum | intraday | 1h | H1 TSMOM lookback 72, hold 24, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb72_h72` | momentum | intraday | 1h | H1 TSMOM lookback 72, hold 72, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb72_h168` | momentum | intraday | 1h | H1 TSMOM lookback 72, hold 168, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb168_h24` | momentum | intraday | 1h | H1 TSMOM lookback 168, hold 24, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb168_h72` | momentum | intraday | 1h | H1 TSMOM lookback 168, hold 72, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb168_h168` | momentum | intraday | 1h | H1 TSMOM lookback 168, hold 168, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb240_h24` | momentum | intraday | 1h | H1 TSMOM lookback 240, hold 24, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb240_h72` | momentum | intraday | 1h | H1 TSMOM lookback 240, hold 72, vol target 10% (cap 2×), стоп 1.5×ATR14 |
+| `h1_tsmom_lb240_h168` | momentum | intraday | 1h | H1 TSMOM lookback 240, hold 168, vol target 10% (cap 2×), стоп 1.5×ATR14 |
 
 ## Как запустить
 

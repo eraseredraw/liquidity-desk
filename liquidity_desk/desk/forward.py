@@ -13,11 +13,15 @@ import hashlib
 import json
 import os
 import shutil
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from liquidity_desk.core.progress import (
+    CycleTimeout, Progress, hard_timeout, resolve_timeout,
+)
 from liquidity_desk.desk import accuracy as accuracy_mod
 from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import experiments as experiments_mod
@@ -509,7 +513,7 @@ def _sources_sig() -> list:
 
 
 def tick(now: Any = None, *, allow_network: bool = True,
-         symbols: list[str] | None = None) -> dict:
+         symbols: list[str] | None = None, progress=None) -> dict:
     now_dt = utc_now(now)
     if not _acquire_lock():
         return {"ran_at_utc": iso_utc(now_dt), "skipped": "locked",
@@ -523,6 +527,21 @@ def tick(now: Any = None, *, allow_network: bool = True,
         if not state.get("started_at_utc"):
             state["started_at_utc"] = iso_utc(now_dt)
         syms = _symbols(symbols)
+        total_steps = 2 * len(syms) + 8
+        step = 0
+
+        def _prog(label: str, *, advance: bool = True, message: str = "") -> None:
+            nonlocal step
+            if advance:
+                step += 1
+            if progress is not None:
+                try:
+                    progress.update(label, done=min(step, total_steps),
+                                    total=total_steps, message=message)
+                except Exception:
+                    pass
+
+        _prog("load_state")
         now_ts = now_dt.timestamp()
         sources_sig = _sources_sig()
         sources_changed = state.get("sources_sig") != sources_sig
@@ -537,8 +556,10 @@ def tick(now: Any = None, *, allow_network: bool = True,
                 not prev_snap or sources_changed or first_or_changed
                 or (next_check is not None and now_ts >= next_check.timestamp())
                 or _new_bar_possible(snap, now_ts)))
+        _prog("snapshot")
         if due_refresh:
             for sym in syms:
+                _prog(f"refresh {sym}")
                 try:
                     context_mod.refresh_symbol(sym, timeframes=("15m", "1d"), now=now_dt)
                 except Exception as exc:
@@ -551,6 +572,8 @@ def tick(now: Any = None, *, allow_network: bool = True,
             snap = _closed_bar_snapshot(syms, now_dt)
             first_or_changed = (prev_snap != snap or sources_changed
                                 or not state.get("last_scan_utc"))
+        else:
+            total_steps = len(syms) + 8
         scanned = 0
         created = 0
         graded = 0
@@ -563,6 +586,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
         noop = not first_or_changed
         if not noop:
             for sym in syms:
+                _prog(f"scan {sym}")
                 scanned += 1
                 reasons: list[str] = []
                 try:
@@ -580,6 +604,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
                     except Exception as exc:
                         errors.append(f"{sym}: record {type(exc).__name__}: {exc}")
             state["last_scan_utc"] = iso_utc(now_dt)
+            _prog("grade")
             try:
                 sync_mod.sync_all(now=now_dt)
                 grade_res = sync_mod.grade_open(allow_network=False, now=now_dt)
@@ -587,12 +612,14 @@ def tick(now: Any = None, *, allow_network: bool = True,
             except Exception as exc:
                 errors.append(f"grade {type(exc).__name__}: {exc}")
             state["last_grade_utc"] = iso_utc(now_dt)
+            _prog("experiments")
             try:
                 experiments_res = experiments_mod.tick(
                     now_dt, allow_network=allow_network, symbols=syms,
                     run_id=run_id, refresh=False, grade_allow_network=False)
             except Exception as exc:
                 errors.append(f"experiments {type(exc).__name__}: {exc}")
+            _prog("hypotheses")
             try:
                 from liquidity_desk.desk import hypotheses as hypotheses_mod
                 hypotheses_res = hypotheses_mod.tick_forward(
@@ -612,6 +639,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
             if next_check is None or now_ts >= next_check.timestamp():
                 state["next_bar_check_utc"] = iso_utc(now_ts + 900.0)
         report_date = None
+        _prog("daily")
         try:
             daily = _load_json(daily_path(), {})
             if not isinstance(daily, dict):
@@ -632,6 +660,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
         except Exception as exc:
             errors.append(f"daily {type(exc).__name__}: {exc}")
         alerts_res = {"sent": 0, "dry_run": 0, "closed": 0, "failed": 0, "skipped": 0}
+        _prog("alerts")
         try:
             alerts_res = notify_mod.process_signals(
                 journal.load_signals(), state, now=now_dt)
@@ -648,6 +677,7 @@ def tick(now: Any = None, *, allow_network: bool = True,
         state["next_tick_utc"] = iso_utc(now_dt.timestamp() + interval)
         state["last_error"] = "; ".join(errors[:3]) if errors else None
         _save_json(state_path(), state)
+        _prog("save")
         try:
             from liquidity_desk.core import heartbeat
             heartbeat.beat("forward", interval_s=interval, meta={
@@ -1029,19 +1059,34 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--prune-invalid", action="store_true")
     parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--timeout", type=float, default=None,
+                        help="жёсткий таймаут одного тика/цикла, сек "
+                             "(env LD_FORWARD_TICK_TIMEOUT_SEC / LD_RUN_TIMEOUT_SEC)")
     args = parser.parse_args(argv)
     if args.prune_invalid:
         res = prune_invalid(dry_run=args.dry_run)
-        print(json.dumps(res, ensure_ascii=False, indent=2))
+        print(json.dumps(res, ensure_ascii=False, indent=2), flush=True)
         return 0
     if args.report_date:
         print(json.dumps(get_report(args.report_date) or {"error": "not_found"},
-                         ensure_ascii=False, indent=2))
+                         ensure_ascii=False, indent=2), flush=True)
         return 0
     allow_net = not args.offline and os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
+    timeout = resolve_timeout(args.timeout, 180.0,
+                              env_names=("LD_FORWARD_TICK_TIMEOUT_SEC",))
     while True:
-        res = tick(allow_network=allow_net)
-        print(json.dumps(res, ensure_ascii=False))
+        prog = Progress("forward.tick", stream=sys.stderr)
+        try:
+            with prog, hard_timeout(timeout, label="forward.tick"):
+                res = tick(allow_network=allow_net, progress=prog)
+        except CycleTimeout as exc:
+            prog.log(f"[TIMEOUT] {exc}")
+            payload = {"error": "timeout", "message": str(exc)}
+            print(json.dumps(payload, ensure_ascii=False), flush=True)
+            if not args.loop:
+                return 124
+        else:
+            print(json.dumps(res, ensure_ascii=False), flush=True)
         if not args.loop:
             return 0
         time.sleep(_interval())

@@ -6,14 +6,18 @@ from datetime import datetime, timezone
 
 import pytest
 
+from liquidity_desk.core import costs as costs_mod
+from liquidity_desk.data import econ_calendar
 from liquidity_desk.desk import forward, journal, notify, rulebook
 from liquidity_desk.desk.models import iso_utc
 from liquidity_desk.trading import telegram_alert
 
 
 @pytest.fixture(autouse=True)
-def _clear_rulebook_cache():
+def _clear_rulebook_cache(tmp_path, monkeypatch):
     notify.clear_rulebook_cache()
+    monkeypatch.setattr(econ_calendar, "CACHE_FILE", tmp_path / "calendar_cache.json")
+    monkeypatch.setenv("LD_DESK_NETWORK", "0")
     yield
     notify.clear_rulebook_cache()
 
@@ -89,15 +93,26 @@ def test_new_signal_sends_once_escaped_with_stats_and_ignores_backtest(monkeypat
     assert len(calls) == 1 and dry == []
     text = calls[0]["text"]
     lines = text.split("\n")
-    assert 8 <= len(lines) <= 10
+    assert 12 <= len(lines) <= 13
     assert "LONG BTCUSD 15m · ORB &lt;M15&gt; &amp; Co" in text
     assert f"Вход: <b>{telegram_alert._price('BTCUSD', 101.5)}</b>" in text
     assert f"Стоп/инвалидация: <b>{telegram_alert._price('BTCUSD', 99.0)}</b>" in text
     assert f"TP1 {telegram_alert._price('BTCUSD', 106.5)} (2.00R)" in text
     assert "R:R 2.00" in text
+    cost = costs_mod.cost_r("BTCUSD", 101.5, 99.0, days=0.0)["cost_r"]
+    net = 2.0 - cost
+    be = f"{100.0 / (1.0 + net):.0f}%"
+    assert f"Издержки: <b>{cost:.2f}R</b>" in text
+    assert f"ожидаемый net R: <b>{net:+.2f}R</b>" in text
+    assert f"безубыточный WR: <b>{be}</b>" in text
+    assert "Причина: r · m" in text
+    assert "Время: сигнал <b>2027-01-01T08:00:05Z</b>" in text
+    assert "обнаружен 2027-01-01T08:00:05Z" in text
+    assert "до 2027-01-01T16:00:00Z" in text
+    assert "Уверенность:" not in text
     assert "Статистика сетапа: n=40" in text
     assert "OOS=" in text and "avg R=" in text
-    assert "Правило: <b>active</b> · ORB M15" in text
+    assert "Правило: <b>active</b> · ORB M15 · id orb_m15" in text
     assert "Выборка правила: n=40, OOS n=12, forward n=0" in text
     assert "издержки: assumption (не измерены)" in text
     assert "не торговать" not in text
@@ -105,6 +120,7 @@ def test_new_signal_sends_once_escaped_with_stats_and_ignores_backtest(monkeypat
     assert "triggered" in text
     assert state["alerts"]["sig_fwd_1"]["message_id"] == 501
     assert state["alerts"]["sig_fwd_1"]["rule_status"] == "active"
+    assert state["alerts"]["sig_fwd_1"]["direction"] == "long"
     assert state["alerts"]["sig_fwd_1"]["closed_sent"] is False
     assert "sig_bt" not in state["alerts"]
     assert "sig_live_armed" not in state["alerts"]
@@ -323,3 +339,143 @@ def test_forward_tick_sends_and_persists_message_id(tmp_path, monkeypatch):
     assert res2["created"] == 0
     assert res2["alerts"]["sent"] == 0
     assert len(calls) == 1
+
+
+def test_signal_format_includes_confidence_and_escapes_reason(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    sig = _sig("sig_strength")
+    sig["strength"] = 4.0
+    sig["rationale"]["rule_summary"] = "Причина <b>с</b> & фактами"
+    sig["rationale"]["facts"] = [{"label": "ATR", "value": "1.5"}]
+    state = {}
+    res = notify.process_signals([sig] + _backtest_closed(40), state)
+    assert res["sent"] == 1
+    text = calls[0]["text"]
+    assert "Уверенность: <b>4/5</b>" in text
+    assert "Причина: Причина &lt;b&gt;с&lt;/b&gt; &amp; фактами" in text
+    assert "факты: ATR=1.5" in text
+    assert "· m" in text
+
+
+def test_signal_format_missing_cost_and_rationale_is_dash(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    sig = _sig("sig_bare")
+    sig["invalidation"] = {"price": 101.5, "reason": "стоп"}
+    sig["rationale"] = {}
+    state = {}
+    res = notify.process_signals([sig] + _backtest_closed(40), state)
+    assert res["sent"] == 1
+    text = calls[0]["text"]
+    assert "Издержки: — · ожидаемый net R: — · безубыточный WR: —" in text
+    assert "Причина: —" in text
+
+
+def test_alert_cooldown_suppresses_repeat_same_setup_persistently(monkeypatch):
+    calls, _ = _mock_transport(monkeypatch)
+    history = _backtest_closed(40)
+    state = {}
+    t0 = datetime(2027, 1, 1, 8, 0, 5, tzinfo=timezone.utc)
+    first = _sig("sig_a", known_at="2027-01-01T08:00:05Z")
+    second = _sig("sig_b", known_at="2027-01-01T08:15:05Z")
+    res = notify.process_signals([first, second] + history, state, now=t0)
+    assert res["sent"] == 1 and len(calls) == 1
+    assert res["suppressed"] == 1
+    assert res["suppressed_reasons"]["sig_b"].startswith("cooldown:")
+    assert state["alerts"]["sig_b"]["suppressed"] == "cooldown"
+    assert state["alerts"]["sig_b"]["sent_at_utc"] is None
+    assert state["alerts"]["sig_a"]["direction"] == "long"
+
+    third = _sig("sig_c", known_at="2027-01-01T09:00:05Z")
+    res2 = notify.process_signals([first, second, third] + history, state,
+                                  now=datetime(2027, 1, 1, 9, 0, 5, tzinfo=timezone.utc))
+    assert res2["sent"] == 1 and len(calls) == 2
+    assert "sig_c" in state["alerts"]
+
+
+def test_check_news_veto_window_is_120_minutes_before_event():
+    events = [{"title": "US CPI", "country": "US",
+               "date": "2027-01-02T12:00:00Z", "impact": "high"}]
+    at_90 = datetime(2027, 1, 2, 10, 30, tzinfo=timezone.utc)
+    at_150 = datetime(2027, 1, 2, 9, 30, tzinfo=timezone.utc)
+    res = econ_calendar.check_news_veto("EURUSD", 120, now=at_90, events=events)
+    assert res["veto"] is True and res["minutes_to"] == 90
+    assert econ_calendar.check_news_veto("EURUSD", 30, now=at_90, events=events)["veto"] is False
+    assert econ_calendar.check_news_veto("EURUSD", 120, now=at_150, events=events)["veto"] is False
+    assert econ_calendar.check_news_veto("GBPJPY", 120, now=at_90, events=events)["veto"] is False
+
+
+def test_process_signals_suppresses_new_alert_by_news_veto(monkeypatch):
+    calls, dry = _mock_transport(monkeypatch)
+    now = datetime(2027, 1, 2, 10, 30, tzinfo=timezone.utc)
+    cached = {"fetched_at": now.timestamp(), "status": "ok", "events": [
+        {"title": "US CPI", "country": "US",
+         "date": "2027-01-02T12:00:00Z", "impact": "high"}]}
+    econ_calendar.CACHE_FILE.write_text(json.dumps(cached), encoding="utf-8")
+    history = _backtest_closed(40)
+    state = {}
+    res = notify.process_signals([_sig()] + history, state, now=now)
+    assert res["sent"] == 0 and calls == [] and dry == []
+    assert res["suppressed"] == 1
+    reason = res["suppressed_reasons"]["sig_fwd_1"]
+    assert reason.startswith("news_veto_120m:")
+    assert "CPI" in reason
+    assert state["alerts"]["sig_fwd_1"]["suppressed"] == "news_veto"
+    closed = dict(_sig())
+    closed["status"] = "closed_tp"
+    closed["outcome"] = _sig(r=1.5)["outcome"]
+    res2 = notify.process_signals([closed] + history, state, now=now)
+    assert res2["closed"] == 0 and calls == []
+
+
+def test_news_veto_offline_uses_cache_only_and_fail_open():
+    now = datetime(2027, 1, 2, 10, 0, tzinfo=timezone.utc)
+    res = econ_calendar.check_news_veto("EURUSD", 120, now=now, allow_network=False)
+    assert res["veto"] is False
+    cached = {"fetched_at": now.timestamp(), "status": "ok", "events": [
+        {"title": "NFP", "country": "US",
+         "date": "2027-01-02T11:00:00Z", "impact": "high"}]}
+    econ_calendar.CACHE_FILE.write_text(json.dumps(cached), encoding="utf-8")
+    res2 = econ_calendar.check_news_veto("EURUSD", 120, now=now, allow_network=False)
+    assert res2["veto"] is True and "NFP" in res2["reason"] and res2["minutes_to"] == 60
+
+
+def test_forward_tick_news_veto_is_surfaced_as_skip_reason(tmp_path, monkeypatch):
+    monkeypatch.setenv("LD_DESK_JOURNAL", str(tmp_path / "desk_predictions.jsonl"))
+    monkeypatch.setenv("LD_DESK_FORWARD_STATE", str(tmp_path / "forward.json"))
+    monkeypatch.setenv("LD_DESK_FORWARD_DAILY", str(tmp_path / "forward_daily.json"))
+    monkeypatch.setenv("LD_DESK_SETTINGS", str(tmp_path / "settings.json"))
+    monkeypatch.setenv("LD_DESK_REPLAY", str(tmp_path / "replay.json"))
+    monkeypatch.setenv("LD_DESK_REPLAY_JOURNAL", str(tmp_path / "replay_journal.jsonl"))
+    monkeypatch.setenv("LD_PAPER_STATE", str(tmp_path / "paper_state.json"))
+    monkeypatch.setenv("LD_AGENT_EVENTS", str(tmp_path / "agent_events.jsonl"))
+    monkeypatch.setenv("LD_D1_SIGNALS", str(tmp_path / "d1.json"))
+    monkeypatch.setenv("LD_MTF_SIGNALS", str(tmp_path / "mtf.json"))
+    monkeypatch.setenv("LD_SIGNALS_LOG", str(tmp_path / "signals_log.json"))
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "watchlist": ["BTCUSD"], "timeframes": ["15m", "1d"], "locale": "ru",
+    }), encoding="utf-8")
+    calls, _ = _mock_transport(monkeypatch)
+    now = datetime(2027, 1, 2, 10, 30, tzinfo=timezone.utc)
+    cached = {"fetched_at": now.timestamp(), "status": "ok", "events": [
+        {"title": "US CPI", "country": "US",
+         "date": "2027-01-02T12:00:00Z", "impact": "high"}]}
+    econ_calendar.CACHE_FILE.write_text(json.dumps(cached), encoding="utf-8")
+    sig = forward._forward_signal(
+        "BTCUSD", "15m", "orb_m15", "long", 101.5, 99.0, 106.5, 2.0,
+        int(datetime(2027, 1, 2, 10, 15, tzinfo=timezone.utc).timestamp()),
+        32, now_dt=now, run_id="fwd_test", facts=[], rule_summary="r")
+    monkeypatch.setattr(forward, "_closed_bar_snapshot",
+                        lambda syms, now_dt: {"BTCUSD": {"15m": 1, "1d": 2}})
+    monkeypatch.setattr(forward, "_scan_symbol",
+                        lambda symbol, now_dt, run_id, **kw: [sig])
+    monkeypatch.setattr(forward.sync_mod, "sync_all", lambda **kw: {"created": 0})
+    monkeypatch.setattr(forward.sync_mod, "grade_open", lambda **kw: {"graded": 0})
+    monkeypatch.setattr(
+        forward.notify_mod, "rulebook_status_map",
+        lambda signals, **kw: {"orb_m15": {
+            "status": "active", "name": "ORB M15", "stats": {}}})
+    res = forward.tick(now=now, allow_network=False, symbols=["BTCUSD"])
+    assert res["errors"] == [] and res["created"] == 1
+    assert res["alerts"]["sent"] == 0 and calls == []
+    assert res["alerts"]["suppressed"] == 1
+    assert res["alerts"]["suppressed_reasons"][sig["id"]].startswith("news_veto_120m:")

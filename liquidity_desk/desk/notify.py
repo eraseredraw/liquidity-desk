@@ -29,7 +29,11 @@ from liquidity_desk.trading import telegram_alert
 
 ENV_ALERTS = "LD_DESK_ALERTS"
 ENV_ALERTS_PROBATION = "LD_DESK_ALERTS_PROBATION"
+ENV_ALERT_COOLDOWN_SEC = "LD_DESK_ALERT_COOLDOWN_SEC"
+ENV_NETWORK = "LD_DESK_NETWORK"
 NEW_STATUSES = ("triggered", "active")
+NEWS_VETO_WINDOW_MINUTES = 120
+DEFAULT_ALERT_COOLDOWN_SEC = 1800.0
 OUTCOME_LABELS = {
     "tp": "TP", "sl": "SL", "timeout": "TIMEOUT", "invalidated": "INVALIDATED",
 }
@@ -47,6 +51,78 @@ def enabled() -> bool:
 def probation_enabled() -> bool:
     raw = os.environ.get(ENV_ALERTS_PROBATION, "0").strip().lower()
     return raw in ("1", "true", "on", "yes")
+
+
+def alert_cooldown_sec() -> float:
+    raw = os.environ.get(ENV_ALERT_COOLDOWN_SEC, "").strip()
+    if not raw:
+        return DEFAULT_ALERT_COOLDOWN_SEC
+    try:
+        val = float(raw)
+    except (TypeError, ValueError):
+        return DEFAULT_ALERT_COOLDOWN_SEC
+    return val if val >= 0 else DEFAULT_ALERT_COOLDOWN_SEC
+
+
+def _network_enabled() -> bool:
+    return os.environ.get(ENV_NETWORK, "1").strip() != "0"
+
+
+def check_news_veto(symbol: str, *, now: Any = None) -> dict:
+    """Вето на новый вход-алерт: high-impact событие в окне 120 минут.
+
+    Календарь — data/econ_calendar.check_news_veto (fail-open: ошибка
+    источника не блокирует алерты). При LD_DESK_NETWORK=0 сеть не трогаем,
+    используем только дисковый кэш календаря.
+    """
+    try:
+        from liquidity_desk.data import econ_calendar
+        res = econ_calendar.check_news_veto(
+            symbol, window_minutes=NEWS_VETO_WINDOW_MINUTES, now=now,
+            allow_network=_network_enabled())
+    except Exception as exc:
+        return {"veto": False, "reason": None, "error": f"{type(exc).__name__}: {exc}"}
+    if not isinstance(res, dict):
+        return {"veto": False, "reason": None}
+    return res
+
+
+def _alert_key(sig: dict) -> tuple[str, str, str, str]:
+    return (
+        str(sig.get("symbol") or "").upper(),
+        str(sig.get("rule_id") or ""),
+        str(sig.get("direction") or "").lower(),
+        str(sig.get("tf") or "").lower(),
+    )
+
+
+def _cooldown_reason(sig: dict, alerts: dict, now_dt: datetime) -> str | None:
+    cooldown = alert_cooldown_sec()
+    if cooldown <= 0:
+        return None
+    symbol, rule_id, direction, tf = _alert_key(sig)
+    now_ts = now_dt.timestamp()
+    for rec in (alerts or {}).values():
+        if not isinstance(rec, dict) or rec.get("suppressed"):
+            continue
+        if str(rec.get("symbol") or "").upper() != symbol:
+            continue
+        if str(rec.get("rule_id") or "") != rule_id:
+            continue
+        if str(rec.get("tf") or "").lower() != tf:
+            continue
+        rec_dir = str(rec.get("direction") or "").lower()
+        if rec_dir and direction and rec_dir != direction:
+            continue
+        sent = parse_iso(rec.get("sent_at_utc"))
+        if sent is None:
+            continue
+        age = now_ts - sent.timestamp()
+        if 0 <= age < cooldown:
+            return (f"cooldown: {symbol} {rule_id} {direction or '?'} {tf} — "
+                    f"повтор через {cooldown - age:.0f} с "
+                    f"(последний алерт {age:.0f} с назад)")
+    return None
 
 
 def _esc(value: Any) -> str:
@@ -204,7 +280,70 @@ def _rule_status_line(rule_status: str | None, rule_name: str | None,
     line = f"Правило: <b>{_esc(label)}</b>"
     if name:
         line += f" · {_esc(name)}"
+    if rule_id:
+        line += f" · id {_esc(rule_id)}"
     return line
+
+
+def _cost_line(symbol: str, entry: Any, stop: Any, targets: list,
+               rr: Any) -> str:
+    """Стоимость входа в R (core.costs.cost_r, days=0) и ожидаемый net R."""
+    cost = None
+    source = None
+    try:
+        from liquidity_desk.core import costs as costs_mod
+        c = costs_mod.cost_r(symbol, float(entry), float(stop), days=0.0)
+        cost = float(c.get("cost_r") or 0.0)
+        source = "measured" if c.get("measured") else "assumption"
+    except Exception:
+        cost = None
+        source = None
+    target_r = None
+    for t in targets:
+        if isinstance(t, dict) and finite(t.get("r")):
+            target_r = float(t["r"])
+            break
+    if target_r is None and finite(rr):
+        target_r = float(rr)
+    if cost is None:
+        return "Издержки: — · ожидаемый net R: — · безубыточный WR: —"
+    net = (target_r - cost) if target_r is not None else None
+    net_text = _r(net) if net is not None else "—"
+    if net is not None and net > 0:
+        be_text = f"{100.0 / (1.0 + net):.0f}%"
+    else:
+        be_text = "—"
+    return (f"Издержки: <b>{_num(cost, 2)}R</b> ({_esc(source)}) · "
+            f"ожидаемый net R: <b>{_esc(net_text)}</b> · "
+            f"безубыточный WR: <b>{_esc(be_text)}</b>")
+
+
+def _reason_line(sig: dict) -> str:
+    rationale = sig.get("rationale") if isinstance(sig.get("rationale"), dict) else {}
+    summary = str(rationale.get("rule_summary") or "").strip()
+    mechanism = str(rationale.get("mechanism") or "").strip()
+    parts = []
+    if summary:
+        parts.append(summary)
+    if mechanism and mechanism != summary:
+        parts.append(mechanism)
+    text = " · ".join(parts) or "—"
+    facts = rationale.get("facts") if isinstance(rationale.get("facts"), list) else []
+    fact_parts = []
+    for item in facts[:6]:
+        if isinstance(item, dict) and item.get("label"):
+            fact_parts.append(f"{item.get('label')}={item.get('value')}")
+    if fact_parts:
+        text += " · факты: " + "; ".join(fact_parts)
+    return f"Причина: {_esc(text)}"
+
+
+def _time_line(sig: dict) -> str:
+    known = sig.get("known_at_utc") or sig.get("created_at_utc") or "—"
+    detected = sig.get("detected_at_utc") or sig.get("created_at_utc") or "—"
+    expires = sig.get("expires_at_utc") or "—"
+    return (f"Время: сигнал <b>{_esc(known)}</b> · обнаружен {_esc(detected)} · "
+            f"до {_esc(expires)}")
 
 
 def _sample_line(sample: dict | None) -> str:
@@ -286,16 +425,24 @@ def format_new_signal(sig: dict, signals: list[dict], *,
             _rule_status_line(None, rule_name, rule_id),
             "⚠ Не торговать, только наблюдение (статус правила неизвестен).",
         ]
+    strength = sig.get("strength")
     lines = [
         f"{arrow} <b>{side_label} {_esc(symbol)} {_esc(tf)} · {_esc(setup)}</b>",
         f"Вход: <b>{_price(symbol, entry)}</b>",
         stop_line,
         f"Цели: {targets_text} · R:R {rr_text}",
+        _cost_line(symbol, entry, stop, targets, rr),
+        _reason_line(sig),
+    ]
+    if finite(strength):
+        lines.append(f"Уверенность: <b>{float(strength):g}/5</b>")
+    lines.extend([
+        _time_line(sig),
         _esc(_setup_stats(sig, signals)),
         *[line for line in status_lines if line],
         cancel,
         f"<i>Источник: {_esc(src)} · статус: {_esc(status)}</i>",
-    ]
+    ])
     return "\n".join(lines)
 
 
@@ -399,6 +546,34 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
                 summary["suppressed"] += 1
                 summary["suppressed_reasons"][sid] = reason
                 continue
+            cool = _cooldown_reason(sig, alerts, now_dt)
+            if cool:
+                summary["suppressed"] += 1
+                summary["suppressed_reasons"][sid] = cool
+                alerts[sid] = {
+                    "symbol": sig.get("symbol"), "rule_id": sig.get("rule_id"),
+                    "direction": sig.get("direction"), "tf": sig.get("tf"),
+                    "source": sig.get("source"), "status": status,
+                    "sent_at_utc": None, "suppressed": "cooldown",
+                    "suppressed_reason": cool, "message_id": None,
+                    "dry_run": False, "closed_sent": True,
+                }
+                continue
+            veto = check_news_veto(str(sig.get("symbol") or ""), now=now_dt)
+            if veto.get("veto"):
+                veto_reason = (f"news_veto_{NEWS_VETO_WINDOW_MINUTES}m: "
+                               f"{veto.get('reason') or 'high-impact event'}")
+                summary["suppressed"] += 1
+                summary["suppressed_reasons"][sid] = veto_reason
+                alerts[sid] = {
+                    "symbol": sig.get("symbol"), "rule_id": sig.get("rule_id"),
+                    "direction": sig.get("direction"), "tf": sig.get("tf"),
+                    "source": sig.get("source"), "status": status,
+                    "sent_at_utc": None, "suppressed": "news_veto",
+                    "suppressed_reason": veto_reason, "message_id": None,
+                    "dry_run": False, "closed_sent": True,
+                }
+                continue
             sample = rule_sample(signals, rule_id)
             text = format_new_signal(sig, signals, rule_status=rule_status,
                                      rule_name=rule_name, sample=sample)
@@ -408,8 +583,9 @@ def process_signals(signals: list[dict], state: dict, *, now: Any = None) -> dic
                 continue
             alerts[sid] = {
                 "symbol": sig.get("symbol"), "rule_id": sig.get("rule_id"),
-                "tf": sig.get("tf"), "source": sig.get("source"),
-                "status": status, "sent_at_utc": now_iso,
+                "direction": sig.get("direction"), "tf": sig.get("tf"),
+                "source": sig.get("source"), "status": status,
+                "sent_at_utc": now_iso,
                 "rule_status": rule_status,
                 "rule_status_at_utc": now_iso,
                 "message_id": mid, "dry_run": mode == "dry_run",

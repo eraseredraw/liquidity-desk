@@ -17,6 +17,8 @@ from pathlib import Path
 
 import requests
 
+from liquidity_desk.core.progress import http_timeout
+
 HERE = Path(__file__).resolve().parents[2]
 OUTBOX = HERE / "var" / "alerts" / "outbox.log"
 
@@ -71,7 +73,7 @@ def send_with_id(message: str, reply_to: int | None = None) -> tuple[bool, int |
         payload["reply_to_message_id"] = int(reply_to)
     try:
         url = f"https://api.telegram.org/bot{token}/sendMessage"
-        resp = requests.post(url, json=payload, timeout=10)
+        resp = requests.post(url, json=payload, timeout=http_timeout(10.0))
         if resp.status_code != 200:
             return False, None
         mid = None
@@ -197,25 +199,47 @@ def send_alert(alert_type: str, **kw) -> bool:
     return False
 
 
+def _plan_cost_line(symbol: str, entry, sl, rr) -> str:
+    try:
+        from liquidity_desk.core.costs import cost_r
+        c = cost_r(symbol, float(entry), float(sl), days=0.0)
+        cost = float(c.get("cost_r") or 0.0)
+        source = "measured" if c.get("measured") else "assumption"
+        net = float(rr) - cost if rr is not None else None
+        net_txt = f"{net:+.2f}R" if net is not None else "—"
+        be = f"{100.0 / (1.0 + net):.0f}%" if net is not None and net > 0 else "—"
+        return (f"Издержки: <b>{cost:.2f}R</b> ({source}) · ожидаемый net R: "
+                f"<b>{net_txt}</b> · безубыточный WR: <b>{be}</b>")
+    except Exception:
+        return "Издержки: — · ожидаемый net R: — · безубыточный WR: —"
+
+
 def alert_d1_entry(symbol: str, direction: str, entry, sl, tp, rr, bar_date: str = "") -> bool:
     emoji = "🟢" if direction == "buy" else "🔴"
     side = "LONG" if direction == "buy" else "SHORT"
     return send(
         f"{emoji} <b>D1 BREAKOUT {side} {_esc(symbol)}</b>\n"
-        f"Бар: {_esc(bar_date or 'last closed 1D')}\n"
+        f"Правило/гипотеза: <b>d1_breakout</b> · D1 Donchian-20\n"
+        f"Время (бар): {_esc(bar_date or 'last closed 1D')}\n"
         f"Вход: <b>{_price(symbol, entry)}</b>\n"
         f"SL: {_price(symbol, sl)} | TP: {_price(symbol, tp)}\n"
         f"RR: <b>{_num(rr, 2)}</b> · Donchian 20 · 1D\n"
+        f"{_plan_cost_line(symbol, entry, sl, rr)}\n"
+        f"Инвалидация: касание SL {_price(symbol, sl)} или истечение окна\n"
         f"<i>Research-кандидат, не исполненная сделка. Издержки — assumption.</i>"
     )
 
 
 def alert_m5_entry(symbol: str, direction: str, entry, sl, tp, rr, kz_tag: str) -> bool:
     emoji = "🟢" if direction == "buy" else "🔴"
+    now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     return send(
         f"{emoji} <b>SNIPER ENTRY {_esc(symbol)}</b> {_esc(kz_tag)}\n"
+        f"Время: {now_iso}\n"
         f"Вход: <b>{_esc(_side(direction))} @ {_price(symbol, entry)}</b>\n"
         f"SL: {_price(symbol, sl)} | TP: {_price(symbol, tp)}\n"
         f"RR: <b>{_num(rr, 2)}</b>\n"
+        f"{_plan_cost_line(symbol, entry, sl, rr)}\n"
+        f"Инвалидация: касание SL {_price(symbol, sl)} или живой пробой отменён\n"
         f"Входить только при живом пробое и свежей свече!"
     )

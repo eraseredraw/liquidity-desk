@@ -51,6 +51,8 @@ from typing import Any
 
 import requests
 
+from liquidity_desk.core.progress import http_timeout
+
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_CACHE_DIR = ROOT / "var" / "hyp_cache"
 DEFAULT_ARCHIVE_DIR = ROOT / "var" / "history"
@@ -810,7 +812,8 @@ def _http_get_json(url: str, *, params: dict | None = None,
     last: Exception | None = None
     for attempt in range(max(1, attempts)):
         try:
-            resp = requests.get(url, params=params, timeout=timeout, headers=HTTP_HEADERS)
+            resp = requests.get(url, params=params, timeout=http_timeout(timeout),
+                                headers=HTTP_HEADERS)
         except Exception as exc:  # noqa: BLE001
             last = RuntimeError(f"{label}: {type(exc).__name__}: {str(exc)[:120]}")
             if attempt + 1 < attempts:

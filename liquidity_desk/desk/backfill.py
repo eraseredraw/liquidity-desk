@@ -20,11 +20,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from liquidity_desk.core.progress import (
+    CycleTimeout, Progress, hard_timeout, resolve_timeout,
+)
 from liquidity_desk.desk import context as context_mod
 from liquidity_desk.desk import grader, journal
 from liquidity_desk.desk.models import (
@@ -460,7 +464,7 @@ def backfill_signals(*, symbols: list[str] | None = None,
                      journal_path: str | Path | None = None,
                      allow_network: bool = True, fetcher=None,
                      cache_base: str | Path | None = None,
-                     now: Any = None) -> dict:
+                     now: Any = None, progress=None) -> dict:
     """Сгенерировать сигналы по истории, перегрейдить и записать в журнал."""
     rules = tuple(rules) if rules else ALL_RULES
     universe = available_symbols()
@@ -476,6 +480,10 @@ def backfill_signals(*, symbols: list[str] | None = None,
     bars_by_key = bars_by_key or {}
     counts: dict[str, dict] = {}
     total_created = total_updated = total_closed = total_pending = 0
+    per_symbol_tfs = ((1 if any(r in rules for r in M15_RULES) else 0)
+                      + (1 if "d1_breakout" in rules else 0))
+    total_pairs = per_symbol_tfs * len(chosen)
+    done_pairs = 0
     for sym in chosen:
         tf_list = []
         if any(r in rules for r in M15_RULES):
@@ -490,11 +498,18 @@ def backfill_signals(*, symbols: list[str] | None = None,
             if bars is None and fixture_mode:
                 # явно переданные фикстуры без этого ключа — сеть не трогаем
                 bars = []
+            if progress is not None:
+                progress.update(f"backfill {sym}:{tf}", done=done_pairs,
+                                total=total_pairs, message="loading")
             if bars is None:
                 bars = load_history(sym, tf, allow_network=allow_network,
                                     fetcher=fetcher, now=now, cache_base=cache_base)
             if not bars:
                 skipped_symbols[f"{sym}:{tf}"] = "нет исторических свечей"
+                done_pairs += 1
+                if progress is not None:
+                    progress.update(f"backfill {sym}:{tf}", done=done_pairs,
+                                    total=total_pairs)
                 continue
             reasons: list[str] = []
             if tf == "15m":
@@ -541,6 +556,10 @@ def backfill_signals(*, symbols: list[str] | None = None,
                     reason_counts[reason] = reason_counts.get(reason, 0) + 1
                 skipped_symbols[f"{sym}:{tf}:skipped_signals"] = {
                     "count": skipped, "reasons": reason_counts}
+            done_pairs += 1
+            if progress is not None:
+                progress.update(f"backfill {sym}:{tf}", done=done_pairs,
+                                total=total_pairs)
     return {
         "created": total_created,
         "updated": total_updated,
@@ -557,12 +576,13 @@ def run_backfill(*, symbols: list[str] | None = None,
                  rules: tuple[str, ...] | list[str] | None = None,
                  allow_network: bool | None = None,
                  journal_path: str | Path | None = None,
-                 fetcher=None, now: Any = None) -> dict:
+                 fetcher=None, now: Any = None, progress=None) -> dict:
     if allow_network is None:
         allow_network = os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
     result = backfill_signals(symbols=symbols, rules=rules,
                               journal_path=journal_path,
-                              allow_network=allow_network, fetcher=fetcher, now=now)
+                              allow_network=allow_network, fetcher=fetcher, now=now,
+                              progress=progress)
     return result
 
 
@@ -571,12 +591,26 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--symbols", default="", help="comma-separated symbols (default: watchlist)")
     parser.add_argument("--rules", default="", help="comma-separated rules (default: all)")
     parser.add_argument("--offline", action="store_true", help="use cache only, no network")
+    parser.add_argument("--timeout", type=float, default=None,
+                        help="жёсткий таймаут прогона, сек "
+                             "(env LD_BACKFILL_TIMEOUT_SEC / LD_RUN_TIMEOUT_SEC)")
     args = parser.parse_args(argv)
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()] or None
     rules = [r.strip() for r in args.rules.split(",") if r.strip()] or None
     allow_network = not args.offline and os.environ.get("LD_DESK_NETWORK", "1").strip() != "0"
-    print(json.dumps(run_backfill(symbols=symbols, rules=rules,
-                                  allow_network=allow_network), ensure_ascii=False, indent=2))
+    timeout = resolve_timeout(args.timeout, 1800.0,
+                              env_names=("LD_BACKFILL_TIMEOUT_SEC",))
+    prog = Progress("backfill", stream=sys.stderr)
+    try:
+        with prog, hard_timeout(timeout, label="backfill"):
+            result = run_backfill(symbols=symbols, rules=rules,
+                                  allow_network=allow_network, progress=prog)
+    except CycleTimeout as exc:
+        prog.log(f"[TIMEOUT] {exc}")
+        print(json.dumps({"error": "timeout", "message": str(exc)},
+                         ensure_ascii=False), flush=True)
+        return 124
+    print(json.dumps(result, ensure_ascii=False, indent=2), flush=True)
     return 0
 
 

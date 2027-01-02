@@ -58,6 +58,7 @@ import json
 import math
 import os
 import re
+import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
@@ -67,6 +68,9 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
+from liquidity_desk.core.progress import (
+    CycleTimeout, Progress, hard_timeout, resolve_timeout,
+)
 from liquidity_desk.desk.models import (
     TF_SECONDS, compute_known_at, finite, iso_utc, parse_iso, utc_now,
 )
@@ -2589,7 +2593,7 @@ def run_registry(registry: str | Path | None = None, *, symbols: list[str] | Non
                  store_file: str | Path | None = None,
                  forward_file: str | Path | None = None,
                  resamples: int = DEFAULT_RESAMPLES, seed: int = DEFAULT_SEED,
-                 write: bool = True) -> dict:
+                 write: bool = True, progress=None) -> dict:
     """Полный прогон реестра: бэктест → метрики → гейты → хранилище."""
     started = time.time()
     defs = load_registry(registry)
@@ -2634,8 +2638,11 @@ def run_registry(registry: str | Path | None = None, *, symbols: list[str] | Non
 
     trades_by_id: dict[str, list[dict]] = {}
     notes_by_id: dict[str, list[str]] = {}
-    for defn in defs:
+    total_defs = len(defs)
+    for idx, defn in enumerate(defs, 1):
         hid = str(defn["id"])
+        if progress is not None:
+            progress.update(f"run {hid}", done=idx - 1, total=total_defs)
         raw_symbols = defn["symbols"]
         target = list(ALL_SYMBOLS) if raw_symbols == ["ALL"] else list(raw_symbols)
         if cli_symbols is not None:
@@ -2662,6 +2669,8 @@ def run_registry(registry: str | Path | None = None, *, symbols: list[str] | Non
         if is_funding and not funding_any:
             notes.append("funding_data_unavailable")
         notes_by_id[hid] = notes
+        if progress is not None:
+            progress.update(f"run {hid}", done=idx, total=total_defs)
 
     order = [str(d["id"]) for d in defs]
     metrics_by_id: dict[str, dict] = {}
@@ -3079,6 +3088,9 @@ def main(argv: list[str] | None = None) -> int:
     p_run.add_argument("--refresh", action="store_true")
     p_run.add_argument("--store", default=None)
     p_run.add_argument("--forward", default=None)
+    p_run.add_argument("--timeout", type=float, default=None,
+                       help="жёсткий таймаут прогона, сек "
+                            "(env LD_HYPOTHESES_TIMEOUT_SEC / LD_RUN_TIMEOUT_SEC)")
 
     p_list = sub.add_parser("list", help="список гипотез из хранилища")
     p_list.add_argument("--store", default=None)
@@ -3118,18 +3130,29 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run":
         syms = [s.strip() for s in args.symbols.split(",") if s.strip()] if args.symbols else None
+        timeout = resolve_timeout(args.timeout, 1800.0,
+                                  env_names=("LD_HYPOTHESES_TIMEOUT_SEC",))
+        prog = Progress("hypotheses.run", stream=sys.stderr)
         try:
-            result = run_registry(
-                args.registry, symbols=syms, allow_network=not args.offline,
-                refresh=args.refresh, now=utc_now(),
-                store_file=args.store, forward_file=args.forward)
+            with prog, hard_timeout(timeout, label="hypotheses.run"):
+                result = run_registry(
+                    args.registry, symbols=syms, allow_network=not args.offline,
+                    refresh=args.refresh, now=utc_now(),
+                    store_file=args.store, forward_file=args.forward,
+                    progress=prog)
         except HypothesisRegistryError as exc:
             print("ошибка реестра:")
             for err in exc.errors:
                 print(f"  - {err}")
             return 2
+        except CycleTimeout as exc:
+            prog.log(f"[TIMEOUT] {exc}")
+            print(json.dumps({"error": "timeout", "message": str(exc)},
+                             ensure_ascii=False), flush=True)
+            return 124
         if args.json:
-            print(json.dumps(result.get("store") or {}, ensure_ascii=False, indent=2))
+            print(json.dumps(result.get("store") or {}, ensure_ascii=False, indent=2),
+                  flush=True)
         else:
             _print_run_summary(result)
         return 0

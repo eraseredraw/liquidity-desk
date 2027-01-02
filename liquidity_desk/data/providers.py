@@ -28,6 +28,8 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
+from liquidity_desk.core.progress import http_timeout
+
 HERE = Path(__file__).resolve().parents[2]
 
 SYMBOL_MAP = {
@@ -198,7 +200,8 @@ def _http_get_json(url: str, *, params: dict | None = None,
     last_exc: Exception | None = None
     for attempt in range(max(1, attempts)):
         try:
-            resp = requests.get(url, params=params, timeout=timeout, headers=headers)
+            resp = requests.get(url, params=params, timeout=http_timeout(timeout),
+                                headers=headers)
         except Exception as exc:
             last_exc = ProviderUnavailableError(
                 f"{label}: {type(exc).__name__}: {str(exc)[:120]}")
@@ -395,7 +398,7 @@ def twelvedata(symbol: str, interval: str, range_: str) -> pd.DataFrame:
     # Ключ только в заголовке: в query он утекает в логи прокси/ошибок.
     headers = {**HEADERS, "Authorization": f"apikey {key}"}
     try:
-        resp = requests.get(url, headers=headers, timeout=15)
+        resp = requests.get(url, headers=headers, timeout=http_timeout(15.0))
     except Exception as exc:
         raise ProviderUnavailableError(
             f"twelvedata: {type(exc).__name__}: {str(exc)[:120]}") from exc
@@ -438,7 +441,7 @@ def finnhub(symbol: str, interval: str, range_: str) -> pd.DataFrame:
            f"&resolution={fh_res}&from={frm}&to={to}")
     headers = {**HEADERS, "X-Finnhub-Token": key}
     try:
-        resp = requests.get(url, headers=headers, timeout=15)
+        resp = requests.get(url, headers=headers, timeout=http_timeout(15.0))
     except Exception as exc:
         raise ProviderUnavailableError(
             f"finnhub: {type(exc).__name__}: {str(exc)[:120]}") from exc
@@ -1338,7 +1341,8 @@ def yahoo(symbol: str, interval: str, range_: str) -> pd.DataFrame:
                f"?interval={interval}&range={range_}&includePrePost=false")
         try:
             resp = requests.get(url, headers=YAHOO_HEADERS,
-                                cookies=cookies or None, timeout=YAHOO_TIMEOUT)
+                                cookies=cookies or None,
+                                timeout=http_timeout(YAHOO_TIMEOUT))
         except Exception as exc:
             last_exc = ProviderUnavailableError(
                 f"yahoo {host}: {type(exc).__name__}: {str(exc)[:120]}")

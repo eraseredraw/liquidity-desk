@@ -13,6 +13,8 @@ from pathlib import Path
 
 import requests
 
+from liquidity_desk.core.progress import http_timeout
+
 HERE = Path(__file__).resolve().parents[2]
 CACHE_FILE = HERE / "var" / "calendar_cache.json"
 CACHE_TTL = 3600
@@ -113,7 +115,8 @@ def fetch_calendar_detail() -> dict:
 
     try:
         url = "https://nfs.faireconomy.media/ff_calendar_thisweek.json"
-        resp = requests.get(url, timeout=10, headers={"User-Agent": "Mozilla/5.0"})
+        resp = requests.get(url, timeout=http_timeout(10.0),
+                            headers={"User-Agent": "Mozilla/5.0"})
         resp.raise_for_status()
         raw = resp.json()
         if not isinstance(raw, list):
@@ -144,12 +147,43 @@ def fetch_calendar() -> list:
     return fetch_calendar_detail()["events"]
 
 
-def check_news_veto(symbol: str, window_minutes: int = 30) -> dict:
+def _now_utc(now) -> datetime:
+    if now is None:
+        return datetime.now(timezone.utc)
+    if isinstance(now, datetime):
+        return now.replace(tzinfo=timezone.utc) if now.tzinfo is None \
+            else now.astimezone(timezone.utc)
+    if isinstance(now, (int, float)) and not isinstance(now, bool):
+        return datetime.fromtimestamp(float(now), timezone.utc)
+    if isinstance(now, str) and now.strip():
+        try:
+            dt = datetime.fromisoformat(now.strip().replace("Z", "+00:00"))
+        except ValueError:
+            return datetime.now(timezone.utc)
+        return dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None \
+            else dt.astimezone(timezone.utc)
+    return datetime.now(timezone.utc)
+
+
+def check_news_veto(symbol: str, window_minutes: int = 30, *,
+                    now=None, allow_network: bool = True,
+                    events: list | None = None) -> dict:
     """High-impact событие для валют символа в ближайшие window_minutes
-    или прошедшее < 15 мин назад → вето. Иначе {"veto": False}."""
-    currencies = SYMBOL_CURRENCIES.get(symbol, ["USD"])
-    now = datetime.now(timezone.utc)
-    events = fetch_calendar()
+    или прошедшее < 15 мин назад → вето. Иначе {"veto": False}.
+
+    now — точка отсчёта (datetime/ISO/epoch); events — готовый список
+    событий (для тестов и офлайна); allow_network=False — только дисковый
+    кэш календаря, без сетевого запроса. Ошибки источника fail-open.
+    """
+    currencies = SYMBOL_CURRENCIES.get(str(symbol or "").upper(), ["USD"])
+    now_dt = _now_utc(now)
+    if events is None:
+        if allow_network:
+            events = fetch_calendar()
+        else:
+            cached = _load_calendar_cache()
+            events = _cached_events(cached) if cached else []
+    events = events if isinstance(events, list) else []
 
     for event in events:
         if not isinstance(event, dict):
@@ -172,7 +206,7 @@ def check_news_veto(symbol: str, window_minutes: int = 30) -> dict:
         if event_dt.tzinfo is None:
             event_dt = event_dt.replace(tzinfo=timezone.utc)
 
-        delta_minutes = (event_dt - now).total_seconds() / 60
+        delta_minutes = (event_dt - now_dt).total_seconds() / 60
         if -15 <= delta_minutes <= window_minutes:
             minutes_to = int(delta_minutes)
             if minutes_to >= 0:
